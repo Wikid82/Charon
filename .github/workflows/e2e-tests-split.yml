@@ -84,6 +84,8 @@ on:
   push:
     branches:
       - main
+      - nighyly
+      - development
   pull_request:
     # Only run this ~15-job, 20-30 minute E2E matrix for changes that can
     # actually affect it. Everything else (CI-only workflow tweaks in other
