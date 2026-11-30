@@ -676,6 +676,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # CVE-2026-41889: SQL Injection via placeholder confusion with dollar quoted string literals
         # renovate: datasource=go depName=github.com/jackc/pgx/v5
         _retry go get github.com/jackc/pgx/v5@v5.13.0; \
+        # GO-2026-7029
+        # renovate: datasource=go depName=github.com/emersion/go-smtp
+        _retry go get github.com/emersion/go-smtp@v0.25.1; \
         # renovate: datasource=go depName=github.com/russellhaering/goxmldsig
         _retry go get github.com/russellhaering/goxmldsig@v1.6.1; \
         # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
