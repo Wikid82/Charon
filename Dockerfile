@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-cfcfc9b76fbedc64
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:a5269a508b9335eb4b8ec9729370348b8b043d3f512dc674ecaa7f8040b88583
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-404f3be791b6ba28
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:dc9a9e28b0c55cb3c42df00832a942001ee764e80abfe93923647505b993cb2e
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -41,8 +41,21 @@ ARG ALPINE_IMAGE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e08478660210859
 # from the Alpine base layer (`apk upgrade` alone left Aikido flagging it). Consumed by BOTH
 # the final runtime stage and the toolchain-runtime stage (scanned separately as
 # ghcr.io/wikid82/charon-toolchain) so the two never drift.
+# ZLIB_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0
+
+# ---- Shared musl Floor ----
+# musl (libc), musl-dev (headers) and musl-utils all come from the same Alpine `musl` aport,
+# so ONE version floor covers every place they are installed: the cross-compile linker sysroots
+# of gosu-builder / backend-builder / crowdsec-inline (CrowdSec and the backend are CGO-linked
+# against it), the toolchain-runtime image, and the final runtime image. It is a minimum-version
+# floor (`>=`): the build always pulls the newest package Alpine publishes and can never install
+# an older one. Renovate (repology, Alpine v3.24 repo) raises the floor once a patched release
+# reaches the branch. The `alpine_3_24` repo in depName must follow the ALPINE_IMAGE branch.
+# MUSL_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
+# renovate: datasource=repology depName=alpine_3_24/musl versioning=loose
+ARG MUSL_VERSION=1.2.6-r3
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
@@ -132,7 +145,7 @@ ARG CADDY_DNS_DIGITALOCEAN_VERSION=0.0.0-20250606074528-04bde2867106
 # renovate: datasource=go depName=github.com/caddy-dns/googleclouddns
 ARG CADDY_DNS_GOOGLECLOUDDNS_VERSION=1.1.0
 # renovate: datasource=go depName=github.com/caddy-dns/azure
-ARG CADDY_DNS_AZURE_VERSION=0.6.0
+ARG CADDY_DNS_AZURE_VERSION=0.7.0
 # renovate: datasource=go depName=github.com/caddy-dns/namecheap
 ARG CADDY_DNS_NAMECHEAP_VERSION=1.0.0
 # renovate: datasource=go depName=github.com/caddy-dns/godaddy
@@ -236,13 +249,14 @@ ARG TARGETOS
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=tianon/gosu
 ARG GOSU_VERSION=1.17
+ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
 # Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc musl-dev musl
+RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
 
 # Clone and build gosu from source with modern Go
 # Retry: survive transient network failures during clone.
@@ -343,13 +357,14 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 ARG TARGETPLATFORM
 ARG TARGETARCH
 ARG SQLITE_VERSION
+ARG MUSL_VERSION
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
 # Install musl (headers + runtime) and gcc for cross-compilation linker
 # The musl runtime library and gcc crt/libgcc are required by the linker
-RUN xx-apk add --no-cache gcc musl-dev musl sqlite-dev
+RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}" sqlite-dev
 
 # Ensure the ARM64 musl loader exists for qemu-aarch64 cross-linking
 # Without this, the linker fails with: qemu-aarch64: Could not open '/lib/ld-musl-aarch64.so.1'
@@ -826,13 +841,14 @@ ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
 ARG GRPC_VERSION
+ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
 # Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc musl-dev musl
+RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
 
 # Clone CrowdSec source
 # Retry: survive transient network failures during clone.
@@ -883,9 +899,9 @@ RUN set -e; \
     _retry go get go.opentelemetry.io/otel@v1.47.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
-    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.28; \
+    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.29; \
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs
-    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.92.3; \
+    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.92.4; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/kinesis@v1.43.7; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/s3@v1.102.1; \
     # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
@@ -958,8 +974,10 @@ RUN mkdir -p /crowdsec-out/config && \
 FROM ${ALPINE_IMAGE} AS toolchain-runtime
 ARG CHARON_TOOLCHAIN_TAG
 ARG ZLIB_VERSION
-# Pin zlib so the published toolchain image does not carry the stale base-layer build.
-RUN apk add --no-cache "zlib=${ZLIB_VERSION}"
+ARG MUSL_VERSION
+# Pin zlib and floor musl so the published toolchain image does not carry stale base-layer builds.
+# hadolint ignore=DL3018
+RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}"
 COPY --from=caddy-inline    /usr/bin/caddy          /usr/bin/caddy
 COPY --from=crowdsec-inline /crowdsec-out/crowdsec  /crowdsec-out/crowdsec
 COPY --from=crowdsec-inline /crowdsec-out/cscli     /crowdsec-out/cscli
@@ -995,16 +1013,16 @@ WORKDIR /app
 # Note: gosu is now built from source (see gosu-builder stage) to avoid CVEs from Debian's pre-compiled version
 # Explicitly upgrade packages to fix security vulnerabilities
 #
-# libxml2 carries open CVEs with no upstream fix as of 2.13.9-r2. It is declared as a
-# minimum-version floor (`>=`) so builds always pull the newest Alpine package, and the
-# floor itself is bumped by Renovate (repology, Alpine v3.24 repo) the moment a patched
-# release is published. The `alpine_3_24` repo in depName must follow the ALPINE_IMAGE branch.
 # renovate: datasource=repology depName=alpine_3_24/libxml2 versioning=loose
-ARG LIBXML2_VERSION=2.13.9-r3
+ARG LIBXML2_VERSION=2.13.9-r5
 #
 # zlib: exact-version pin is declared globally (ZLIB_VERSION, top of file) and shared with
 # the toolchain-runtime stage.
 ARG ZLIB_VERSION
+#
+# musl: minimum-version floor is declared globally (MUSL_VERSION, top of file) and shared with
+# every stage that installs musl.
+ARG MUSL_VERSION
 #
 # ca-certificates is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
@@ -1027,7 +1045,7 @@ RUN apk add --no-cache \
     bash "ca-certificates>=${CA_CERTIFICATES_VERSION}" "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
     && apk add --no-cache "libcrypto3>=${OPENSSL_VERSION}" "libssl3>=${OPENSSL_VERSION}" \
-    && apk upgrade --no-cache musl musl-utils \
+    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
@@ -1051,7 +1069,7 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # /app/geoip/.missing so the runtime can report it. The database lives in /app/geoip, outside the data volume, so a
 # volume mounted over /app/data does not hide it. Operators can place a newer copy in /app/data/geoip, which takes
 # precedence. The build does not fail: the image then ships without a database and country access lists refuse requests.
-ARG GEOLITE2_COUNTRY_SHA256=33c6af7a3362c35876ed6192a958734402ab8cdd9d71f97dfbda333eb71e1c00
+ARG GEOLITE2_COUNTRY_SHA256=eefd4a6ae76396c05f9c377d4e9923ab8befd9f6491e23e5701d6ae7fbb6dbe2
 RUN mkdir -p /app/geoip && \
     db=/app/geoip/GeoLite2-Country.mmdb && \
     if [ "$CI" = "true" ] || [ "$CI" = "1" ]; then \

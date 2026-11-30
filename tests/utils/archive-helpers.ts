@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
 import * as tar from 'tar';
+import type { ReadEntry } from 'tar';
 import * as path from 'path';
 import { createWriteStream } from 'fs';
 import { randomBytes } from 'crypto';
@@ -228,9 +229,9 @@ function tarHeader(name: string, size: number): Buffer {
 }
 
 /**
- * Create a tar.gz whose entry names are written verbatim, in order. node-tar normalises
- * names such as "../../etc/passwd", so archives that must carry a literal traversal entry
- * are built block by block here.
+ * Create a tar.gz whose entry names are written verbatim, in order. `tar.create()` can rewrite
+ * names such as "../../etc/passwd", and that rewriting differs between node-tar versions, so
+ * archives that must carry a literal traversal entry are built block by block here.
  * @returns Absolute path to the created archive
  */
 export async function createRawTarGz(entries: RawTarEntry[], outputPath: string): Promise<string> {
@@ -248,43 +249,46 @@ export async function createRawTarGz(entries: RawTarEntry[], outputPath: string)
 }
 
 /**
+ * Visits each entry of a tar.gz archive held in memory, in archive order. The gzip layer is
+ * detected from the bytes. Entry bodies are only read when `visit` asks for them.
+ */
+async function forEachTarGzEntry(
+  archive: Buffer,
+  visit: (entry: ReadEntry) => Promise<void> | void
+): Promise<void> {
+  for await (const entry of tar.entries(archive)) {
+    await visit(entry);
+  }
+}
+
+/** The entry name as listed: directory entries always carry a trailing slash. */
+function listedName(entry: ReadEntry): string {
+  return entry.type === 'Directory' && !entry.path.endsWith('/') ? `${entry.path}/` : entry.path;
+}
+
+/**
  * List the entry names of a tar.gz archive held in memory, in archive order.
  * Directory entries keep their trailing slash so callers can tell them apart.
  */
 export async function listTarGzEntries(archive: Buffer): Promise<string[]> {
   const names: string[] = [];
-  await new Promise<void>((resolve, reject) => {
-    const parser = new tar.Parser();
-    parser.on('entry', (entry) => {
-      names.push(entry.type === 'Directory' && !entry.path.endsWith('/') ? `${entry.path}/` : entry.path);
-      entry.resume();
-    });
-    parser.on('end', resolve);
-    parser.on('error', reject);
-    parser.end(archive);
+  await forEachTarGzEntry(archive, (entry) => {
+    names.push(listedName(entry));
   });
   return names;
 }
 
-/** Reads the text content of one entry (matched by exact path) from a tar.gz buffer, or null when absent. */
+/**
+ * Reads the text content of one entry (matched by exact path) from a tar.gz buffer, or null when absent.
+ * A leading byte order mark is kept, as the bytes are decoded without stripping it.
+ */
 export async function readTarGzEntry(archive: Buffer, entryName: string): Promise<string | null> {
   let content: string | null = null;
-  await new Promise<void>((resolve, reject) => {
-    const parser = new tar.Parser();
-    parser.on('entry', (entry) => {
-      if (entry.path !== entryName) {
-        entry.resume();
-        return;
-      }
-      const chunks: Buffer[] = [];
-      entry.on('data', (chunk: Buffer) => chunks.push(chunk));
-      entry.on('end', () => {
-        content = Buffer.concat(chunks).toString('utf8');
-      });
-    });
-    parser.on('end', resolve);
-    parser.on('error', reject);
-    parser.end(archive);
+  await forEachTarGzEntry(archive, async (entry) => {
+    if (entry.path !== entryName) {
+      return;
+    }
+    content = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await entry.bytes());
   });
   return content;
 }
