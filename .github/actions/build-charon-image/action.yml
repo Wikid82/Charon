@@ -59,7 +59,7 @@ runs:
       uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
     - name: Log in to GHCR (pull prebuilt toolchain image)
       if: inputs.builder-src != 'inline' && inputs.ghcr-token != ''
-      uses: step-security/docker-login-action@8c7b695d8738c5699a679ff5254baf0f19f20a94 # v4.6.0
+      uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
       with:
         registry: ghcr.io
         username: ${{ github.actor }}
