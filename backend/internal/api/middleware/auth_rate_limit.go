@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 
 	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/metrics"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/security"
@@ -40,6 +42,9 @@ const (
 	authThrottleWarnBurst    = 10
 	authThrottleWarnInterval = time.Minute
 )
+
+// authEvictionWarnMsg is logged once per episode when a sign-in limiter drops its oldest tracked clients.
+const authEvictionWarnMsg = "Login protection is tracking its maximum number of clients; the oldest are being dropped"
 
 // detectorWarnInterval is the minimum spacing of forwarded-header WARNs per scope.
 const detectorWarnInterval = 15 * time.Minute
@@ -126,25 +131,35 @@ type AuthRateLimiter struct {
 	trusted  security.TrustedProxyMatcher
 	warn     *ratelimit.WarnBudget
 	detector *forwardedHeaderDetector
+	// evictMu guards evictWarnedAt, the start of the last episode that logged an eviction WARN.
+	evictMu       sync.Mutex
+	evictWarnedAt time.Time
+	// evictLog receives the eviction WARN; tests replace it to capture the line.
+	evictLog *logrus.Entry
 }
 
 // NewAuthRateLimiter builds the throttle from cfg (normalized again here so
 // hand-built configs get secure defaults) and the effective trusted-proxy list.
 func NewAuthRateLimiter(cfg config.AuthRateLimitConfig, trustedProxies []string, opts ...AuthRateLimiterOption) (*AuthRateLimiter, error) {
 	cfg, _ = cfg.Normalize()
-	a := &AuthRateLimiter{cfg: cfg, now: time.Now, trusted: security.NewTrustedProxyMatcher(trustedProxies)}
+	a := &AuthRateLimiter{
+		cfg:      cfg,
+		now:      time.Now,
+		trusted:  security.NewTrustedProxyMatcher(trustedProxies),
+		evictLog: logger.Log(),
+	}
 	for _, opt := range opts {
 		opt(a)
 	}
 
 	var err error
-	if a.login, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now); err != nil {
+	if a.login, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now, a.evictionHook(AuthRateLimitLogin)); err != nil {
 		return nil, fmt.Errorf("create login throttle: %w", err)
 	}
-	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now); err != nil {
+	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now, a.evictionHook(AuthRateLimitSession)); err != nil {
 		return nil, fmt.Errorf("create session throttle: %w", err)
 	}
-	if a.account, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now); err != nil {
+	if a.account, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now, a.evictionHook(AuthRateLimitAccount)); err != nil {
 		return nil, fmt.Errorf("create account throttle: %w", err)
 	}
 	a.warn = ratelimit.NewWarnBudget(authThrottleWarnBurst, authThrottleWarnInterval, a.now)
@@ -152,9 +167,34 @@ func NewAuthRateLimiter(cfg config.AuthRateLimitConfig, trustedProxies []string,
 	return a, nil
 }
 
-func newClassLimiter(requests, windowSec int, now func() time.Time) (*ratelimit.KeyedLimiter, error) {
+func newClassLimiter(requests, windowSec int, now func() time.Time, onEvict func()) (*ratelimit.KeyedLimiter, error) {
 	r, b := ratelimit.PerWindow(requests, time.Duration(windowSec)*time.Second)
-	return ratelimit.NewKeyedLimiter(ratelimit.Config{Rate: r, Burst: b, Now: now})
+	return ratelimit.NewKeyedLimiter(ratelimit.Config{Rate: r, Burst: b, Now: now, OnEvict: onEvict})
+}
+
+// evictionHook returns the OnEvict callback for the class limiter.
+func (a *AuthRateLimiter) evictionHook(class AuthRateLimitClass) func() {
+	return func() { a.recordEviction(class) }
+}
+
+// recordEviction counts one client dropped from the class limiter at its tracking cap. It logs one WARN per
+// authThrottleWarnInterval episode, through the same budget as the denial WARNs.
+func (a *AuthRateLimiter) recordEviction(class AuthRateLimitClass) {
+	metrics.IncRateLimitEviction(string(class))
+
+	a.evictMu.Lock()
+	defer a.evictMu.Unlock()
+	now := a.now()
+	if !a.evictWarnedAt.IsZero() && now.Sub(a.evictWarnedAt) < authThrottleWarnInterval {
+		return
+	}
+	if ok, suppressed := a.warn.Take(); ok {
+		a.evictWarnedAt = now
+		a.evictLog.WithFields(map[string]any{
+			"class":      string(class),
+			"suppressed": suppressed,
+		}).Warn(authEvictionWarnMsg)
+	}
 }
 
 // Middleware throttles the /api/v1/auth group per route class. The detector
