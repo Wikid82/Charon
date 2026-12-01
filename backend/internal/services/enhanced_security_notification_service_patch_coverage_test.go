@@ -82,8 +82,6 @@ func TestEnhancedService_GetProviderAggregatedConfig_GotifyNoTokenExposure(t *te
 
 	// Lines 118-119: Should set GotifyURL but NOT expose token
 	assert.Equal(t, "https://gotify.example.com", config.GotifyURL)
-	// Token field should remain empty/default in response
-	assert.Empty(t, config.GotifyToken, "Gotify token must not be exposed in GET response")
 }
 
 // TestEnhancedService_UpdateSettings_FeatureFlagError covers lines 173-174
@@ -406,15 +404,14 @@ func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeKeepsStoredToken(t
 		NotifyWAFBlocks:     true,
 		NotifyACLDenies:     true,
 		NotifyRateLimitHits: false,
-		GotifyURL:           "https://gotify.example.com",
-		GotifyToken:         "new-token",
+		WebhookURL:          "https://example.com/webhook",
 	})
 	require.NoError(t, err)
 
 	var updated models.NotificationProvider
 	require.NoError(t, db.First(&updated, "id = ?", "managed-change").Error)
 	assert.True(t, updated.NotifySecurityACLDenies)
-	assert.Equal(t, "gotify", updated.Type)
+	assert.Equal(t, "webhook", updated.Type)
 	// The managed save writes no credential columns, so the stored value is unchanged.
 	assert.Equal(t, "old-token", updated.LegacyToken)
 }

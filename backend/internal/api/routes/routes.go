@@ -127,6 +127,27 @@ func sealStoredSecrets(ctx context.Context, db *gorm.DB, cipher crypto.Versioned
 	return err
 }
 
+// namedRestoreFixup is a data fix-up registered with the backup service under a name.
+type namedRestoreFixup struct {
+	name string
+	run  func(ctx context.Context, db *gorm.DB) error
+}
+
+// credentialRestoreFixups lists the fix-ups for stored credentials, in the order they run after a live restore.
+// A backup taken before the credentials were sealed, or with an enrollment copy, is corrected on restore.
+func credentialRestoreFixups(secrets crypto.VersionedCipher) []namedRestoreFixup {
+	return []namedRestoreFixup{
+		{name: "stored_secrets", run: func(ctx context.Context, db *gorm.DB) error { return sealStoredSecrets(ctx, db, secrets) }},
+		{name: "console_enrollment_key", run: clearConsoleEnrollmentKeys},
+	}
+}
+
+// attachMailService gives the settings and user handlers the one shared mail service.
+func attachMailService(mail *services.MailService, settings *handlers.SettingsHandler, users *handlers.UserHandler) {
+	settings.MailService = mail
+	users.MailService = mail
+}
+
 // clearConsoleEnrollmentKeys removes the enrollment key copies that earlier releases kept. It runs at start-up and as
 // a restore fix-up.
 func clearConsoleEnrollmentKeys(ctx context.Context, db *gorm.DB) error {
@@ -435,11 +456,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                 // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText) // a backup taken before the clean-up has its text cleared on restore
-	backupService.AddRestoreFixup("stored_secrets", func(ctx context.Context, db *gorm.DB) error {
-		return sealStoredSecrets(ctx, db, secrets) // a backup taken before the credentials were sealed is sealed on restore
-	})
-	backupService.AddRestoreFixup("console_enrollment_key", clearConsoleEnrollmentKeys) // a backup taken with a stored enrollment copy has it cleared on restore
-	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload)                // spec §3.7
+	for _, fixup := range credentialRestoreFixups(secrets) {
+		backupService.AddRestoreFixup(fixup.name, fixup.run)
+	}
+	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload) // spec §3.7
 	if gate != nil {
 		// Scheduled backups wait (not dropped) while an optimization is pending.
 		// Set before Start() so no cron tick can miss it.
@@ -540,7 +560,6 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
-	userHandler.MailService = mailService
 	userHandler.SetPasswordAttemptGuard(authRateLimiter)
 	setupCodeGuard, setupIssue, err := services.IssueStartupSetupCode(db, cfg.SetupToken)
 	if err != nil {
@@ -688,7 +707,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Settings - with CaddyManager and Cerberus for security settings reload
 		settingsHandler := handlers.NewSettingsHandlerWithDeps(db, caddyManager, cerb, securityService, dataRoot).
 			WithCrowdsecLifecycle(crowdsecHandler).WithBrowserOriginRefresher(browserOrigin).WithACLMode(cfg.Security.ACLMode)
-		settingsHandler.MailService = mailService
+		attachMailService(mailService, settingsHandler, userHandler)
 
 		// Settings reads load for every role; every mutation is admin-only
 		// (per-route guard here + belt-and-braces in-handler checks retained).

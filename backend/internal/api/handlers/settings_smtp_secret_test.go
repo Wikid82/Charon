@@ -12,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Wikid82/charon/backend/internal/api/handlers"
+	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
 )
 
 // postSettingsJSON sends body to the router and returns the recorder.
@@ -86,4 +89,32 @@ func TestSettingsHandler_UpdateSMTPConfig_UnreadableStoredPasswordAnswers500(t *
 	})
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "a masked resend cannot keep a password that no key opens")
+}
+
+// TestSettingsHandler_UpdateSMTPConfig_MaskedResendKeepsStoredPasswordUnderKey checks that a masked
+// password in a resend keeps the stored password when a key is configured: the answer is a success
+// and the stored password still opens to the same value.
+func TestSettingsHandler_UpdateSMTPConfig_MaskedResendKeepsStoredPasswordUnderKey(t *testing.T) {
+	db := setupSettingsTestDB(t)
+	key, err := crypto.GenerateNewKey()
+	require.NoError(t, err)
+	svc, err := crypto.NewEncryptionService(key)
+	require.NoError(t, err)
+	mail := services.NewMailService(db, services.WithMailSecretCipher(cryptotest.SingleKey(svc)))
+	require.NoError(t, mail.SaveSMTPConfig(&services.SMTPConfig{
+		Host: "smtp.example.test", Port: 587, FromAddress: "ops@example.test", Encryption: "starttls", Password: "smtp-secret",
+	}))
+	handler := handlers.NewSettingsHandler(db)
+	handler.MailService = mail
+	router := newAdminRouter()
+	router.POST("/settings/smtp", handler.UpdateSMTPConfig)
+
+	w := postSettingsJSON(t, router, http.MethodPost, "/settings/smtp", map[string]any{
+		"host": "smtp.example.test", "port": 587, "from_address": "ops@example.test", "password": "********", "encryption": "starttls",
+	})
+
+	require.Equal(t, http.StatusOK, w.Code)
+	config, err := mail.GetSMTPConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "smtp-secret", config.Password)
 }

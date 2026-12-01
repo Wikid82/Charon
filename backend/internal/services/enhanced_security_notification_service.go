@@ -49,7 +49,6 @@ type CompatibilitySettings struct {
 	DiscordWebhookURL        string `json:"discord_webhook_url,omitempty"`
 	SlackWebhookURL          string `json:"slack_webhook_url,omitempty"`
 	GotifyURL                string `json:"gotify_url,omitempty"`
-	GotifyToken              string `json:"-"` // Security: Never expose token in JSON (OWASP A02)
 }
 
 // MigrationMarker represents the migration state stored in settings table.
@@ -211,14 +210,10 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 		destCount++
 		destType = "slack"
 	}
-	// Blocker 4: Validate gotify requires BOTH url and token
-	if req.GotifyURL != "" || req.GotifyToken != "" {
-		destCount++
-		destType = "gotify"
-		// Reject incomplete gotify payload with 422 and no mutation
-		if req.GotifyURL == "" || req.GotifyToken == "" {
-			return fmt.Errorf("incomplete gotify configuration: both gotify_url and gotify_token are required")
-		}
+	// A gotify destination needs a token, and this request shape cannot carry one, so it is refused
+	// with no mutation.
+	if req.GotifyURL != "" {
+		return fmt.Errorf("incomplete gotify configuration: gotify_token cannot be supplied with this request")
 	}
 
 	if destCount > 1 {

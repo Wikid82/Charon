@@ -404,58 +404,17 @@ func TestUpdateManagedProviders_RejectsMultipleDestinations(t *testing.T) {
 	assert.Contains(t, err.Error(), "ambiguous destination")
 }
 
-func TestUpdateManagedProviders_GotifyValidation_RequiresBothURLAndToken(t *testing.T) {
+func TestUpdateManagedProviders_GotifyDestinationIsRefused(t *testing.T) {
 	db := setupEnhancedServiceDB(t)
 	service := NewEnhancedSecurityNotificationService(db)
 
-	testCases := []struct {
-		name        string
-		gotifyURL   string
-		gotifyToken string
-		expectError bool
-	}{
-		{
-			name:        "both_present",
-			gotifyURL:   "https://gotify.example.com",
-			gotifyToken: "token123",
-			expectError: false,
-		},
-		{
-			name:        "only_url",
-			gotifyURL:   "https://gotify.example.com",
-			gotifyToken: "",
-			expectError: true,
-		},
-		{
-			name:        "only_token",
-			gotifyURL:   "",
-			gotifyToken: "token123",
-			expectError: true,
-		},
-		{
-			name:        "both_empty",
-			gotifyURL:   "",
-			gotifyToken: "",
-			expectError: false, // No gotify config = valid
-		},
-	}
+	err := service.updateManagedProviders(&models.NotificationConfig{GotifyURL: "https://gotify.example.com"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "incomplete gotify configuration")
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := &models.NotificationConfig{
-				GotifyURL:   tc.gotifyURL,
-				GotifyToken: tc.gotifyToken,
-			}
-
-			err := service.updateManagedProviders(req)
-			if tc.expectError {
-				assert.Error(t, err)
-				assert.Contains(t, err.Error(), "incomplete gotify configuration")
-			} else {
-				assert.NoError(t, err)
-			}
-		})
-	}
+	var count int64
+	require.NoError(t, db.Model(&models.NotificationProvider{}).Count(&count).Error)
+	assert.Equal(t, int64(0), count, "a refused request mutates nothing")
 }
 
 func TestUpdateManagedProviders_Idempotency_NoUpdateIfNoChange(t *testing.T) {
