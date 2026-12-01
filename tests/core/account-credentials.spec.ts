@@ -20,45 +20,28 @@
  * @see backend/internal/api/handlers/user_handler.go
  */
 
-import { randomInt, randomUUID } from 'crypto';
-import {
-  request as playwrightRequest,
-  type APIRequestContext,
-  type APIResponse,
-} from '@playwright/test';
+import { randomUUID } from 'crypto';
+import { type APIRequestContext, type APIResponse } from '@playwright/test';
 import { test, expect, TEST_PASSWORD } from '../fixtures/auth-fixtures';
-import { STORAGE_STATE } from '../constants';
 import type { TestDataManager } from '../utils/TestDataManager';
 import { sendLoginHonoringThrottle } from '../utils/login-throttle';
+import {
+  adminContext,
+  anonymousContext,
+  floodUntilThrottled,
+  isolatedClientIp,
+  requireIsolatableStack,
+} from '../utils/isolated-client';
 
 const LOGIN_PATH = '/api/v1/auth/login';
+const USER_PATH_PREFIX = '/api/v1/users';
 const GENERIC_SIGN_IN_ERROR = 'invalid credentials';
+const GENERIC_THROTTLE_ERROR = 'Too many requests. Please wait before trying again.';
 const FAILED_ATTEMPTS_BEFORE_LOCK = 5;
+const PASSWORD_CHECK_ATTEMPT_CAP = 2000;
+const PASSWORD_CHECK_BATCH_SIZE = 25;
 const WRONG_PASSWORD = 'WrongPassword123!';
 const NEW_PASSWORD = 'BrandNewPass456!';
-
-/** A random address in 198.18.0.0/15 (benchmarking range) so each test gets its own bucket. */
-function isolatedClientIp(): string {
-  return `198.${randomInt(18, 20)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
-}
-
-/** A request context with no session that presents the given forwarded client address. */
-async function anonymousContext(baseURL: string, clientIp: string): Promise<APIRequestContext> {
-  return playwrightRequest.newContext({
-    baseURL,
-    storageState: { cookies: [], origins: [] },
-    extraHTTPHeaders: { Accept: 'application/json', 'X-Forwarded-For': clientIp },
-  });
-}
-
-/** A request context carrying the shared admin session, used only to manage dedicated test users. */
-async function adminContext(baseURL: string, clientIp: string): Promise<APIRequestContext> {
-  return playwrightRequest.newContext({
-    baseURL,
-    storageState: STORAGE_STATE,
-    extraHTTPHeaders: { Accept: 'application/json', 'X-Forwarded-For': clientIp },
-  });
-}
 
 function signIn(ctx: APIRequestContext, email: string, password: string): Promise<APIResponse> {
   return sendLoginHonoringThrottle(() => ctx.post(LOGIN_PATH, { data: { email, password } }));
@@ -291,6 +274,67 @@ test.describe('Account credentials', () => {
         });
       } finally {
         await Promise.all([caller.dispose(), otherSession.dispose(), anonymous.dispose()]);
+      }
+    });
+  });
+
+  test.describe('Per-account password check budget (API)', () => {
+    test('a wrong current password is throttled per account across client addresses', async ({
+      baseURL,
+      testData,
+    }) => {
+      test.setTimeout(120_000);
+      await requireIsolatableStack(baseURL!);
+      const user = await createDedicatedUser(testData, 'account-budget');
+      const otherUser = await createDedicatedUser(testData, 'account-other');
+      const session = await signedInContext(baseURL!, isolatedClientIp(), user.email, TEST_PASSWORD);
+      const otherSession = await signedInContext(baseURL!, isolatedClientIp(), otherUser.email, TEST_PASSWORD);
+
+      /** Re-check the account's password with a wrong current password from the given client address. */
+      const attemptWrongCurrentPassword = (ctx: APIRequestContext, clientIp: string, userId: string) =>
+        ctx.put(`${USER_PATH_PREFIX}/${userId}`, {
+          data: { password: NEW_PASSWORD, current_password: WRONG_PASSWORD },
+          headers: { 'X-Forwarded-For': clientIp },
+        });
+
+      try {
+        const { statuses, throttled } = await test.step('Rotate client addresses while re-checking the password', () =>
+          floodUntilThrottled(
+            () => attemptWrongCurrentPassword(session, isolatedClientIp(), user.id),
+            PASSWORD_CHECK_ATTEMPT_CAP,
+            PASSWORD_CHECK_BATCH_SIZE
+          )
+        );
+
+        await test.step('Every check before the throttle is a normal rejection', () => {
+          expect(throttled, `no 429 within ${PASSWORD_CHECK_ATTEMPT_CAP} checks`).not.toBeNull();
+          expect(statuses.filter((status) => status !== 429).every((status) => status === 401)).toBe(true);
+        });
+
+        await test.step('The throttled response carries Retry-After and a generic body', async () => {
+          const retryAfter = throttled!.headers()['retry-after'];
+          expect(retryAfter).toMatch(/^\d+$/);
+          expect(Number(retryAfter)).toBeGreaterThanOrEqual(1);
+          expect(JSON.parse(await throttled!.text())).toEqual({ error: GENERIC_THROTTLE_ERROR });
+        });
+
+        await test.step('Fresh client addresses are refused too while the account is throttled', async () => {
+          // A burst, not a single request: the budget refills during the run, so one request can
+          // land on a freshly refilled token. The burst still shows the account budget is shared.
+          const burst = await Promise.all(
+            Array.from({ length: PASSWORD_CHECK_BATCH_SIZE }, () =>
+              attemptWrongCurrentPassword(session, isolatedClientIp(), user.id)
+            )
+          );
+          expect(burst.map((response) => response.status())).toContain(429);
+        });
+
+        await test.step('Another account is not affected by that budget', async () => {
+          const response = await attemptWrongCurrentPassword(otherSession, isolatedClientIp(), otherUser.id);
+          expect(response.status()).toBe(401);
+        });
+      } finally {
+        await Promise.all([session.dispose(), otherSession.dispose()]);
       }
     });
   });

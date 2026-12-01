@@ -18,110 +18,31 @@
  * @see docs/features/login-protection.md
  */
 
-import { randomInt, randomUUID } from 'crypto';
-import {
-  request as playwrightRequest,
-  type APIRequestContext,
-  type APIResponse,
-} from '@playwright/test';
+import { randomUUID } from 'crypto';
+import { type APIRequestContext, type APIResponse } from '@playwright/test';
 import { test, expect } from '../fixtures/auth-fixtures';
-import { STORAGE_STATE } from '../constants';
+import {
+  LOGIN_PROTECTION_PATH,
+  type ExhaustResult,
+  type LoginProtectionStatus,
+  type UntrustedForwardedRecord,
+  adminContext,
+  anonymousContext,
+  floodUntilThrottled,
+  isolatedClientIp,
+  requireIsolatableStack,
+} from '../utils/isolated-client';
 
 const LOGIN_PATH = '/api/v1/auth/login';
-const LOGIN_PROTECTION_PATH = '/api/v1/security/login-protection';
 const INVITE_VALIDATE_PATH = '/api/v1/invite/validate';
 const GENERIC_THROTTLE_ERROR = 'Too many requests. Please wait before trying again.';
-const LOGIN_BATCH_SIZE = 25;
 const LOGIN_ATTEMPT_CAP = 2000;
-const INVITE_VALIDATE_ATTEMPT_CAP = 500;
-const PLAYWRIGHT_COMPOSE_FILES =
-  '.docker/compose/docker-compose.playwright-local.yml / docker-compose.playwright-ci.yml';
-
-/** Shape of GET /api/v1/security/login-protection. */
-interface LoginProtectionStatus {
-  enabled: boolean;
-  login: { requests: number; window_seconds: number };
-  session: { requests: number; window_seconds: number };
-  trusted_proxy_count: number;
-  caller_client_key: string;
-  caller_client_scope: string;
-  untrusted_forwarded_headers: {
-    local: UntrustedForwardedRecord;
-    public: UntrustedForwardedRecord;
-  };
-}
-
-interface UntrustedForwardedRecord {
-  count: number;
-  last_seen: string | null;
-  last_peer: string;
-  last_peer_scope: string;
-}
-
-interface ExhaustResult {
-  /** Statuses of every response received before (and including) the first 429. */
-  statuses: number[];
-  /** The first 429 response, or null if the cap was reached without one. */
-  throttled: APIResponse | null;
-}
-
-/**
- * A random address in 198.18.0.0/15 (RFC 2544 benchmarking range), so each
- * test gets its own throttle bucket that no real client can share.
- */
-function isolatedClientIp(): string {
-  return `198.${randomInt(18, 20)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
-}
-
-/** A request context with no session, optionally presenting a forwarded client address. */
-async function anonymousContext(baseURL: string, clientIp?: string): Promise<APIRequestContext> {
-  return playwrightRequest.newContext({
-    baseURL,
-    storageState: { cookies: [], origins: [] },
-    extraHTTPHeaders: {
-      Accept: 'application/json',
-      ...(clientIp ? { 'X-Forwarded-For': clientIp } : {}),
-    },
-  });
-}
-
-/** A request context carrying the admin session cookie from auth.setup.ts, optionally with a forwarded address. */
-async function adminContext(baseURL: string, clientIp?: string): Promise<APIRequestContext> {
-  return playwrightRequest.newContext({
-    baseURL,
-    storageState: STORAGE_STATE,
-    extraHTTPHeaders: {
-      Accept: 'application/json',
-      ...(clientIp ? { 'X-Forwarded-For': clientIp } : {}),
-    },
-  });
-}
 
 /** POST a sign-in for a unique account that does not exist, so no real account is touched. */
 function postProbeLogin(ctx: APIRequestContext): Promise<APIResponse> {
   return ctx.post(LOGIN_PATH, {
     data: { email: `probe-${randomUUID()}@test.local`, password: 'not-a-real-password' },
   });
-}
-
-/**
- * Send concurrent batches of requests until the first 429, capped at `cap`
- * attempts.
- */
-async function floodUntilThrottled(
-  send: () => Promise<APIResponse>,
-  cap: number
-): Promise<ExhaustResult> {
-  const statuses: number[] = [];
-  for (let sent = 0; sent < cap; sent += LOGIN_BATCH_SIZE) {
-    const batch = await Promise.all(Array.from({ length: LOGIN_BATCH_SIZE }, () => send()));
-    const throttled = batch.find((response) => response.status() === 429) ?? null;
-    statuses.push(...batch.map((response) => response.status()));
-    if (throttled) {
-      return { statuses, throttled };
-    }
-  }
-  return { statuses, throttled: null };
 }
 
 /** Send probe sign-ins until the first 429, capped at LOGIN_ATTEMPT_CAP attempts. */
@@ -132,33 +53,6 @@ function exhaustLoginBudget(ctx: APIRequestContext): Promise<ExhaustResult> {
 /** GET the invite validation endpoint for a random token that matches no invite. */
 function getProbeInviteValidation(ctx: APIRequestContext): Promise<APIResponse> {
   return ctx.get(INVITE_VALIDATE_PATH, { params: { token: randomUUID() } });
-}
-
-/**
- * Effectiveness probe: skip unless the stack under test has login protection
- * on, a fast enough refill for E2E, and honors X-Forwarded-For end to end.
- */
-async function requireIsolatableStack(baseURL: string): Promise<void> {
-  const probeIp = isolatedClientIp();
-  const ctx = await adminContext(baseURL, probeIp);
-  try {
-    const response = await ctx.get(LOGIN_PROTECTION_PATH);
-    const status = response.ok() ? ((await response.json()) as LoginProtectionStatus) : null;
-    const isolatable =
-      status !== null &&
-      status.enabled &&
-      status.login.window_seconds > 0 &&
-      status.login.requests / status.login.window_seconds >= 1 &&
-      status.caller_client_key === probeIp;
-
-    test.skip(
-      !isolatable,
-      `Login protection is not isolatable on this stack (GET ${LOGIN_PROTECTION_PATH} → ` +
-        `${response.status()}). Configure the E2E auth budgets and trusted proxies in ${PLAYWRIGHT_COMPOSE_FILES}.`
-    );
-  } finally {
-    await ctx.dispose();
-  }
 }
 
 /** A login-protection payload for stubbing the admin card. */
@@ -256,21 +150,20 @@ test.describe('Authentication rate limiting', () => {
   });
 
   test.describe('Invite validation throttle (API)', () => {
-    test.beforeEach(async ({ baseURL }) => {
-      await requireIsolatableStack(baseURL!);
-    });
-
-    test.fixme('throttles a client that floods the invite validation endpoint', async ({ baseURL }) => {
+    test('throttles a client that floods the invite validation endpoint', async ({ baseURL }) => {
+      const status = await requireIsolatableStack(baseURL!);
+      // Twice the session budget: the flood must outlast it even with refill during the run.
+      const attemptCap = status.session.requests * 2;
       const ipA = isolatedClientIp();
       const ctx = await anonymousContext(baseURL!, ipA);
       const signIn = await anonymousContext(baseURL!, ipA);
       try {
         const { statuses, throttled } = await test.step('Flood the invite validation endpoint', () =>
-          floodUntilThrottled(() => getProbeInviteValidation(ctx), INVITE_VALIDATE_ATTEMPT_CAP)
+          floodUntilThrottled(() => getProbeInviteValidation(ctx), attemptCap)
         );
 
         await test.step('Every answer before the throttle is a normal not-found', async () => {
-          expect(throttled, `no 429 within ${INVITE_VALIDATE_ATTEMPT_CAP} requests`).not.toBeNull();
+          expect(throttled, `no 429 within ${attemptCap} requests`).not.toBeNull();
           expect(statuses.filter((status) => status !== 429).every((status) => status === 404)).toBe(true);
         });
 

@@ -32,7 +32,7 @@ test.describe('Security Enforcement API', () => {
     }
   }
 
-  test.fixme('session token in the query string alone is not accepted', async () => {
+  test('session token in the query string alone is not accepted', async () => {
     const sessionToken = await test.step('Read the shared admin session token', readAdminSessionToken);
 
     await test.step('A request that carries the token only in the query string is refused', async () => {
