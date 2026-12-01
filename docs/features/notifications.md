@@ -50,6 +50,14 @@ JSON templates give you complete control over notification formatting, allowing 
 - **Optimize visibility**: Structure messages for better readability
 - **Integrate seamlessly**: Match your team's existing notification styles
 
+## Keeping Your Tokens and Passwords Safe
+
+Notification provider tokens, the mail server password and Web Push subscription secrets are locked with your encryption key when `CHARON_ENCRYPTION_KEY` is set. To learn how to set and change that key, see [Encryption Key Rotation](key-rotation.md).
+
+Without that key, these values keep working exactly as you entered them. Charon writes one warning to its log at each start, with the number of values stored that way. Set the key and restart Charon to lock them.
+
+After going back to an older version of Charon, enter notification provider tokens and the mail server password again, and have each device subscribe to Web Push again.
+
 ## Configuration
 
 ### Basic Setup

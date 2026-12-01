@@ -56,7 +56,7 @@ Need to secure `*.example.com` with a single certificate? Charon now supports DN
 
 Charon checks the addresses you enter for DNS providers and refuses ones that point back at the Charon host itself or at cloud-internal addresses.
 
-Your credentials are stored securely with encryption and key rotation, which you start yourself from the Encryption page. External DNS provider plugins can be limited to a signature list you set, and they run from a verified private copy. More providers are on the roadmap — see the [DNS Providers Guide](guides/dns-providers.md) for details.
+Your credentials are stored securely with encryption, including notification and mail server credentials once you set an encryption key. Key rotation is something you start yourself from the Encryption page. External DNS provider plugins can be limited to a signature list you set, and they run from a verified private copy. More providers are on the roadmap — see the [DNS Providers Guide](guides/dns-providers.md) for details.
 
 → [Learn More](features/dns-challenge.md)
 
@@ -76,7 +76,7 @@ Curious what's actually protecting your server, and why? From automatic HTTPS an
 
 ### 🚦 Login Protection
 
-Charon slows down repeated sign-in attempts automatically, so password guessing gets nowhere. It's on by default with nothing to set up, and administrators can check its status on the Security page.
+Charon slows down repeated sign-in attempts automatically, so trying lots of passwords gets nowhere. It also counts password checks made while signed in against each account, not just each device. It's on by default with nothing to set up, and administrators can check its status on the Security page.
 
 → [Learn More](features/login-protection.md) · [Trusted Proxies](configuration/trusted-proxies.md)
 

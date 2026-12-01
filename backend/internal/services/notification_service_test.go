@@ -1276,11 +1276,11 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration(t *testing.T) {
 			Enabled: true,
 		},
 		{
-			Name:    "Pushover Provider",
-			Type:    "pushover",
-			Token:   "pushover-api-token",
-			URL:     "pushover-user-key",
-			Enabled: true,
+			Name:        "Pushover Provider",
+			Type:        "pushover",
+			LegacyToken: "pushover-api-token",
+			URL:         "pushover-user-key",
+			Enabled:     true,
 		},
 	}
 
@@ -1640,24 +1640,24 @@ func TestUpdateProvider_GotifyKeepsExistingToken(t *testing.T) {
 	svc := NewNotificationService(db, nil)
 
 	existing := models.NotificationProvider{
-		ID:    "prov-gotify-token",
-		Type:  "gotify",
-		Name:  "My Gotify",
-		URL:   "https://gotify.example.com",
-		Token: "original-secret-token",
+		ID:          "prov-gotify-token",
+		Type:        "gotify",
+		Name:        "My Gotify",
+		URL:         "https://gotify.example.com",
+		LegacyToken: "original-secret-token",
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
 	update := models.NotificationProvider{
-		ID:    "prov-gotify-token",
-		Type:  "gotify",
-		Name:  "My Gotify Updated",
-		URL:   "https://gotify.example.com",
-		Token: "",
+		ID:          "prov-gotify-token",
+		Type:        "gotify",
+		Name:        "My Gotify Updated",
+		URL:         "https://gotify.example.com",
+		LegacyToken: "",
 	}
 	err := svc.UpdateProvider(&update)
 	require.NoError(t, err)
-	assert.Equal(t, "original-secret-token", update.Token)
+	assert.Equal(t, "original-secret-token", update.LegacyToken)
 }
 
 func TestGetFeatureFlagValue_FoundSetting(t *testing.T) {
@@ -1957,10 +1957,10 @@ func TestNotificationService_TestProvider_TelegramUsesNotifyPath(t *testing.T) {
 	svc := NewNotificationService(db, nil, WithNotifyTransportWrapper(wrapper))
 
 	provider := models.NotificationProvider{ //nolint:gosec // G101: test credential
-		Type:     "telegram",
-		URL:      "123456789",
-		Token:    "fake-bot-token",
-		Template: "minimal",
+		Type:        "telegram",
+		URL:         "123456789",
+		LegacyToken: "fake-bot-token",
+		Template:    "minimal",
 	}
 
 	err := svc.TestProvider(provider)
@@ -2076,7 +2076,7 @@ func TestNotificationService_CreateProvider_Slack(t *testing.T) {
 
 	var saved models.NotificationProvider
 	require.NoError(t, db.Where("id = ?", provider.ID).First(&saved).Error)
-	assert.Equal(t, "https://hooks.slack.com/services/T00000/B00000/xxxx", saved.Token)
+	assert.Equal(t, "https://hooks.slack.com/services/T00000/B00000/xxxx", saved.LegacyToken)
 	assert.Equal(t, "#alerts", saved.URL)
 	assert.Equal(t, "slack", saved.Type)
 }
@@ -2104,24 +2104,24 @@ func TestNotificationService_UpdateProvider_Slack_PreservesToken(t *testing.T) {
 	svc := NewNotificationService(db, nil)
 
 	existing := models.NotificationProvider{ //nolint:gosec // G101: test credential
-		ID:    "prov-slack-token",
-		Type:  "slack",
-		Name:  "Slack Alerts",
-		URL:   "#alerts",
-		Token: "https://hooks.slack.com/services/T00000/B00000/xxxx",
+		ID:          "prov-slack-token",
+		Type:        "slack",
+		Name:        "Slack Alerts",
+		URL:         "#alerts",
+		LegacyToken: "https://hooks.slack.com/services/T00000/B00000/xxxx",
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
 	update := models.NotificationProvider{
-		ID:    "prov-slack-token",
-		Type:  "slack",
-		Name:  "Slack Alerts Updated",
-		URL:   "#general",
-		Token: "",
+		ID:          "prov-slack-token",
+		Type:        "slack",
+		Name:        "Slack Alerts Updated",
+		URL:         "#general",
+		LegacyToken: "",
 	}
 	err := svc.UpdateProvider(&update)
 	require.NoError(t, err)
-	assert.Equal(t, "https://hooks.slack.com/services/T00000/B00000/xxxx", update.Token)
+	assert.Equal(t, "https://hooks.slack.com/services/T00000/B00000/xxxx", update.LegacyToken)
 }
 
 // TestNotificationService_TestProvider_Slack verifies TestProvider dispatch
@@ -2140,10 +2140,10 @@ func TestNotificationService_TestProvider_Slack(t *testing.T) {
 	svc := NewNotificationService(db, nil, WithNotifyTransportWrapper(wrapper))
 
 	provider := models.NotificationProvider{ //nolint:gosec // G101: test credential
-		Type:     "slack",
-		URL:      "#test",
-		Token:    "https://hooks.slack.com/services/T000/B000/xxxxxxxxxxxxxxxxxxxxxxxx",
-		Template: "minimal",
+		Type:        "slack",
+		URL:         "#test",
+		LegacyToken: "https://hooks.slack.com/services/T000/B000/xxxxxxxxxxxxxxxxxxxxxxxx",
+		Template:    "minimal",
 	}
 
 	err := svc.TestProvider(provider)
@@ -2222,8 +2222,7 @@ func TestNotificationService_Slack_TokenNotExposedInList(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, providers, 1)
 
-	providers[0].HasToken = providers[0].Token != ""
-	providers[0].Token = ""
+	providers[0].HasToken = providers[0].HasStoredToken()
 	assert.True(t, providers[0].HasToken)
 	assert.Empty(t, providers[0].Token)
 }
@@ -2278,11 +2277,11 @@ func TestUpdateProvider_Slack_InvalidNewTokenRejected(t *testing.T) {
 	svc := NewNotificationService(db, nil)
 
 	existing := models.NotificationProvider{ //nolint:gosec // G101: test credential
-		ID:    "prov-slack-update-invalid",
-		Type:  "slack",
-		Name:  "Slack Alerts",
-		URL:   "#alerts",
-		Token: "https://hooks.slack.com/services/T00000/B00000/xxxx",
+		ID:          "prov-slack-update-invalid",
+		Type:        "slack",
+		Name:        "Slack Alerts",
+		URL:         "#alerts",
+		LegacyToken: "https://hooks.slack.com/services/T00000/B00000/xxxx",
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
@@ -2303,21 +2302,21 @@ func TestUpdateProvider_Slack_UnchangedTokenSkipsValidation(t *testing.T) {
 	svc := NewNotificationService(db, nil)
 
 	existing := models.NotificationProvider{ //nolint:gosec // G101: test credential
-		ID:    "prov-slack-update-unchanged",
-		Type:  "slack",
-		Name:  "Slack Alerts",
-		URL:   "#alerts",
-		Token: "https://hooks.slack.com/services/T00000/B00000/xxxx",
+		ID:          "prov-slack-update-unchanged",
+		Type:        "slack",
+		Name:        "Slack Alerts",
+		URL:         "#alerts",
+		LegacyToken: "https://hooks.slack.com/services/T00000/B00000/xxxx",
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
 	// Submitting empty token causes fallback to existing — should not re-validate
 	update := models.NotificationProvider{
-		ID:    "prov-slack-update-unchanged",
-		Type:  "slack",
-		Name:  "Slack Alerts Renamed",
-		URL:   "#general",
-		Token: "",
+		ID:          "prov-slack-update-unchanged",
+		Type:        "slack",
+		Name:        "Slack Alerts Renamed",
+		URL:         "#general",
+		LegacyToken: "",
 	}
 	err := svc.UpdateProvider(&update)
 	require.NoError(t, err)
@@ -2365,10 +2364,10 @@ func TestNotificationService_TestProvider_PushoverUsesNotifyPath(t *testing.T) {
 	svc := NewNotificationService(db, nil, WithNotifyTransportWrapper(wrapper))
 
 	provider := models.NotificationProvider{
-		Type:     "pushover",
-		Token:    "app-token-abc",
-		URL:      "user-key-xyz",
-		Template: "minimal",
+		Type:        "pushover",
+		LegacyToken: "app-token-abc",
+		URL:         "user-key-xyz",
+		Template:    "minimal",
 	}
 
 	err := svc.TestProvider(provider)
@@ -2444,10 +2443,10 @@ func TestNotificationService_TestProvider_NtfyUsesNotifyPath(t *testing.T) {
 	svc := NewNotificationService(db, nil)
 
 	provider := models.NotificationProvider{
-		Type:     "ntfy",
-		URL:      server.URL,
-		Token:    "ntfy-token",
-		Template: "minimal",
+		Type:        "ntfy",
+		URL:         server.URL,
+		LegacyToken: "ntfy-token",
+		Template:    "minimal",
 	}
 
 	err := svc.TestProvider(provider)

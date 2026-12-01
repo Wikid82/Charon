@@ -269,7 +269,7 @@ func TestRequireRole_MissingRoleInContext(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
-func TestAuthMiddleware_QueryParamFallback(t *testing.T) {
+func TestAuthMiddleware_QueryStringTokenNotAccepted(t *testing.T) {
 	authService, db := setupAuthServiceWithDB(t)
 	user, err := registerTestUser(db, "test@example.com", "Test User")
 	require.NoError(t, err)
@@ -279,22 +279,47 @@ func TestAuthMiddleware_QueryParamFallback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(AuthMiddleware(authService))
+	r.GET("/test", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	req, err := http.NewRequest("GET", "/test?token="+token, http.NoBody)
+	require.NoError(t, err)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestAuthMiddleware_HeaderUsedWhenQueryStringTokenAlsoPresent(t *testing.T) {
+	authService, db := setupAuthServiceWithDB(t)
+	headerUser, err := registerTestUser(db, "header@example.com", "Header User")
+	require.NoError(t, err)
+	headerToken, err := authService.GenerateToken(headerUser)
+	require.NoError(t, err)
+
+	queryUser, err := registerTestUser(db, "query-string@example.com", "Query String User")
+	require.NoError(t, err)
+	queryToken, err := authService.GenerateToken(queryUser)
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(AuthMiddleware(authService))
 	r.GET("/test", func(c *gin.Context) {
 		userID, _ := c.Get("userID")
-		assert.Equal(t, user.ID, userID)
+		assert.Equal(t, headerUser.ID, userID)
 		c.Status(http.StatusOK)
 	})
 
-	// Test that query param auth still works (deprecated fallback)
-	req, err := http.NewRequest("GET", "/test?token="+token, http.NoBody)
+	req, err := http.NewRequest("GET", "/test?token="+queryToken, http.NoBody)
 	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+headerToken)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestAuthMiddleware_PrefersCookieOverQueryParam(t *testing.T) {
+func TestAuthMiddleware_CookieUsedWhenQueryStringTokenAlsoPresent(t *testing.T) {
 	authService, db := setupAuthServiceWithDB(t)
 
 	// Create two different users

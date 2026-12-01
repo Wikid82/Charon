@@ -209,7 +209,7 @@ jobs:
           fi
 
           MANIFEST_TAGS=""
-          if tar -tf charon-pr-image.tar | grep -qx "manifest.json"; then
+          if tar -tf charon-pr-image.tar manifest.json >/dev/null 2>&1; then
             MANIFEST_TAGS=$(tar -xOf charon-pr-image.tar manifest.json 2>/dev/null | jq -r '.[]?.RepoTags[]?' 2>/dev/null | sed '/^$/d' || true)
           else
             echo "⚠️ manifest.json not found in artifact tar; will try docker-load-image-id fallback"
@@ -345,7 +345,7 @@ jobs:
           format: 'sarif'
           output: 'trivy-binary-results.sarif'
           severity: 'CRITICAL,HIGH,MEDIUM'
-          version: 'v0.76.2'
+          version: 'v0.77.0'
           trivyignores: ${{ github.event_name == 'pull_request' && steps.base-policy.outputs.trivyignores || '.trivyignore' }}
           trivy-config: ${{ github.event_name == 'pull_request' && steps.base-policy.outputs.trivy_config || 'trivy.yaml' }}
         continue-on-error: true
@@ -379,7 +379,7 @@ jobs:
           format: 'table'
           severity: 'CRITICAL,HIGH'
           exit-code: '1'
-          version: 'v0.76.2'
+          version: 'v0.77.0'
           trivyignores: ${{ github.event_name == 'pull_request' && steps.base-policy.outputs.trivyignores || '.trivyignore' }}
           trivy-config: ${{ github.event_name == 'pull_request' && steps.base-policy.outputs.trivy_config || 'trivy.yaml' }}
 

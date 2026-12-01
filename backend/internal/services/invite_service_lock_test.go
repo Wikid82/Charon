@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // installWriteBlocker makes every UPDATE on users fail, so writes fail after reads succeed.
@@ -34,7 +35,7 @@ func TestInviteService_AcceptRechecksExpiryInsideLock(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Empty(t, stored.PasswordHash)
-	assert.Equal(t, "tok-clock", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-clock"), stored.InviteTokenHash)
 }
 
 func TestInviteService_AcceptRefusesTokenReplacedBeforeLock(t *testing.T) {
@@ -43,7 +44,7 @@ func TestInviteService_AcceptRefusesTokenReplacedBeforeLock(t *testing.T) {
 	invitee := seedPendingInvite(t, db, "replaced@example.com", "tok-old")
 
 	svc.beforeLock = func() {
-		require.NoError(t, db.Model(&models.User{}).Where("id = ?", invitee.ID).Update("invite_token", "tok-new").Error)
+		require.NoError(t, db.Model(&models.User{}).Where("id = ?", invitee.ID).Update("invite_token_hash", util.HashInviteToken("tok-new")).Error)
 	}
 
 	_, err := svc.Accept("tok-old", "Replaced", "replaced-password", "")
@@ -65,7 +66,7 @@ func TestInviteService_AcceptRefusesPasswordSetBeforeLock(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Equal(t, "admin-set-hash", stored.PasswordHash)
-	assert.Equal(t, "tok-claimed", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-claimed"), stored.InviteTokenHash)
 	assert.Equal(t, models.InviteStatusPending, stored.InviteStatus)
 }
 
@@ -82,7 +83,7 @@ func TestInviteService_AcceptReportsWriteFailureInsideLock(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrInviteNotFound)
 
 	stored := reloadInviteUser(t, db, invitee.ID)
-	assert.Equal(t, "tok-blocked", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-blocked"), stored.InviteTokenHash)
 	assert.Empty(t, stored.PasswordHash)
 }
 
@@ -155,7 +156,7 @@ func TestConsumeInviteRefusesStaleRow(t *testing.T) {
 		{
 			name: "token changed",
 			mutate: func(t *testing.T, db *gorm.DB, id uint) {
-				require.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Update("invite_token", "tok-moved").Error)
+				require.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Update("invite_token_hash", util.HashInviteToken("tok-moved")).Error)
 			},
 		},
 		{
@@ -188,7 +189,7 @@ func TestConsumeInviteRefusesStaleRow(t *testing.T) {
 			assert.ErrorIs(t, err, ErrInviteClosed)
 
 			after := reloadInviteUser(t, db, invitee.ID)
-			assert.Equal(t, before.InviteToken, after.InviteToken)
+			assert.Equal(t, before.InviteTokenHash, after.InviteTokenHash)
 			assert.Equal(t, before.InviteStatus, after.InviteStatus)
 			assert.Equal(t, before.PasswordHash, after.PasswordHash)
 			assert.Equal(t, before.Name, after.Name)
@@ -219,7 +220,7 @@ func TestApplyPasswordChange_ClosesPendingInviteOnly(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Equal(t, "new-hash", stored.PasswordHash)
-	assert.Empty(t, stored.InviteToken)
+	assert.Empty(t, stored.InviteTokenHash)
 	assert.Nil(t, stored.InviteExpires)
 	assert.Empty(t, stored.InviteStatus)
 	assert.True(t, stored.Enabled, "the password change must leave enabled as it was")
@@ -236,7 +237,7 @@ func TestApplyPasswordChange_LeavesOtherInviteStatusAlone(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, accepted.ID)
 	assert.Equal(t, models.InviteStatusAccepted, stored.InviteStatus)
-	assert.Equal(t, "tok-accepted-apply", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-accepted-apply"), stored.InviteTokenHash)
 }
 
 func TestInviteService_ExpiredMarkSkipsAccountWithPassword(t *testing.T) {

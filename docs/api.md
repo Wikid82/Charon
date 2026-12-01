@@ -21,6 +21,8 @@ Sign in with `POST /api/v1/auth/login`. Charon sets an `auth_token` session cook
 Authorization: Bearer <token>
 ```
 
+Charon reads the session token only from the `Authorization` header or the `auth_token` cookie. A token placed in the address (`?token=...`) is ignored, so a request that carries only that token gets `401 Unauthorized`. Browser connections, including the live log stream, use the cookie.
+
 Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session. Some routes additionally require the `admin` role.
 
 `GET /auth/verify` is the check Caddy calls for forward auth. It is reachable without the normal session middleware, but it checks the caller's session itself (401 when not signed in). It also needs a recognizable forwarded host (`X-Forwarded-Host`, or `X-Original-Host` when that is absent) and returns 403 when the host is missing, malformed, or not one of your proxy hosts. Hosts are matched exactly, ignoring upper/lower case and port numbers. A stored wildcard such as `*.example.com` covers exactly one extra label (`app.example.com`, but not `a.b.example.com`).
@@ -79,9 +81,12 @@ charon_crowdsec_blocked_total
 charon_url_validation_total
 charon_ssrf_blocks_total
 charon_url_test_duration_seconds
+charon_ratelimit_evictions_total
 ```
 
 The `*_blocked_total` counters count requests blocked on your proxied sites, read from the access log when the block can be identified there (not every block can be yet, so treat them as a lower bound). The `*_requests_total` counters count only requests to Charon's management API. `charon_waf_monitored_total` has been removed.
+
+`charon_ratelimit_evictions_total` has a `limiter` label. Today only the API rate limiter (`limiter="api"`) reports into it; it counts clients dropped at that limiter's 10,000-client cap.
 
 ---
 
@@ -1511,6 +1516,14 @@ The probe gives up after 2 seconds. A timeout reports `available: true` with rea
 
 ---
 
+### Stored Credentials
+
+Notification provider tokens, the mail server password and Web Push subscription secrets are never returned by the API. Provider responses show `has_token` instead, and the mail server password is shown as `********`.
+
+- **`POST /notifications/providers/test`** answers `400` with `error_code` `PROVIDER_CREDENTIAL_UNREADABLE` when a saved credential cannot be opened with the keys Charon is set up with. Enter the credential again on the provider, then test again.
+- **The mail server password** is changed only through `/settings/smtp`. The general settings endpoints (`POST /settings` and `PATCH /config`) answer `400` with `error_code` `use_typed_smtp_settings_endpoint` when asked to change `smtp_password` or `smtp_password_enc`.
+- **`GET /crowdsec/console/status`** does not include a key field. The Console enrollment key is used once, to enroll, and is not kept.
+
 ### Live Logs & Notifications
 
 #### Stream Live Logs (WebSocket)
@@ -2045,18 +2058,22 @@ Content-Type: application/json; charset=utf-8
 
 A per-client token bucket in front of `/api/v1/auth/*` and every route that verifies an account password.
 
-| Class     | Routes                                                                                                                                             | Default budget                                       |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `login`   | `POST /auth/login`, `POST /auth/change-password`, `POST /user/profile` (email change only), `POST /certificates/:uuid/export` (with `include_key`) | 10 requests per 600 s (burst 10, one token per 60 s) |
-| `session` | `POST /auth/refresh`, `GET /auth/status`, any future `/auth` route                                                                                 | 60 requests per 60 s                                 |
+- **`login`** (default 10 requests per 600 s, burst 10, one token per 60 s): `POST /auth/login`, and every password check: `POST /auth/change-password`, `POST /user/profile` (email change only), `PUT /users/:id` (own password), `POST /certificates/:uuid/export` (with `include_key`), `POST /invite/accept`, `POST /security/enable` and `POST /security/disable` (with `break_glass_token`).
+- **`session`** (default 60 requests per 60 s): `POST /auth/refresh`, `GET /auth/status`, `GET /invite/validate`, `POST /auth/change-password` (the request itself, in addition to the `login` check), and any future `/auth` route.
 
-All password verifications from one client share the `login` bucket. `GET /auth/verify`, `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/verify`, `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
-Clients are identified by the resolved client address (IPv4 per address, IPv6 per /64). Behind a reverse proxy, configure `CHARON_TRUSTED_PROXIES` so the real client is used; see [Trusted Proxies](configuration/trusted-proxies.md). Budgets are configurable through the `CHARON_AUTH_RATELIMIT_*` environment variables; see [Login Protection](features/login-protection.md). State is in memory and resets on restart.
+Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
+
+Clients are identified by the resolved client address (IPv4 per address, IPv6 per /64). Each bucket tracks up to 10,000 clients; when it is full, the client seen least recently is dropped and starts again with a full budget. Behind a reverse proxy, configure `CHARON_TRUSTED_PROXIES` so the real client is used; see [Trusted Proxies](configuration/trusted-proxies.md). Budgets are configurable through the `CHARON_AUTH_RATELIMIT_*` environment variables; see [Login Protection](features/login-protection.md). State is in memory and resets on restart.
 
 ### API rate limiter (opt-in)
 
 The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. Validated administrator requests to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config` are exempt.
+
+- **Saved numbers are checked.** `security.rate_limit.requests`, `security.rate_limit.window` and `security.rate_limit.burst` are checked when they are saved through `POST /api/v1/settings` or `PATCH /api/v1/config`. Each must be a whole number from 1 up to its maximum: requests 100000, window 86400 (seconds), burst 10000. An empty value means "not set" and is allowed. A value outside those limits is refused with `400` and `"error_code": "invalid_rate_limit_setting"`.
+- **A saved budget that cannot be applied falls back to the defaults.** The limiter then uses 100 requests per 60 s with a burst of 20 and keeps limiting. If even those defaults cannot be applied, the request answers `503` with `{"error": "Rate limiting is unavailable"}`. It is never passed through without a limit.
+- **Clients dropped at the cap are counted.** The limiter tracks up to 10,000 clients. Each client dropped to make room increments `charon_ratelimit_evictions_total` with the label `limiter="api"` (see [Metrics](#metrics-prometheus)).
 
 ### Login protection status
 

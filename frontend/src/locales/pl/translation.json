@@ -1752,8 +1752,6 @@
       "enrolledAt": "Enrolled",
       "correlationId": "Correlation ID",
       "lastError": "Last error",
-      "tokenStored": "Stored (masked)",
-      "tokenNotStored": "Not stored",
       "enrollSubmitted": "Enrollment submitted! Accept the request on app.crowdsec.net to complete.",
       "enrollSent": "Enrollment request sent! Accept the enrollment on app.crowdsec.net to complete registration.",
       "errors": {
@@ -2274,7 +2272,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Tokeny dostawców powiadomień",
+      "webPushSubscriptionAuth": "Sekrety subskrypcji Web Push",
+      "mailServerPassword": "Hasło serwera poczty"
     }
   },
   "passthrough": {

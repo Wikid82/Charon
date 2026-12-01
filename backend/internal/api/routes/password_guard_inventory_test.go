@@ -1,10 +1,12 @@
 package routes
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -134,4 +136,138 @@ func TestPasswordVerificationCallSitesAreGuarded(t *testing.T) {
 	for name := range passwordCheckAllowlist {
 		assert.Contains(t, sites, name, "allowlisted password check %s was not found; update the allowlist", name)
 	}
+}
+
+// secretCheckCallAllowlist lists the handler functions that run a break-glass code or a
+// change-password check, with the call each one must contain. Each such call needs a
+// password attempt guard call before it in the same function.
+var secretCheckCallAllowlist = map[string]string{
+	"SecurityHandler.Enable":     "BreakGlassTokenMatches",
+	"SecurityHandler.Disable":    "VerifyBreakGlassToken",
+	"AuthHandler.ChangePassword": "ChangePassword",
+}
+
+// secretCheckCallNames are the selector names that count as a secret check.
+var secretCheckCallNames = map[string]bool{
+	"BreakGlassTokenMatches":      true,
+	"VerifyBreakGlassToken":       true,
+	"ChangePassword":              true,
+	"CheckCerberusEnableVerified": true,
+}
+
+// secretCheckViolations reports handler functions that run a secret check outside the allowlist, or without a
+// guard call before every such check.
+func secretCheckViolations(fset *token.FileSet, file *ast.File) []string {
+	var out []string
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		var checks, guards []token.Pos
+		called := map[string]bool{}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.SelectorExpr:
+				if secretCheckCallNames[x.Sel.Name] {
+					checks = append(checks, x.Pos())
+					called[x.Sel.Name] = true
+				}
+				if x.Sel.Name == "AllowPasswordAttempt" {
+					guards = append(guards, x.Pos())
+				}
+			case *ast.CallExpr:
+				if ident, ok := x.Fun.(*ast.Ident); ok && ident.Name == "allowPasswordAttempt" {
+					guards = append(guards, x.Pos())
+				}
+			}
+			return true
+		})
+		if len(checks) == 0 {
+			continue
+		}
+		name := funcDeclName(fn)
+		want, allowed := secretCheckCallAllowlist[name]
+		if !allowed {
+			out = append(out, fmt.Sprintf("%s runs a break-glass or password check (%s) and is not in secretCheckCallAllowlist",
+				name, fset.Position(checks[0])))
+			continue
+		}
+		if !called[want] {
+			out = append(out, fmt.Sprintf("%s does not call %s; update secretCheckCallAllowlist", name, want))
+		}
+		for _, p := range checks {
+			guarded := false
+			for _, g := range guards {
+				if g < p {
+					guarded = true
+					break
+				}
+			}
+			if !guarded {
+				out = append(out, fmt.Sprintf("%s runs a secret check at %s without a guard call before it", name, fset.Position(p)))
+			}
+		}
+	}
+	return out
+}
+
+// TestSecretCheckCallSitesAreGuarded walks the handler package and fails on an unguarded or unlisted secret check.
+func TestSecretCheckCallSitesAreGuarded(t *testing.T) {
+	backendRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	require.NoError(t, err)
+	dir := filepath.Join(backendRoot, "internal", "api", "handlers")
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+
+	fset := token.NewFileSet()
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, parseErr := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.SkipObjectResolution)
+		require.NoError(t, parseErr)
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				seen[funcDeclName(fn)] = true
+			}
+		}
+		for _, violation := range secretCheckViolations(fset, file) {
+			assert.Fail(t, violation)
+		}
+	}
+	for name := range secretCheckCallAllowlist {
+		assert.True(t, seen[name], "allowlisted secret check handler %s was not found; update the allowlist", name)
+	}
+}
+
+// TestSecretCheckViolations_UnguardedCheckIsReported keeps the inventory honest: a handler that runs a break-glass
+// verification with no guard call, or with an unlisted name, must produce a violation.
+func TestSecretCheckViolations_UnguardedCheckIsReported(t *testing.T) {
+	const src = `package handlers
+
+type SecurityHandler struct{}
+
+func (h *SecurityHandler) Enable() {
+	_ = services.BreakGlassTokenMatches("", "")
+}
+
+func (h *SecurityHandler) Rotate() {
+	if allowPasswordAttempt(nil, nil) {
+		_ = services.VerifyBreakGlassToken("", "")
+	}
+}
+`
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "fixture.go", src, parser.SkipObjectResolution)
+	require.NoError(t, err)
+
+	violations := secretCheckViolations(fset, file)
+	require.Len(t, violations, 2)
+	assert.Contains(t, violations[0], "SecurityHandler.Enable")
+	assert.Contains(t, violations[0], "without a guard call")
+	assert.Contains(t, violations[1], "SecurityHandler.Rotate")
+	assert.Contains(t, violations[1], "not in secretCheckCallAllowlist")
 }

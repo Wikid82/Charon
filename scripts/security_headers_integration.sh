@@ -435,7 +435,7 @@ echo "--- chunk arrival times ---"
 cat "${STREAM_OUT}"
 echo "--- end ---"
 
-if printf '%s\n' "$STREAM_BLOCK" | head -1 | grep -q ' 200'; then
+if grep -q ' 200' <<<"$(head -1 <<<"$STREAM_BLOCK")"; then
     pass "stream: HTTP 200"
 else
     fail "stream: expected HTTP 200"
@@ -461,7 +461,7 @@ docker stop "${UPSTREAM_CONTAINER}" >/dev/null
 BLOCK=""
 for _retry in 1 2 3 4 5; do
     BLOCK=$(fetch_get "${PROFILE_DOMAIN}" /cgi-bin/headers)
-    if printf '%s\n' "$BLOCK" | head -1 | grep -q ' 502'; then
+    if grep -q ' 502' <<<"$(head -1 <<<"$BLOCK")"; then
         break
     fi
     sleep 2
@@ -469,7 +469,7 @@ done
 echo "--- raw 502 response headers (profile host) ---"
 printf '%s\n' "$BLOCK" | tr -d '\r'
 echo "--- end ---"
-if printf '%s\n' "$BLOCK" | head -1 | grep -q ' 502'; then
+if grep -q ' 502' <<<"$(head -1 <<<"$BLOCK")"; then
     pass "upstream down: HTTP 502"
 else
     fail "upstream down: expected HTTP 502"

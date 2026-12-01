@@ -107,7 +107,7 @@ func TestPermissionNotificationProvidersListRedactsForNonAdmin(t *testing.T) {
 		Config:        `{"template":"x"}`,
 		ServiceConfig: `{"chat":"123"}`,
 		LegacyURL:     "https://legacy.example.test/hook",
-		Token:         "token-value",
+		LegacyToken:   "token-value",
 		Enabled:       true,
 	}
 	withoutURL := models.NotificationProvider{ID: uuid.NewString(), Name: "no-url", Type: "gotify", Enabled: true}

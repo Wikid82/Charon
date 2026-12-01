@@ -239,7 +239,9 @@ func (s *NotificationService) RegisterWebPushSubscription(userID string, input W
 		existing.UserID = userID
 		existing.ProviderID = provider.ID
 		existing.P256dh = p256dh
-		existing.Auth = authSecret
+		if err := s.sealSubscriptionAuth(&existing, authSecret); err != nil {
+			return nil, false, err
+		}
 		existing.UserAgent = input.UserAgent
 		existing.LastSeenAt = now
 		existing.FailureCount = 0
@@ -254,9 +256,11 @@ func (s *NotificationService) RegisterWebPushSubscription(userID string, input W
 			UserID:     userID,
 			Endpoint:   endpoint,
 			P256dh:     p256dh,
-			Auth:       authSecret,
 			UserAgent:  input.UserAgent,
 			LastSeenAt: now,
+		}
+		if err := s.sealSubscriptionAuth(newSub, authSecret); err != nil {
+			return nil, false, err
 		}
 		if err := s.DB.Create(newSub).Error; err != nil {
 			return nil, false, fmt.Errorf("create web push subscription: %w", err)

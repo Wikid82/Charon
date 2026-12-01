@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/security"
@@ -23,6 +24,13 @@ import (
 // EnhancedSecurityNotificationService provides provider-based security notifications with compatibility layer.
 type EnhancedSecurityNotificationService struct {
 	db *gorm.DB
+	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
+	secrets crypto.VersionedCipher
+}
+
+// SetSecretCipher sets the cipher used for stored credentials of managed providers.
+func (s *EnhancedSecurityNotificationService) SetSecretCipher(c crypto.VersionedCipher) {
+	s.secrets = c
 }
 
 // NewEnhancedSecurityNotificationService creates a new enhanced service instance.
@@ -41,7 +49,6 @@ type CompatibilitySettings struct {
 	DiscordWebhookURL        string `json:"discord_webhook_url,omitempty"`
 	SlackWebhookURL          string `json:"slack_webhook_url,omitempty"`
 	GotifyURL                string `json:"gotify_url,omitempty"`
-	GotifyToken              string `json:"-"` // Security: Never expose token in JSON (OWASP A02)
 }
 
 // MigrationMarker represents the migration state stored in settings table.
@@ -203,14 +210,10 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 		destCount++
 		destType = "slack"
 	}
-	// Blocker 4: Validate gotify requires BOTH url and token
-	if req.GotifyURL != "" || req.GotifyToken != "" {
-		destCount++
-		destType = "gotify"
-		// Reject incomplete gotify payload with 422 and no mutation
-		if req.GotifyURL == "" || req.GotifyToken == "" {
-			return fmt.Errorf("incomplete gotify configuration: both gotify_url and gotify_token are required")
-		}
+	// A gotify destination needs a token, and this request shape cannot carry one, so it is refused
+	// with no mutation.
+	if req.GotifyURL != "" {
+		return fmt.Errorf("incomplete gotify configuration: gotify_token cannot be supplied with this request")
 	}
 
 	if destCount > 1 {
@@ -240,7 +243,6 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 				NotifySecurityACLDenies:     req.NotifyACLDenies,
 				NotifySecurityRateLimitHits: req.NotifyRateLimitHits,
 				URL:                         s.extractDestinationURL(req),
-				Token:                       s.extractDestinationToken(req),
 			}
 			return tx.Create(provider).Error
 		}
@@ -274,15 +276,11 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 					managedProviders[i].Type = destType
 					changed = true
 				}
-				if managedProviders[i].Token != s.extractDestinationToken(req) {
-					managedProviders[i].Token = s.extractDestinationToken(req)
-					changed = true
-				}
 			}
 
 			// Blocker 3: Only save (update timestamps) if values actually changed
 			if changed {
-				if err := tx.Save(&managedProviders[i]).Error; err != nil {
+				if err := tx.Omit(providerTokenColumns()...).Save(&managedProviders[i]).Error; err != nil {
 					return fmt.Errorf("update provider %s: %w", managedProviders[i].ID, err)
 				}
 			}
@@ -305,14 +303,6 @@ func (s *EnhancedSecurityNotificationService) extractDestinationURL(req *models.
 	}
 	if req.GotifyURL != "" {
 		return req.GotifyURL
-	}
-	return ""
-}
-
-// extractDestinationToken extracts the auth token from the request (currently only gotify).
-func (s *EnhancedSecurityNotificationService) extractDestinationToken(req *models.NotificationConfig) string {
-	if req.GotifyToken != "" {
-		return req.GotifyToken
 	}
 	return ""
 }
@@ -408,7 +398,7 @@ func (s *EnhancedSecurityNotificationService) MigrateFromLegacyConfig() error {
 			provider.NotifySecurityACLDenies = legacyConfig.NotifyACLDenies
 			provider.NotifySecurityRateLimitHits = legacyConfig.NotifyRateLimitHits
 			provider.URL = legacyConfig.WebhookURL
-			if saveErr := tx.Save(&provider).Error; saveErr != nil {
+			if saveErr := tx.Omit(providerTokenColumns()...).Save(&provider).Error; saveErr != nil {
 				return fmt.Errorf("update managed provider: %w", saveErr)
 			}
 		}

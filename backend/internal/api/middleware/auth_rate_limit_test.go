@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -128,7 +129,7 @@ const peerA = "203.0.113.10:5555"
 
 func TestAuthRouteClass(t *testing.T) {
 	assert.Equal(t, AuthRateLimitLogin, AuthRouteClass(http.MethodPost, "/api/v1/auth/login"))
-	assert.Equal(t, AuthRateLimitLogin, AuthRouteClass(http.MethodPost, "/api/v1/auth/change-password"))
+	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodPost, "/api/v1/auth/change-password"))
 	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodPost, "/api/v1/auth/refresh"))
 	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodGet, "/api/v1/auth/status"))
 	for _, r := range [][2]string{
@@ -159,25 +160,20 @@ func TestNewAuthRateLimiter_NormalizesHandBuiltConfig(t *testing.T) {
 	assert.Equal(t, 0, st.TrustedProxyCount)
 }
 
-func TestAuthRateLimiter_LoginAndChangePasswordShareBucket(t *testing.T) {
-	h := newThrottleHarness(t, smallBudget(4, 60), nil)
-	assert.Equal(t, http.StatusOK, h.login(peerA, nil))
+func TestAuthRateLimiter_ChangePasswordGroupChargeUsesSessionBudget(t *testing.T) {
+	h := newThrottleHarness(t, smallBudget(1, 2), nil)
 	assert.Equal(t, http.StatusOK, h.do(http.MethodPost, "/api/v1/auth/change-password", peerA, nil).Code)
-	assert.Equal(t, http.StatusOK, h.login(peerA, nil))
 	assert.Equal(t, http.StatusOK, h.do(http.MethodPost, "/api/v1/auth/change-password", peerA, nil).Code)
 
 	w := h.do(http.MethodPost, "/api/v1/auth/change-password", peerA, nil)
 	assert.Equal(t, http.StatusTooManyRequests, w.Code)
-	assert.Equal(t, "150", w.Header().Get("Retry-After"), "4 per 600s refills one token every 150s")
-	assert.Equal(t, http.StatusTooManyRequests, h.login(peerA, nil))
+	assert.Equal(t, "30", w.Header().Get("Retry-After"), "2 per 60s refills one token every 30s")
 
 	var body map[string]string
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, map[string]string{"error": ratelimit.TooManyRequestsMessage}, body)
-	assert.NotContains(t, w.Body.String(), "victim")
 
-	h.clock.Advance(150 * time.Second)
-	assert.Equal(t, http.StatusOK, h.login(peerA, nil))
+	assert.Equal(t, http.StatusOK, h.login(peerA, nil), "the group charge leaves the login budget alone")
 }
 
 func TestAuthRateLimiter_SessionClassSeparateBudget(t *testing.T) {
@@ -524,4 +520,157 @@ func TestAuthRateLimiter_StatusReportsEffectiveConfig(t *testing.T) {
 	for _, key := range []string{`"enabled":true`, `"login":{"requests":300,"window_seconds":60}`, `"trusted_proxy_count":2`, `"untrusted_forwarded_headers":{"local":`} {
 		assert.Contains(t, string(data), key)
 	}
+}
+
+func TestAuthRateLimiter_LimitChargesNamedClassOnly(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	clock := newThrottleClock()
+	lim, err := NewAuthRateLimiter(smallBudget(3, 1), nil, WithAuthRateLimitClock(clock.Now))
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/session-limited", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.POST("/login-limited", lim.Limit(AuthRateLimitLogin), func(c *gin.Context) { c.Status(http.StatusOK) })
+	do := func(path string) int {
+		req := httptest.NewRequest(http.MethodPost, path, http.NoBody)
+		req.RemoteAddr = peerA
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	assert.Equal(t, http.StatusOK, do("/session-limited"))
+	assert.Equal(t, http.StatusTooManyRequests, do("/session-limited"))
+	assert.Equal(t, http.StatusOK, do("/login-limited"), "the session budget is separate from the login budget")
+	assert.Equal(t, http.StatusOK, do("/login-limited"))
+}
+
+func TestAuthRateLimiter_LimitSkipsWhenDisabledOrBypassed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{Disabled: true, SessionRequests: 1, SessionWindowSec: 60}, nil)
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/invite/validate", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
+	for range 3 {
+		req := httptest.NewRequest(http.MethodPost, "/invite/validate", http.NoBody)
+		req.RemoteAddr = peerA
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusOK, w.Code)
+	}
+}
+
+func TestAuthRateLimiter_LimitExemptClassPanics(t *testing.T) {
+	lim, err := NewAuthRateLimiter(smallBudget(1, 1), nil)
+	require.NoError(t, err)
+	assert.PanicsWithValue(t, "middleware: the exempt class has no budget to charge", func() {
+		lim.Limit(AuthRateLimitExempt)
+	})
+}
+
+// accountPasswordHarness serves one password re-check route. The signed-in user
+// id comes from the X-Test-User header, and the route answers 401 when the
+// check is allowed (a wrong password in these tests) and nothing else.
+func accountPasswordHarness(t *testing.T, cfg config.AuthRateLimitConfig) (*AuthRateLimiter, *throttleClock, *gin.Engine) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	clock := newThrottleClock()
+	lim, err := NewAuthRateLimiter(cfg, nil, WithAuthRateLimitClock(clock.Now))
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		if raw := c.GetHeader("X-Test-User"); raw != "" {
+			id, parseErr := strconv.ParseUint(raw, 10, 64)
+			require.NoError(t, parseErr)
+			c.Set(UserIDKey, uint(id))
+		}
+		if c.GetHeader("X-Test-Bypass") != "" {
+			c.Set(EmergencyBypassContextKey, true)
+		}
+		c.Next()
+	})
+	r.POST("/api/v1/user/password-check", func(c *gin.Context) {
+		if !lim.AllowPasswordAttempt(c) {
+			return
+		}
+		c.Status(http.StatusUnauthorized)
+	})
+	return lim, clock, r
+}
+
+func passwordCheck(r *gin.Engine, remote string, headers map[string]string) int {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/user/password-check", http.NoBody)
+	req.RemoteAddr = remote
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w.Code
+}
+
+func TestAuthRateLimiter_AccountBudgetSharedAcrossAddresses(t *testing.T) {
+	_, _, r := accountPasswordHarness(t, smallBudget(10, 60))
+	account := map[string]string{"X-Test-User": "7"}
+	for i := range 10 {
+		remote := fmt.Sprintf("192.0.2.%d:4000", i+1)
+		assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, remote, account))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.200:4000", account),
+		"the eleventh check for the account is refused from a fresh address")
+}
+
+func TestAuthRateLimiter_AccountBudgetSeparatePerAccount(t *testing.T) {
+	_, _, r := accountPasswordHarness(t, smallBudget(2, 60))
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.1:1", map[string]string{"X-Test-User": "7"}))
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.2:1", map[string]string{"X-Test-User": "7"}))
+	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.3:1", map[string]string{"X-Test-User": "7"}))
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.3:1", map[string]string{"X-Test-User": "8"}))
+}
+
+func TestAuthRateLimiter_SameAddressSharedAcrossAccounts(t *testing.T) {
+	_, _, r := accountPasswordHarness(t, smallBudget(2, 60))
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, peerA, map[string]string{"X-Test-User": "7"}))
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, peerA, map[string]string{"X-Test-User": "8"}))
+	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, peerA, map[string]string{"X-Test-User": "9"}),
+		"the address budget is spent whatever account is named")
+}
+
+func TestAuthRateLimiter_AccountBudgetRefillsAfterWindow(t *testing.T) {
+	_, clock, r := accountPasswordHarness(t, smallBudget(1, 60))
+	account := map[string]string{"X-Test-User": "7"}
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.1:1", account))
+	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.2:1", account))
+
+	clock.Advance(600 * time.Second)
+	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.3:1", account))
+}
+
+func TestAuthRateLimiter_AccountBudgetSkipsEmergencyBypass(t *testing.T) {
+	_, _, r := accountPasswordHarness(t, smallBudget(1, 60))
+	account := map[string]string{"X-Test-User": "7", "X-Test-Bypass": "1"}
+	for i := range 3 {
+		assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, fmt.Sprintf("192.0.2.%d:1", i+1), account))
+	}
+}
+
+func TestAuthRateLimiter_AccountBudgetOffWhenDisabled(t *testing.T) {
+	cfg := smallBudget(1, 60)
+	cfg.Disabled = true
+	_, _, r := accountPasswordHarness(t, cfg)
+	account := map[string]string{"X-Test-User": "7"}
+	for i := range 3 {
+		assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, fmt.Sprintf("192.0.2.%d:1", i+1), account))
+	}
+}
+
+func TestAuthRateLimiter_AccountRefusalCountedAsAccountClass(t *testing.T) {
+	before := testutil.ToFloat64(metrics.AuthRateLimitedCounter("account"))
+	_, _, r := accountPasswordHarness(t, smallBudget(1, 60))
+	account := map[string]string{"X-Test-User": "7"}
+	passwordCheck(r, "192.0.2.1:1", account)
+	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.2:1", account))
+	assert.InDelta(t, before+1, testutil.ToFloat64(metrics.AuthRateLimitedCounter("account")), 0)
 }

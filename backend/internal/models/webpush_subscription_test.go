@@ -31,7 +31,7 @@ func TestWebPushSubscription_BeforeCreate_GeneratesUUID(t *testing.T) {
 		UserID:     "user-1",
 		Endpoint:   "https://fcm.googleapis.com/fcm/send/abc",
 		P256dh:     "p256dh-value",
-		Auth:       "auth-value",
+		LegacyAuth: "auth-value",
 	}
 	require.NoError(t, db.Create(sub).Error)
 
@@ -48,7 +48,7 @@ func TestWebPushSubscription_BeforeCreate_PreservesExistingID(t *testing.T) {
 		UserID:     "user-1",
 		Endpoint:   "https://fcm.googleapis.com/fcm/send/def",
 		P256dh:     "p256dh-value",
-		Auth:       "auth-value",
+		LegacyAuth: "auth-value",
 	}
 	require.NoError(t, db.Create(sub).Error)
 
@@ -68,7 +68,7 @@ func TestWebPushSubscription_EndpointUniqueIndex(t *testing.T) {
 		UserID:     "user-1",
 		Endpoint:   endpoint,
 		P256dh:     "p256dh-a",
-		Auth:       "auth-a",
+		LegacyAuth: "auth-a",
 	}
 	require.NoError(t, db.Create(first).Error)
 
@@ -77,7 +77,7 @@ func TestWebPushSubscription_EndpointUniqueIndex(t *testing.T) {
 		UserID:     "user-2",
 		Endpoint:   endpoint,
 		P256dh:     "p256dh-b",
-		Auth:       "auth-b",
+		LegacyAuth: "auth-b",
 	}
 	err := db.Create(second).Error
 	require.Error(t, err, "duplicate endpoint should be rejected by the unique index")

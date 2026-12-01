@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -99,6 +100,10 @@ func classifyProviderTestFailure(err error) (code, category, message string) {
 		return "PROVIDER_TEST_FAILED", "dispatch", "Provider test failed"
 	}
 
+	if errors.Is(err, services.ErrProviderCredentialUnreadable) {
+		return "PROVIDER_CREDENTIAL_UNREADABLE", "validation", "The stored provider credential cannot be opened with the configured encryption keys"
+	}
+
 	errText := strings.ToLower(strings.TrimSpace(err.Error()))
 
 	if strings.Contains(errText, "destination url validation failed") ||
@@ -164,8 +169,7 @@ func (h *NotificationProviderHandler) List(c *gin.Context) {
 		return
 	}
 	for i := range providers {
-		providers[i].HasToken = providers[i].Token != ""
-		providers[i].Token = ""
+		providers[i].HasToken = providers[i].HasStoredToken()
 	}
 	jsonListForRole(c, http.StatusOK, providers, notificationProviderRedactedFields, notificationProviderFlags)
 }
@@ -208,7 +212,7 @@ func (h *NotificationProviderHandler) Create(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusInternalServerError, "PROVIDER_CREATE_FAILED", "internal", "Failed to create provider")
 		return
 	}
-	provider.HasToken = provider.Token != ""
+	provider.HasToken = provider.HasStoredToken()
 	provider.Token = ""
 	c.JSON(http.StatusCreated, provider)
 }
@@ -247,10 +251,6 @@ func (h *NotificationProviderHandler) Update(c *gin.Context) {
 		return
 	}
 
-	if (providerType == "gotify" || providerType == "telegram" || providerType == "slack" || providerType == "pushover" || providerType == "ntfy" || providerType == "webpush") && strings.TrimSpace(req.Token) == "" {
-		// Keep existing token if update payload omits token
-		req.Token = existing.Token
-	}
 	req.Type = existing.Type
 
 	provider := req.toModel()
@@ -273,7 +273,7 @@ func (h *NotificationProviderHandler) Update(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusInternalServerError, "PROVIDER_UPDATE_FAILED", "internal", "Failed to update provider")
 		return
 	}
-	provider.HasToken = provider.Token != ""
+	provider.HasToken = provider.HasStoredToken()
 	provider.Token = ""
 	c.JSON(http.StatusOK, provider)
 }

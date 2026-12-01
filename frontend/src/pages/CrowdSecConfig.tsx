@@ -420,7 +420,6 @@ export default function CrowdSecConfig() {
   const isConsolePending = enrollConsoleMutation.isPending || normalizedConsoleStatus === 'enrolling'
   const isConsolePendingAcceptance = normalizedConsoleStatus === 'pending_acceptance'
   const consoleStatusLabel = normalizedConsoleStatus.replace('_', ' ')
-  const consoleTokenState = consoleStatusQuery.data ? (consoleStatusQuery.data.key_present ? t('crowdsecConfig.consoleEnrollment.tokenStored') : t('crowdsecConfig.consoleEnrollment.tokenNotStored')) : '—'
   const canRotateKey = normalizedConsoleStatus === 'enrolled' || normalizedConsoleStatus === 'degraded' || isConsolePendingAcceptance
   const consoleDocsHref = 'https://wikid82.github.io/charon/security/'
 
@@ -1187,7 +1186,7 @@ export default function CrowdSecConfig() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm text-gray-400">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-400">
               <div>
                 <p className="text-xs text-gray-500">{t('crowdsecConfig.consoleEnrollment.agent')}</p>
                 <p className="text-white">{consoleStatusQuery.data?.agent_name || consoleAgentName || '—'}</p>
@@ -1196,11 +1195,7 @@ export default function CrowdSecConfig() {
                 <p className="text-xs text-gray-500">{t('crowdsecConfig.consoleEnrollment.tenantLabel')}</p>
                 <p className="text-white">{consoleStatusQuery.data?.tenant || consoleTenant || '—'}</p>
               </div>
-              <div>
-                <p className="text-xs text-gray-500">{t('crowdsecConfig.consoleEnrollment.enrollmentToken')}</p>
-                <p className="text-white" data-testid="console-token-state">{consoleTokenState}</p>
-              </div>
-              <div className="md:col-span-3 flex flex-wrap gap-4 text-xs text-gray-500">
+              <div className="md:col-span-2 flex flex-wrap gap-4 text-xs text-gray-500">
                 <span>{t('crowdsecConfig.consoleEnrollment.lastAttempt')}: {consoleStatusQuery.data?.last_attempt_at ? new Date(consoleStatusQuery.data.last_attempt_at).toLocaleString() : '—'}</span>
                 <span>{t('crowdsecConfig.consoleEnrollment.enrolledAt')}: {consoleStatusQuery.data?.enrolled_at ? new Date(consoleStatusQuery.data.enrolled_at).toLocaleString() : '—'}</span>
                 {consoleStatusQuery.data?.correlation_id && <span>{t('crowdsecConfig.consoleEnrollment.correlationId')}: {consoleStatusQuery.data.correlation_id}</span>}

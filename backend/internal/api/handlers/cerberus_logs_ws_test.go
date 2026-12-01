@@ -527,7 +527,7 @@ func TestCerberusLogsHandler_ConnectionListOmitsToken(t *testing.T) {
 	defer server.Close()
 
 	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?source=waf&token=" + wsTestToken
-	conn, _, err := websocket.Dial(context.Background(), wsURL, nil) //nolint:bodyclose // WebSocket Dial response body is consumed by the dial
+	conn, _, err := websocket.Dial(context.Background(), wsURL, wsCookieDialOptions(wsTestToken)) //nolint:bodyclose // WebSocket Dial response body is consumed by the dial
 	require.NoError(t, err)
 	defer func() { _ = conn.CloseNow() }()
 

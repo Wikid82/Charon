@@ -13,7 +13,7 @@ import (
 //
 // IMPORTANT LIMITATIONS:
 // This does NOT protect against timing variance in database queries. If you retrieve a token
-// from the database (e.g., WHERE invite_token = ?), the DB query timing will vary based on
+// from the database (e.g., WHERE invite_token_hash = ?), the DB query timing will vary based on
 // whether the token exists, potentially revealing information to an attacker through timing analysis.
 // See backend/internal/api/handlers/user_handler.go for examples of this limitation.
 //

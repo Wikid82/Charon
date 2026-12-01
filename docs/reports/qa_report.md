@@ -1,86 +1,94 @@
-# QA Report: Proxy Apply Error Messages
+# QA Report: Sign-in Limits, Invite Links and Session Tokens
 
-- Branch: `fix/apply-error-redaction` (5 commits on `origin/development`, head `1cbf8bbd6`)
-- Plan: `docs/plans/pr_f3_apply_error_redaction_plan.md`, sections 4.7 (edge cases), 6 (commit gates) and 7 (test
-  plan, container gates, Definition of Done)
-- Scope: errors from Caddy's admin API carry Caddy's message, cut to at most 2 KiB, with credential values from the
-  sent configuration replaced by `[redacted]`; the stored apply message is cut to at most 4 KiB; the security status
-  returns `config_apply.error_msg` to administrators only; the message text of earlier stored apply results is
-  cleared once at start-up and again after a live restore of a backup without the clean-up marker; Caddy's
-  `admin.api` logger is kept out of Caddy's default log; the credential key list is shared between the redaction
-  helpers; the secure-delete wrapper is shared in `internal/database`.
-- Image under test: built from the head above (`prf3qa-image`). All gate containers and volumes were throwaway
-  (`prf3qa-*`, published on `127.0.0.1` high ports, rootless daemon) and were removed afterwards. The live
-  containers `charon-dev` and `orthrus-dev` were not touched.
-- Toolchain: Go 1.27.4, CodeQL CLI 2.27.5, lefthook 2.2.3.
-- Date: 2026-11-26.
+- Branch: `fix/sign-in-limits` (12 commits on `origin/development` `bbf6a12bd`, head `589816144`)
+- Plan: `docs/plans/pr27_auth_throttling_plan.md`, sections 4.8 (edge cases), 6 (commit gates) and 7 (test plan,
+  container gates, Definition of Done)
+- Scope: password checks made by a signed-in account draw on a per-account budget as well as the per-address sign-in
+  budget; password-checking routes answer 503 when sign-in protection is not configured; the API rate limit keeps a
+  working budget and its settings are checked on write; break-glass checks count toward the sign-in budget; invite
+  link checks are limited per client; invite links are stored in hashed form, with links issued by earlier releases
+  moved at start-up; the session token is read from the `Authorization` header or the `auth_token` cookie only;
+  sign-in limiter evictions are counted and reported.
+- Images under test: `charon:local` built from the head above, and `wikid82/charon:dev` (`0.51.9+dev.d4159e0`, an
+  ancestor of `origin/development`) as the previous release. All gate containers, volumes and the network were
+  throwaway (`pr27qa-*`, published on `127.0.0.1` high ports, rootless daemon) and were removed afterwards. Only
+  generated fixture values were used. The live containers `charon`, `charon-dev` and `orthrus-dev` were not touched.
+  No proxy hosts were created.
+- Toolchain: Go 1.27.4, CodeQL CLI 2.27.5, golangci-lint 2.14.0.
+- Date: 2026-12-01.
 
 ## Verdict
 
-**Approved.** No blocking items. One test-only change was made during QA (see "Changes made during QA"). Every test
-suite, build, lint, scan and container gate that was run passes. The 200-host timing gate (plan G4) was not run.
+**Approved**, subject to the main session's review of the items reported to it directly. Every test suite, build,
+lint, scan and container gate that was run passes. Test-only and CI-configuration changes made during QA are listed
+below.
 
 ## Definition of Done
 
 | Gate | Result |
 | --- | --- |
-| Playwright, firefox only: `tests/core/proxy-hosts.spec.ts` | 45 passed |
-| GORM security scan (`./scripts/scan-gorm-security.sh --check`) | 0 critical, 0 high, 0 medium (2 informational) |
-| Local patch coverage (`bash scripts/local-patch-report.sh`) | backend 92.5% of 252 changed lines; frontend and agent unchanged |
-| Backend coverage (`scripts/go-test-coverage.sh`) | 94.2% statements, 93.2% lines, no failures |
-| Frontend coverage (`scripts/frontend-test-coverage.sh`) | 92.06% statements, 92.91% lines; 380 files, 4734 tests passed |
-| `go test -race` on `redact`, `crowdsec`, `caddy`, `database`, `api/routes`, scoped `services` and `api/handlers` | all pass |
-| CodeQL Go and JS (`lefthook run codeql`) | no results in changed files |
-| `lefthook run pre-commit --all-files` | all hooks pass after the QA change below |
-| `go build ./...`, `go vet ./...` | pass |
-| Frontend type-check and build | not needed (no frontend change); type-check passed in the pre-commit run |
-| `make lint-backend` (run last) | 0 issues |
-| Trivy | left to CI (no new feature surface) |
+| Playwright, firefox: `tests/core/auth-rate-limit.spec.ts`, `tests/core/account-credentials.spec.ts` | 17 passed, none skipped (the per-account and invite cases ran, first attempt) |
+| Playwright, security-tests: `tests/security-enforcement/auth-api-enforcement.spec.ts`, `tests/security/websocket-connection-token.spec.ts`, `tests/security-enforcement/public-registration-removed.spec.ts`, `tests/security-enforcement/zzzz-break-glass-recovery.spec.ts` | 17 passed (setup included) |
+| GORM security scan (`./scripts/scan-gorm-security.sh --check`) | 0 critical, 0 high, 0 medium; 2 informational index suggestions on unchanged code |
+| Backend coverage (`scripts/go-test-coverage.sh`, 40 minute package timeout) | all packages pass; line coverage 93.2 % (gate 87 %) |
+| Frontend coverage (`scripts/frontend-test-coverage.sh`, run as input for the patch report; no frontend change) | pass; lines 92.91 % |
+| Local patch coverage (`scripts/local-patch-report.sh`) | backend 93.6 % of 249 changed lines before QA tests; see below |
+| CodeQL Go and JS (`lefthook run codeql`) | Go: one result, the known `go/cookie-secure-not-set` on the session cookie helper, covered by `codeql-suppressions.yml` after its line range was moved (see below). JS: none |
+| `lefthook run pre-commit --all-files` | all hooks pass except `golangci-lint-fast`, which flagged one QA test helper; fixed, then `make lint-backend` is clean |
+| `cd backend && go build ./...` | pass |
+| Frontend type check | pass (pre-commit hook); no frontend source change, so `npm run build` was not repeated |
+| `make lint-backend` (run last, after every QA edit) | first run: 4 gocritic findings in committed tests (three `http.NoBody` and one unnamed result pair); fixed, re-run: 0 issues |
+| Trivy | deferred to CI (no new feature surface) |
 
-## Patch coverage detail
+## Patch coverage follow-up
 
-| File | Patch coverage | Uncovered changed lines |
-| --- | ---: | --- |
-| `backend/internal/database/secure_delete.go` | 65.5% | 26-27, 29-30, 33-34, 41-42, 52-53 (database error returns) |
-| `backend/internal/services/caddy_apply_history.go` | 82.9% | 34-35, 44-45, 62-63 (database error returns) |
-| `backend/internal/redact/text.go` | 95.1% | 64, 89-90 (sort tie-break and encoder error return) |
+Uncovered changed lines from the first patch report and how they were handled:
 
-All uncovered lines are error returns or tie-breaks. The totals are above the 85% gate and the 87% target.
+| File | Lines | Handling |
+| --- | --- | --- |
+| `backend/internal/api/routes/routes.go` | 293, 295-296 | New `routes/invite_backfill_register_test.go`: start-up moves a stored invite link, and a refused update leaves start-up running |
+| `backend/internal/services/invite_backfill.go` | 25-26, 45-46, 51-52 | New test: a refused row update returns an error and leaves the row as it was |
+| `backend/internal/api/handlers/security_handler.go` | 599, 602-604 | New tests: enable with a code and no stored row is counted; an unreadable config answers 500 with a fixed message |
+| `backend/internal/services/auth_service.go` | 189 | New test: a read failure during a password change is reported as neither "not found" nor "wrong password" |
+| `backend/internal/api/middleware/auth_rate_limit.go` | 163-164 | Not reachable: the account limiter is built from the same values as the login limiter, which fails first |
+
+Each new test was confirmed to execute the listed lines with a targeted coverage profile.
 
 ## Container gates
 
-| Gate | Check | Result |
+| Gate | Steps | Result |
 | --- | --- | --- |
-| G1 | Production-mode container, Cloudflare DNS provider with a fake malformed token, wildcard proxy host using it | `500 proxy_apply_failed`; the message keeps Caddy's reason ("API token '[redacted]' appears invalid; ensure it's correctly entered ...") |
-| G1 | The fake value in the container log, the 500 answer, `caddy_configs.error_msg`, `GET /security/status` (admin and `user` role), the whole data directory (database, WAL, log files) and an unzipped backup | 0 occurrences everywhere |
-| G1 | `GET /security/status` as administrator / as `user` role | `error_msg` with the redacted message / no `error_msg` key |
-| G1 | Control run on release `0.51.6` with the same steps | recorded for comparison |
-| G2 | Caddy `admin.api` lines after Charon's first apply | none; the only `admin.api` lines are the boot-config requests at start-up; no "request error" line |
-| G3 | Branch image started on a data volume from `0.51.6` holding a stored failure message | one Info line "Cleared the message text of earlier proxy apply results" with count 1; `error_msg` empty on every row; marker `migration.caddy_apply_error_text_v1` set; the value absent from the database file and WAL |
-| G3 | Live restore of a backup taken on `0.51.6` | restore completed with live rehydrate; the fix-up cleared the restored row (count 1) and wrote the marker; the pre-restore backup it took holds no value |
-| G3 | Restart after the restore | no further clearing line |
+| G1 upgrade | Previous release: set up an admin, issue two invites, take a backup, stop. PR image on the same volume | One Info line "Hashed legacy invite tokens" with count 2; `invite_token` empty and `invite_token_hash` set on both rows; the link issued by the previous release validates (200), is accepted (200) and the invitee signs in (200); a restart logs no second line. Pass |
+| G2 rollback | Previous release started on a copy of the upgraded volume | The link moved at upgrade answers 404 on the previous release; the invites stay pending, so an administrator resends them (matches the documented release note). Pass |
+| G3 per-account | `CHARON_TRUSTED_PROXIES` set to the gate network; wrong current password on `POST /api/v1/auth/change-password` with `X-Forwarded-For` values from two addresses | Admin: 5 + 5 answered 400, the next attempt from a third, unused address answered 429 with `Retry-After`; a second account from that third address answered 400; the second account from the first address got the address's remaining 5 attempts, then 429. Pass |
+| G4 session token | `GET /api/v1/auth/me` and the live log socket | `?token=` alone: 401 on both; `Authorization` header: 200; `auth_token` cookie: 200, and the log socket upgrades (101). The browser stream is covered by the websocket spec above. Pass |
+| G5 break-glass | Generate a code; `POST /api/v1/security/disable` from a non-loopback forwarded address | 10 wrong codes answered 401, the 11th 429 with `Retry-After`; the correct code from another address was refused (429) while the account budget was spent and accepted (200) once a token refilled; a request without a code answered 401 and was not counted. Pass |
+| G6 invite validate | 61 rapid `GET /api/v1/invite/validate` from one address | 61 answered 404, the next 429 with `Retry-After`; an accept from the same address right afterwards answered normally (404 for an unknown link); an empty token answered 400. Pass |
+| G7 settings | `POST /api/v1/settings` for `security.rate_limit.requests` with `abc`, `0`, `-1`, `100001`, empty, `100`; `PATCH /api/v1/config` with a non-numeric burst | 400 `invalid_rate_limit_setting` for the four invalid values and the batch update; empty and `100` accepted. Pass |
+| G8 restore | Restore the previous release's backup (with a pending invite) on the PR image | Restore completes with "restart required"; after the restart the start-up line reports count 2 and the restored invite link validates (200). Pass |
+| Secret handling | Searched the PR container log for the fixture passwords, break-glass code, invite links and session tokens; searched error answers from all gates | None found in the log or in any error answer. Database file results were reported to the main session |
 
-## Commit and text checks
+## Changes made during QA (uncommitted)
 
-- Exactly one `(security)` subject; every commit body is empty.
-- No advisory or scanner identifiers in commit messages.
-- Added lines contain none of the reserved words listed in the plan.
-- Added docs describe behaviour only.
+- `backend/internal/api/routes/invite_backfill_register_test.go` (new): start-up invite link handling.
+- `backend/internal/services/invite_backfill_test.go`: refused row update case.
+- `backend/internal/services/auth_service_test.go`: read failure during a password change.
+- `backend/internal/api/handlers/security_handler_breakglass_test.go`: enable with no stored row and with an
+  unreadable config.
+- `backend/internal/api/routes/routes_test.go`: one comment reworded.
+- `backend/internal/api/middleware/auth_rate_limit_test.go`: three requests use `http.NoBody` (gocritic).
+- `backend/internal/api/handlers/security_handler_breakglass_test.go`: the helper `breakGlassHandler` names its results (gocritic).
+- `.github/codeql/codeql-suppressions.yml`: the line range of the session cookie entry ends at 195 instead of 185,
+  because a setter added to `auth_handler.go` moved the cookie call to line 187; the findings gate failed on the stale
+  range. The entry's `review_by` date is 2026-12-05.
 
-## Changes made during QA
+## Notes
 
-- `backend/internal/caddy/client_admin_error_test.go`: a `nosemgrep` annotation with a justification on the fake admin
-  server's write (test-only `httptest.Server`, same convention as the existing fake S3 servers). Semgrep blocked the
-  pre-commit run on this line; after the annotation the file scans clean and its tests pass.
-- Same file: a `#nosec G101` annotation with a justification on the fixture constant in
-  `TestLoadJSONRedactsJSONEscapedAndGoQuotedValues` (same convention as the DNS provider tests). The full backend
-  lint (gosec on test files, as in CI) reported it; the fast pre-commit lint does not check test files.
-
-## Observations
-
-- `docs/troubleshooting/dns-challenges.md` says the message "never shows" passwords and API tokens in full. The
-  replacement covers values in the sent configuration plus common patterns, so "never" is stronger than the
-  mechanism. Suggested wording: "Passwords and API tokens are replaced with `[redacted]`."
-- The same page says "Caddy's request lines are not written there"; only Caddy's admin request lines after the first
-  apply are left out (the boot-config requests at start-up still appear). Suggested wording: "Caddy's admin request
-  lines are not written there after Charon applies its settings."
+- The branch was rebased onto `origin/development` while the first coverage run was in progress; coverage, the patch
+  report, the image and every later gate were run on the rebased head.
+- One coverage run had three mail service TLS tests fail while a second test process wrote the same shared test
+  certificate file. The three tests pass when run alone, and the clean full run passed.
+- The sign-in budget refills one attempt per minute with the default settings (10 per 10 minutes), so `Retry-After`
+  values of about 60 seconds are expected.
+- A restart issues a new signing key when none is configured, so sessions from before the restart answer 401; this is
+  unchanged behaviour and only affected the order of the gate steps.

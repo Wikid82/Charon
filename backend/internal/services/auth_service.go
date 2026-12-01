@@ -46,6 +46,10 @@ var (
 	ErrInvalidLogin = errors.New("invalid credentials")
 	// ErrLoginUnavailable is returned when sign-in cannot be evaluated because of an internal error.
 	ErrLoginUnavailable = errors.New("login unavailable")
+	// ErrCurrentPasswordInvalid is returned when the password given for a change does not match.
+	ErrCurrentPasswordInvalid = errors.New("invalid current password")
+	// ErrUserNotFound is returned when the account to change a password for does not exist.
+	ErrUserNotFound = errors.New("user not found")
 )
 
 var (
@@ -179,11 +183,14 @@ func (s *AuthService) GenerateToken(user *models.User) (string, error) {
 func (s *AuthService) ChangePassword(userID uint, oldPassword, newPassword string) error {
 	var user models.User
 	if err := s.db.Where("id = ?", userID).First(&user).Error; err != nil {
-		return errors.New("user not found")
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return fmt.Errorf("load user: %w", err)
 	}
 
 	if !user.CheckPassword(oldPassword) {
-		return errors.New("invalid current password")
+		return ErrCurrentPasswordInvalid
 	}
 
 	if err := user.SetPassword(newPassword); err != nil {
@@ -220,9 +227,10 @@ func ApplyPasswordChange(tx *gorm.DB, userID uint, passwordHash string) error {
 	if err := tx.Model(&models.User{}).
 		Where("id = ? AND invite_status = ?", userID, models.InviteStatusPending).
 		Updates(map[string]any{
-			"invite_token":   "",
-			"invite_expires": nil,
-			"invite_status":  "",
+			"invite_token_hash": "",
+			"invite_token":      "",
+			"invite_expires":    nil,
+			"invite_status":     "",
 		}).Error; err != nil {
 		return fmt.Errorf("close pending invite: %w", err)
 	}

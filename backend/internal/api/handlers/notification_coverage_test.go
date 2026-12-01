@@ -997,11 +997,11 @@ func TestNotificationProviderHandler_Update_GotifyKeepsExistingToken(t *testing.
 	h := NewNotificationProviderHandler(svc)
 
 	existing := models.NotificationProvider{
-		ID:    "gotify-keep-token",
-		Name:  "Gotify Provider",
-		Type:  "gotify",
-		URL:   "https://gotify.example.com",
-		Token: "existing-secret-token",
+		ID:          "gotify-keep-token",
+		Name:        "Gotify Provider",
+		Type:        "gotify",
+		URL:         "https://gotify.example.com",
+		LegacyToken: "existing-secret-token",
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
@@ -1025,7 +1025,7 @@ func TestNotificationProviderHandler_Update_GotifyKeepsExistingToken(t *testing.
 
 	var updated models.NotificationProvider
 	require.NoError(t, db.Where("id = ?", "gotify-keep-token").First(&updated).Error)
-	assert.Equal(t, "existing-secret-token", updated.Token)
+	assert.Equal(t, "existing-secret-token", updated.LegacyToken)
 }
 
 func TestNotificationProviderHandler_Test_ReadDBError(t *testing.T) {

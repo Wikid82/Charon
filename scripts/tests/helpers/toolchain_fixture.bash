@@ -24,6 +24,8 @@ tf_setup() {
   cp "$TF_REPO_ROOT/scripts/lib/dockerfile-stage.sh" "$TF_ROOT/scripts/lib/"
   cp "$TF_REPO_ROOT/scripts/toolchain-key.sh"        "$TF_ROOT/scripts/"
   cp "$TF_REPO_ROOT/scripts/verify-toolchain-pin.sh" "$TF_ROOT/scripts/"
+  mkdir -p "$TF_ROOT/.docker/scripts"
+  cp "$TF_REPO_ROOT/.docker/scripts/strip-openssl.sh" "$TF_ROOT/.docker/scripts/"
   chmod +x "$TF_ROOT/scripts/"*.sh
 
   TF_DF="$TF_ROOT/Dockerfile"

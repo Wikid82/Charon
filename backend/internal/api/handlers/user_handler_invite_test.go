@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -44,10 +45,13 @@ func newInviteHTTPRouter(db *gorm.DB) (*gin.Engine, *UserHandler) {
 	return newInviteHTTPRouterWithGuard(db, nil)
 }
 
-// newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil allows all).
+// newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil admits every attempt).
 func newInviteHTTPRouterWithGuard(db *gorm.DB, guard PasswordAttemptGuard) (*gin.Engine, *UserHandler) {
 	gin.SetMode(gin.TestMode)
 	h := NewUserHandler(db, nil)
+	if guard == nil {
+		guard = allowAllPasswordGuard{}
+	}
 	h.SetPasswordAttemptGuard(guard)
 	r := gin.New()
 	r.GET("/invite/validate", h.ValidateInvite)
@@ -63,7 +67,7 @@ func seedInviteHTTPUser(t *testing.T, db *gorm.DB, email, token string, expires 
 		APIKey:        uuid.New().String(),
 		Email:         email,
 		Role:          models.RoleUser,
-		InviteToken:   token,
+		InviteTokenHash: util.HashInviteToken(token),
 		InviteExpires: expires,
 		InviteStatus:  models.InviteStatusPending,
 	}
@@ -172,7 +176,7 @@ func TestAcceptInvite_ConcurrentRequestsOneSucceeds(t *testing.T) {
 		require.NoError(t, db.First(&stored, invitee.ID).Error)
 		assert.Equal(t, fmt.Sprintf("Racer %d", winners[0]), stored.Name)
 		assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(stored.PasswordHash), []byte(fmt.Sprintf("handler-password-%02d", winners[0]))))
-		assert.Empty(t, stored.InviteToken)
+		assert.Empty(t, stored.InviteTokenHash)
 		assert.Equal(t, models.InviteStatusAccepted, stored.InviteStatus)
 
 		// Audit entries are written asynchronously; wait for the queue before counting.

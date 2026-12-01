@@ -27,6 +27,9 @@ var (
 	ErrAdminWhitelistMissing = errors.New("admin whitelist missing")
 	// ErrAdminIPNotAllowed is returned when an enable comes from an address the allow-list does not hold.
 	ErrAdminIPNotAllowed = errors.New("admin IP not present in admin_whitelist")
+	// ErrSecurityConfigChanged is returned when the stored security config changed between the read that a
+	// break-glass check was made against and the write; the caller retries with the current row.
+	ErrSecurityConfigChanged = errors.New("security config changed; retry")
 )
 
 type SecurityService struct {
@@ -201,15 +204,21 @@ func BreakGlassTokenMatches(hash, token string) bool {
 	return hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(token)) == nil
 }
 
-// CheckCerberusEnable is the allow-list or break-glass check a Cerberus enable must pass against the stored row. A
-// token must match the stored hash. Without a token the request IP must be on the admin allow-list, and an empty
-// allow-list with no token refuses the enable. A row that does not exist yet (ID 0) has nothing to check.
-func CheckCerberusEnable(stored models.SecurityConfig, clientIP, token string) error {
+// CheckCerberusEnableVerified is the allow-list or break-glass check a Cerberus enable must pass against the stored row.
+// A break-glass code is matched by the caller before the write lock (bcrypt is slow), against hashSeen, the hash it
+// read; tokenMatch is that result. Inside the lock the check refuses with ErrSecurityConfigChanged when the stored hash
+// does not match hashSeen, so the match is only ever applied to the row it was computed for. Without a token the request
+// IP must be on the admin allow-list, and an empty allow-list with no token refuses the enable. A row that does not
+// exist yet (ID 0) has nothing to check.
+func CheckCerberusEnableVerified(stored models.SecurityConfig, clientIP, token string, tokenMatch bool, hashSeen string) error {
 	if stored.ID == 0 {
 		return nil
 	}
 	if token != "" {
-		if !BreakGlassTokenMatches(stored.BreakGlassHash, token) {
+		if stored.BreakGlassHash != hashSeen {
+			return ErrSecurityConfigChanged
+		}
+		if !tokenMatch {
 			return ErrBreakGlassInvalid
 		}
 		return nil

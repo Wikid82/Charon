@@ -30,7 +30,9 @@ func setupAuthHandler(t *testing.T) (*AuthHandler, *gorm.DB) {
 
 	cfg := config.Config{JWTSecret: "test-secret"}
 	authService := services.NewAuthService(db, cfg)
-	return NewAuthHandler(authService, nil), db
+	handler := NewAuthHandler(authService, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
+	return handler, db
 }
 
 func TestAuthHandler_Login(t *testing.T) {

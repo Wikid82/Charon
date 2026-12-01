@@ -79,7 +79,7 @@ func gateHeldRoutes(t *testing.T, f *busyFixture) *gatedCrowdsec {
 	g := newGatedCrowdsec(t)
 	f.h.Executor = g
 	f.h.CmdExec = g
-	f.h.Console = crowdsec.NewConsoleEnrollmentService(f.h.DB, g, f.dir, "test-secret")
+	f.h.Console = crowdsec.NewConsoleEnrollmentService(f.h.DB, g, f.dir)
 	f.h.signalProcess = func(int, syscall.Signal) error { return nil }
 	return g
 }

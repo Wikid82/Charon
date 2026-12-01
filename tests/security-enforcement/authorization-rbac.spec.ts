@@ -641,7 +641,7 @@ test.describe('Browser session request origin checks (PR 31)', () => {
           data: probe,
         });
         expect(control.status()).toBe(400);
-        expect((await errorBody(control)).error).toMatch(/invalid current password/i);
+        expect((await errorBody(control)).error).toMatch(/current password is incorrect/i);
       });
 
       const meBefore = await jsonSnapshot(cookieContext, '/api/v1/auth/me');

@@ -54,7 +54,7 @@ verify_rate_limit_config() {
         fi
 
         # Check for rate_limit handler
-        if echo "$caddy_config" | grep -q '"handler":"rate_limit"'; then
+        if grep -q '"handler":"rate_limit"' <<<"$caddy_config"; then
             echo "  ✓ rate_limit handler found in Caddy config"
             return 0
         else
@@ -372,7 +372,7 @@ if [ "$BLOCKED_STATUS" = "429" ]; then
     echo "  ✓ Request blocked with HTTP 429 as expected"
 
     # Check for Retry-After header
-    if echo "$BLOCKED_RESPONSE" | grep -qi "Retry-After"; then
+    if grep -qi "Retry-After" <<<"$BLOCKED_RESPONSE"; then
         RETRY_AFTER=$(echo "$BLOCKED_RESPONSE" | grep -i "Retry-After" | head -1)
         echo "  ✓ Retry-After header present: $RETRY_AFTER"
     else

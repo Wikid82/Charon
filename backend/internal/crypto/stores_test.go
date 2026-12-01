@@ -67,3 +67,23 @@ func dryRunDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	return db
 }
+
+func TestEncryptedStores_CredentialStoresAreRegistered(t *testing.T) {
+	tokens := storeByNameForStoreTest(t, "notification_provider_tokens")
+	assert.Equal(t, "notification_providers", tokens.Table)
+	assert.Equal(t, "token_enc", tokens.CipherColumn)
+	assert.Equal(t, "token_key_version", tokens.VersionColumn)
+	assert.True(t, tokens.SecretOptional)
+
+	auth := storeByNameForStoreTest(t, "webpush_subscription_auth")
+	assert.Equal(t, "web_push_subscriptions", auth.Table)
+	assert.Equal(t, "auth_enc", auth.CipherColumn)
+	assert.Equal(t, "auth_key_version", auth.VersionColumn)
+	assert.True(t, auth.SecretOptional)
+
+	smtp := storeByNameForStoreTest(t, "setting:smtp_password_enc")
+	assert.Equal(t, "settings", smtp.Table)
+	assert.Equal(t, "value", smtp.CipherColumn)
+	assert.Empty(t, smtp.VersionColumn)
+	assert.False(t, smtp.SecretOptional)
+}

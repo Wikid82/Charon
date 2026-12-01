@@ -24,6 +24,10 @@ type Config struct {
 	Burst   int              // bucket capacity; must be >= 1
 	MaxKeys int              // hard cap on tracked keys; 0 => DefaultMaxKeys; < 0 invalid
 	Now     func() time.Time // clock; nil => time.Now (tests inject a fake)
+	// OnEvict, when set, runs each time a new key displaces the least recently used
+	// one at the MaxKeys cap. It runs with the limiter's lock held and must not call
+	// back into the limiter.
+	OnEvict func()
 }
 
 // Decision is the outcome of a single Allow call.
@@ -51,6 +55,8 @@ type KeyedLimiter struct {
 	idleTTL    time.Duration
 	sweepEvery time.Duration
 	lastSweep  time.Time
+	evictions  uint64
+	onEvict    func()
 }
 
 func validateRate(r rate.Limit, burst int) error {
@@ -84,7 +90,7 @@ func NewKeyedLimiter(cfg Config) (*KeyedLimiter, error) {
 	if now == nil {
 		now = time.Now
 	}
-	k := &KeyedLimiter{maxKeys: maxKeys, now: now, lru: store, lastSweep: now()}
+	k := &KeyedLimiter{maxKeys: maxKeys, now: now, lru: store, lastSweep: now(), onEvict: cfg.OnEvict}
 	k.setRate(cfg.Rate, cfg.Burst)
 	return k, nil
 }
@@ -127,7 +133,9 @@ func (k *KeyedLimiter) Allow(key string) Decision {
 	b, ok := k.lru.Get(key)
 	if !ok {
 		b = &bucket{lim: rate.NewLimiter(k.rate, k.burst)}
-		k.lru.Add(key, b)
+		if k.lru.Add(key, b) {
+			k.recordEvictionLocked()
+		}
 	}
 	b.lastSeen = now
 
@@ -210,6 +218,23 @@ func (k *KeyedLimiter) Len() int {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.lru.Len()
+}
+
+// Evictions returns how many tracked keys were dropped because the MaxKeys cap was
+// full when a new key arrived. Sweeps of idle keys and budget resets are not counted.
+func (k *KeyedLimiter) Evictions() uint64 {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.evictions
+}
+
+// recordEvictionLocked counts one capacity eviction and notifies the OnEvict hook.
+// Caller holds mu.
+func (k *KeyedLimiter) recordEvictionLocked() {
+	k.evictions++
+	if k.onEvict != nil {
+		k.onEvict()
+	}
 }
 
 // PerWindow converts "requests per window" into a token-bucket rate and burst.

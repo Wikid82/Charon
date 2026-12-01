@@ -18,6 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// wsCookieDialOptions sends the session cookie on the WebSocket handshake, as a browser does.
+func wsCookieDialOptions(token string) *websocket.DialOptions {
+	return &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": []string{"auth_token=" + token}}}
+}
+
 func toWebSocketURL(httpURL string) string {
 	return "ws" + strings.TrimPrefix(httpURL, "http")
 }
@@ -101,7 +106,7 @@ func TestLogsWSHandler_ConnectionListOmitsToken(t *testing.T) {
 	defer srv.Close()
 
 	wsURL := toWebSocketURL(srv.URL) + "/logs?level=error&source=api&token=" + wsTestToken
-	conn, _, err := websocket.Dial(context.Background(), wsURL, nil) //nolint:bodyclose // coder/websocket manages the handshake response body
+	conn, _, err := websocket.Dial(context.Background(), wsURL, wsCookieDialOptions(wsTestToken)) //nolint:bodyclose // coder/websocket manages the handshake response body
 	require.NoError(t, err)
 	defer func() { _ = conn.CloseNow() }()
 

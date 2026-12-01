@@ -12,7 +12,7 @@
     "lint:md:fix": "markdownlint-cli2 --fix '**/*.md' '#node_modules/**' '#.venv/**' '#test-results/**' '#codeql-db/**' '#codeql-agent-results/**'"
   },
   "engines": {
-    "node": "26.13.1"
+    "node": "26.14.0"
   },
   "overrides": {
     "smol-toml": "^1.9.1",
@@ -31,7 +31,7 @@
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.74.0",
     "@typescript-eslint/utils": "^8.74.0",
-    "@typescript/native": "npm:typescript@^7.1.0-dev.20261129.1",
+    "@typescript/native": "npm:typescript@^7.1.0-dev.20261201.1",
     "audit-ci": "^7.1.0",
     "dotenv": "^18.0.10",
     "eslint": "^10.16.0",
@@ -43,7 +43,7 @@
     "playwright": "^1.65.1",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "tar": "^8.0.2",
+    "tar": "^8.0.4",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.74.0"
   }

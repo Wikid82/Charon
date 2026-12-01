@@ -10,11 +10,6 @@ playwright/.auth/
 # Assessed as dev artifact in QA audits 2026-05-18 and 2026-06-03. Rotate before production use.
 backend/internal/api/routes/keys/hecate-ca.key
 
-# GHSA-m2vh-6qf5-47p9 / CVE-2026-88822: OpenSSL: Use of Uninitialized Variable Review by: 2026-12-20
-# See also: .grype.yaml for full justification
-# exp: 2026-12-20
-CVE-2026-88822
-
 # GHSA-69x3-g4r3-p962 / CVE-2026-25793: Nebula ECDSA Signature Malleability
 # Severity: HIGH (CVSS 8.1) — Package: github.com/slackhq/nebula v1.9.7 in /usr/bin/caddy
 # Fix exists in nebula v1.10.3, but smallstep/certificates (through v0.30.2) uses legacy nebula
@@ -33,23 +28,6 @@ CVE-2026-25793
 # Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
 # exp: 2026-08-01
 CVE-2026-27171
-
-# CVE-2026-14456: OpenSSL QUIC server unbounded memory allocation via unlimited pending
-# connections (DoS) — Packages: libcrypto3 3.5.7-r0 and libssl3 3.5.7-r0 in Alpine base image
-# Severity: HIGH — advisory published 2026-08-13 (https://openssl-library.org/news/secadv/20260813.txt)
-# No upstream fix available: Alpine's v3.24 branch still ships libcrypto3/libssl3 3.5.7-r0
-# (build date 2026-06-10, before the advisory). OpenSSL's QUIC SERVER implementation allocates
-# and queues new incoming channels with no limit when processing valid Initial packets for
-# unknown destination connection IDs, letting a remote peer grow memory unboundedly and make the
-# QUIC listener unavailable. Affects OpenSSL 3.5+; upstream fix caps pending connections at 256.
-# Charon's Caddy HTTP/3 stack uses github.com/quic-go/quic-go (pure Go, userspace QUIC) — no
-# OpenSSL-based QUIC server is ever run. libcrypto3/libssl3 are present only as Alpine system
-# libraries backing TLS-client tools (wget/curl/busybox-extras); the vulnerable QUIC server code
-# path is never invoked in this deployment.
-# Review by: 2026-11-19
-# See also: .grype.yaml for full justification
-# exp: 2026-11-19
-CVE-2026-14456
 
 # CVE-2026-33186 / GHSA-p77j-4mvh-x3m3: gRPC-Go authorization bypass via missing leading slash
 # Severity: CRITICAL (CVSS 9.1) — Package: google.golang.org/grpc, embedded in CrowdSec (v1.74.2) and Caddy (v1.79.1)
@@ -205,78 +183,6 @@ CVE-2026-39824
 # exp: 2026-08-08
 GO-2026-5932
 
-# --- 2026-08-26 OpenSSL Alpine batch: CVE-2026-63072, CVE-2026-63073, CVE-2026-63074,
-# CVE-2026-63075, CVE-2026-63076, CVE-2026-18798, CVE-2026-14457, CVE-2026-54874,
-# CVE-2026-75803 ------------------------------------------------------------------
-# Packages: libcrypto3 3.5.7-r0 and libssl3 3.5.7-r0 (Alpine base image)
-# Trivy/NVD rate these HIGH; OpenSSL's own advisories rate most of them Low/Moderate
-# (DoS/crash-class bugs in QUIC server, CMS decrypt, CMP client/server, DTLS server, RPK
-# server, and AEAD tag verification — see per-CVE lines below and .grype.yaml for detail).
-# Status: Charon's Dockerfile pins the Alpine base by sha256 digest
-# (ALPINE_IMAGE=alpine:3.24.1@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6-
-# eec434943f8b), which still resolves to libcrypto3/libssl3 3.5.7-r0. Alpine's v3.24 *tag*
-# branch has since published 3.5.8-r0 (built 2026-08-25, per
-# https://pkgs.alpinelinux.org/packages?name=libssl3&branch=v3.24), which likely fixes this
-# batch, but the digest pin means Charon won't pick it up until Renovate opens (and this
-# repo merges) a digest-bump PR for ALPINE_IMAGE.
-# Risk: none of the vulnerable server-side/decrypt code paths below are ever exercised in
-# this deployment — Caddy's HTTP/3 stack uses github.com/quic-go/quic-go (pure Go,
-# userspace QUIC), the Go backend uses native crypto/tls, and Charon does not run a
-# CMP/CMS/DTLS/RPK service. libcrypto3/libssl3 are present only as Alpine system libraries
-# for TLS-client tools (wget/curl/busybox-extras).
-# Suppressing now to unblock CI rather than wait on the separate Alpine digest-bump PR.
-# Review by: 2026-09-09 (short fuse — check whether ALPINE_IMAGE has been bumped past
-# 3.5.7-r0 and remove these entries once it has)
-# See also: .grype.yaml for full justification
-# exp: 2026-09-09
-
-# CVE-2026-63072: OpenSSL heap buffer overflow in CMS key unwrapping (8-byte OOB heap
-# write via CMS_decrypt()) — Moderate. Charon does not use CMS.
-# exp: 2026-09-09
-CVE-2026-63072
-
-# CVE-2026-63073: OpenSSL CMP response validation uses an untrusted sender DN as a format
-# string, crashing CMP clients — Low. Charon does not run CMP.
-# exp: 2026-09-09
-CVE-2026-63073
-
-# CVE-2026-63074: OpenSSL CMP indefinite ExtraCerts cache growth (memory exhaustion) —
-# Low. Charon does not run a CMP server.
-# exp: 2026-09-09
-CVE-2026-63074
-
-# CVE-2026-63075: OpenSSL QUIC ACK-only packet retention causes memory exhaustion — Low.
-# Charon's QUIC (HTTP/3) is quic-go, not OpenSSL.
-# exp: 2026-09-09
-CVE-2026-63075
-
-# CVE-2026-63076: OpenSSL CMP server invalid pointer dereference via crafted
-# protectionAlg, crashing an unauthenticated remote peer — Moderate. Charon does not run
-# a CMP server.
-# exp: 2026-09-09
-CVE-2026-63076
-
-# CVE-2026-18798: OpenSSL QUIC server double free processing INITIAL packets (heap
-# corruption / DoS) — Moderate. Charon's QUIC (HTTP/3) is quic-go, not OpenSSL.
-# exp: 2026-09-09
-CVE-2026-18798
-
-# CVE-2026-14457: OpenSSL RPK server signature algorithm selection dereferences a missing
-# certificate (NULL deref / DoS) — Low. Charon does not use RFC7250 Raw Public Keys.
-# exp: 2026-09-09
-CVE-2026-14457
-
-# CVE-2026-54874: OpenSSL excessive memory buffering of DTLS records for future epochs —
-# Low. Charon does not run a DTLS server.
-# exp: 2026-09-09
-CVE-2026-54874
-
-# CVE-2026-75803: OpenSSL ChaCha20-Poly1305/AES-OCB can report decrypt success on empty
-# ciphertext without verifying the auth tag (AEAD forgery) — Low. Charon's Go backend
-# uses Go's native crypto/tls/cipher, not OpenSSL AEAD, for TLS.
-# exp: 2026-09-09
-CVE-2026-75803
-
 # CVE-2025-60876: BusyBox wget accepts raw CR/LF/C0 control bytes in the HTTP request-target
 # → request-line splitting / header injection (CWE-284)
 # Severity: MEDIUM (CVSS 6.5) — Packages: busybox / busybox-binsh / busybox-extras /
@@ -363,20 +269,3 @@ CVE-2026-119373
 CVE-2026-119374
 CVE-2026-119379
 CVE-2026-119586
-
-# --- 2026-11-18 OpenSSL Alpine batch: CVE-2026-95692, CVE-2026-88823, CVE-2026-107496,
-# CVE-2026-95691 — Packages: libcrypto3 and libssl3 3.5.9-r0 in Alpine base image
-# Severity: HIGH (Grype/NVD); no fixed version available (fix state unknown).
-# CVE-2026-95692: AES-GCM-SIV too-short IV heap OOB read via EVP_CipherInit_ex(). Charon does not use AES-GCM-SIV.
-# CVE-2026-88823: AES-GCM-SIV zero-length AAD update resets prior AAD. Charon does not use AES-GCM-SIV.
-# CVE-2026-107496: CMS_encrypt() infinite loop on EC cert with group order 1 (DoS). Charon does not use CMS.
-# CVE-2026-95691: OpenSSL QUIC client use-after-free. Charon's HTTP/3 uses quic-go; no OpenSSL QUIC client runs.
-# libcrypto3/libssl3 are present only as Alpine system libraries behind busybox ssl_client (TLS helper
-# for busybox wget); no runtime path exercises the affected code.
-# See also: .grype.yaml for full justification
-# Review by: 2027-02-16
-# exp: 2027-02-16
-CVE-2026-95692
-CVE-2026-88823
-CVE-2026-107496
-CVE-2026-95691

@@ -27,7 +27,6 @@ vi.mock('../../hooks/useConsoleEnrollment', () => ({
   useConsoleStatus: vi.fn(() => ({
     data: {
       status: 'not_enrolled',
-      key_present: false,
       last_error: null,
       last_attempt_at: null,
       enrolled_at: null,

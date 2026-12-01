@@ -45,33 +45,33 @@ func TestUser_HasPendingInvite(t *testing.T) {
 	}{
 		{
 			name:     "no invite token",
-			user:     User{InviteToken: "", InviteStatus: ""},
+			user:     User{InviteTokenHash: "", InviteStatus: ""},
 			expected: false,
 		},
 		{
 			name: "expired invite",
 			user: User{
-				InviteToken:   "token123",
-				InviteExpires: timePtr(time.Now().Add(-1 * time.Hour)),
-				InviteStatus:  "pending",
+				InviteTokenHash: "token123",
+				InviteExpires:   timePtr(time.Now().Add(-1 * time.Hour)),
+				InviteStatus:    "pending",
 			},
 			expected: false,
 		},
 		{
 			name: "valid pending invite",
 			user: User{
-				InviteToken:   "token123",
-				InviteExpires: timePtr(time.Now().Add(24 * time.Hour)),
-				InviteStatus:  "pending",
+				InviteTokenHash: "token123",
+				InviteExpires:   timePtr(time.Now().Add(24 * time.Hour)),
+				InviteStatus:    "pending",
 			},
 			expected: true,
 		},
 		{
 			name: "already accepted invite",
 			user: User{
-				InviteToken:   "token123",
-				InviteExpires: timePtr(time.Now().Add(24 * time.Hour)),
-				InviteStatus:  "accepted",
+				InviteTokenHash: "token123",
+				InviteExpires:   timePtr(time.Now().Add(24 * time.Hour)),
+				InviteStatus:    "accepted",
 			},
 			expected: false,
 		},
@@ -249,17 +249,17 @@ func TestUser_InviteStateAt(t *testing.T) {
 		want InviteState
 	}{
 		{name: "no token", user: User{InviteStatus: InviteStatusPending, InviteExpires: &future}, want: InviteNone},
-		{name: "pending with future expiry", user: User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &future}, want: InviteOpen},
-		{name: "pending with expiry in the past", user: User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &past}, want: InviteExpired},
-		{name: "pending with expiry equal to now", user: User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &now}, want: InviteExpired},
-		{name: "pending with expiry unset fails closed", user: User{InviteToken: "t", InviteStatus: InviteStatusPending}, want: InviteExpired},
-		{name: "accepted", user: User{InviteToken: "t", InviteStatus: InviteStatusAccepted, InviteExpires: &future}, want: InviteClosed},
-		{name: "accepted with expiry unset stays closed", user: User{InviteToken: "t", InviteStatus: InviteStatusAccepted}, want: InviteClosed},
-		{name: "expired status with passed expiry reports expired", user: User{InviteToken: "t", InviteStatus: InviteStatusExpired, InviteExpires: &past}, want: InviteExpired},
-		{name: "expired status with future expiry", user: User{InviteToken: "t", InviteStatus: InviteStatusExpired, InviteExpires: &future}, want: InviteClosed},
-		{name: "empty status", user: User{InviteToken: "t", InviteExpires: &future}, want: InviteClosed},
-		{name: "pending but password already set", user: User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, PasswordHash: "hash"}, want: InviteClosed},
-		{name: "legacy enabled pending invite still open", user: User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, Enabled: true}, want: InviteOpen},
+		{name: "pending with future expiry", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &future}, want: InviteOpen},
+		{name: "pending with expiry in the past", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &past}, want: InviteExpired},
+		{name: "pending with expiry equal to now", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &now}, want: InviteExpired},
+		{name: "pending with expiry unset fails closed", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending}, want: InviteExpired},
+		{name: "accepted", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusAccepted, InviteExpires: &future}, want: InviteClosed},
+		{name: "accepted with expiry unset stays closed", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusAccepted}, want: InviteClosed},
+		{name: "expired status with passed expiry reports expired", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusExpired, InviteExpires: &past}, want: InviteExpired},
+		{name: "expired status with future expiry", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusExpired, InviteExpires: &future}, want: InviteClosed},
+		{name: "empty status", user: User{InviteTokenHash: "t", InviteExpires: &future}, want: InviteClosed},
+		{name: "pending but password already set", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, PasswordHash: "hash"}, want: InviteClosed},
+		{name: "legacy enabled pending invite still open", user: User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, Enabled: true}, want: InviteOpen},
 	}
 
 	for _, tt := range tests {
@@ -271,6 +271,6 @@ func TestUser_InviteStateAt(t *testing.T) {
 
 func TestUser_HasPendingInvite_RefusesPasswordSet(t *testing.T) {
 	future := time.Now().Add(time.Hour)
-	withPassword := &User{InviteToken: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, PasswordHash: "hash"}
+	withPassword := &User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, PasswordHash: "hash"}
 	assert.False(t, withPassword.HasPendingInvite())
 }

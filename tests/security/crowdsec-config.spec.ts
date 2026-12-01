@@ -232,7 +232,7 @@ test.describe('CrowdSec Configuration @security', () => {
       await expect(consoleCard(page).getByLabel('Agent Name')).toBeVisible();
       await expect(consoleCard(page).getByRole('button', { name: 'Enroll', exact: true })).toBeVisible();
       await expect(page.getByText('Status: not enrolled')).toBeVisible();
-      await expect(page.getByText('Not stored')).toBeVisible();
+      await expect(page.getByTestId('console-token-state')).toHaveCount(0);
     });
 
     const STATES = [
@@ -240,7 +240,6 @@ test.describe('CrowdSec Configuration @security', () => {
         name: 'pending acceptance',
         state: crowdsecFixtures.enrollment({ status: 'pending_acceptance' }),
         label: 'Status: pending acceptance',
-        token: 'Stored (masked)',
       },
       {
         name: 'enrolled',
@@ -250,17 +249,15 @@ test.describe('CrowdSec Configuration @security', () => {
           enrolled_at: '2026-01-01T00:00:00Z',
         }),
         label: 'Status: enrolled',
-        token: 'Stored (masked)',
       },
       {
         name: 'failed',
         state: crowdsecFixtures.enrollment({ status: 'failed', last_error: 'key rejected by console' }),
         label: 'Status: degraded',
-        token: 'Stored (masked)',
       },
     ];
 
-    for (const { name, state, label, token } of STATES) {
+    for (const { name, state, label } of STATES) {
       test(`should display the ${name} enrollment state`, async ({ page }) => {
         await openWithStubs(page, {
           consoleEnrollmentEnabled: true,
@@ -269,7 +266,6 @@ test.describe('CrowdSec Configuration @security', () => {
         });
 
         await expect(page.getByText(label, { exact: true })).toBeVisible();
-        await expect(page.getByTestId('console-token-state')).toHaveText(token);
         await expect(consoleCard(page).getByText('e2e-agent', { exact: true })).toBeVisible();
       });
     }

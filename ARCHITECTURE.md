@@ -42,7 +42,7 @@ Charon bridges the gap between simple solutions (like Nginx Proxy Manager) and c
 - **DNS Challenge Support:** 15+ DNS providers for wildcard certificates
 - **Docker Auto-Discovery:** One-click proxy setup for Docker containers
 - **Cerberus Security Suite:** WAF, ACL, CrowdSec, Rate Limiting
-- **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes
+- **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes, plus a per-account budget for password checks made while signed in
 - **Real-Time Monitoring:** Live logs, uptime tracking, and notifications
 - **Configuration Import:** Migrate from Caddyfile or Nginx Proxy Manager
 - **Supply Chain Security:** Cryptographic signatures, SLSA provenance, SBOM
@@ -643,7 +643,7 @@ check.
 - **WAF (Web Application Firewall):** Coraza engine with user-provided rule sets (CRS-compatible)
 - **CrowdSec:** Behavior-based threat detection with global intelligence
 - **Rate Limiter:** Opt-in per-client API throttling (shared `internal/ratelimit` component)
-- **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, independent of Cerberus settings
+- **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, plus a per-account budget for signed-in password checks, independent of Cerberus settings
 
 **Integration Points:**
 
@@ -1115,7 +1115,7 @@ pin (the stage already carries ~40 such pins).
 - **Input Validation:** Server-side validation for all user inputs
 - **SQL Injection Prevention:** Parameterized queries with GORM
 - **XSS Prevention:** React's built-in escaping + Content Security Policy
-- **Credential Encryption:** AES-GCM with key rotation for stored secrets. One `crypto.RotationService` is built from `config.EncryptionKeys` (`CHARON_ENCRYPTION_KEY`, `_NEXT`, `_V1`-`_V10`) and injected into every writer and reader. The six encrypted stores are listed once in `crypto.EncryptedStores` (with `crypto.EncryptedSettingKeys` for settings); each row stores a cipher and a `key_version`. Versions live in `encryption_key_versions`, keyed by an HMAC of the decoded key bytes, so a key keeps its version when it moves between slots. Decryption tries the tagged version first, then the other loaded keys (AES-GCM authentication makes trial decryption safe). `RotateAll` re-encrypts every store in one `database.WithWriteLock` transaction and rolls back on any error; rows no loaded key can open are skipped and counted. Startup and post-restore `Reconcile` are read-only for store rows (they only update `encryption_key_versions`). Writers that do not re-encrypt omit the cipher and version columns from their updates, so a stale full-row save cannot undo a rotation. After a live restore, `RestoreBackupSafe` calls the encryption rehydrator before the Caddy reload. Pre-release backups fall back to the restart-required path (`TunnelConfig.KeyVersion` is the last column for positional copies).
+- **Credential Encryption:** AES-GCM with key rotation for stored secrets. One `crypto.RotationService` is built from `config.EncryptionKeys` (`CHARON_ENCRYPTION_KEY`, `_NEXT`, `_V1`-`_V10`) and injected into every writer and reader. The nine encrypted stores are listed once in `crypto.EncryptedStores` (with `crypto.EncryptedSettingKeys` for settings); each row stores a cipher and a `key_version`. The three added stores are notification provider tokens, the mail server password (`smtp_password_enc` setting) and Web Push subscription auth. Their rows use text ids, and `EncryptedStore.SecretOptional` keeps rows with no secret out of the "needs the key" count. Their legacy columns are kept and emptied so fresh and upgraded databases share one column order. `services.SealStoredSecrets` seals existing values after `MigrateSchema` and the key service build, and again as a restore fix-up after the encryption rehydrator; console enrollment keys are cleared at the same points. Versions live in `encryption_key_versions`, keyed by an HMAC of the decoded key bytes, so a key keeps its version when it moves between slots. Decryption tries the tagged version first, then the other loaded keys (AES-GCM authentication makes trial decryption safe). `RotateAll` re-encrypts every store in one `database.WithWriteLock` transaction and rolls back on any error; rows no loaded key can open are skipped and counted. Startup and post-restore `Reconcile` are read-only for store rows (they only update `encryption_key_versions`). Writers that do not re-encrypt omit the cipher and version columns from their updates, so a stale full-row save cannot undo a rotation. After a live restore, `RestoreBackupSafe` calls the encryption rehydrator before the Caddy reload. Pre-release backups fall back to the restart-required path (`TunnelConfig.KeyVersion` is the last column for positional copies).
 - **Password Hashing:** bcrypt at the library's default cost (`bcrypt.DefaultCost`)
 
 ### Management API Authentication & Authorization
@@ -1125,12 +1125,15 @@ pin (the stage already carries ~40 such pins).
 
 **Login protection.** `/api/v1/auth` is an explicit route group with an always-on per-client throttle (`middleware.AuthRateLimiter`), independent of all Cerberus settings, running after Cerberus and before `AuthMiddleware`:
 
-- **Classes:** `login` (default 10 requests per 600 s: sign-in and change-password) and `session` (default 60 per 60 s: refresh and status). `verify`, `me`, `logout`, `accessible-hosts` and `check-host` are exempt. Any future `/auth` route defaults to `session`.
-- **Other password checks:** `POST /api/v1/user/profile` (email change) and `POST /api/v1/certificates/:uuid/export` (`include_key`) call the same `login` bucket through a `PasswordAttemptGuard` just before the password branch, so all password verifications from one client draw on one budget.
+- **Classes:** `login` (default 10 requests per 600 s: sign-in) and `session` (default 60 per 60 s: refresh, status, and `POST /auth/change-password` itself). `verify`, `me`, `logout`, `accessible-hosts` and `check-host` are exempt. Any future `/auth` route defaults to `session`. `GET /api/v1/invite/validate` is wired to the `session` class directly (`routes.go`, `authRateLimiter.Limit`).
+- **Password checks:** `POST /api/v1/auth/change-password`, `POST /api/v1/user/profile` (email change), `PUT /api/v1/users/:id` (own password), `POST /api/v1/certificates/:uuid/export` (`include_key`), `POST /api/v1/invite/accept`, and break-glass code checks on `POST /api/v1/security/enable` and `/disable` call the same `login` bucket through a `PasswordAttemptGuard` (`AuthRateLimiter.AllowPasswordAttempt`) before the password or code branch, so all password verifications from one client draw on one budget. Break-glass checks run before the write lock; `enable` re-checks under the lock that the stored hash is unchanged (409 `security_config_changed`).
+- **Per-account budget:** for a signed-in caller, each password check also draws on `AuthRateLimiter.account`, a `KeyedLimiter` keyed `user:<id>` with the `login` numbers. It follows the account across addresses; emergency bypass requests skip both buckets; `CHARON_AUTH_RATELIMIT_ENABLED=false` skips both. Refusals log a budgeted Warn with `user_id` and count under `class="account"`.
+- **Missing guard:** a password-checking handler whose guard is nil answers `503` `{"error":"Sign-in protection is unavailable"}` and logs one budgeted Error (`handlers/password_guard.go`).
 - **Keying:** Gin's resolved client IP (IPv4 per address, IPv6 per /64; empty or unparsable maps to one shared key). Behind a trusted proxy the key is the rightmost untrusted `X-Forwarded-For` hop.
 - **Trust:** `CHARON_TRUSTED_PROXIES` is validated once at startup (`config.ValidateTrustedProxies`). One invalid entry yields an empty list plus a WARN. Gin, the session-cookie logic, the throttle and the status endpoint share that list; peers are matched as parsed prefixes, so `127.0.0.1` and `::1` must each be listed. See `docs/configuration/trusted-proxies.md`.
 - **Detector:** forwarded headers arriving from an untrusted peer are recorded per scope (local or public) with capped WARNs (at most one per 15 minutes per scope).
-- **Response:** `429`, `Retry-After` (integer seconds, at least 1) and `{"error":"Too many requests. Please wait before trying again."}`. Metric: `charon_auth_rate_limited_total{class}`.
+- **Response:** `429`, `Retry-After` (integer seconds, at least 1) and `{"error":"Too many requests. Please wait before trying again."}`. Metric: `charon_auth_rate_limited_total{class}` (classes `login`, `session`, `account`).
+- **Capacity:** each `KeyedLimiter` caps tracked keys at `DefaultMaxKeys` (10,000). Capacity evictions are counted by `KeyedLimiter.Evictions()`; only the API limiter exports them (`charon_ratelimit_evictions_total{limiter="api"}`, via `metrics.IncRateLimitEviction` and the `OnEvict` hook). The sign-in limiters do not export evictions and do not log a warning when they drop a client.
 - **Never throttled:** validated emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server. These are exempt from this login-protection bucket only; the emergency reset route has its own limit (see [Emergency Break-Glass Protocol](#emergency-break-glass-protocol)).
 - **Configuration:** environment variables only (table below). `AuthRateLimitConfig`'s zero value is the secure default.
 - **Admin status:** `GET /api/v1/security/login-protection` (admin only) returns the effective budgets, the effective trusted-proxy count, the key Charon derives for the caller, and the forwarded-header observations. The Security dashboard renders it as a card.
@@ -1209,7 +1212,15 @@ users; every subsequent account is created by an existing admin — directly
 Invite tokens are single-use: `services.InviteService` re-reads the token and
 consumes it under the write lock with a conditional update, so concurrent accepts
 produce exactly one account. The accept route draws on the password-attempt budget
-before any lookup and caps its request body at 64 KiB.
+before any lookup and caps its request body at 64 KiB. `GET /api/v1/invite/validate`
+draws on the `session` class.
+Invite tokens are stored only as SHA-256 hex digests in `users.invite_token_hash`
+(`util.HashInviteToken`); the plain token exists only in the invite email and the
+redacted admin responses. The legacy `invite_token` column stays declared (`LegacyInviteToken`)
+so every database has the same columns. `services.HashLegacyInviteTokens` runs at start-up
+after `MigrateSchema`, hashes any non-empty legacy value, clears the legacy column and logs
+the count. It is idempotent. Going back to a build without hashing leaves pending invites
+unable to validate until an administrator sends them again.
 
 **First-run setup code:** on startup with an empty users table, the server
 generates a one-time setup code and logs it once. `POST /api/v1/setup` requires
@@ -1515,6 +1526,11 @@ CMD ["/app/charon"]
 
 > The real `Dockerfile` is a much larger multi-stage build. The illustrative
 > snippet above is schematic only.
+>
+> The real runtime stage and the `toolchain-runtime` (charon-toolchain) stage are both Alpine-based and
+> ship no OpenSSL: `libcrypto3`/`libssl3` and the apk tooling are removed at the end of each stage by the
+> shared `.docker/scripts/strip-openssl.sh`, and the build fails if any `libssl*`/`libcrypto*` file remains.
+> Go components use `crypto/tls` and read the CA bundle from `ca-certificates-bundle`.
 
 #### Prebuilt toolchain image
 
@@ -1547,12 +1563,22 @@ image build. Instead:
   digest-pinned `golang`/`xx` bases + a `SCHEMA_VERSION`. Scan ignore lists
   (`.trivyignore`, `.grype.yaml`) are intentionally **not** inputs: they are
   scan-time filters that never change the image bytes. `scripts/verify-toolchain-pin.sh` runs on
-  every PR (required check in `quality-checks.yml`), on every `docker-build.yml`
-  run (the `setup` job, before any build starts, so a stale pin fails in seconds),
-  and is **failure-closed** on trusted same-repo runs:
+  every PR (required check in `quality-checks.yml`) via the shared
+  `.github/actions/verify-toolchain-pin` composite action. It is also a fail-fast
+  gate wherever a stale pin would waste runner time on a head the toolchain
+  workflow is about to re-pin: the `docker-build.yml` `setup` job, the
+  `e2e-tests-split.yml` `build` job, the prebuilt path of the
+  `build-charon-image` composite action (integration, security-PR and
+  supply-chain-PR builds), and ahead of the sharded test suites in
+  `quality-checks.yml` and `codecov-upload.yml`. It
+  is **failure-closed** on trusted same-repo runs:
   it fails if the Dockerfile's pinned tag/digest is stale for the current
   recipe. When the daily rebuild produces a new digest, a bot opens
-  `bot/bump-toolchain-image` (base `development`).
+  `bot/bump-toolchain-image` (base `development`). Builds of the same key are
+  serialized across branches and callers (job-level concurrency
+  `toolchain-publish-<key>`). The pin-writing jobs re-resolve the tag in GHCR
+  right before writing, so concurrent publishers can't leave a stale pin (see
+  `docs/ci/toolchain-image.md` → "Concurrent publishers").
 - **Fork PR / bootstrap / offline fallback:** pass
   `--build-arg CADDY_BUILDER_SRC=caddy-inline --build-arg CROWDSEC_BUILDER_SRC=crowdsec-inline`
   (or `make build-offline`) to compile the byte-for-byte-identical recipe from

@@ -79,26 +79,19 @@ func resolveTemplateFields(provider models.NotificationProvider) (template, cust
 // shared *transport.Wrapper built by NewNotifyTransportWrapper
 // (notify_client_adapter.go), injected into every HTTP-based provider.
 //
-// Field mappings below were read directly out of the old
-// notification_service.go sendJSONPayload's provider-specific branches (not
-// guessed from the spec's design summary) and are unchanged from the
-// pre-registry switch that used to live in buildNotifySender:
+// Field mappings below. provider.Token is the opened credential, placed on the
+// row copy by providerWithCredential; the stored form is never read here.
 //   - discord: webhook_url <- provider.URL
-//   - slack: webhook_url <- provider.Token — Slack's decrypted webhook URL
-//     is stored in the Token column (provider.URL is an unused placeholder
-//     for Slack, matching the old code's `decryptedWebhookURL := p.Token`)
+//   - slack: webhook_url <- provider.Token, the Slack webhook URL (provider.URL
+//     is an unused placeholder for Slack)
 //   - gotify: url <- provider.URL, token <- provider.Token (sent as the
 //     X-Gotify-Key header when non-empty)
-//   - pushover: user_key <- provider.URL, api_token <- provider.Token
-//     (matching the old code's `jsonPayload["user"] = p.URL` /
-//     `decryptedToken := p.Token`); base_url left unset, so
-//     providers/pushover defaults to the production API
+//   - pushover: user_key <- provider.URL, api_token <- provider.Token;
+//     base_url left unset, so providers/pushover defaults to the production API
 //   - ntfy: url <- provider.URL, token <- provider.Token (sent as an
 //     "Authorization: Bearer <token>" header when non-empty)
-//   - telegram: bot_token <- provider.Token, chat_id <- provider.URL
-//     (matching the old code's `decryptedToken := p.Token` /
-//     `jsonPayload["chat_id"] = p.URL`); base_url left unset, so
-//     providers/telegram defaults to the production Bot API
+//   - telegram: bot_token <- provider.Token, chat_id <- provider.URL;
+//     base_url left unset, so providers/telegram defaults to the production Bot API
 //   - webhook / generic: url <- provider.URL, generic JSON passthrough, no
 //     provider-specific payload shape or host allowlist
 //

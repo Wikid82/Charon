@@ -195,6 +195,27 @@ describe('EncryptionManagement', () => {
       expect(credentials.getByText('Version 3: 1')).toBeInTheDocument()
     })
 
+    it('labels the notification, Web Push and mail password stores', async () => {
+      mockEncryptionApi.getEncryptionStatus.mockResolvedValue({
+        ...mockStatus,
+        stores: [
+          { store: 'notification_provider_tokens', total: 2, by_version: { '2': 2 }, unreadable: 0 },
+          { store: 'webpush_subscription_auth', total: 3, by_version: { '2': 3 }, unreadable: 0 },
+          { store: 'setting:smtp_password_enc', total: 1, by_version: { '2': 1 }, unreadable: 0 },
+        ],
+      })
+
+      renderComponent()
+
+      await waitFor(() => {
+        expect(screen.getByTestId('encryption-stores-table')).toBeInTheDocument()
+      })
+
+      expect(within(storeRow('notification_provider_tokens')).getByText('Notification provider tokens')).toBeInTheDocument()
+      expect(within(storeRow('webpush_subscription_auth')).getByText('Web Push subscription secrets')).toBeInTheDocument()
+      expect(within(storeRow('setting:smtp_password_enc')).getByText('Mail server password')).toBeInTheDocument()
+    })
+
     it('shows the raw store name when the store has no label', async () => {
       mockEncryptionApi.getEncryptionStatus.mockResolvedValue({
         ...mockStatus,

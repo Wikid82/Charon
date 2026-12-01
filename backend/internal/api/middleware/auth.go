@@ -49,16 +49,6 @@ func extractAuthToken(c *gin.Context) (string, bool) {
 		}
 	}
 
-	// DEPRECATED: Query parameter authentication for WebSocket connections
-	// This fallback exists only for backward compatibility and will be removed in a future version.
-	// Query parameters are logged in access logs and should not be used for sensitive data.
-	// Use HttpOnly cookies instead, which are automatically sent by browsers and not logged.
-	if authHeader == "" {
-		if token := c.Query("token"); token != "" {
-			authHeader = "Bearer " + token
-		}
-	}
-
 	if authHeader == "" {
 		return "", false
 	}

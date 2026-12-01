@@ -240,7 +240,7 @@ check_console_enrolled() {
 
     local output
     if output=$(timeout 10s cscli "${cscli_args[@]}" 2>&1); then
-        if echo "$output" | grep -qi "enrolled"; then
+        if grep -qi "enrolled" <<<"$output"; then
             RESULTS["console_enrolled"]="true"
             RESULTS["console_enrollment_output"]="$output"
             log_success "Console is enrolled"

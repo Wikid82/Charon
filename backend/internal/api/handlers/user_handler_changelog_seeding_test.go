@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/version"
 )
 
@@ -133,7 +134,7 @@ func TestUserHandler_AcceptInvite_SeedsLastSeenVersion(t *testing.T) {
 		UUID:          uuid.NewString(),
 		Email:         "accept-seeded@example.com",
 		Name:          "Accept User",
-		InviteToken:   "accept-seed-token",
+		InviteTokenHash: util.HashInviteToken("accept-seed-token"),
 		InviteExpires: &expiresAt,
 		InviteStatus:  "pending",
 	}
@@ -165,7 +166,7 @@ func TestUserHandler_AcceptInvite_SkipsSeedingOnDevBuild(t *testing.T) {
 		UUID:          uuid.NewString(),
 		Email:         "accept-devbuild@example.com",
 		Name:          "Accept User",
-		InviteToken:   "accept-dev-token",
+		InviteTokenHash: util.HashInviteToken("accept-dev-token"),
 		InviteExpires: &expiresAt,
 		InviteStatus:  "pending",
 	}

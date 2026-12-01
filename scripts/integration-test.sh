@@ -181,7 +181,7 @@ for attempt in 1 2 3 4 5; do
     "locations": []
   }')
   # If Response contains a failure message indicating caddy apply failed, retry
-  if echo "$RESPONSE" | grep -q "Failed to apply configuration"; then
+  if grep -q "Failed to apply configuration" <<<"$RESPONSE"; then
     echo "Warning: failed to apply config on attempt $attempt, retrying..."
     # Wait for Caddy admin API on host to respond to /config to reduce collisions
     for i in $(seq 1 10); do
@@ -212,14 +212,14 @@ CONTENT=""
 for i in $(seq 1 30); do
   HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: test.localhost" http://localhost:${CADDY_PORT} || true)
   CONTENT=$(curl -s -H "Host: test.localhost" http://localhost:${CADDY_PORT} || true)
-  if [ "$HTTP_CODE" = "200" ] && echo "$CONTENT" | grep -q "Hostname:"; then
+  if [ "$HTTP_CODE" = "200" ] && grep -q "Hostname:" <<<"$CONTENT"; then
     break
   fi
   echo "Waiting for Caddy to pick up new route ($i/30)..."
   sleep 1
 done
 
-if [ "$HTTP_CODE" = "200" ] && echo "$CONTENT" | grep -q "Hostname:"; then
+if [ "$HTTP_CODE" = "200" ] && grep -q "Hostname:" <<<"$CONTENT"; then
   echo "✅ Proxy test passed! Content received from whoami."
 else
   echo "❌ Proxy test failed (Code: $HTTP_CODE)"

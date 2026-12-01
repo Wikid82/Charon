@@ -27,9 +27,9 @@ const webpushMaxConsecutiveFailures = 10
 
 // webpushServiceConfig is the JSON shape stored in
 // NotificationProvider.ServiceConfig for a Type="webpush" row (§3.2):
-// the VAPID public key and subject, which are safe to expose (unlike
-// VAPIDPrivateKey, stored unencrypted in NotificationProvider.Token,
-// already json:"-").
+// the VAPID public key and subject, which are safe to expose. The VAPID private
+// key is kept in NotificationProvider.Token, sealed when an encryption key is set,
+// and is never serialised.
 type webpushServiceConfig struct {
 	VAPIDPublicKey string `json:"vapid_public_key"`
 	VAPIDSubject   string `json:"vapid_subject"`
@@ -96,6 +96,11 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(provider.Name)).Error("Failed to parse Web Push provider service config")
 		return
 	}
+	provider, err := s.providerWithCredential(provider)
+	if err != nil {
+		logger.Log().WithError(err).WithField("provider_id", provider.ID).Warn("Stored notification credential could not be opened")
+		return
+	}
 	vapidPrivateKey := strings.TrimSpace(provider.Token)
 	if strings.TrimSpace(cfg.VAPIDPublicKey) == "" || strings.TrimSpace(cfg.VAPIDSubject) == "" || vapidPrivateKey == "" {
 		logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).Error("Web Push provider is missing VAPID identity fields")
@@ -120,13 +125,20 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 	}
 
 	for _, sub := range subscriptions {
+		// A subscription that cannot be opened is skipped without a failure count: a missing key
+		// must not prune subscriptions.
+		auth, err := s.openSubscriptionAuth(sub)
+		if err != nil {
+			logger.Log().WithError(err).WithField("subscription_id", sub.ID).Warn("Stored Web Push subscription could not be opened; skipped")
+			continue
+		}
 		client := webpush.New(webpush.Config{
 			VAPIDPublicKey:  cfg.VAPIDPublicKey,
 			VAPIDPrivateKey: vapidPrivateKey,
 			VAPIDSubject:    cfg.VAPIDSubject,
 			Endpoint:        sub.Endpoint,
 			P256dh:          sub.P256dh,
-			Auth:            sub.Auth,
+			Auth:            auth,
 			Template:        tmpl,
 			CustomTemplate:  customTemplate,
 		}, s.notifyWrapper)

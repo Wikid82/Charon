@@ -469,6 +469,57 @@ test.describe('SMTP Settings', () => {
         await waitForToast(page, /success|saved/i, { type: 'success', timeout: 10000 });
       });
     });
+
+    /**
+     * Test: Saved SMTP password stays masked after a save and a reload
+     * Priority: P1
+     */
+    test('should keep the saved SMTP password masked after save', async ({ page, adminUser }) => {
+      const SMTP_FIXTURE_PASSWORD = 'fixture-smtp-password-0001';
+      const passwordInput = page.locator('#smtp-password');
+      const saveButton = page.getByRole('button', { name: /save/i }).last();
+
+      await test.step('Save SMTP settings with a password', async () => {
+        await page.locator('#smtp-host').clear();
+        await page.locator('#smtp-host').fill('smtp.test.local');
+        await page.locator('#smtp-from').clear();
+        await page.locator('#smtp-from').fill('noreply@test.local');
+        await passwordInput.clear();
+        await passwordInput.fill(SMTP_FIXTURE_PASSWORD);
+        await saveButton.click();
+        await waitForToast(page, /saved|success/i, { type: 'success', timeout: 10000 });
+      });
+
+      await test.step('The settings answer masks the password', async () => {
+        const response = await page.request.get('/api/v1/settings/smtp', {
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+        });
+        expect(response.ok()).toBeTruthy();
+        const body = (await response.json()) as Record<string, unknown>;
+        expect(body.password).toBe('********');
+        expect(JSON.stringify(body)).not.toContain(SMTP_FIXTURE_PASSWORD);
+      });
+
+      await test.step('Reload and confirm the form does not show the password', async () => {
+        await page.reload();
+        await waitForLoadingComplete(page);
+        await expect(passwordInput).not.toHaveValue(SMTP_FIXTURE_PASSWORD);
+      });
+
+      await test.step('Saving again without touching the password keeps it masked', async () => {
+        await page.locator('#smtp-host').clear();
+        await page.locator('#smtp-host').fill('smtp-kept.test.local');
+        await saveButton.click();
+        await waitForToast(page, /success|saved/i, { type: 'success', timeout: 10000 });
+
+        const response = await page.request.get('/api/v1/settings/smtp', {
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+        });
+        const body = (await response.json()) as Record<string, unknown>;
+        expect(body.password).toBe('********');
+        expect(JSON.stringify(body)).not.toContain(SMTP_FIXTURE_PASSWORD);
+      });
+    });
   });
 
   test.describe('Connection Testing', () => {

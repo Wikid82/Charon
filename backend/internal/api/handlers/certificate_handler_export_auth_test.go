@@ -50,6 +50,7 @@ func newExportHarness(t *testing.T, guard PasswordAttemptGuard, preMiddleware ..
 
 	h := NewCertificateHandler(certSvc, nil, nil)
 	h.SetDB(db)
+	h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	if guard != nil {
 		h.SetPasswordAttemptGuard(guard)
 	}

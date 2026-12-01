@@ -418,11 +418,11 @@ func TestNotificationProviderHandler_List_ReturnsHasTokenTrue(t *testing.T) {
 	r, db := setupNotificationProviderTest(t)
 
 	p := models.NotificationProvider{
-		ID:    "tok-true",
-		Name:  "Gotify With Token",
-		Type:  "gotify",
-		URL:   "https://gotify.example.com",
-		Token: "secret-app-token",
+		ID:          "tok-true",
+		Name:        "Gotify With Token",
+		Type:        "gotify",
+		URL:         "https://gotify.example.com",
+		LegacyToken: "secret-app-token",
 	}
 	require.NoError(t, db.Create(&p).Error)
 
@@ -465,11 +465,11 @@ func TestNotificationProviderHandler_List_NeverExposesRawToken(t *testing.T) {
 	r, db := setupNotificationProviderTest(t)
 
 	p := models.NotificationProvider{
-		ID:    "tok-hidden",
-		Name:  "Secret Gotify",
-		Type:  "gotify",
-		URL:   "https://gotify.example.com",
-		Token: "super-secret-value",
+		ID:          "tok-hidden",
+		Name:        "Secret Gotify",
+		Type:        "gotify",
+		URL:         "https://gotify.example.com",
+		LegacyToken: "super-secret-value",
 	}
 	require.NoError(t, db.Create(&p).Error)
 
@@ -612,11 +612,11 @@ func TestNotificationProviderHandler_Update_TelegramTokenPreservation(t *testing
 	r, db := setupNotificationProviderTest(t)
 
 	p := models.NotificationProvider{
-		ID:    "tg-preserve",
-		Name:  "Telegram Bot",
-		Type:  "telegram",
-		URL:   "123456789",
-		Token: "original-bot-token",
+		ID:          "tg-preserve",
+		Name:        "Telegram Bot",
+		Type:        "telegram",
+		URL:         "123456789",
+		LegacyToken: "original-bot-token",
 	}
 	require.NoError(t, db.Create(&p).Error)
 
@@ -637,7 +637,7 @@ func TestNotificationProviderHandler_Update_TelegramTokenPreservation(t *testing
 	// Verify token was preserved in DB
 	var dbProvider models.NotificationProvider
 	require.NoError(t, db.Where("id = ?", "tg-preserve").First(&dbProvider).Error)
-	assert.Equal(t, "original-bot-token", dbProvider.Token)
+	assert.Equal(t, "original-bot-token", dbProvider.LegacyToken)
 	assert.Equal(t, "987654321", dbProvider.URL)
 }
 
@@ -645,11 +645,11 @@ func TestNotificationProviderHandler_List_TelegramNeverExposesBotToken(t *testin
 	r, db := setupNotificationProviderTest(t)
 
 	p := models.NotificationProvider{
-		ID:    "tg-secret",
-		Name:  "Secret Telegram",
-		Type:  "telegram",
-		URL:   "123456789",
-		Token: "bot999:SECRETTOKEN",
+		ID:          "tg-secret",
+		Name:        "Secret Telegram",
+		Type:        "telegram",
+		URL:         "123456789",
+		LegacyToken: "bot999:SECRETTOKEN",
 	}
 	require.NoError(t, db.Create(&p).Error)
 

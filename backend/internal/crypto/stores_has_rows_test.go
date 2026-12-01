@@ -53,3 +53,22 @@ func TestEncryptedStore_HasRowsCountsEmptyTableRows(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, has)
 }
+
+// TestEncryptedStore_HasRowsSecretOptionalCountsOnlyCiphertext checks that a store
+// whose rows may exist without a secret counts only rows that hold a ciphertext.
+func TestEncryptedStore_HasRowsSecretOptionalCountsOnlyCiphertext(t *testing.T) {
+	db := openStoreRowsDB(t)
+	require.NoError(t, db.Exec("CREATE TABLE dns_providers (id INTEGER PRIMARY KEY, credentials_encrypted TEXT, key_version INTEGER)").Error)
+	store := storeByName(t, "dns_providers")
+	store.SecretOptional = true
+
+	require.NoError(t, db.Exec("INSERT INTO dns_providers (credentials_encrypted, key_version) VALUES ('', 1)").Error)
+	has, err := store.HasRows(db)
+	require.NoError(t, err)
+	assert.False(t, has, "a row without a secret does not mark the store in use")
+
+	require.NoError(t, db.Exec("INSERT INTO dns_providers (credentials_encrypted, key_version) VALUES ('ciphertext', 1)").Error)
+	has, err = store.HasRows(db)
+	require.NoError(t, err)
+	assert.True(t, has)
+}

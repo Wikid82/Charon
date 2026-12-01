@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-404f3be791b6ba28
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:dc9a9e28b0c55cb3c42df00832a942001ee764e80abfe93923647505b993cb2e
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-941860ef98be6fe5
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:6ef5f79411aae7159faac54227e2f59bc00952d4d231b5caa8bd1247e07dbbc5
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -106,7 +106,7 @@ ARG NPM_VERSION=12.2.3
 ARG CADDY_VERSION=2.11.9
 ARG CADDY_PATCH_SCENARIO=B
 # renovate: datasource=go depName=github.com/greenpau/caddy-security
-ARG CADDY_SECURITY_VERSION=1.7.0
+ARG CADDY_SECURITY_VERSION=1.8.1
 # renovate: datasource=go depName=github.com/corazawaf/coraza-caddy/v2
 ARG CORAZA_CADDY_VERSION=2.6.2
 # coraza WAF override: coraza-caddy v2.6.1 requires coraza v3.7.0, which carries a CVE
@@ -298,7 +298,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # ---- Frontend Builder ----
 # Build the frontend using the BUILDPLATFORM to avoid arm64 musl Rollup native issues
 # renovate: datasource=docker depName=node
-FROM --platform=$BUILDPLATFORM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend-builder
 RUN npm install -g npm@${NPM_VERSION} && npm cache clean --force
 WORKDIR /app/frontend
 
@@ -676,6 +676,9 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # CVE-2026-41889: SQL Injection via placeholder confusion with dollar quoted string literals
         # renovate: datasource=go depName=github.com/jackc/pgx/v5
         _retry go get github.com/jackc/pgx/v5@v5.13.0; \
+        # GO-2026-7029
+        # renovate: datasource=go depName=github.com/emersion/go-smtp
+        _retry go get github.com/emersion/go-smtp@v0.26.0; \
         # renovate: datasource=go depName=github.com/russellhaering/goxmldsig
         _retry go get github.com/russellhaering/goxmldsig@v1.6.1; \
         # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
@@ -901,7 +904,7 @@ RUN set -e; \
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
     _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.29; \
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs
-    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.92.4; \
+    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.92.5; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/kinesis@v1.43.7; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/s3@v1.102.1; \
     # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
@@ -978,6 +981,10 @@ ARG MUSL_VERSION
 # Pin zlib and floor musl so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
 RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}"
+# Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
+# The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
+RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
+    sh /tmp/charon-build/strip-openssl.sh
 COPY --from=caddy-inline    /usr/bin/caddy          /usr/bin/caddy
 COPY --from=crowdsec-inline /crowdsec-out/crowdsec  /crowdsec-out/crowdsec
 COPY --from=crowdsec-inline /crowdsec-out/cscli     /crowdsec-out/cscli
@@ -1024,27 +1031,20 @@ ARG ZLIB_VERSION
 # every stage that installs musl.
 ARG MUSL_VERSION
 #
-# ca-certificates is a minimum-version floor so the image always carries a Mozilla bundle that
+# ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
 # layer is stale; Renovate (repology, Alpine v3.24 repo) raises the floor as newer bundles ship.
+# Only the bundle is installed: the ca-certificates package adds update-ca-certificates tooling
+# that depends on OpenSSL, and nothing in the runtime image needs it (see the OpenSSL removal below).
 # renovate: datasource=repology depName=alpine_3_24/ca-certificates versioning=loose
 ARG CA_CERTIFICATES_VERSION=20261020-r0
-#
-# OpenSSL (libcrypto3/libssl3) is a minimum-version floor. Grype flags four HIGH OpenSSL CVEs
-# against 3.5.9-r0 with no fixed version yet; they are accepted in .grype.yaml and .trivyignore
-# (2026-11-18 batch). The floor guarantees the image never installs an older OpenSSL build, and
-# Renovate (repology, Alpine v3.24 repo, tracked via libcrypto3) raises it once a patched release
-# is published. libcrypto3 and libssl3 are built from the same Alpine `openssl` aport.
-# renovate: datasource=repology depName=alpine_3_24/libcrypto3 versioning=loose
-ARG OPENSSL_VERSION=3.5.9-r1
 # hadolint ignore=DL3018
 
 ARG SQLITE_VERSION
 
 RUN apk add --no-cache \
-    bash "ca-certificates>=${CA_CERTIFICATES_VERSION}" "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
+    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache "libcrypto3>=${OPENSSL_VERSION}" "libssl3>=${OPENSSL_VERSION}" \
     && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
@@ -1094,6 +1094,12 @@ RUN mkdir -p /app/geoip && \
     fi && \
     chown -R charon:charon /app/geoip
 
+# Remove OpenSSL (libcrypto3/libssl3) and apk tooling from the runtime image. The rationale and the
+# leftover assertion live in the shared script (also used by toolchain-runtime); the script is bind-mounted
+# so it never lands in the image. Must stay after the GeoLite download above, the last apk/HTTPS use here.
+RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
+    sh /tmp/charon-build/strip-openssl.sh
+
 # Copy Caddy binary from caddy-builder (overwriting the one from base image)
 COPY --from=caddy-builder /usr/bin/caddy /usr/bin/caddy
 
@@ -1108,12 +1114,18 @@ RUN setcap 'cap_net_bind_service=+ep' /usr/bin/caddy
 # exposes the four custom plugins the recipe adds — a wrong-arch or stale-recipe
 # image fails here immediately. The authoritative embed-version checks remain in
 # caddy-inline (run by toolchain-image.yml) and docker-build.yml's post-build step.
+# The list goes to a temp file, not a pipe: under pipefail, `printf | grep -q` can
+# report a present module as missing (grep exits early, printf gets SIGPIPE).
 RUN set -e; \
-    mods="$(/usr/bin/caddy list-modules 2>/dev/null)"; \
+    mods_file="$(mktemp)"; \
+    if ! /usr/bin/caddy list-modules >"$mods_file" 2>&1; then \
+        echo "ERROR: 'caddy list-modules' failed"; cat "$mods_file"; rm -f "$mods_file"; exit 1; \
+    fi; \
     for m in http.handlers.rate_limit http.handlers.crowdsec http.handlers.geoip2 http.handlers.waf; do \
-        printf '%s\n' "$mods" | grep -qx "$m" \
-            || { echo "ERROR: toolchain caddy binary missing expected module: $m"; printf '%s\n' "$mods"; exit 1; }; \
+        grep -qxF "$m" "$mods_file" \
+            || { echo "ERROR: toolchain caddy binary missing expected module: $m"; cat "$mods_file"; rm -f "$mods_file"; exit 1; }; \
     done; \
+    rm -f "$mods_file"; \
     echo "Verified toolchain caddy binary exposes rate_limit / crowdsec / geoip2 / waf(coraza)"
 
 # Copy CrowdSec binaries from the crowdsec-builder stage (built with Go 1.26.3+)

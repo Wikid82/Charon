@@ -5,7 +5,7 @@ description: How to change the key that protects your saved secrets, step by ste
 
 # Encryption Key Rotation
 
-Charon saves some secrets for you, such as DNS provider logins and remote backup passwords. It locks them with an **encryption key**. Key rotation means swapping that lock for a new one, so the old key is no longer the only thing protecting your secrets.
+Charon saves some secrets for you, such as DNS provider logins, remote backup passwords, notification tokens and your mail server password. It locks them with an **encryption key**. Key rotation replaces that lock with a new one.
 
 You only need this when you want to change your key, for example on a schedule your own policy requires, or after you think an old key may have been seen by someone else.
 
@@ -15,11 +15,13 @@ Charon reads its keys from settings (environment variables) in your Docker Compo
 
 | Setting name | What it is | Needed? |
 | --- | --- | --- |
-| `CHARON_ENCRYPTION_KEY` | The key that locks new secrets. | **Yes**, to save DNS logins, remote backup settings, tunnel settings, or uploaded certificate keys. |
+| `CHARON_ENCRYPTION_KEY` | The key that locks new secrets. | **Yes**, to lock DNS logins, remote backup settings, tunnel settings, uploaded certificate keys, notification tokens, the mail server password and Web Push subscription secrets. |
 | `CHARON_ENCRYPTION_KEY_NEXT` | The new key you are rotating to. | Only while you rotate. |
 | `CHARON_ENCRYPTION_KEY_V1` to `CHARON_ENCRYPTION_KEY_V10` | Old keys. They keep older secrets readable. | Only if older secrets or older backups still need them. |
 
 Only these exact names work. Other names, such as `ENCRYPTION_KEY`, are ignored. Charon does not read keys from a file.
+
+If you run Charon without `CHARON_ENCRYPTION_KEY`, notification tokens, the mail server password and Web Push subscription secrets keep working exactly as you entered them. Charon writes one warning to its log at each start, with the number of secrets stored that way. Set the key and restart Charon to lock them.
 
 ### Making a New Key
 
@@ -74,6 +76,9 @@ Charon re-locks every saved secret with the new key in one step. This covers:
 - Certificate private keys
 - Tunnels
 - Backup passphrase
+- Notification provider tokens
+- Mail server password
+- Web Push subscription secrets
 
 When it finishes, a message shows how many secrets were updated. If the rotation fails, **nothing is changed**. You can try again.
 
@@ -131,6 +136,8 @@ Keep the offline copy for as long as any backup made **before** the rotation may
 
 If you go back to an older version of Charon after a rotation, the older version may not be able to read secrets protected by the new key. Keep **all** of your keys set until you are sure you will not go back.
 
+After going back to an older version, enter notification provider tokens and the mail server password again, and have each device subscribe to Web Push again (see [Notifications](notifications.md)).
+
 ### Old Backups
 
 A backup made before a rotation needs the key that was current at that time. Keep the old keys in the `V` slots as long as you keep those backups.
@@ -154,6 +161,10 @@ If something goes wrong after Step 4, put the old key back as `CHARON_ENCRYPTION
    - **Tunnel credentials**: where you first set up the tunnel
    - **Uploaded certificates**: upload the certificate again, with its private key
    - **Backup passphrase**: enter it again in the Backup Encryption settings
+   - **Notification provider tokens**: edit the provider on the Notifications page and enter its token again
+   - **Mail server password**: enter it again in **Settings** → **SMTP**
+   - **Web Push subscription secrets**: on each device, go to **Settings** → **Notifications** and click **Enable push notifications on this device** again (see [Notifications](notifications.md#web-push))
+   - **Web Push signing key** (part of the notification provider tokens): delete the Web Push provider on the Notifications page and turn Web Push on again. Every device then needs to subscribe again, because the old subscriptions stop working.
 
 ### The Rotate button is greyed out
 

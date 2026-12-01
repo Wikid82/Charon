@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -28,7 +29,7 @@ func seedLifecycleInvitee(t *testing.T, db *gorm.DB, email, token string, expire
 		Email:         email,
 		Name:          "Invitee",
 		Role:          models.RoleUser,
-		InviteToken:   token,
+		InviteTokenHash: util.HashInviteToken(token),
 		InviteExpires: expires,
 		InviteStatus:  models.InviteStatusPending,
 	}
@@ -65,7 +66,7 @@ func TestResendInvite_RenewsLapsedInviteAndAudits(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var stored models.User
 	require.NoError(t, db.First(&stored, invitee.ID).Error)
-	assert.NotEqual(t, "old-token", stored.InviteToken)
+	assert.NotEqual(t, util.HashInviteToken("old-token"), stored.InviteTokenHash)
 	require.NotNil(t, stored.InviteExpires)
 	assert.True(t, stored.InviteExpires.After(time.Now()))
 
@@ -91,7 +92,7 @@ func TestResendInvite_RefusesInviteWithPassword(t *testing.T) {
 
 	var stored models.User
 	require.NoError(t, db.First(&stored, invitee.ID).Error)
-	assert.Equal(t, "claimed-token", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("claimed-token"), stored.InviteTokenHash)
 }
 
 func TestResendInvite_UnknownUserIsNotFound(t *testing.T) {
@@ -122,7 +123,7 @@ func TestUpdateUser_AdminResetClosesPendingInvite(t *testing.T) {
 
 	var stored models.User
 	require.NoError(t, db.First(&stored, invitee.ID).Error)
-	assert.Empty(t, stored.InviteToken)
+	assert.Empty(t, stored.InviteTokenHash)
 	assert.Nil(t, stored.InviteExpires)
 	assert.Empty(t, stored.InviteStatus)
 	assert.False(t, stored.Enabled, "a reset must not switch the account on")
@@ -176,7 +177,7 @@ func TestUpdateUser_AdminResetWithEnabledStillEnables(t *testing.T) {
 	var stored models.User
 	require.NoError(t, db.First(&stored, invitee.ID).Error)
 	assert.True(t, stored.Enabled, "an explicit enabled in the same request applies as before")
-	assert.Empty(t, stored.InviteToken)
+	assert.Empty(t, stored.InviteTokenHash)
 }
 
 // ginRouterFor mounts the public invite routes for the handler.

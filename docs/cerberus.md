@@ -749,6 +749,8 @@ type SecurityDecision struct {
 3. Token can be used in `POST /api/v1/security/disable` to turn off Cerberus
 4. Token expires after first use
 
+Every check of a code counts toward the sign-in allowance, right or wrong. If that allowance is used up, Charon refuses further checks for a while and shows how long to wait. See [Login Protection](features/login-protection.md).
+
 An emergency Disable also switches the Cerberus on/off settings off, so the proxy stops enforcing its security rules and the status shows Cerberus as off.
 
 **Storage:** Tokens are hashed in database using bcrypt.

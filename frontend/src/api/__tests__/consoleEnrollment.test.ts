@@ -16,7 +16,6 @@ describe('consoleEnrollment API', () => {
         status: 'pending',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: true,
         last_attempt_at: '2025-12-15T09:00:00Z',
       }
       vi.mocked(client.get).mockResolvedValue({ data: mockStatus })
@@ -26,7 +25,6 @@ describe('consoleEnrollment API', () => {
       expect(client.get).toHaveBeenCalledWith('/admin/crowdsec/console/status')
       expect(result).toEqual(mockStatus)
       expect(result.status).toBe('pending')
-      expect(result.key_present).toBe(true)
     })
 
     it('should fetch enrolled status with heartbeat', async () => {
@@ -34,7 +32,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: true,
         enrolled_at: '2025-12-14T10:00:00Z',
         last_heartbeat_at: '2025-12-15T09:55:00Z',
       }
@@ -52,7 +49,6 @@ describe('consoleEnrollment API', () => {
         status: 'failed',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: false,
         last_error: 'Invalid enrollment key',
         last_attempt_at: '2025-12-15T09:00:00Z',
         correlation_id: 'req-abc123',
@@ -64,20 +60,17 @@ describe('consoleEnrollment API', () => {
       expect(result.status).toBe('failed')
       expect(result.last_error).toBe('Invalid enrollment key')
       expect(result.correlation_id).toBe('req-abc123')
-      expect(result.key_present).toBe(false)
     })
 
     it('should fetch status with none state (not enrolled)', async () => {
       const mockStatus = {
         status: 'none',
-        key_present: false,
       }
       vi.mocked(client.get).mockResolvedValue({ data: mockStatus })
 
       const result = await consoleEnrollment.getConsoleStatus()
 
       expect(result.status).toBe('none')
-      expect(result.key_present).toBe(false)
       expect(result.tenant).toBeUndefined()
     })
 
@@ -86,7 +79,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'test-org',
         agent_name: 'test-agent',
-        key_present: true,
         enrolled_at: '2025-12-14T10:00:00Z',
       }
       vi.mocked(client.get).mockResolvedValue({ data: mockStatus })
@@ -96,7 +88,7 @@ describe('consoleEnrollment API', () => {
       // Security test: Ensure key is never exposed
       expect(result).not.toHaveProperty('enrollment_key')
       expect(result).not.toHaveProperty('encrypted_enroll_key')
-      expect(result).toHaveProperty('key_present')
+      expect(result).not.toHaveProperty('key_present')
     })
 
     it('should handle API errors', async () => {
@@ -131,7 +123,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
@@ -152,7 +143,6 @@ describe('consoleEnrollment API', () => {
       const mockResponse = {
         status: 'enrolled',
         agent_name: 'charon-test',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
@@ -172,7 +162,6 @@ describe('consoleEnrollment API', () => {
       const mockResponse = {
         status: 'enrolled',
         agent_name: 'charon-updated',
-        key_present: true,
         enrolled_at: '2025-12-15T10:05:00Z',
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
@@ -222,7 +211,6 @@ describe('consoleEnrollment API', () => {
       }
       const mockResponse = {
         status: 'failed',
-        key_present: false,
         last_error: 'Enrollment key expired',
         correlation_id: 'err-expired-123',
       }
@@ -244,7 +232,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'My Org (Production)',
         agent_name: 'agent1',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
@@ -295,7 +282,6 @@ describe('consoleEnrollment API', () => {
       const mockResponse = {
         status: 'pending',
         agent_name: 'test',
-        key_present: true,
         last_attempt_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
@@ -319,7 +305,6 @@ describe('consoleEnrollment API', () => {
       // 1. Check initial status (not enrolled)
       const mockStatusNone = {
         status: 'none',
-        key_present: false,
       }
       vi.mocked(client.get).mockResolvedValueOnce({ data: mockStatusNone })
 
@@ -336,7 +321,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'test-org',
         agent_name: 'charon-test',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValueOnce({ data: mockEnrollResponse })
@@ -349,7 +333,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'test-org',
         agent_name: 'charon-test',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
         last_heartbeat_at: '2025-12-15T10:01:00Z',
       }
@@ -375,7 +358,6 @@ describe('consoleEnrollment API', () => {
       const mockResponse = {
         status: 'enrolled',
         agent_name: 'test',
-        key_present: true,
         enrolled_at: '2025-12-15T10:05:00Z',
       }
       vi.mocked(client.post).mockResolvedValueOnce({ data: mockResponse })
@@ -386,7 +368,7 @@ describe('consoleEnrollment API', () => {
 
     it('should handle status transitions: none → pending → enrolled', async () => {
       // 1. Initial: none
-      const mockNone = { status: 'none', key_present: false }
+      const mockNone = { status: 'none' }
       vi.mocked(client.get).mockResolvedValueOnce({ data: mockNone })
       const status1 = await consoleEnrollment.getConsoleStatus()
       expect(status1.status).toBe('none')
@@ -396,7 +378,6 @@ describe('consoleEnrollment API', () => {
       const mockPending = {
         status: 'pending',
         agent_name: 'agent',
-        key_present: true,
         last_attempt_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValueOnce({ data: mockPending })
@@ -407,7 +388,6 @@ describe('consoleEnrollment API', () => {
       const mockEnrolled = {
         status: 'enrolled',
         agent_name: 'agent',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:30Z',
       }
       vi.mocked(client.get).mockResolvedValueOnce({ data: mockEnrolled })
@@ -421,7 +401,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'old-org',
         agent_name: 'old-agent',
-        key_present: true,
         enrolled_at: '2025-12-14T10:00:00Z',
       }
       vi.mocked(client.get).mockResolvedValueOnce({ data: mockCurrent })
@@ -439,7 +418,6 @@ describe('consoleEnrollment API', () => {
         status: 'enrolled',
         tenant: 'new-org',
         agent_name: 'new-agent',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(client.post).mockResolvedValueOnce({ data: mockForced })
@@ -457,7 +435,6 @@ describe('consoleEnrollment API', () => {
       const mockResponse = {
         status: 'enrolled',
         agent_name: 'test',
-        key_present: true,
       }
       vi.mocked(client.post).mockResolvedValue({ data: mockResponse })
 
@@ -490,7 +467,6 @@ describe('consoleEnrollment API', () => {
     it('should handle correlation_id for debugging without exposing keys', async () => {
       const mockStatus = {
         status: 'failed',
-        key_present: false,
         last_error: 'Authentication failed',
         correlation_id: 'debug-correlation-abc123',
       }

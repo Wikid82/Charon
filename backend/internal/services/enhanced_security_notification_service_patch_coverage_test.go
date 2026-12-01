@@ -82,8 +82,6 @@ func TestEnhancedService_GetProviderAggregatedConfig_GotifyNoTokenExposure(t *te
 
 	// Lines 118-119: Should set GotifyURL but NOT expose token
 	assert.Equal(t, "https://gotify.example.com", config.GotifyURL)
-	// Token field should remain empty/default in response
-	assert.Empty(t, config.GotifyToken, "Gotify token must not be exposed in GET response")
 }
 
 // TestEnhancedService_UpdateSettings_FeatureFlagError covers lines 173-174
@@ -383,7 +381,7 @@ func TestEnhancedService_UpdateManagedProviders_QueryManagedProvidersError(t *te
 	require.Error(t, err)
 }
 
-func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testing.T) {
+func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeKeepsStoredToken(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
@@ -392,7 +390,7 @@ func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testin
 		ID:                          "managed-change",
 		Type:                        "webhook",
 		URL:                         "https://example.com/webhook",
-		Token:                       "old-token",
+		LegacyToken:                 "old-token",
 		Enabled:                     true,
 		ManagedLegacySecurity:       true,
 		NotifySecurityWAFBlocks:     true,
@@ -406,16 +404,16 @@ func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testin
 		NotifyWAFBlocks:     true,
 		NotifyACLDenies:     true,
 		NotifyRateLimitHits: false,
-		GotifyURL:           "https://gotify.example.com",
-		GotifyToken:         "new-token",
+		WebhookURL:          "https://example.com/webhook",
 	})
 	require.NoError(t, err)
 
 	var updated models.NotificationProvider
 	require.NoError(t, db.First(&updated, "id = ?", "managed-change").Error)
 	assert.True(t, updated.NotifySecurityACLDenies)
-	assert.Equal(t, "gotify", updated.Type)
-	assert.Equal(t, "new-token", updated.Token)
+	assert.Equal(t, "webhook", updated.Type)
+	// The managed save writes no credential columns, so the stored value is unchanged.
+	assert.Equal(t, "old-token", updated.LegacyToken)
 }
 
 func TestEnhancedService_UpdateManagedProviders_SaveError(t *testing.T) {

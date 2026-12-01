@@ -257,10 +257,9 @@ dependencies backing TLS-client tools (wget/curl/busybox-extras); the vulnerable
 never invoked in this deployment.
 
 **Planned Remediation**
-Monitor <https://security.alpinelinux.org/vuln/CVE-2026-14456> for a patched Alpine APK. No
-upstream fix available as of 2026-08-19 (current v3.24-branch package, build date 2026-06-10,
-predates the 2026-08-13 advisory). Once available, update the pinned `ALPINE_IMAGE` digest in the
-Dockerfile.
+OpenSSL (`libcrypto3`/`libssl3`) is removed from the Charon runtime image, so this advisory no
+longer applies to the container. No Alpine patch is needed. Revisit only if OpenSSL is ever
+reintroduced to the final stage of the Dockerfile.
 
 ---
 
@@ -300,9 +299,9 @@ exploitability depends on direct TLS usage through the system OpenSSL, which is 
 the container runtime environment.
 
 **Planned Remediation**
-Monitor <https://security.alpinelinux.org/> for a patched Alpine APK. No upstream fix
-available as of 2026-04-09. Once available, update the pinned `ALPINE_IMAGE` digest in the
-Dockerfile.
+OpenSSL (`libcrypto3`/`libssl3`) is removed from the Charon runtime image, so this advisory no
+longer applies to the container. No Alpine patch is needed. Revisit only if OpenSSL is ever
+reintroduced to the final stage of the Dockerfile.
 
 ---
 
@@ -347,9 +346,9 @@ only as dependencies of Alpine's `busybox ssl_client` TLS helper, which handles 
 non-attacker-controlled URLs only.
 
 **Planned Remediation**
-Monitor <https://security.alpinelinux.org/> for a patched Alpine APK. The Dockerfile now declares
-an `OPENSSL_VERSION` floor that Renovate tracks, so a patched release produces an update PR.
-Review date: 2027-02-16.
+OpenSSL (`libcrypto3`/`libssl3`) is removed from the Charon runtime image, so these advisories no
+longer apply to the container. No Alpine patch is needed. Revisit only if OpenSSL is ever
+reintroduced to the final stage of the Dockerfile.
 
 ---
 

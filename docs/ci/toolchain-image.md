@@ -24,11 +24,34 @@ every CI image build.
 ## Determinism
 
 The build sets `--provenance=false --sbom=false`, a **fixed**
-`SOURCE_DATE_EPOCH` (`1700000000`), and `rewrite-timestamp=true`. An unchanged
-recipe (same `toolchain-key.sh` output) therefore always reproduces an
-**identical** manifest-list digest. This is what stops `sync-pin-on-pr` from
-looping. The toolchain image is an internal build *input* — the app image's own
-provenance/SBOM attestations (in `docker-build.yml`) are separate and unaffected.
+`SOURCE_DATE_EPOCH` (`1700000000`), and `rewrite-timestamp=true`, intended so
+that an unchanged recipe (same `toolchain-key.sh` output) reproduces an
+**identical** manifest-list digest. **Known gap:** a layer-cached build and a
+`--no-cache --pull` build of the same key currently produce *different*
+digests ([#2112](https://github.com/Wikid82/Charon/issues/2112)). The toolchain
+image is an internal build *input* — the app image's own provenance/SBOM
+attestations (in `docker-build.yml`) are separate and unaffected.
+
+## Concurrent publishers
+
+Several runs can publish the same `:<key>` tag: a push-triggered build, a
+same-repo PR, a manual dispatch, and the forced daily/weekly rebuild. The
+registry keeps whichever pushed last. Two guards keep the Dockerfile pin in
+step with it:
+
+- **Per-key build lock.** The `toolchain-key` job computes the key first, and
+  `build-toolchain` takes the job-level concurrency group
+  `toolchain-publish-<key>` across every branch and caller. A second run of the
+  same key waits. If it isn't forced, it then finds the tag published and reuses
+  that digest.
+- **Write-time re-resolve.** `sync-pin-on-pr` and `open-bump-pr` re-resolve
+  `:<key>` in GHCR right before writing the pin (warning if it moved), instead
+  of trusting their own build's digest. So whichever bump is written last
+  carries the digest that is actually published.
+
+Before these guards, a push build on `development` and the weekly forced rebuild
+raced on 2026-12-01. The bump PR (#2110) pinned the losing digest, and
+`verify-toolchain-pin` failed on every downstream check.
 
 ## Triggers
 
@@ -43,8 +66,12 @@ provenance/SBOM attestations (in `docker-build.yml`) are separate and unaffected
 
 Pull requests that change the toolchain recipe (the `pull_request` paths in
 `toolchain-image.yml`) publish the toolchain image. This is deliberate. Publishing from the PR lets the
-required pin check (`scripts/verify-toolchain-pin.sh`, also run in the `setup`
-job of `docker-build.yml` right after checkout) confirm the digest, and
+required pin check (`scripts/verify-toolchain-pin.sh`, wrapped by the
+`.github/actions/verify-toolchain-pin` composite action and also run as a
+fail-fast gate in the `setup` job of `docker-build.yml`, the `build` job of
+`e2e-tests-split.yml`, the prebuilt path of the `build-charon-image` action,
+and ahead of the sharded suites in `quality-checks.yml`
+and `codecov-upload.yml`) confirm the digest, and
 lets `sync-pin-on-pr` commit the new digest back to the PR branch, so the pin
 change is reviewed with the recipe change.
 

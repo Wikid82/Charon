@@ -250,6 +250,7 @@ func TestUserHandler_UpdateProfile_EmailChangeNoPassword(t *testing.T) {
 func TestUserHandler_UpdateProfile_WrongPassword(t *testing.T) {
 	db := setupUserCoverageDB(t)
 	h := NewUserHandler(db, nil)
+	h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	user := &models.User{UUID: "uuid-u", Name: "User", Email: "user@test.com", Role: models.RoleAdmin}
 	_ = user.SetPassword("password123")
