@@ -29,9 +29,11 @@ import { STORAGE_STATE } from '../constants';
 
 const LOGIN_PATH = '/api/v1/auth/login';
 const LOGIN_PROTECTION_PATH = '/api/v1/security/login-protection';
+const INVITE_VALIDATE_PATH = '/api/v1/invite/validate';
 const GENERIC_THROTTLE_ERROR = 'Too many requests. Please wait before trying again.';
 const LOGIN_BATCH_SIZE = 25;
 const LOGIN_ATTEMPT_CAP = 2000;
+const INVITE_VALIDATE_ATTEMPT_CAP = 500;
 const PLAYWRIGHT_COMPOSE_FILES =
   '.docker/compose/docker-compose.playwright-local.yml / docker-compose.playwright-ci.yml';
 
@@ -103,15 +105,16 @@ function postProbeLogin(ctx: APIRequestContext): Promise<APIResponse> {
 }
 
 /**
- * Send concurrent batches of probe sign-ins until the first 429, capped at
- * LOGIN_ATTEMPT_CAP attempts.
+ * Send concurrent batches of requests until the first 429, capped at `cap`
+ * attempts.
  */
-async function exhaustLoginBudget(ctx: APIRequestContext): Promise<ExhaustResult> {
+async function floodUntilThrottled(
+  send: () => Promise<APIResponse>,
+  cap: number
+): Promise<ExhaustResult> {
   const statuses: number[] = [];
-  for (let sent = 0; sent < LOGIN_ATTEMPT_CAP; sent += LOGIN_BATCH_SIZE) {
-    const batch = await Promise.all(
-      Array.from({ length: LOGIN_BATCH_SIZE }, () => postProbeLogin(ctx))
-    );
+  for (let sent = 0; sent < cap; sent += LOGIN_BATCH_SIZE) {
+    const batch = await Promise.all(Array.from({ length: LOGIN_BATCH_SIZE }, () => send()));
     const throttled = batch.find((response) => response.status() === 429) ?? null;
     statuses.push(...batch.map((response) => response.status()));
     if (throttled) {
@@ -119,6 +122,16 @@ async function exhaustLoginBudget(ctx: APIRequestContext): Promise<ExhaustResult
     }
   }
   return { statuses, throttled: null };
+}
+
+/** Send probe sign-ins until the first 429, capped at LOGIN_ATTEMPT_CAP attempts. */
+function exhaustLoginBudget(ctx: APIRequestContext): Promise<ExhaustResult> {
+  return floodUntilThrottled(() => postProbeLogin(ctx), LOGIN_ATTEMPT_CAP);
+}
+
+/** GET the invite validation endpoint for a random token that matches no invite. */
+function getProbeInviteValidation(ctx: APIRequestContext): Promise<APIResponse> {
+  return ctx.get(INVITE_VALIDATE_PATH, { params: { token: randomUUID() } });
 }
 
 /**
@@ -238,6 +251,41 @@ test.describe('Authentication rate limiting', () => {
         });
       } finally {
         await Promise.all([anonymous.dispose(), admin.dispose()]);
+      }
+    });
+  });
+
+  test.describe('Invite validation throttle (API)', () => {
+    test.beforeEach(async ({ baseURL }) => {
+      await requireIsolatableStack(baseURL!);
+    });
+
+    test.fixme('throttles a client that floods the invite validation endpoint', async ({ baseURL }) => {
+      const ipA = isolatedClientIp();
+      const ctx = await anonymousContext(baseURL!, ipA);
+      const signIn = await anonymousContext(baseURL!, ipA);
+      try {
+        const { statuses, throttled } = await test.step('Flood the invite validation endpoint', () =>
+          floodUntilThrottled(() => getProbeInviteValidation(ctx), INVITE_VALIDATE_ATTEMPT_CAP)
+        );
+
+        await test.step('Every answer before the throttle is a normal not-found', async () => {
+          expect(throttled, `no 429 within ${INVITE_VALIDATE_ATTEMPT_CAP} requests`).not.toBeNull();
+          expect(statuses.filter((status) => status !== 429).every((status) => status === 404)).toBe(true);
+        });
+
+        await test.step('The throttled response carries Retry-After and a generic body', async () => {
+          const retryAfter = throttled!.headers()['retry-after'];
+          expect(retryAfter).toMatch(/^\d+$/);
+          expect(Number(retryAfter)).toBeGreaterThanOrEqual(1);
+          expect(JSON.parse(await throttled!.text())).toEqual({ error: GENERIC_THROTTLE_ERROR });
+        });
+
+        await test.step('The sign-in budget of the same client is separate and still answers normally', async () => {
+          expect((await postProbeLogin(signIn)).status()).toBe(401);
+        });
+      } finally {
+        await Promise.all([ctx.dispose(), signIn.dispose()]);
       }
     });
   });
