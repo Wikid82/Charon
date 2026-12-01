@@ -267,6 +267,49 @@ test.describe('CrowdSec Console Enrollment', () => {
     });
   });
 
+  test.describe('Stored Key Line', () => {
+    const CONSOLE_STATUS_PATH = '/api/v1/admin/crowdsec/console/status';
+    const FEATURE_FLAGS_PATH = '/api/v1/feature-flags';
+    const CONSOLE_FLAG = 'feature.crowdsec.console_enrollment';
+
+    test.fixme('should not show a stored-key line in any enrollment state', async ({ page }) => {
+      const tracker = await openTracked(page, NOT_ENROLLED);
+
+      for (const state of [NOT_ENROLLED, ENROLLING, PENDING, ENROLLED, FAILED]) {
+        await test.step(`No stored-key line when the state is ${state.status}`, async () => {
+          tracker.state = state;
+          await page.reload();
+          await waitForLoadingComplete(page);
+
+          await expect(card(page)).toBeVisible();
+          await expect(page.getByTestId('console-token-state')).toHaveCount(0);
+        });
+      }
+    });
+
+    test.fixme('should not include a key presence flag in the console status answer', async ({ page }) => {
+      await test.step('Enable the console enrollment feature flag', async () => {
+        const response = await page.request.put(FEATURE_FLAGS_PATH, { data: { [CONSOLE_FLAG]: true } });
+        expect(response.ok()).toBeTruthy();
+      });
+
+      try {
+        await test.step('Read the console status answer', async () => {
+          const response = await page.request.get(CONSOLE_STATUS_PATH);
+          expect(response.ok()).toBeTruthy();
+          const body = (await response.json()) as Record<string, unknown>;
+          expect(body).toHaveProperty('status');
+          expect(body).not.toHaveProperty('key_present');
+        });
+      } finally {
+        await test.step('Restore the default feature flag state', async () => {
+          const response = await page.request.put(FEATURE_FLAGS_PATH, { data: { [CONSOLE_FLAG]: false } });
+          expect(response.ok()).toBeTruthy();
+        });
+      }
+    });
+  });
+
   test.describe('Token Handling', () => {
     test('should mask the token as it is typed and allow revealing it', async ({ page }) => {
       await openEnrollment(page, NOT_ENROLLED);
