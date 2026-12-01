@@ -78,6 +78,20 @@ type CaddyHandler struct {
 	Upstreams any    `json:"upstreams,omitempty"`
 	Headers   any    `json:"headers,omitempty"`
 	Routes    any    `json:"routes,omitempty"` // For subroute handlers
+	// Transport is the reverse_proxy transport; its tls object marks an HTTPS upstream.
+	Transport map[string]any `json:"transport,omitempty"`
+}
+
+// upstreamScheme derives the forward scheme from a reverse_proxy transport. An
+// upstream is HTTPS when the transport carries a tls object, which is what
+// `reverse_proxy https://...` adapts to. unsupportedTLS reports tls options
+// Charon does not model (for example insecure_skip_verify or a custom CA).
+func upstreamScheme(transport map[string]any) (scheme string, unsupportedTLS bool) {
+	tlsOptions, ok := transport["tls"].(map[string]any)
+	if !ok {
+		return "http", false
+	}
+	return "https", len(tlsOptions) > 0
 }
 
 // ParsedHost represents a single host detected during Caddyfile import.
@@ -222,6 +236,9 @@ func (i *Importer) extractHandlers(handles []*CaddyHandler) []*CaddyHandler {
 			if headers, ok := shMap["headers"]; ok {
 				subHandler.Headers = headers
 			}
+			if transport, ok := shMap["transport"].(map[string]any); ok {
+				subHandler.Transport = transport
+			}
 			result = append(result, subHandler)
 		}
 	}
@@ -324,10 +341,11 @@ func (i *Importer) ExtractHosts(caddyJSON []byte) (*ImportResult, error) {
 								}
 							}
 
-							// Default scheme
-							host.ForwardScheme = "http"
-							if host.SSLForced {
-								host.ForwardScheme = "https"
+							// The scheme follows the upstream address, not the site's TLS state.
+							var unsupportedTLS bool
+							host.ForwardScheme, unsupportedTLS = upstreamScheme(handler.Transport)
+							if unsupportedTLS {
+								host.Warnings = append(host.Warnings, "Upstream TLS options are not supported; the certificate is checked with the default settings")
 							}
 						}
 
