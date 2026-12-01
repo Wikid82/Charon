@@ -166,6 +166,47 @@ func TestKeyedLimiter_MaxKeysHardCap(t *testing.T) {
 	assert.Equal(t, 100, k.Len())
 }
 
+func TestKeyedLimiter_CapacityEvictionsCounted(t *testing.T) {
+	clk := newFakeClock()
+	r, b := PerWindow(10, time.Minute)
+	hookCalls := 0
+	k, err := NewKeyedLimiter(Config{Rate: r, Burst: b, MaxKeys: 2, Now: clk.Now, OnEvict: func() { hookCalls++ }})
+	require.NoError(t, err)
+
+	k.Allow("a")
+	k.Allow("b")
+	assert.Equal(t, uint64(0), k.Evictions())
+
+	// A third distinct key pushes out the least recently used one.
+	k.Allow("c")
+	assert.Equal(t, uint64(1), k.Evictions())
+	assert.Equal(t, 1, hookCalls)
+
+	// A known key is not a new entry and does not count.
+	k.Allow("c")
+	assert.Equal(t, uint64(1), k.Evictions())
+	assert.Equal(t, 1, hookCalls)
+}
+
+func TestKeyedLimiter_DefaultCapCountsOneEviction(t *testing.T) {
+	clk := newFakeClock()
+	k := newTestLimiter(t, 10, time.Minute, 0, clk)
+	for i := 0; i <= DefaultMaxKeys; i++ {
+		k.Allow(fmt.Sprintf("key-%d", i))
+	}
+	assert.Equal(t, DefaultMaxKeys, k.Len())
+	assert.Equal(t, uint64(1), k.Evictions())
+}
+
+func TestKeyedLimiter_ReconfigurePurgeIsNotAnEviction(t *testing.T) {
+	clk := newFakeClock()
+	k := newTestLimiter(t, 10, time.Minute, 100, clk)
+	k.Allow("a")
+	require.NoError(t, k.Reconfigure(rate.Limit(2), 3))
+	assert.Equal(t, 0, k.Len())
+	assert.Equal(t, uint64(0), k.Evictions())
+}
+
 func TestKeyedLimiter_DefaultMaxKeys(t *testing.T) {
 	k, err := NewKeyedLimiter(Config{Rate: 1, Burst: 1})
 	require.NoError(t, err)
