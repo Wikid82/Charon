@@ -235,33 +235,32 @@ test.describe('Encryption Management', () => {
     /**
      * Test: Credential stores outside the key registry have their own labelled rows
      * Priority: P1
-     * Enabled once the stored credential handling lands (the stores appear in the status report).
      */
-    test.fixme('lists the notification, Web Push and mail credential stores', async ({ page }) => {
+    test('lists the notification, Web Push and mail credential stores', async ({ page }) => {
       const CREDENTIAL_STORES = [
-        'notification_provider_tokens',
-        'webpush_subscription_auth',
-        'setting:smtp_password_enc',
+        { store: 'notification_provider_tokens', label: 'Notification provider tokens' },
+        { store: 'webpush_subscription_auth', label: 'Web Push subscription secrets' },
+        { store: 'setting:smtp_password_enc', label: 'Mail server password' },
       ];
 
       await test.step('Each credential store is reported by the status API', async () => {
         const usage = await fetchEncryptionUsage(page.request);
         const reported = usage.stores.map((store) => store.store);
-        for (const store of CREDENTIAL_STORES) {
+        for (const { store } of CREDENTIAL_STORES) {
           expect(reported).toContain(store);
         }
       });
 
       await test.step('Each credential store has a row in the stored secrets table', async () => {
-        for (const store of CREDENTIAL_STORES) {
+        for (const { store } of CREDENTIAL_STORES) {
           await expect(page.getByTestId(`encryption-store-row-${store}`)).toBeVisible();
         }
       });
 
-      await test.step('Each credential store row shows a label instead of its identifier', async () => {
-        for (const store of CREDENTIAL_STORES) {
-          const label = page.getByTestId(`encryption-store-row-${store}`).getByRole('cell').first();
-          await expect(label).not.toHaveText(store);
+      await test.step('Each credential store row shows its English label', async () => {
+        for (const { store, label } of CREDENTIAL_STORES) {
+          const labelCell = page.getByTestId(`encryption-store-row-${store}`).getByRole('cell').first();
+          await expect(labelCell).toHaveText(label);
         }
       });
     });
