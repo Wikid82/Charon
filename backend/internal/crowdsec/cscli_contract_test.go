@@ -106,7 +106,7 @@ func TestCSCLIContract_LAPIStatus(t *testing.T) {
 	t.Parallel()
 	t.Run("running local API is available", func(t *testing.T) {
 		t.Parallel()
-		svc := NewConsoleEnrollmentService(openConsoleTestDB(t), contractExec{t: t, byCmd: map[string]string{"lapi status": "lapi_status"}}, t.TempDir(), "secret")
+		svc := NewConsoleEnrollmentService(openConsoleTestDB(t), contractExec{t: t, byCmd: map[string]string{"lapi status": "lapi_status"}}, t.TempDir())
 		require.NoError(t, svc.checkLAPIAvailable(t.Context()))
 	})
 	t.Run("stopped local API exits non-zero", func(t *testing.T) {

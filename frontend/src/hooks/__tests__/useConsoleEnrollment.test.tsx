@@ -34,7 +34,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'test-org',
         agent_name: 'charon-1',
-        key_present: true,
         enrolled_at: '2025-12-14T10:00:00Z',
         last_heartbeat_at: '2025-12-15T09:00:00Z',
       }
@@ -69,7 +68,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'pending',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: true,
         last_attempt_at: '2025-12-15T09:00:00Z',
         correlation_id: 'req-abc123',
       }
@@ -87,7 +85,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'failed',
         tenant: 'test-org',
         agent_name: 'charon-prod',
-        key_present: false,
         last_error: 'Invalid enrollment key',
         last_attempt_at: '2025-12-15T09:00:00Z',
         correlation_id: 'err-xyz789',
@@ -99,13 +96,11 @@ describe('useConsoleEnrollment hooks', () => {
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
       expect(result.current.data?.status).toBe('failed')
       expect(result.current.data?.last_error).toBe('Invalid enrollment key')
-      expect(result.current.data?.key_present).toBe(false)
     })
 
     it('should handle none status (not enrolled)', async () => {
       const mockStatus: ConsoleEnrollmentStatus = {
         status: 'none',
-        key_present: false,
       }
       vi.mocked(consoleEnrollmentApi.getConsoleStatus).mockResolvedValue(mockStatus)
 
@@ -113,7 +108,6 @@ describe('useConsoleEnrollment hooks', () => {
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
       expect(result.current.data?.status).toBe('none')
-      expect(result.current.data?.key_present).toBe(false)
     })
 
     it('should handle API errors', async () => {
@@ -131,7 +125,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'test-org',
         agent_name: 'charon-prod',
-        key_present: true,
         enrolled_at: '2025-12-15T10:00:00Z',
       }
       vi.mocked(consoleEnrollmentApi.getConsoleStatus).mockResolvedValue(mockStatus)
@@ -141,13 +134,12 @@ describe('useConsoleEnrollment hooks', () => {
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
       expect(result.current.data).not.toHaveProperty('enrollment_key')
       expect(result.current.data).not.toHaveProperty('encrypted_enroll_key')
-      expect(result.current.data).toHaveProperty('key_present')
+      expect(result.current.data).not.toHaveProperty('key_present')
     })
 
     it('should be configured with refetchOnWindowFocus disabled by default', async () => {
       vi.mocked(consoleEnrollmentApi.getConsoleStatus).mockResolvedValue({
         status: 'pending',
-        key_present: true,
       })
 
       const { result } = renderHook(() => useConsoleStatus(), { wrapper })
@@ -172,7 +164,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'production',
         agent_name: 'charon-main',
-        key_present: true,
         enrolled_at: '2025-12-14T10:00:00Z',
         last_heartbeat_at: '2025-12-15T09:55:00Z',
       }
@@ -192,7 +183,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'my-org',
         agent_name: 'charon-prod',
-        key_present: true,
         enrolled_at: new Date().toISOString(),
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
@@ -215,12 +205,11 @@ describe('useConsoleEnrollment hooks', () => {
     it('should invalidate console status query on success', async () => {
       const mockResponse: ConsoleEnrollmentStatus = {
         status: 'enrolled',
-        key_present: true,
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
 
       // Set up initial status query
-      queryClient.setQueryData(['crowdsec-console-status'], { status: 'pending', key_present: true })
+      queryClient.setQueryData(['crowdsec-console-status'], { status: 'pending' })
 
       const { result } = renderHook(() => useEnrollConsole(), { wrapper })
 
@@ -256,7 +245,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'new-tenant',
         agent_name: 'charon-updated',
-        key_present: true,
         enrolled_at: new Date().toISOString(),
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
@@ -281,7 +269,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'custom-org',
         agent_name: 'charon-1',
-        key_present: true,
         enrolled_at: new Date().toISOString(),
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
@@ -320,7 +307,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'pending',
         tenant: 'test-org',
         agent_name: 'charon-1',
-        key_present: true,
         last_attempt_at: new Date().toISOString(),
         correlation_id: 'req-123',
       }
@@ -344,7 +330,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'failed',
         tenant: 'test-org',
         agent_name: 'charon-1',
-        key_present: false,
         last_error: 'Enrollment key expired',
         last_attempt_at: new Date().toISOString(),
         correlation_id: 'err-456',
@@ -383,7 +368,6 @@ describe('useConsoleEnrollment hooks', () => {
       // Second attempt succeeds
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValueOnce({
         status: 'enrolled',
-        key_present: true,
       })
 
       result.current.mutate(payload)
@@ -394,7 +378,6 @@ describe('useConsoleEnrollment hooks', () => {
     it('should handle multiple enrollment mutations gracefully', async () => {
       const mockResponse: ConsoleEnrollmentStatus = {
         status: 'enrolled',
-        key_present: true,
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
 
@@ -419,7 +402,6 @@ describe('useConsoleEnrollment hooks', () => {
         status: 'enrolled',
         tenant: 'prod',
         agent_name: 'charon-main',
-        key_present: true,
         enrolled_at: new Date().toISOString(),
         correlation_id: 'success-req-789',
       }
@@ -443,7 +425,6 @@ describe('useConsoleEnrollment hooks', () => {
       // Setup status query
       vi.mocked(consoleEnrollmentApi.getConsoleStatus).mockResolvedValue({
         status: 'none',
-        key_present: false,
       })
 
       renderHook(() => useConsoleStatus(), { wrapper })
@@ -461,7 +442,6 @@ describe('useConsoleEnrollment hooks', () => {
       // Setup enrollment mutation
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue({
         status: 'enrolled',
-        key_present: true,
       })
 
       const { result } = renderHook(() => useEnrollConsole(), { wrapper })
@@ -499,7 +479,6 @@ describe('useConsoleEnrollment hooks', () => {
       const mockResponse: ConsoleEnrollmentStatus = {
         status: 'enrolled',
         agent_name: 'charon-prod-01',
-        key_present: true,
         enrolled_at: new Date().toISOString(),
       }
       vi.mocked(consoleEnrollmentApi.enrollConsole).mockResolvedValue(mockResponse)
@@ -518,7 +497,6 @@ describe('useConsoleEnrollment hooks', () => {
     it('should handle missing optional fields in status response', async () => {
       const minimalStatus: ConsoleEnrollmentStatus = {
         status: 'none',
-        key_present: false,
       }
       vi.mocked(consoleEnrollmentApi.getConsoleStatus).mockResolvedValue(minimalStatus)
 

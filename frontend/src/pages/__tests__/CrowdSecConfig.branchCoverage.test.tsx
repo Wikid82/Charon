@@ -54,7 +54,6 @@ const baseStatus = {
 
 const baseConsole: Record<string, string | boolean | null> = {
   status: 'not_enrolled',
-  key_present: false,
   last_error: null,
   last_attempt_at: null,
   enrolled_at: null,

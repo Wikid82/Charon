@@ -1792,8 +1792,6 @@
       "enrolledAt": "Inscrit",
       "correlationId": "ID de corrélation",
       "lastError": "Dernière erreur",
-      "tokenStored": "Enregistré (masqué)",
-      "tokenNotStored": "Non enregistré",
       "enrollSubmitted": "Inscription envoyée ! Acceptez la demande sur app.crowdsec.net pour la finaliser.",
       "enrollSent": "Demande d'inscription envoyée ! Acceptez l'inscription sur app.crowdsec.net pour finaliser l'enregistrement.",
       "errors": {

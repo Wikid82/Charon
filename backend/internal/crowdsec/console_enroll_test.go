@@ -70,14 +70,13 @@ func openConsoleTestDB(t *testing.T) *gorm.DB {
 func TestConsoleEnrollSuccess(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{} // Default success
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "super-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	svc.nowFn = func() time.Time { return time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC) }
 
 	status, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "abc123def4g", Tenant: "tenant-a", AgentName: "agent-one"})
 	require.NoError(t, err)
 	// Status is pending_acceptance because user must accept enrollment on crowdsec.net
 	require.Equal(t, consoleStatusPendingAcceptance, status.Status)
-	require.True(t, status.KeyPresent)
 	require.NotEmpty(t, status.CorrelationID)
 
 	// Expect 3 calls: lapi status, capi register, then console enroll
@@ -88,11 +87,8 @@ func TestConsoleEnrollSuccess(t *testing.T) {
 
 	var rec models.CrowdsecConsoleEnrollment
 	require.NoError(t, db.First(&rec).Error)
-	require.NotEqual(t, "abc123def4g", rec.EncryptedEnrollKey)
-	// Decryption verification removed - decrypt method was only for testing
-	// plain, decErr := svc.decrypt(rec.EncryptedEnrollKey)
-	// require.NoError(t, decErr)
-	// require.Equal(t, "abc123def4g", plain)
+	// The enrollment key is passed to cscli and never stored.
+	require.Empty(t, rec.LegacyEnrollKey)
 }
 
 func TestConsoleEnrollFailureRedactsSecret(t *testing.T) {
@@ -107,7 +103,7 @@ func TestConsoleEnrollFailureRedactsSecret(t *testing.T) {
 			{out: []byte("invalid secretKEY123"), err: fmt.Errorf("bad key secretKEY123")}, // enroll failure
 		},
 	}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "redactme")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	status, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "secretKEY123", Tenant: "tenant", AgentName: "agent"})
 	require.Error(t, err)
@@ -119,7 +115,7 @@ func TestConsoleEnrollFailureRedactsSecret(t *testing.T) {
 func TestConsoleEnrollIdempotentWhenAlreadyEnrolled(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	_, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "abc123def4g", Tenant: "tenant", AgentName: "agent"})
 	require.NoError(t, err)
@@ -140,7 +136,7 @@ func TestConsoleEnrollBlockedWhenInProgress(t *testing.T) {
 	require.NoError(t, db.Create(&rec).Error)
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	status, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "abc123def4g", Tenant: "tenant", AgentName: "agent"})
 	require.Error(t, err)
 	require.Equal(t, consoleStatusEnrolling, status.Status)
@@ -154,7 +150,7 @@ func TestConsoleEnrollBlockedWhenInProgress(t *testing.T) {
 func TestConsoleEnrollNormalizesFullCommand(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	status, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "sudo cscli console enroll cmj0r0uer000202lebd5luvxh", Tenant: "tenant", AgentName: "agent"})
 	require.NoError(t, err)
@@ -167,7 +163,7 @@ func TestConsoleEnrollNormalizesFullCommand(t *testing.T) {
 func TestConsoleEnrollRejectsUnsafeInput(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	_, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{EnrollmentKey: "cscli console enroll cmj0r0uer000202lebd5luvxh; rm -rf /", Tenant: "tenant", AgentName: "agent"})
 	require.Error(t, err)
@@ -178,7 +174,7 @@ func TestConsoleEnrollRejectsUnsafeInput(t *testing.T) {
 func TestConsoleEnrollPassesTenantAsTags(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	req := ConsoleEnrollRequest{
 		EnrollmentKey: "abc123def4g",
@@ -200,7 +196,7 @@ func TestConsoleEnrollPassesTenantAsTags(t *testing.T) {
 func TestConsoleEnrollNoTenantOmitsTags(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	// Request without tenant
 	req := ConsoleEnrollRequest{
@@ -220,7 +216,7 @@ func TestConsoleEnrollNoTenantOmitsTags(t *testing.T) {
 func TestConsoleEnrollPassesForceAsOverwrite(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	req := ConsoleEnrollRequest{
 		EnrollmentKey: "abc123def4g",
@@ -240,7 +236,7 @@ func TestConsoleEnrollPassesForceAsOverwrite(t *testing.T) {
 func TestConsoleEnrollNoForceOmitsOverwrite(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	req := ConsoleEnrollRequest{
 		EnrollmentKey: "abc123def4g",
@@ -260,7 +256,7 @@ func TestConsoleEnrollNoForceOmitsOverwrite(t *testing.T) {
 func TestConsoleEnrollWithTenantAndForce(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	req := ConsoleEnrollRequest{
 		EnrollmentKey: "abc123def4g",
@@ -371,7 +367,7 @@ func TestConsoleEnrollmentStatus(t *testing.T) {
 	t.Run("returns not_enrolled for new service", func(t *testing.T) {
 		db := openConsoleTestDB(t)
 		exec := &stubEnvExecutor{}
-		svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+		svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 		status, err := svc.Status(context.Background())
 		require.NoError(t, err)
@@ -381,7 +377,7 @@ func TestConsoleEnrollmentStatus(t *testing.T) {
 	t.Run("returns pending_acceptance status after enrollment", func(t *testing.T) {
 		db := openConsoleTestDB(t)
 		exec := &stubEnvExecutor{}
-		svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+		svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 		// First enroll
 		_, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{
@@ -395,7 +391,6 @@ func TestConsoleEnrollmentStatus(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, consoleStatusPendingAcceptance, status.Status)
 		require.Equal(t, "test-agent", status.AgentName)
-		require.True(t, status.KeyPresent)
 		// EnrolledAt is nil because user hasn't accepted on crowdsec.net yet
 		require.Nil(t, status.EnrolledAt)
 		// LastAttemptAt should be set to when the enrollment request was sent
@@ -414,7 +409,7 @@ func TestConsoleEnrollmentStatus(t *testing.T) {
 				{out: []byte("error"), err: fmt.Errorf("enroll failed")}, // enroll failure
 			},
 		}
-		svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+		svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 		// Attempt enrollment (will fail)
 		_, _ = svc.Enroll(context.Background(), ConsoleEnrollRequest{
@@ -427,29 +422,6 @@ func TestConsoleEnrollmentStatus(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, consoleStatusFailed, status.Status)
 		require.NotEmpty(t, status.LastError)
-	})
-}
-
-// ============================================
-// deriveKey Tests
-// ============================================
-
-func TestDeriveKey(t *testing.T) {
-	t.Run("derives consistent key", func(t *testing.T) {
-		key1 := deriveKey("secret")
-		key2 := deriveKey("secret")
-		require.Equal(t, key1, key2)
-	})
-
-	t.Run("derives different keys for different secrets", func(t *testing.T) {
-		key1 := deriveKey("secret1")
-		key2 := deriveKey("secret2")
-		require.NotEqual(t, key1, key2)
-	})
-
-	t.Run("uses default for empty secret", func(t *testing.T) {
-		key := deriveKey("")
-		require.Len(t, key, 32) // SHA-256 output
 	})
 }
 
@@ -616,36 +588,6 @@ func TestExtractCscliErrorMessage(t *testing.T) {
 }
 
 // ============================================
-// Encryption Tests
-// ============================================
-
-func TestEncryptDecrypt(t *testing.T) {
-	db := openConsoleTestDB(t)
-	svc := NewConsoleEnrollmentService(db, &stubEnvExecutor{}, t.TempDir(), "test-secret")
-
-	t.Run("encrypts successfully", func(t *testing.T) {
-		original := "sensitive-enrollment-key"
-		encrypted, err := svc.encrypt(original)
-		require.NoError(t, err)
-		require.NotEqual(t, original, encrypted)
-		// Decryption test removed - decrypt method was only for testing
-	})
-
-	t.Run("handles empty string", func(t *testing.T) {
-		encrypted, err := svc.encrypt("")
-		require.NoError(t, err)
-		require.Empty(t, encrypted)
-	})
-
-	t.Run("different encryptions produce different ciphertext", func(t *testing.T) {
-		original := "test-key"
-		encrypted1, _ := svc.encrypt(original)
-		encrypted2, _ := svc.encrypt(original)
-		require.NotEqual(t, encrypted1, encrypted2, "encryptions should use different nonces")
-	})
-}
-
-// ============================================
 // LAPI Availability Check Retry Tests
 // ============================================
 
@@ -664,7 +606,7 @@ func TestCheckLAPIAvailable_Retries(t *testing.T) {
 		},
 	}
 
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	// Track start time to verify delays
 	start := time.Now()
@@ -701,7 +643,7 @@ func TestCheckLAPIAvailable_RetriesExhausted(t *testing.T) {
 		},
 	}
 
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	err := svc.checkLAPIAvailable(context.Background())
 
@@ -724,7 +666,7 @@ func TestCheckLAPIAvailable_FirstAttemptSuccess(t *testing.T) {
 		},
 	}
 
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	start := time.Now()
 	err := svc.checkLAPIAvailable(context.Background())
@@ -757,7 +699,7 @@ func TestEnroll_RequiresLAPI(t *testing.T) {
 			{out: nil, err: fmt.Errorf("dial tcp 127.0.0.1:8085: connection refused")}, // lapi status fails - attempt 5
 		},
 	}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	_, err := svc.Enroll(context.Background(), ConsoleEnrollRequest{
 		EnrollmentKey: "test123token",
@@ -781,7 +723,7 @@ func TestEnroll_RequiresLAPI(t *testing.T) {
 func TestConsoleEnrollService_ClearEnrollment(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Create an enrollment record
@@ -811,7 +753,7 @@ func TestConsoleEnrollService_ClearEnrollment(t *testing.T) {
 func TestConsoleEnrollService_ClearEnrollment_NoRecord(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Should not error when no record exists
@@ -821,7 +763,7 @@ func TestConsoleEnrollService_ClearEnrollment_NoRecord(t *testing.T) {
 
 func TestConsoleEnrollService_ClearEnrollment_NilDB(t *testing.T) {
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(nil, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(nil, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Should error when DB is nil
@@ -833,7 +775,7 @@ func TestConsoleEnrollService_ClearEnrollment_NilDB(t *testing.T) {
 func TestConsoleEnrollService_ClearEnrollment_ThenReenroll(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// First enrollment
@@ -887,7 +829,7 @@ func TestConsoleEnrollService_LogsWhenSkipped(t *testing.T) {
 	logger.SetFormatter(&logrus.TextFormatter{DisableTimestamp: true})
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Create an existing enrollment
@@ -920,7 +862,7 @@ func TestConsoleEnrollService_LogsWhenSkipped(t *testing.T) {
 func TestConsoleEnrollService_LogsWhenSkipped_PendingAcceptance(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Create an existing enrollment with pending_acceptance status
@@ -948,7 +890,7 @@ func TestConsoleEnrollService_LogsWhenSkipped_PendingAcceptance(t *testing.T) {
 func TestConsoleEnrollService_ForceOverridesSkip(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "test-secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	// Create an existing enrollment
@@ -982,7 +924,7 @@ func TestConsoleEnrollService_ForceOverridesSkip(t *testing.T) {
 func TestEnroll_InvalidAgentNameCharacters(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	_, err := svc.Enroll(ctx, ConsoleEnrollRequest{
@@ -999,7 +941,7 @@ func TestEnroll_InvalidAgentNameCharacters(t *testing.T) {
 func TestEnroll_InvalidTenantNameCharacters(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 	ctx := context.Background()
 
 	_, err := svc.Enroll(ctx, ConsoleEnrollRequest{
@@ -1025,7 +967,7 @@ func TestEnsureCAPIRegistered_StandardLayoutExists(t *testing.T) {
 	require.NoError(t, os.WriteFile(credsPath, []byte("url: https://api.crowdsec.net\nlogin: test"), 0o600))
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, tmpDir, "secret")
+	svc := NewConsoleEnrollmentService(db, exec, tmpDir)
 	ctx := context.Background()
 
 	err := svc.ensureCAPIRegistered(ctx)
@@ -1047,7 +989,7 @@ func TestEnsureCAPIRegistered_RegisterError(t *testing.T) {
 			{out: []byte("registration failed: network error"), err: fmt.Errorf("exit status 1")},
 		},
 	}
-	svc := NewConsoleEnrollmentService(db, exec, tmpDir, "secret")
+	svc := NewConsoleEnrollmentService(db, exec, tmpDir)
 	ctx := context.Background()
 
 	err := svc.ensureCAPIRegistered(ctx)
@@ -1070,7 +1012,7 @@ func TestFindConfigPath_StandardLayout(t *testing.T) {
 	require.NoError(t, os.WriteFile(configPath, []byte("common:\n  daemonize: false"), 0o600))
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, tmpDir, "secret")
+	svc := NewConsoleEnrollmentService(db, exec, tmpDir)
 
 	result := svc.findConfigPath()
 	require.Equal(t, configPath, result)
@@ -1086,7 +1028,7 @@ func TestFindConfigPath_RootLayout(t *testing.T) {
 	require.NoError(t, os.WriteFile(configPath, []byte("common:\n  daemonize: false"), 0o600))
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, tmpDir, "secret")
+	svc := NewConsoleEnrollmentService(db, exec, tmpDir)
 
 	result := svc.findConfigPath()
 	require.Equal(t, configPath, result)
@@ -1098,7 +1040,7 @@ func TestFindConfigPath_NeitherExists(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, tmpDir, "secret")
+	svc := NewConsoleEnrollmentService(db, exec, tmpDir)
 
 	result := svc.findConfigPath()
 	require.Equal(t, "", result, "should return empty string when no config file exists")
@@ -1108,11 +1050,10 @@ func TestFindConfigPath_NeitherExists(t *testing.T) {
 func TestStatusFromModel_NilModel(t *testing.T) {
 	db := openConsoleTestDB(t)
 	exec := &stubEnvExecutor{}
-	svc := NewConsoleEnrollmentService(db, exec, t.TempDir(), "secret")
+	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
 	status := svc.statusFromModel(nil)
 	require.Equal(t, consoleStatusNotEnrolled, status.Status)
-	require.False(t, status.KeyPresent)
 	require.Empty(t, status.AgentName)
 }
 

@@ -25,14 +25,13 @@ vi.mock('../../hooks/useConsoleEnrollment', () => ({
       last_attempt_at: null,
       enrolled_at: null,
       last_heartbeat_at: null,
-      key_present: false,
       correlation_id: 'corr-1',
     },
     isLoading: false,
     isRefetching: false,
   })),
   useEnrollConsole: vi.fn(() => ({
-    mutateAsync: vi.fn().mockResolvedValue({ status: 'enrolling', key_present: false }),
+    mutateAsync: vi.fn().mockResolvedValue({ status: 'enrolling' }),
     isPending: false,
   })),
   useClearConsoleEnrollment: vi.fn(() => ({

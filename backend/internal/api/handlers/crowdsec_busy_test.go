@@ -67,7 +67,7 @@ func newBusyFixture(t *testing.T) *busyFixture {
 	ce := &countingExec{running: true}
 	h := newTestCrowdsecHandler(t, db, ce, "/bin/false", dir)
 	h.WhitelistSvc = services.NewCrowdSecWhitelistService(db, dir)
-	h.Console = crowdsec.NewConsoleEnrollmentService(db, &mockEnvExecutor{}, dir, "test-secret")
+	h.Console = crowdsec.NewConsoleEnrollmentService(db, &mockEnvExecutor{}, dir)
 	cache, err := crowdsec.NewHubCache(filepath.Join(dir, "hub_cache"), time.Hour)
 	require.NoError(t, err)
 	meta, err := cache.Store(context.Background(), "crowdsecurity/sshd", "collections", "1.0", "hub", []byte("name: crowdsecurity/sshd\n"))

@@ -9,7 +9,6 @@ export interface ConsoleEnrollmentStatus {
   last_attempt_at?: string
   enrolled_at?: string
   last_heartbeat_at?: string
-  key_present: boolean
   correlation_id?: string
 }
 

@@ -674,7 +674,7 @@ func setupTestConsoleEnrollment(t *testing.T) *CrowdsecHandler {
 
 	h := newTestCrowdsecHandler(t, db, &fakeExec{}, "/bin/false", dataDir)
 	// Replace the Console service with one that uses our mock executor
-	h.Console = crowdsec.NewConsoleEnrollmentService(db, exec, dataDir, "test-secret")
+	h.Console = crowdsec.NewConsoleEnrollmentService(db, exec, dataDir)
 
 	return h
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/cerberus"
 	"github.com/Wikid82/charon/backend/internal/changelog"
 	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/dbmaint"
 	"github.com/Wikid82/charon/backend/internal/geoip"
@@ -123,6 +124,13 @@ func runInitialUptimeBootstrap(enabled bool, uptimeService uptimeBootstrapServic
 // start-up and as a restore fix-up, so a backup taken before the credentials were sealed is sealed on restore.
 func sealStoredSecrets(ctx context.Context, db *gorm.DB, cipher crypto.VersionedCipher) error {
 	_, err := services.SealStoredSecrets(ctx, db, cipher)
+	return err
+}
+
+// clearConsoleEnrollmentKeys removes the enrollment key copies that earlier releases kept. It runs at start-up and as
+// a restore fix-up.
+func clearConsoleEnrollmentKeys(ctx context.Context, db *gorm.DB) error {
+	_, err := crowdsec.ClearStoredEnrollKeys(ctx, db)
 	return err
 }
 
@@ -343,6 +351,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if err := sealStoredSecrets(ctx, db, secrets); err != nil {
 		logger.Log().WithError(err).Warn("Failed to encrypt stored notification and mail credentials; retrying on next start")
 	}
+	// The console enrollment key is used once, to enroll, so a copy kept by an earlier release is cleared.
+	if err := clearConsoleEnrollmentKeys(ctx, db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to clear stored console enrollment keys; retrying on next start")
+	}
 
 	// One mail service carries the stored SMTP password cipher; the notification service and
 	// the settings and user handlers share it.
@@ -426,7 +438,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.AddRestoreFixup("stored_secrets", func(ctx context.Context, db *gorm.DB) error {
 		return sealStoredSecrets(ctx, db, secrets) // a backup taken before the credentials were sealed is sealed on restore
 	})
-	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload) // spec §3.7
+	backupService.AddRestoreFixup("console_enrollment_key", clearConsoleEnrollmentKeys) // a backup taken with a stored enrollment copy has it cleared on restore
+	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload)                // spec §3.7
 	if gate != nil {
 		// Scheduled backups wait (not dropped) while an optimization is pending.
 		// Set before Start() so no cron tick can miss it.

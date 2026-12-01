@@ -28,7 +28,7 @@ vi.mock('../../utils/toast', () => ({
 vi.mock('../../components/CrowdSecBouncerKeyDisplay', () => ({
   CrowdSecBouncerKeyDisplay: () => null,
 }))
-const consoleStatusMock = vi.fn<() => ConsoleEnrollmentStatus>(() => ({ status: 'not_enrolled', key_present: false }))
+const consoleStatusMock = vi.fn<() => ConsoleEnrollmentStatus>(() => ({ status: 'not_enrolled' }))
 const enrollConsoleMock = vi.fn()
 const clearConsoleEnrollmentMock = vi.fn()
 
@@ -97,8 +97,8 @@ describe('CrowdSecConfig', () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({
       'feature.crowdsec.console_enrollment': false,
     })
-    consoleStatusMock.mockReturnValue({ status: 'not_enrolled', key_present: false })
-    enrollConsoleMock.mockResolvedValue({ status: 'enrolling', key_present: true })
+    consoleStatusMock.mockReturnValue({ status: 'not_enrolled' })
+    enrollConsoleMock.mockResolvedValue({ status: 'enrolling' })
   })
 
   it('exports config when clicking Export', async () => {
@@ -180,7 +180,7 @@ describe('CrowdSecConfig', () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({ 'feature.crowdsec.console_enrollment': true })
     vi.mocked(api.getSecurityStatus).mockResolvedValue({ crowdsec: { enabled: true, mode: 'local' as const, api_url: '' }, cerberus: { enabled: true }, waf: { enabled: false, mode: 'disabled' as const }, rate_limit: { enabled: false }, acl: { enabled: false } })
     vi.mocked(crowdsecApi.listCrowdsecFiles).mockResolvedValue({ files: [] })
-    enrollConsoleMock.mockResolvedValue({ status: 'enrolled', key_present: true, agent_name: 'agent-one', tenant: 'tenant-inc' })
+    enrollConsoleMock.mockResolvedValue({ status: 'enrolled', agent_name: 'agent-one', tenant: 'tenant-inc' })
 
     renderWithProviders(<CrowdSecConfig />)
 
@@ -251,7 +251,7 @@ describe('CrowdSecConfig', () => {
 
   it('initializes the agent name and tenant from the enrolled status', async () => {
     setupConsoleEnrollment()
-    consoleStatusMock.mockReturnValue({ status: 'enrolled', key_present: true, agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
+    consoleStatusMock.mockReturnValue({ status: 'enrolled', agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
     renderWithProviders(<CrowdSecConfig />)
 
     await waitFor(() => expect((screen.getByTestId('console-agent-name') as HTMLInputElement).value).toBe('enrolled-agent'))
@@ -266,7 +266,7 @@ describe('CrowdSecConfig', () => {
     await userEvent.clear(agent)
     await userEvent.type(agent, 'my-typed-agent')
 
-    consoleStatusMock.mockReturnValue({ status: 'enrolled', key_present: true, agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
+    consoleStatusMock.mockReturnValue({ status: 'enrolled', agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
     await userEvent.type(screen.getByTestId('console-enrollment-token'), 'x')
 
     await waitFor(() => expect((screen.getByTestId('console-tenant') as HTMLInputElement).value).toBe('enrolled-org'))
@@ -275,8 +275,8 @@ describe('CrowdSecConfig', () => {
 
   it('keeps edits made in the re-enroll form and submits them forced', async () => {
     setupConsoleEnrollment()
-    consoleStatusMock.mockReturnValue({ status: 'enrolled', key_present: true, agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
-    enrollConsoleMock.mockResolvedValue({ status: 'enrolled', key_present: true })
+    consoleStatusMock.mockReturnValue({ status: 'enrolled', agent_name: 'enrolled-agent', tenant: 'enrolled-org' })
+    enrollConsoleMock.mockResolvedValue({ status: 'enrolled' })
     renderWithProviders(<CrowdSecConfig />)
 
     await userEvent.click(await screen.findByTestId('show-reenroll-form-btn'))
@@ -300,22 +300,23 @@ describe('CrowdSecConfig', () => {
     })))
   })
 
-  it('renders masked key state in console status', async () => {
+  it('shows console status without a stored-key line', async () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({ 'feature.crowdsec.console_enrollment': true })
     vi.mocked(api.getSecurityStatus).mockResolvedValue({ crowdsec: { enabled: true, mode: 'local' as const, api_url: '' }, cerberus: { enabled: true }, waf: { enabled: false, mode: 'disabled' as const }, rate_limit: { enabled: false }, acl: { enabled: false } })
     vi.mocked(crowdsecApi.listCrowdsecFiles).mockResolvedValue({ files: [] })
-    consoleStatusMock.mockReturnValue({ status: 'enrolled', key_present: true, agent_name: 'a1', tenant: 't1', last_heartbeat_at: '2024-01-01T00:00:00Z' })
+    consoleStatusMock.mockReturnValue({ status: 'enrolled', agent_name: 'a1', tenant: 't1', last_heartbeat_at: '2024-01-01T00:00:00Z' })
 
     renderWithProviders(<CrowdSecConfig />)
 
-    await waitFor(() => expect(screen.getByTestId('console-token-state')).toHaveTextContent('Stored (masked)'))
+    expect(await screen.findByText('a1')).toBeInTheDocument()
+    expect(screen.queryByTestId('console-token-state')).not.toBeInTheDocument()
   })
 
   it('retries degraded enrollment and rotates key when enrolled', async () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({ 'feature.crowdsec.console_enrollment': true })
     vi.mocked(api.getSecurityStatus).mockResolvedValue({ crowdsec: { enabled: true, mode: 'local' as const, api_url: '' }, cerberus: { enabled: true }, waf: { enabled: false, mode: 'disabled' as const }, rate_limit: { enabled: false }, acl: { enabled: false } })
     vi.mocked(crowdsecApi.listCrowdsecFiles).mockResolvedValue({ files: [] })
-    consoleStatusMock.mockReturnValue({ status: 'failed', key_present: true, last_error: 'network' })
+    consoleStatusMock.mockReturnValue({ status: 'failed', last_error: 'network' })
 
     renderWithProviders(<CrowdSecConfig />)
 

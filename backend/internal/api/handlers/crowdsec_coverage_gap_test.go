@@ -36,7 +36,7 @@ func TestConsoleEnrollMissingKey(t *testing.T) {
 	mockExec := new(MockCommandExecutor)
 
 	// Create real service
-	consoleSvc := crowdsec.NewConsoleEnrollmentService(nil, mockExec, "/tmp", "")
+	consoleSvc := crowdsec.NewConsoleEnrollmentService(nil, mockExec, "/tmp")
 
 	h := &CrowdsecHandler{
 		Console: consoleSvc,

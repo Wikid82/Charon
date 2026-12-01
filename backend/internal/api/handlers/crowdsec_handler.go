@@ -631,15 +631,11 @@ func NewCrowdsecHandler(db *gorm.DB, executor CrowdsecExecutor, binPath, dataDir
 		logger.Log().WithError(err).Warn("failed to init crowdsec hub cache")
 	}
 	hubSvc := crowdsec.NewHubService(&RealCommandExecutor{}, cache, dataDir)
-	consoleSecret := os.Getenv("CHARON_CONSOLE_ENCRYPTION_KEY")
-	if consoleSecret == "" {
-		consoleSecret = os.Getenv("CHARON_JWT_SECRET")
-	}
 	var securitySvc *services.SecurityService
 	var consoleSvc *crowdsec.ConsoleEnrollmentService
 	if db != nil {
 		securitySvc = services.NewSecurityService(db)
-		consoleSvc = crowdsec.NewConsoleEnrollmentService(db, &crowdsec.SecureCommandExecutor{}, dataDir, consoleSecret)
+		consoleSvc = crowdsec.NewConsoleEnrollmentService(db, &crowdsec.SecureCommandExecutor{}, dataDir)
 	}
 	h := &CrowdsecHandler{
 		DB:                 db,

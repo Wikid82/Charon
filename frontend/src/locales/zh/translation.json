@@ -1792,8 +1792,6 @@
       "enrolledAt": "注册于",
       "correlationId": "关联ID",
       "lastError": "上次错误",
-      "tokenStored": "已存储（已隐藏）",
-      "tokenNotStored": "未存储",
       "enrollSubmitted": "注册已提交！请在 app.crowdsec.net 上接受请求以完成注册。",
       "enrollSent": "注册请求已发送！请在 app.crowdsec.net 上接受注册以完成登记。",
       "errors": {

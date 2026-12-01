@@ -19,9 +19,9 @@ import (
 	"github.com/Wikid82/charon/backend/internal/crypto"
 )
 
-// encryptedColumnExclusions are columns whose names look encrypted but use a
-// different key or are not a secret: crowdsec console enrollment (its own key,
-// never read back) and the backup record's boolean flag.
+// encryptedColumnExclusions are columns whose names look encrypted but are not a secret
+// in use: the crowdsec console enrollment copy (always empty, kept for column parity) and
+// the backup record's boolean flag.
 var encryptedColumnExclusions = map[string]bool{
 	"crowdsec_console_enrollments.encrypted_enroll_key": true,
 	"backup_records.encrypted":                          true,
