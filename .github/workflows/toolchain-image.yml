@@ -93,20 +93,66 @@ permissions:
 env:
   TOOLCHAIN_IMAGE: ghcr.io/wikid82/charon-toolchain
   # Fixed epoch for `rewrite-timestamp`: fully decouples the manifest-list digest
-  # from git history / build time, so an unchanged recipe (same toolchain key)
-  # always reproduces the SAME digest. Only bump if a global rebuild is wanted.
+  # from git history / build time, so that an unchanged recipe (same toolchain
+  # key) reproduces the SAME digest (not yet true across cached vs --no-cache
+  # builds, see #2112). Only bump if a global rebuild is wanted.
   SOURCE_DATE_EPOCH: '1700000000'
 
 jobs:
+  # Computes the content-addressed key up front so build-toolchain can take a
+  # per-key concurrency lock (see there). Uses the same checkout ref as
+  # build-toolchain, so both jobs hash the same Dockerfile.
+  toolchain-key:
+    name: Compute toolchain key
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # Same ref selection as build-toolchain (see the comment there).
+          ref: ${{ github.event_name == 'schedule' && 'development' || github.event_name != 'pull_request' && github.ref_name || '' }}
+
+      - name: Compute toolchain key
+        id: key
+        run: |
+          set -euo pipefail
+          KEY="$(bash scripts/toolchain-key.sh)"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          echo "Toolchain key: $KEY"
+
   build-toolchain:
     name: Build & publish toolchain image
+    needs: toolchain-key
+    # One build per key at a time, across every branch and caller. The
+    # workflow-level group is per-ref, so without this a push-triggered build on
+    # `development` and the forced weekly rebuild (workflow_call from `main`)
+    # could publish the same :<key> tag concurrently with different digests,
+    # and the bump PR ended up pinning the digest that lost the race
+    # (2026-12-01, PR #2110). Serialized, a second non-forced run sees the tag
+    # already published and reuses it; a second forced run rebuilds after the
+    # first finishes, so its own bump PR is the last writer. Keyed by recipe,
+    # so unrelated toolchain changes never wait on each other.
+    concurrency:
+      group: toolchain-publish-${{ needs.toolchain-key.outputs.key }}
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write   # push the toolchain image to GHCR
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
-      key: ${{ steps.key.outputs.key }}
+      key: ${{ needs.toolchain-key.outputs.key }}
       digest: ${{ steps.digest.outputs.digest }}
       same_repo: ${{ steps.trust.outputs.same_repo }}
     steps:
@@ -162,14 +208,6 @@ jobs:
           echo "same_repo=$same_repo" >> "$GITHUB_OUTPUT"
           echo "Trust: same_repo=$same_repo (event=$EVENT_NAME head=${PR_HEAD_REPO:-n/a})"
 
-      - name: Compute toolchain key
-        id: key
-        run: |
-          set -euo pipefail
-          KEY="$(bash scripts/toolchain-key.sh)"
-          echo "key=$KEY" >> "$GITHUB_OUTPUT"
-          echo "Toolchain key: $KEY"
-
       - name: Set up Docker Buildx
         uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
 
@@ -187,7 +225,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           FORCE_REBUILD: ${{ inputs.force_rebuild }}
           SAME_REPO: ${{ steps.trust.outputs.same_repo }}
-          KEY: ${{ steps.key.outputs.key }}
+          KEY: ${{ needs.toolchain-key.outputs.key }}
         run: |
           set -euo pipefail
 
@@ -201,15 +239,12 @@ jobs:
           [[ "$forced" == "true" ]] && no_cache="--no-cache --pull"
 
           # Skip-if-already-published: on a non-forced run, if :$KEY already
-          # resolves in GHCR there is nothing to do — reuse the existing digest.
-          # This is a deterministic image (see the build step), so :$KEY for a
-          # given recipe is a single stable digest; rebuilding would be a no-op.
+          # resolves in GHCR there is nothing to do — reuse the existing digest
+          # rather than rebuild and move the tag under every pin that uses it.
           should_build=true
           existing_digest=""
           if [[ "$forced" != "true" && "$SAME_REPO" == "true" ]]; then
-            if existing_digest="$(docker buildx imagetools inspect "${TOOLCHAIN_IMAGE}:${KEY}" \
-                 --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest')" \
-               && [[ -n "$existing_digest" && "$existing_digest" != "null" ]]; then
+            if existing_digest="$(bash scripts/ci/resolve-toolchain-digest.sh "$TOOLCHAIN_IMAGE" "$KEY")"; then
               should_build=false
               echo "::notice::${TOOLCHAIN_IMAGE}:${KEY} already published (${existing_digest}) — skipping rebuild."
             else
@@ -230,7 +265,7 @@ jobs:
         if: steps.plan.outputs.should_build == 'true'
         env:
           SAME_REPO: ${{ steps.trust.outputs.same_repo }}
-          KEY: ${{ steps.key.outputs.key }}
+          KEY: ${{ needs.toolchain-key.outputs.key }}
           NO_CACHE: ${{ steps.plan.outputs.no_cache }}
         run: |
           set -euo pipefail
@@ -249,7 +284,9 @@ jobs:
           # This image is an internal build INPUT, not a released artifact — the
           # app image's own provenance/SBOM is generated separately and is
           # unaffected. rewrite-timestamp + SOURCE_DATE_EPOCH stabilise layer
-          # mtimes. Result: identical key => identical manifest-list digest.
+          # mtimes. Intended result: identical key => identical manifest-list
+          # digest. Known gap: cached vs --no-cache --pull builds still differ
+          # (#2112), which is why the bump jobs re-resolve the tag before writing.
           # shellcheck disable=SC2086  # NO_CACHE is an intentional word-split flag list
           docker buildx build \
             --target toolchain-runtime \
@@ -267,17 +304,13 @@ jobs:
         id: digest
         if: steps.trust.outputs.same_repo == 'true'
         env:
-          KEY: ${{ steps.key.outputs.key }}
+          KEY: ${{ needs.toolchain-key.outputs.key }}
           EXISTING: ${{ steps.plan.outputs.existing_digest }}
         run: |
           set -euo pipefail
           if [[ -n "$EXISTING" ]]; then
             DIGEST="$EXISTING"
-          else
-            DIGEST="$(docker buildx imagetools inspect "${TOOLCHAIN_IMAGE}:${KEY}" \
-              --format '{{json .Manifest}}' | jq -r '.digest')"
-          fi
-          if [[ -z "$DIGEST" || "$DIGEST" == "null" ]]; then
+          elif ! DIGEST="$(bash scripts/ci/resolve-toolchain-digest.sh "$TOOLCHAIN_IMAGE" "$KEY")"; then
             echo "::error::Could not resolve manifest-list digest for ${TOOLCHAIN_IMAGE}:${KEY}"
             exit 1
           fi
@@ -287,7 +320,7 @@ jobs:
       - name: Assert multi-arch manifest (linux/amd64 + linux/arm64)
         if: steps.trust.outputs.same_repo == 'true'
         env:
-          KEY: ${{ steps.key.outputs.key }}
+          KEY: ${{ needs.toolchain-key.outputs.key }}
         run: |
           set -euo pipefail
           PLATFORMS="$(docker buildx imagetools inspect "${TOOLCHAIN_IMAGE}:${KEY}" --raw \
@@ -302,7 +335,7 @@ jobs:
         run: |
           {
             echo "## Toolchain image"
-            echo "- key: \`${{ steps.key.outputs.key }}\`"
+            echo "- key: \`${{ needs.toolchain-key.outputs.key }}\`"
             echo "- digest: \`${{ steps.digest.outputs.digest || 'not published (fork PR / cacheonly build)' }}\`"
             echo "- trust: same_repo=${{ steps.trust.outputs.same_repo }}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -440,6 +473,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write   # GITHUB_TOKEN fallback push only; the PAT carries its own scopes
+      packages: read    # re-resolve :<key> in GHCR right before writing the pin
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -454,6 +488,36 @@ jobs:
             echo "::warning title=TOOLCHAIN_BOT_TOKEN missing::Falling back to GITHUB_TOKEN. The pin commit will be pushed but checks will NOT retrigger; re-run 'verify-toolchain-pin' by hand. See docs/ci/toolchain-image.md."
           fi
 
+      - name: Log in to GitHub Container Registry
+        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pin what the registry serves NOW, not what this run built: another run
+      # may have re-published the same :<key> since (see build-toolchain's
+      # concurrency note). Inlined rather than calling
+      # scripts/ci/resolve-toolchain-digest.sh, and run before the checkout,
+      # because this job never executes PR-supplied code.
+      - name: Re-resolve the published digest
+        id: published
+        env:
+          KEY: ${{ needs.build-toolchain.outputs.key }}
+          BUILT_DIGEST: ${{ needs.build-toolchain.outputs.digest }}
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect "${TOOLCHAIN_IMAGE}:${KEY}" \
+            --format '{{json .Manifest}}' | jq -r '.digest // empty')"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not resolve ${TOOLCHAIN_IMAGE}:${KEY} in GHCR."
+            exit 1
+          fi
+          if [[ "$digest" != "$BUILT_DIGEST" ]]; then
+            echo "::warning::${TOOLCHAIN_IMAGE}:${KEY} was re-published by another run since this one resolved it (${BUILT_DIGEST} -> ${digest}); pinning the currently published digest."
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       # Only checks out and edits two Dockerfile lines; no PR-supplied code runs
       # in this job. persist-credentials: false keeps the token off disk.
       - name: Checkout PR head
@@ -466,7 +530,7 @@ jobs:
       - name: Sync ARG CHARON_TOOLCHAIN_TAG / DIGEST if stale
         env:
           KEY: ${{ needs.build-toolchain.outputs.key }}
-          DIGEST: ${{ needs.build-toolchain.outputs.digest }}
+          DIGEST: ${{ steps.published.outputs.digest }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BUILT_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_TOKEN: ${{ secrets.TOOLCHAIN_BOT_TOKEN || secrets.GITHUB_TOKEN }}
@@ -535,6 +599,7 @@ jobs:
       contents: write        # GITHUB_TOKEN fallback only; the PAT carries its own scopes
       pull-requests: write   # GITHUB_TOKEN fallback + failure-issue step
       issues: write
+      packages: read         # re-resolve :<key> in GHCR right before writing the pin
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -560,21 +625,52 @@ jobs:
 
       - name: Resolve target branch
         id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "schedule" ]]; then
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
             branch="development"
           else
-            branch="${{ github.ref_name }}"
+            branch="$REF_NAME"
           fi
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
           echo "Target branch: $branch"
+
+      - name: Log in to GitHub Container Registry
+        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pin what the registry serves NOW, not what this run built. Two runs can
+      # publish the same :<key> (e.g. a push-triggered build and the forced
+      # weekly rebuild); whichever bump PR is written last must carry the digest
+      # that actually won in GHCR, or verify-toolchain-pin fails on merge
+      # (2026-12-01, PR #2110).
+      - name: Re-resolve the published digest
+        id: published
+        env:
+          KEY: ${{ needs.build-toolchain.outputs.key }}
+          BUILT_DIGEST: ${{ needs.build-toolchain.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if ! digest="$(bash scripts/ci/resolve-toolchain-digest.sh "$TOOLCHAIN_IMAGE" "$KEY")"; then
+            echo "::error::Could not resolve ${TOOLCHAIN_IMAGE}:${KEY} in GHCR."
+            exit 1
+          fi
+          if [[ "$digest" != "$BUILT_DIGEST" ]]; then
+            echo "::warning::${TOOLCHAIN_IMAGE}:${KEY} was re-published by another run since this one resolved it (${BUILT_DIGEST} -> ${digest}); pinning the currently published digest. That run's own Trivy gate covers it."
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Decide whether the pin moved
         id: moved
         env:
           KEY: ${{ needs.build-toolchain.outputs.key }}
-          DIGEST: ${{ needs.build-toolchain.outputs.digest }}
+          DIGEST: ${{ steps.published.outputs.digest }}
         run: |
           set -euo pipefail
           cur_tag="$(grep -E '^ARG CHARON_TOOLCHAIN_TAG=' Dockerfile | cut -d= -f2)"
@@ -592,7 +688,7 @@ jobs:
         if: steps.moved.outputs.moved == 'true'
         env:
           KEY: ${{ needs.build-toolchain.outputs.key }}
-          DIGEST: ${{ needs.build-toolchain.outputs.digest }}
+          DIGEST: ${{ steps.published.outputs.digest }}
         run: |
           set -euo pipefail
           sed -i "s|^ARG CHARON_TOOLCHAIN_TAG=.*|ARG CHARON_TOOLCHAIN_TAG=${KEY}|" Dockerfile
@@ -632,7 +728,7 @@ jobs:
             | | Tag | Digest |
             |---|---|---|
             | Old | `${{ steps.moved.outputs.old_tag }}` | `${{ steps.moved.outputs.old_digest }}` |
-            | New | `${{ needs.build-toolchain.outputs.key }}` | `${{ needs.build-toolchain.outputs.digest }}` |
+            | New | `${{ needs.build-toolchain.outputs.key }}` | `${{ steps.published.outputs.digest }}` |
 
             The Trivy CRITICAL/HIGH gate on the new image passed on the rebuild
             run. Merging updates the shipped Caddy/CrowdSec binaries.
