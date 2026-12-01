@@ -5,6 +5,7 @@ import (
 	"net"
 	"strconv"
 
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 )
 
@@ -48,11 +49,19 @@ func (s *selfHopConfig) selfHopHeaders() map[string][]string {
 	}
 }
 
-// proxyHandler builds the reverse_proxy handler for dial, adding the hop headers
-// only when the upstream is Charon itself.
-func (o *generateConfigOptions) proxyHandler(dial, application string, enableStandardHeaders bool) Handler {
+// selfUpstreamHTTPSWarning is logged once per host when its HTTPS scheme cannot
+// apply because the upstream is Charon's own API, which serves plain HTTP.
+const selfUpstreamHTTPSWarning = "HTTPS is not used for Charon's own API, which serves HTTP; the connection stays on HTTP"
+
+// proxyHandler builds the reverse_proxy handler for dial. An HTTPS scheme adds a
+// TLS transport, except for Charon's own API, which stays on plain HTTP. The hop
+// headers are added only when the upstream is Charon itself.
+func (o *generateConfigOptions) proxyHandler(dial, scheme, application string, enableStandardHeaders bool) Handler {
 	h := ReverseProxyHandler(dial, application, enableStandardHeaders)
 	if !o.selfHop.isSelfUpstream(dial) {
+		if isHTTPSScheme(scheme) {
+			h["transport"] = upstreamTLSTransport()
+		}
 		return h
 	}
 	headers, _ := h["headers"].(map[string]any)
@@ -96,4 +105,13 @@ func (m *Manager) restoreHopSecret(configJSON []byte) []byte {
 		return configJSON
 	}
 	return bytes.ReplaceAll(configJSON, []byte(snapshotSecretPlaceholder), []byte(secret))
+}
+
+// warnIfSelfUpstreamHTTPS logs selfUpstreamHTTPSWarning when an HTTPS scheme
+// points at Charon's own API. Callers invoke it once per host route, not per
+// generated handler, so a host gets one warning per generation.
+func (o *generateConfigOptions) warnIfSelfUpstreamHTTPS(hostUUID, dial, scheme string) {
+	if isHTTPSScheme(scheme) && o.selfHop.isSelfUpstream(dial) {
+		logger.Log().WithFields(map[string]any{"host_uuid": hostUUID, "dial": dial}).Warn(selfUpstreamHTTPSWarning)
+	}
 }

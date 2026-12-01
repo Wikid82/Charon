@@ -646,7 +646,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			locHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
 			// Determine if standard headers should be enabled (default true if nil)
 			enableStdHeaders := host.EnableStandardHeaders == nil || *host.EnableStandardHeaders
-			locHandlers = append(locHandlers, resolvedOpts.proxyHandler(dial, host.Application, enableStdHeaders))
+			resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, loc.ForwardScheme)
+			locHandlers = append(locHandlers, resolvedOpts.proxyHandler(dial, loc.ForwardScheme, host.Application, enableStdHeaders))
 			locPath := proxyLiteral(loc.Path)
 			locRoute := &Route{
 				Match: []Match{
@@ -712,7 +713,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// matches the exact reset paths only. The reset endpoint performs its own
 		// token and management-network checks.
 		if resolvedOpts.selfHop.isSelfUpstream(dial) {
-			recoveryHandlers := append(append(append([]Handler{}, headerHandlers...), handlers...), resolvedOpts.proxyHandler(dial, host.Application, enableStdHeaders))
+			recoveryHandlers := append(append(append([]Handler{}, headerHandlers...), handlers...), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
 			recoveryRoute := &Route{
 				Match: []Match{
 					{
@@ -733,8 +734,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			routes = append(routes, recoveryRoute)
 		}
 
+		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, host.ForwardScheme)
 		mainHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
-		mainHandlers = append(mainHandlers, resolvedOpts.proxyHandler(dial, host.Application, enableStdHeaders))
+		mainHandlers = append(mainHandlers, resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
 
 		route := &Route{
 			Match: []Match{
