@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -16,24 +15,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/Wikid82/charon/backend/internal/testutil"
 )
-
-// fakePasswordGuard records calls and denies with the standard 429 when allow is false.
-type fakePasswordGuard struct {
-	allow bool
-	calls int
-}
-
-func (g *fakePasswordGuard) AllowPasswordAttempt(c *gin.Context) bool {
-	g.calls++
-	if !g.allow {
-		ratelimit.Reject(c, ratelimit.Decision{RetryAfter: time.Minute})
-	}
-	return g.allow
-}
 
 func profileRouter(t *testing.T, guard PasswordAttemptGuard) (*gin.Engine, *gorm.DB, *models.User) {
 	t.Helper()
@@ -149,4 +133,9 @@ func TestCertificateHandler_Export_PasswordGuardAllowsThenReauthenticates(t *tes
 func TestAllowPasswordAttempt_NilGuardAllows(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	assert.True(t, allowPasswordAttempt(nil, c))
+}
+
+func TestAllowPasswordAttempt_AllowAllGuardAdmits(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	assert.True(t, allowPasswordAttempt(allowAllPasswordGuard{}, c))
 }

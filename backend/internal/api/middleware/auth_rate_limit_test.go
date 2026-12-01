@@ -525,3 +525,50 @@ func TestAuthRateLimiter_StatusReportsEffectiveConfig(t *testing.T) {
 		assert.Contains(t, string(data), key)
 	}
 }
+
+func TestAuthRateLimiter_LimitChargesNamedClassOnly(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	clock := newThrottleClock()
+	lim, err := NewAuthRateLimiter(smallBudget(3, 1), nil, WithAuthRateLimitClock(clock.Now))
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/session-limited", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.POST("/login-limited", lim.Limit(AuthRateLimitLogin), func(c *gin.Context) { c.Status(http.StatusOK) })
+	do := func(path string) int {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.RemoteAddr = peerA
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	assert.Equal(t, http.StatusOK, do("/session-limited"))
+	assert.Equal(t, http.StatusTooManyRequests, do("/session-limited"))
+	assert.Equal(t, http.StatusOK, do("/login-limited"), "the session budget is separate from the login budget")
+	assert.Equal(t, http.StatusOK, do("/login-limited"))
+}
+
+func TestAuthRateLimiter_LimitSkipsWhenDisabledOrBypassed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{Disabled: true, SessionRequests: 1, SessionWindowSec: 60}, nil)
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/invite/validate", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
+	for range 3 {
+		req := httptest.NewRequest(http.MethodPost, "/invite/validate", nil)
+		req.RemoteAddr = peerA
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusOK, w.Code)
+	}
+}
+
+func TestAuthRateLimiter_LimitExemptClassPanics(t *testing.T) {
+	lim, err := NewAuthRateLimiter(smallBudget(1, 1), nil)
+	require.NoError(t, err)
+	assert.PanicsWithValue(t, "middleware: the exempt class has no budget to charge", func() {
+		lim.Limit(AuthRateLimitExempt)
+	})
+}

@@ -151,13 +151,22 @@ func newClassLimiter(requests, windowSec int, now func() time.Time) (*ratelimit.
 // runs on every request, including exempt and bypassed ones.
 func (a *AuthRateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		a.detector.observe(c, a.trusted)
-		if a.skip(c) {
+		if a.admit(c, AuthRouteClass(c.Request.Method, c.FullPath())) {
 			c.Next()
-			return
 		}
-		class := AuthRouteClass(c.Request.Method, c.FullPath())
-		if class == AuthRateLimitExempt || a.allow(c, class) {
+	}
+}
+
+// Limit returns a handler that charges every request to class's budget and
+// stops the chain with 429 once the budget is spent. Routes outside the /auth
+// group use it for their own sign-in checks. It panics for the exempt class,
+// which has no budget to charge (a wiring error caught at start-up).
+func (a *AuthRateLimiter) Limit(class AuthRateLimitClass) gin.HandlerFunc {
+	if class == AuthRateLimitExempt {
+		panic("middleware: the exempt class has no budget to charge")
+	}
+	return func(c *gin.Context) {
+		if a.admit(c, class) {
 			c.Next()
 		}
 	}
@@ -167,11 +176,18 @@ func (a *AuthRateLimiter) Middleware() gin.HandlerFunc {
 // group against the caller's login budget. It returns false after writing the
 // standard 429 response.
 func (a *AuthRateLimiter) AllowPasswordAttempt(c *gin.Context) bool {
+	return a.admit(c, AuthRateLimitLogin)
+}
+
+// admit runs the detector, honours the disabled switch and the emergency
+// bypass, and charges class unless it is exempt. It returns false after
+// writing the 429 response.
+func (a *AuthRateLimiter) admit(c *gin.Context, class AuthRateLimitClass) bool {
 	a.detector.observe(c, a.trusted)
 	if a.skip(c) {
 		return true
 	}
-	return a.allow(c, AuthRateLimitLogin)
+	return class == AuthRateLimitExempt || a.allow(c, class)
 }
 
 // Status reports the effective budgets, trust list size and detector state.
