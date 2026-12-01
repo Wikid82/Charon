@@ -165,3 +165,32 @@ func TestOptionalAuth_ValidTokenSetsContext(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, res.Code)
 }
+
+func TestOptionalAuth_QueryStringTokenIsAnonymous(t *testing.T) {
+	t.Parallel()
+
+	authService, db := setupAuthServiceWithDB(t)
+	user := &models.User{Email: "optional-query@example.com", Name: "Optional Query", Role: models.RoleAdmin, Enabled: true}
+	require.NoError(t, user.SetPassword("password123"))
+	require.NoError(t, db.Create(user).Error)
+
+	token, err := authService.GenerateToken(user)
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(OptionalAuth(authService))
+	r.GET("/", func(c *gin.Context) {
+		_, hasUserID := c.Get("userID")
+		_, hasRole := c.Get("role")
+		assert.False(t, hasUserID)
+		assert.False(t, hasRole)
+		c.Status(http.StatusOK)
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/?token="+token, http.NoBody)
+	res := httptest.NewRecorder()
+	r.ServeHTTP(res, req)
+
+	assert.Equal(t, http.StatusOK, res.Code)
+}

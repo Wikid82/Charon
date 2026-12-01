@@ -148,8 +148,8 @@ func isLocalRequest(c *gin.Context, trustedProxies security.TrustedProxyMatcher)
 //   - Secure: true for HTTPS, or for any request whose origin is not
 //     local/private (fail-safe: a plain-HTTP request from a public host still
 //     gets Secure=true, so the browser silently drops the cookie rather than
-//     transmit it unencrypted — the Authorization-header/localStorage token
-//     path in extractAuthToken remains available regardless). Secure is false
+//     transmit it unencrypted — the Authorization-header token path in
+//     extractAuthToken remains available regardless). Secure is false
 //     only when scheme != "https" AND isLocalRequest(c) is true (loopback,
 //     RFC 1918, IPv6 ULA, or Tailscale/CGNAT 100.64.0.0/10) — this is what
 //     lets the cookie-fallback auth path (used by navigation-triggered

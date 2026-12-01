@@ -1,7 +1,8 @@
 /**
  * WebSocket connection list and the session token
  *
- * A live log socket can be opened with the session token in the query string.
+ * A live log socket is opened with the session cookie; its address can also
+ * carry the token, which the connection list must not echo back.
  * The connection list is an admin diagnostic, so it must describe each
  * connection without ever echoing that token back.
  *
@@ -32,7 +33,7 @@ test.describe('WebSocket connection list', () => {
       expect(sessionToken).not.toBe('');
     });
 
-    await test.step('Open a live log socket that carries the token in its query string', async () => {
+    await test.step('Open a live log socket whose address also carries the token', async () => {
       const opened = await page.evaluate(
         ({ path, token }) =>
           new Promise<boolean>((resolve) => {
