@@ -50,7 +50,6 @@ export interface CrowdSecProcessStatus {
 
 export interface ConsoleEnrollmentState {
   status: string;
-  key_present: boolean;
   tenant?: string;
   agent_name?: string;
   last_error?: string;
@@ -111,10 +110,9 @@ export const crowdsecFixtures = {
     lapi_ready: true,
     ...overrides,
   }),
-  notEnrolled: (): ConsoleEnrollmentState => ({ status: 'not_enrolled', key_present: false }),
+  notEnrolled: (): ConsoleEnrollmentState => ({ status: 'not_enrolled' }),
   enrollment: (overrides: Partial<ConsoleEnrollmentState> = {}): ConsoleEnrollmentState => ({
     status: 'enrolled',
-    key_present: true,
     agent_name: 'e2e-agent',
     tenant: 'e2e-tenant',
     ...overrides,

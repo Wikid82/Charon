@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -13,7 +14,8 @@ type NotificationProvider struct {
 	Name           string     `json:"name" gorm:"index"`
 	Type           string     `json:"type" gorm:"index"`                         // discord (only supported type in current rollout)
 	URL            string     `json:"url"`                                       // Discord webhook URL (HTTPS format required)
-	Token          string     `json:"-"`                                         // Auth token for providers (e.g., Gotify) - never exposed in API
+	Token          string     `gorm:"-" json:"-"`                                // In-memory credential (e.g., Gotify token); stored as LegacyToken or TokenEnc
+	LegacyToken    string     `gorm:"column:token" json:"-"`                     // Stored credential as entered when no encryption key is configured (empty on encrypted rows)
 	HasToken       bool       `json:"has_token" gorm:"-"`                        // Computed: indicates whether a token is set (never exposes raw value)
 	Engine         string     `json:"engine,omitempty" gorm:"index"`             // notify_v1 (notify-only runtime)
 	Config         string     `json:"config"`                                    // JSON payload template for custom webhooks
@@ -43,6 +45,12 @@ type NotificationProvider struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// Encrypted credential: TokenEnc holds the ciphertext and TokenKeyVersion its key version.
+	// Writers keep exactly one of TokenEnc and LegacyToken non-empty. The columns are declared
+	// last so an upgraded table has the same column order as a fresh one.
+	TokenEnc        string `gorm:"column:token_enc;type:text" json:"-"`
+	TokenKeyVersion int    `gorm:"column:token_key_version;not null;default:0" json:"-"`
 }
 
 func (n *NotificationProvider) BeforeCreate(tx *gorm.DB) (err error) {
@@ -62,4 +70,22 @@ func (n *NotificationProvider) BeforeCreate(tx *gorm.DB) (err error) {
 		}
 	}
 	return
+}
+
+// ErrSecretNotSealed is returned when a row is saved with an in-memory credential
+// that no writer sealed into a stored column. Failing closed keeps the value from
+// being dropped silently.
+var ErrSecretNotSealed = errors.New("stored credential was not sealed before saving")
+
+// HasStoredToken reports whether a credential is stored, in either form.
+func (n *NotificationProvider) HasStoredToken() bool {
+	return n.TokenEnc != "" || n.LegacyToken != ""
+}
+
+// BeforeSave rejects a row whose in-memory credential was not sealed into a stored column.
+func (n *NotificationProvider) BeforeSave(_ *gorm.DB) error {
+	if n.Token != "" && n.TokenEnc == "" && n.LegacyToken == "" {
+		return ErrSecretNotSealed
+	}
+	return nil
 }

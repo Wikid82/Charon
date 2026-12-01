@@ -21,7 +21,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { getToastLocator } from '../utils/ui-helpers';
-import { waitForLoadingComplete } from '../utils/wait-helpers';
+import { waitForFeatureFlagPropagation, waitForLoadingComplete } from '../utils/wait-helpers';
 import {
   CROWDSEC_ROUTES,
   crowdsecFixtures,
@@ -137,7 +137,6 @@ test.describe('CrowdSec Console Enrollment', () => {
         name: 'not enrolled',
         state: NOT_ENROLLED,
         label: 'Status: not enrolled',
-        token: 'Not stored',
         rotate: false,
         retry: false,
         reenroll: false,
@@ -147,7 +146,6 @@ test.describe('CrowdSec Console Enrollment', () => {
         name: 'enrolling',
         state: ENROLLING,
         label: 'Status: enrolling',
-        token: 'Stored (masked)',
         rotate: false,
         retry: false,
         reenroll: false,
@@ -157,7 +155,6 @@ test.describe('CrowdSec Console Enrollment', () => {
         name: 'pending acceptance',
         state: PENDING,
         label: 'Status: pending acceptance',
-        token: 'Stored (masked)',
         rotate: true,
         retry: false,
         reenroll: true,
@@ -167,7 +164,6 @@ test.describe('CrowdSec Console Enrollment', () => {
         name: 'enrolled',
         state: ENROLLED,
         label: 'Status: enrolled',
-        token: 'Stored (masked)',
         rotate: true,
         retry: false,
         reenroll: true,
@@ -177,7 +173,6 @@ test.describe('CrowdSec Console Enrollment', () => {
         name: 'failed',
         state: FAILED,
         label: 'Status: degraded',
-        token: 'Stored (masked)',
         rotate: true,
         retry: true,
         reenroll: false,
@@ -185,12 +180,11 @@ test.describe('CrowdSec Console Enrollment', () => {
       },
     ];
 
-    for (const { name, state, label, token, rotate, retry, reenroll, pending } of STATES) {
+    for (const { name, state, label, rotate, retry, reenroll, pending } of STATES) {
       test(`should show the ${name} state and only the actions that apply`, async ({ page }) => {
         await openEnrollment(page, state);
 
         await expect(page.getByTestId('console-status-label')).toHaveText(label);
-        await expect(page.getByTestId('console-token-state')).toHaveText(token);
         await expect(enrollButton(page)).toBeVisible();
         if (rotate) {
           await expect(rotateButton(page)).toBeEnabled();
@@ -249,7 +243,6 @@ test.describe('CrowdSec Console Enrollment', () => {
       await waitForLoadingComplete(page);
 
       await expect(page.getByTestId('console-status-label')).toHaveText('Status: not enrolled');
-      await expect(page.getByTestId('console-token-state')).toHaveText('—');
       await expect(rotateButton(page)).toBeDisabled();
     });
 
@@ -264,6 +257,51 @@ test.describe('CrowdSec Console Enrollment', () => {
         - button "Enroll" [disabled]
         - button "Rotate Key" [disabled]
       `);
+    });
+  });
+
+  test.describe('Stored Key Line', () => {
+    const CONSOLE_STATUS_PATH = '/api/v1/admin/crowdsec/console/status';
+    const FEATURE_FLAGS_PATH = '/api/v1/feature-flags';
+    const CONSOLE_FLAG = 'feature.crowdsec.console_enrollment';
+
+    test('should not show a stored-key line in any enrollment state', async ({ page }) => {
+      const tracker = await openTracked(page, NOT_ENROLLED);
+
+      for (const state of [NOT_ENROLLED, ENROLLING, PENDING, ENROLLED, FAILED]) {
+        await test.step(`No stored-key line when the state is ${state.status}`, async () => {
+          tracker.state = state;
+          await page.reload();
+          await waitForLoadingComplete(page);
+
+          await expect(card(page)).toBeVisible();
+          await expect(page.getByTestId('console-token-state')).toHaveCount(0);
+        });
+      }
+    });
+
+    test('should not include a key presence flag in the console status answer', async ({ page }) => {
+      await test.step('Enable the console enrollment feature flag', async () => {
+        const response = await page.request.put(FEATURE_FLAGS_PATH, { data: { [CONSOLE_FLAG]: true } });
+        expect(response.ok()).toBeTruthy();
+        await waitForFeatureFlagPropagation(page, { [CONSOLE_FLAG]: true });
+      });
+
+      try {
+        await test.step('Read the console status answer', async () => {
+          const response = await page.request.get(CONSOLE_STATUS_PATH);
+          expect(response.ok()).toBeTruthy();
+          const body = (await response.json()) as Record<string, unknown>;
+          expect(body).toHaveProperty('status');
+          expect(body).not.toHaveProperty('key_present');
+        });
+      } finally {
+        await test.step('Restore the default feature flag state', async () => {
+          const response = await page.request.put(FEATURE_FLAGS_PATH, { data: { [CONSOLE_FLAG]: false } });
+          expect(response.ok()).toBeTruthy();
+          await waitForFeatureFlagPropagation(page, { [CONSOLE_FLAG]: false });
+        });
+      }
     });
   });
 
@@ -547,7 +585,6 @@ test.describe('CrowdSec Console Enrollment', () => {
 
       await expect(page.getByTestId('console-status-label')).toHaveText('Status: not enrolled');
       await expect(page.getByTestId('reenroll-section')).toHaveCount(0);
-      await expect(page.getByTestId('console-token-state')).toHaveText('Not stored');
       expect(tracker.clears).toBe(1);
     });
 

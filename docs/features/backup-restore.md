@@ -105,7 +105,7 @@ Backup encryption is **off by default**. When enabled, Charon encrypts the entir
 
 **There is no way to recover an encrypted backup if you lose the passphrase.** Store it in a password manager. See [Disaster Recovery: Lost Your Archive Passphrase?](disaster-recovery.md#lost-your-archive-passphrase-read-this-first) for the full explanation.
 
-Separately from archive encryption, sensitive saved data (DNS provider logins, remote backup settings, tunnel settings, the backup passphrase, and uploaded certificate private keys) is always locked using your `CHARON_ENCRYPTION_KEY`, whether or not you turn on archive encryption. Restoring a backup on a different host requires that host to have the same key — see [Disaster Recovery: The Encryption Key Problem](disaster-recovery.md#the-encryption-key-problem).
+Separately from archive encryption, sensitive saved data (DNS provider logins, remote backup settings, tunnel settings, notification provider tokens, the mail server password, Web Push subscription secrets, the backup passphrase, and uploaded certificate private keys) is locked using your `CHARON_ENCRYPTION_KEY`, whether or not you turn on archive encryption. Restoring a backup on a different host requires that host to have the same key — see [Disaster Recovery: The Encryption Key Problem](disaster-recovery.md#the-encryption-key-problem). If you restore a backup made without a key onto a Charon that has one, Charon locks those saved values at that point.
 
 ## Remote Storage
 

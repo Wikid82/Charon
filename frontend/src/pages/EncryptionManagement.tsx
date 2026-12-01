@@ -41,6 +41,9 @@ const STORE_LABEL_KEYS: Record<string, string> = {
   certificate_keys: 'encryption.stores.certificatePrivateKeys',
   tunnels: 'encryption.stores.tunnels',
   'setting:backup.encryption_passphrase_enc': 'encryption.stores.backupPassphrase',
+  notification_provider_tokens: 'encryption.stores.notificationProviderTokens',
+  webpush_subscription_auth: 'encryption.stores.webPushSubscriptionAuth',
+  'setting:smtp_password_enc': 'encryption.stores.mailServerPassword',
 }
 
 /** Whether a key is still needed, derived from the backend's removable flag */

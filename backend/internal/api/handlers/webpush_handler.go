@@ -84,7 +84,7 @@ func (h *WebPushHandler) Provision(c *gin.Context) {
 		return
 	}
 
-	provider.HasToken = provider.Token != ""
+	provider.HasToken = provider.HasStoredToken()
 	provider.Token = ""
 	c.JSON(http.StatusCreated, provider)
 }

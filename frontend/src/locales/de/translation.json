@@ -1792,8 +1792,6 @@
       "enrolledAt": "Registriert",
       "correlationId": "Korrelations-ID",
       "lastError": "Letzter Fehler",
-      "tokenStored": "Gespeichert (maskiert)",
-      "tokenNotStored": "Nicht gespeichert",
       "enrollSubmitted": "Registrierung übermittelt! Bestätigen Sie die Anfrage auf app.crowdsec.net, um sie abzuschließen.",
       "enrollSent": "Registrierungsanfrage gesendet! Bestätigen Sie die Registrierung auf app.crowdsec.net, um sie abzuschließen.",
       "errors": {
@@ -2357,7 +2355,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Tokens der Benachrichtigungsanbieter",
+      "webPushSubscriptionAuth": "Geheimnisse der Web-Push-Abonnements",
+      "mailServerPassword": "Passwort des Mailservers"
     }
   },
   "passthrough": {

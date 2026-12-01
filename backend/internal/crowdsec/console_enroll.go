@@ -2,11 +2,6 @@ package crowdsec
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -20,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
+	"github.com/Wikid82/charon/backend/internal/database"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/util"
@@ -81,7 +77,6 @@ type ConsoleEnrollmentStatus struct {
 	LastAttemptAt   *time.Time `json:"last_attempt_at,omitempty"`
 	EnrolledAt      *time.Time `json:"enrolled_at,omitempty"`
 	LastHeartbeatAt *time.Time `json:"last_heartbeat_at,omitempty"`
-	KeyPresent      bool       `json:"key_present"`
 	CorrelationID   string     `json:"correlation_id,omitempty"`
 }
 
@@ -90,19 +85,17 @@ type ConsoleEnrollmentService struct {
 	db      *gorm.DB
 	exec    EnvCommandExecutor
 	dataDir string
-	key     []byte
 	nowFn   func() time.Time
 	mu      sync.Mutex
 	timeout time.Duration
 }
 
-// NewConsoleEnrollmentService constructs a service using the supplied secret material for encryption.
-func NewConsoleEnrollmentService(db *gorm.DB, executor EnvCommandExecutor, dataDir, secret string) *ConsoleEnrollmentService {
+// NewConsoleEnrollmentService constructs the console enrollment service. The enrollment key is passed to cscli and never stored.
+func NewConsoleEnrollmentService(db *gorm.DB, executor EnvCommandExecutor, dataDir string) *ConsoleEnrollmentService {
 	return &ConsoleEnrollmentService{
 		db:      db,
 		exec:    executor,
 		dataDir: dataDir,
-		key:     deriveKey(secret),
 		nowFn:   time.Now,
 		timeout: defaultEnrollTimeout,
 	}
@@ -176,12 +169,6 @@ func (s *ConsoleEnrollmentService) Enroll(ctx context.Context, req ConsoleEnroll
 	rec.LastAttemptAt = &now
 	rec.LastError = ""
 	rec.LastCorrelationID = uuid.NewString()
-
-	encryptedKey, err := s.encrypt(token)
-	if err != nil {
-		return ConsoleEnrollmentStatus{}, fmt.Errorf("protect secret: %w", err)
-	}
-	rec.EncryptedEnrollKey = encryptedKey
 
 	if err := s.db.WithContext(ctx).Save(rec).Error; err != nil {
 		return ConsoleEnrollmentStatus{}, err
@@ -368,37 +355,8 @@ func (s *ConsoleEnrollmentService) statusFromModel(rec *models.CrowdsecConsoleEn
 		LastAttemptAt:   rec.LastAttemptAt,
 		EnrolledAt:      rec.EnrolledAt,
 		LastHeartbeatAt: rec.LastHeartbeatAt,
-		KeyPresent:      rec.EncryptedEnrollKey != "",
 		CorrelationID:   rec.LastCorrelationID,
 	}
-}
-
-func (s *ConsoleEnrollmentService) encrypt(value string) (string, error) {
-	if value == "" {
-		return "", nil
-	}
-	block, err := aes.NewCipher(s.key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return "", err
-	}
-	sealed := gcm.Seal(nonce, nonce, []byte(value), nil)
-	return base64.StdEncoding.EncodeToString(sealed), nil
-}
-
-func deriveKey(secret string) []byte {
-	if secret == "" {
-		secret = "charon-console-enroll-default"
-	}
-	sum := sha256.Sum256([]byte(secret))
-	return sum[:]
 }
 
 func redactSecret(msg, secret string) string {
@@ -498,4 +456,33 @@ func normalizeEnrollmentKey(raw string) (string, error) {
 	}
 
 	return "", fmt.Errorf("invalid enrollment key")
+}
+
+// ClearStoredEnrollKeys removes the enrollment key copies that earlier releases kept in the
+// database. It is data driven and idempotent: a later call finds nothing to clear. The
+// removal runs under secure delete so the overwritten values do not stay in free pages. It
+// returns the number of rows cleared.
+func ClearStoredEnrollKeys(ctx context.Context, db *gorm.DB) (int64, error) {
+	var cleared int64
+	err := database.WithSecureDelete(db.WithContext(ctx), func(conn *gorm.DB) error {
+		return database.WithWriteLock(conn, &models.CrowdsecConsoleEnrollment{}, func(locked *gorm.DB) error {
+			// Each statement starts from a fresh chain, so the lock statement's Model does not reach this one.
+			tx := locked.Session(&gorm.Session{NewDB: true})
+			res := tx.Model(&models.CrowdsecConsoleEnrollment{}).
+				Where("encrypted_enroll_key <> ''").
+				UpdateColumn("encrypted_enroll_key", "")
+			if res.Error != nil {
+				return fmt.Errorf("clear console enrollment keys: %w", res.Error)
+			}
+			cleared = res.RowsAffected
+			return nil
+		})
+	})
+	if err != nil {
+		return 0, fmt.Errorf("clear stored console enrollment keys: %w", err)
+	}
+	if cleared > 0 {
+		logger.Log().WithField("count", cleared).Info("Cleared stored console enrollment keys")
+	}
+	return cleared, nil
 }

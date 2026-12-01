@@ -22,6 +22,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/cerberus"
 	"github.com/Wikid82/charon/backend/internal/changelog"
 	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/dbmaint"
 	"github.com/Wikid82/charon/backend/internal/geoip"
@@ -117,6 +118,41 @@ func runInitialUptimeBootstrap(enabled bool, uptimeService uptimeBootstrapServic
 	// No initial CheckAll() — the per-monitor scheduler's jittered cold-start
 	// backfill (60s window) covers the "no blind window on boot" goal
 	// (spec §3.1.5).
+}
+
+// sealStoredSecrets moves stored notification, mail and Web Push credentials under the encryption key. It runs at
+// start-up and as a restore fix-up, so a backup taken before the credentials were sealed is sealed on restore.
+func sealStoredSecrets(ctx context.Context, db *gorm.DB, cipher crypto.VersionedCipher) error {
+	_, err := services.SealStoredSecrets(ctx, db, cipher)
+	return err
+}
+
+// namedRestoreFixup is a data fix-up registered with the backup service under a name.
+type namedRestoreFixup struct {
+	name string
+	run  func(ctx context.Context, db *gorm.DB) error
+}
+
+// credentialRestoreFixups lists the fix-ups for stored credentials, in the order they run after a live restore.
+// A backup taken before the credentials were sealed, or with an enrollment copy, is corrected on restore.
+func credentialRestoreFixups(secrets crypto.VersionedCipher) []namedRestoreFixup {
+	return []namedRestoreFixup{
+		{name: "stored_secrets", run: func(ctx context.Context, db *gorm.DB) error { return sealStoredSecrets(ctx, db, secrets) }},
+		{name: "console_enrollment_key", run: clearConsoleEnrollmentKeys},
+	}
+}
+
+// attachMailService gives the settings and user handlers the one shared mail service.
+func attachMailService(mail *services.MailService, settings *handlers.SettingsHandler, users *handlers.UserHandler) {
+	settings.MailService = mail
+	users.MailService = mail
+}
+
+// clearConsoleEnrollmentKeys removes the enrollment key copies that earlier releases kept. It runs at start-up and as
+// a restore fix-up.
+func clearConsoleEnrollmentKeys(ctx context.Context, db *gorm.DB) error {
+	_, err := crowdsec.ClearStoredEnrollKeys(ctx, db)
+	return err
 }
 
 // clearApplyErrorText is the one-time clearing of stored proxy apply messages, used at start-up and as a restore fix-up.
@@ -331,6 +367,20 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	caddyManager.SetSecretCipher(secrets)
 
+	// Stored credentials are sealed at start-up once a key is configured. A failure is logged
+	// and the values stay readable as entered until the next start.
+	if err := sealStoredSecrets(ctx, db, secrets); err != nil {
+		logger.Log().WithError(err).Warn("Failed to encrypt stored notification and mail credentials; retrying on next start")
+	}
+	// The console enrollment key is used once, to enroll, so a copy kept by an earlier release is cleared.
+	if err := clearConsoleEnrollmentKeys(ctx, db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to clear stored console enrollment keys; retrying on next start")
+	}
+
+	// One mail service carries the stored SMTP password cipher; the notification service and
+	// the settings and user handlers share it.
+	mailService := services.NewMailService(db, services.WithMailSecretCipher(secrets))
+
 	if cerb == nil {
 		cerb = cerberus.New(cfg.Security, db)
 	}
@@ -406,7 +456,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                 // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText) // a backup taken before the clean-up has its text cleared on restore
-	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload)         // spec §3.7
+	for _, fixup := range credentialRestoreFixups(secrets) {
+		backupService.AddRestoreFixup(fixup.name, fixup.run)
+	}
+	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload) // spec §3.7
 	if gate != nil {
 		// Scheduled backups wait (not dropped) while an optimization is pending.
 		// Set before Start() so no cron tick can miss it.
@@ -432,7 +485,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	wsStatusHandler := handlers.NewWebSocketStatusHandler(wsTracker)
 
 	// Notification Service (needed for multiple handlers)
-	notificationService := services.NewNotificationService(db, services.NewMailService(db))
+	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets))
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
@@ -445,6 +498,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Security Notification Handler - created early for runtime security event intake
 	dataRoot := filepath.Dir(cfg.DatabasePath)
 	enhancedSecurityNotificationService := services.NewEnhancedSecurityNotificationService(db)
+	enhancedSecurityNotificationService.SetSecretCipher(secrets)
 
 	// Blocker 3: Invoke migration marker flow at boot with checksum rerun/no-op logic
 	if err := enhancedSecurityNotificationService.MigrateFromLegacyConfig(); err != nil {
@@ -653,6 +707,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Settings - with CaddyManager and Cerberus for security settings reload
 		settingsHandler := handlers.NewSettingsHandlerWithDeps(db, caddyManager, cerb, securityService, dataRoot).
 			WithCrowdsecLifecycle(crowdsecHandler).WithBrowserOriginRefresher(browserOrigin).WithACLMode(cfg.Security.ACLMode)
+		attachMailService(mailService, settingsHandler, userHandler)
 
 		// Settings reads load for every role; every mutation is admin-only
 		// (per-route guard here + belt-and-braces in-handler checks retained).

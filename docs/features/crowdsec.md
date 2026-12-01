@@ -149,6 +149,8 @@ Connect to the CrowdSec Console for centralized management:
 2. Enter your enrollment key from [console.crowdsec.net](https://console.crowdsec.net)
 3. Click **Enroll**
 
+Charon uses your enrollment key once, to connect this instance to the Console, and does not keep it afterwards. To enroll again later, enter the key again. Charon also removes any saved copy of the key at start-up and after a restore.
+
 The Console provides:
 
 - Multi-instance management

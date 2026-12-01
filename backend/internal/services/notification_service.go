@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	neturl "net/url"
@@ -17,6 +18,7 @@ import (
 	"github.com/Wikid82/Hermes/providers/webhook"
 	"github.com/Wikid82/Hermes/transport"
 
+	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -31,10 +33,20 @@ type NotificationService struct {
 	telegramAPIBaseURL string
 	pushoverAPIBaseURL string
 	validateSlackURL   func(string) error
+	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
+	secrets crypto.VersionedCipher
 }
 
 // NotificationServiceOption configures a NotificationService at construction time.
 type NotificationServiceOption func(*NotificationService)
+
+// WithSecretCipher sets the cipher used for stored notification credentials. Without it
+// credentials are kept as entered.
+func WithSecretCipher(c crypto.VersionedCipher) NotificationServiceOption {
+	return func(s *NotificationService) {
+		s.secrets = c
+	}
+}
 
 // WithSlackURLValidator overrides the Slack webhook URL validator. Intended for use
 // in tests that need to bypass real URL validation without mutating shared state.
@@ -313,6 +325,11 @@ func notifyMessageDataFromLegacyFlatMap(data map[string]any) map[string]any {
 // *transport.Wrapper (s.notifyWrapper) — gaining that wrapper's
 // retry/backoff behavior for every dispatch that goes through this path.
 func (s *NotificationService) dispatchViaNotify(ctx context.Context, p models.NotificationProvider, eventType, title, message string, data map[string]any) {
+	p, err := s.providerWithCredential(p)
+	if err != nil {
+		logger.Log().WithError(err).WithField("provider_id", p.ID).Warn("Stored notification credential could not be opened")
+		return
+	}
 	sender, err := buildNotifySender(p, s.notifyWrapper)
 	if err != nil {
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(p.Name)).Error("Failed to build notify sender")
@@ -420,6 +437,10 @@ func (s *NotificationService) TestProvider(provider models.NotificationProvider)
 // testProviderViaNotify sends a test notification through the extracted
 // notify module (buildNotifySender, notify_provider_adapter.go).
 func (s *NotificationService) testProviderViaNotify(provider models.NotificationProvider) error {
+	provider, err := s.providerWithCredential(provider)
+	if err != nil {
+		return err
+	}
 	sender, err := buildNotifySender(provider, s.notifyWrapper)
 	if err != nil {
 		return fmt.Errorf("build notify sender: %w", err)
@@ -590,7 +611,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 		}
 	}
 
-	if provider.Type != "gotify" && provider.Type != "telegram" && provider.Type != "slack" && provider.Type != "ntfy" && provider.Type != "pushover" && provider.Type != "webpush" {
+	if !ProviderTypeHasToken(provider.Type) {
 		provider.Token = ""
 	}
 
@@ -605,6 +626,9 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
 			return fmt.Errorf("invalid custom template: %w", err)
 		}
+	}
+	if err := s.sealProviderToken(provider); err != nil {
+		return err
 	}
 	return s.DB.Create(provider).Error
 }
@@ -630,17 +654,27 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		return err
 	}
 
-	if provider.Type == "gotify" || provider.Type == "telegram" || provider.Type == "slack" || provider.Type == "ntfy" || provider.Type == "pushover" || provider.Type == "webpush" {
-		if strings.TrimSpace(provider.Token) == "" {
-			provider.Token = existing.Token
-		}
-	} else {
-		provider.Token = ""
+	// The stored credential is kept when the request sends none; a type without a credential
+	// clears it. Only a new credential is sealed and written.
+	credential := provider.Token
+	replaceCredential := true
+	switch {
+	case !ProviderTypeHasToken(provider.Type):
+		credential = ""
+	case strings.TrimSpace(credential) == "":
+		replaceCredential = false
 	}
 
-	if provider.Type == "slack" && provider.Token != existing.Token {
-		if err := s.validateSlackURL(strings.TrimSpace(provider.Token)); err != nil {
-			return err
+	if provider.Type == "slack" && replaceCredential {
+		// An unreadable stored credential never equals the new one, so the new one is validated.
+		existingToken, openErr := s.openProviderToken(existing)
+		if openErr != nil {
+			existingToken = ""
+		}
+		if strings.TrimSpace(credential) != existingToken {
+			if err := s.validateSlackURL(strings.TrimSpace(credential)); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -653,11 +687,12 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		}
 	}
 
+	// The answer reflects the stored credential, whether or not this request replaced it.
+	provider.TokenEnc, provider.TokenKeyVersion, provider.LegacyToken = existing.TokenEnc, existing.TokenKeyVersion, existing.LegacyToken
 	updates := map[string]any{
 		"name":                               provider.Name,
 		"type":                               provider.Type,
 		"url":                                provider.URL,
-		"token":                              provider.Token,
 		"config":                             provider.Config,
 		"template":                           provider.Template,
 		"enabled":                            provider.Enabled,
@@ -670,6 +705,15 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		"notify_security_acl_denies":         provider.NotifySecurityACLDenies,
 		"notify_security_rate_limit_hits":    provider.NotifySecurityRateLimitHits,
 		"notify_security_crowdsec_decisions": provider.NotifySecurityCrowdSecDecisions,
+	}
+	if replaceCredential {
+		provider.Token = credential
+		if err := s.sealProviderToken(provider); err != nil {
+			return err
+		}
+		updates["token"] = provider.LegacyToken
+		updates["token_enc"] = provider.TokenEnc
+		updates["token_key_version"] = provider.TokenKeyVersion
 	}
 
 	return s.DB.Model(&models.NotificationProvider{}).
@@ -762,4 +806,81 @@ func (s *NotificationService) EnsureNotifyOnlyProviderMigration(ctx context.Cont
 		logger.Log().Info("Discord-only provider migration completed successfully")
 		return nil
 	})
+}
+
+// Stored notification credentials. The registry entry supplies the columns a save that
+// does not seal a token must leave alone (see providerTokenColumns).
+var notificationTokenStore = crypto.StoreNamed("notification_provider_tokens")
+
+// ErrProviderCredentialUnreadable is returned when a stored provider credential cannot be
+// opened with the configured encryption keys. The handler answers it with a named code.
+var ErrProviderCredentialUnreadable = errors.New("stored provider credential could not be opened")
+
+// ProviderTypeHasToken reports whether a provider type carries a credential (token, bot
+// token, API token, VAPID private key or webhook URL that is stored as a credential).
+func ProviderTypeHasToken(providerType string) bool {
+	switch providerType {
+	case "gotify", "telegram", "slack", "ntfy", "pushover", "webpush":
+		return true
+	default:
+		return false
+	}
+}
+
+// providerTokenColumns lists the provider columns a save that does not seal a credential
+// must not write: the ciphertext, its key version and the legacy column.
+func providerTokenColumns() []string {
+	return append(notificationTokenStore.Columns(), "token")
+}
+
+// sealProviderToken moves p.Token into the stored columns: the ciphertext when a key is
+// configured, the value as entered otherwise.
+func (s *NotificationService) sealProviderToken(p *models.NotificationProvider) error {
+	v, err := sealValue(s.secrets, p.Token)
+	if err != nil {
+		return fmt.Errorf("seal notification token: %w", err)
+	}
+	p.TokenEnc, p.TokenKeyVersion, p.LegacyToken = v.Cipher, v.Version, v.Legacy
+	return nil
+}
+
+// openProviderToken returns the stored credential of p.
+func (s *NotificationService) openProviderToken(p models.NotificationProvider) (string, error) {
+	token, err := openValue(s.secrets, sealedValue{Cipher: p.TokenEnc, Version: p.TokenKeyVersion, Legacy: p.LegacyToken})
+	if err != nil {
+		return "", fmt.Errorf("open notification token: %w", err)
+	}
+	return token, nil
+}
+
+// providerWithCredential returns a copy of p with its stored credential opened into Token,
+// the in-memory field the notify adapters read. A credential that cannot be opened is
+// reported as ErrProviderCredentialUnreadable.
+func (s *NotificationService) providerWithCredential(p models.NotificationProvider) (models.NotificationProvider, error) {
+	token, err := s.openProviderToken(p)
+	if err != nil {
+		return p, fmt.Errorf("%w: %w", ErrProviderCredentialUnreadable, err)
+	}
+	p.Token = token
+	return p, nil
+}
+
+// sealSubscriptionAuth moves the subscriber auth secret into the stored columns of sub.
+func (s *NotificationService) sealSubscriptionAuth(sub *models.WebPushSubscription, auth string) error {
+	v, err := sealValue(s.secrets, auth)
+	if err != nil {
+		return fmt.Errorf("seal web push auth: %w", err)
+	}
+	sub.Auth = auth
+	sub.AuthEnc, sub.SubscriptionKeyVersion, sub.LegacyAuth = v.Cipher, v.Version, v.Legacy
+	return nil
+}
+
+// openSubscriptionAuth returns the stored subscriber auth secret of sub.
+func (s *NotificationService) openSubscriptionAuth(sub models.WebPushSubscription) (string, error) {
+	auth, err := openValue(s.secrets, sealedValue{Cipher: sub.AuthEnc, Version: sub.SubscriptionKeyVersion, Legacy: sub.LegacyAuth})
+	if err != nil {
+		return "", fmt.Errorf("open web push auth: %w", err)
+	}
+	return auth, nil
 }

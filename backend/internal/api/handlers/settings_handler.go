@@ -162,6 +162,23 @@ var internalSettingPrefixes = []string{"migration.", "maintenance."}
 // protect Charon's own interface. They are hidden and refused like the prefixes above.
 var internalSettingKeys = []string{security.TrustedProxiesSettingKey, security.ManagementListsSettingKey}
 
+// smtpPasswordSettingKeys are the settings rows that hold the SMTP password. The typed SMTP
+// endpoint is the only writer.
+var smtpPasswordSettingKeys = []string{services.SettingKeySMTPPassword, services.SettingKeySMTPPasswordEnc}
+
+// isSMTPPasswordSettingKey reports whether key is one of the SMTP password rows.
+func isSMTPPasswordSettingKey(key string) bool {
+	return slices.Contains(smtpPasswordSettingKeys, strings.ToLower(strings.TrimSpace(key)))
+}
+
+// respondUseTypedSMTPSettings refuses a generic write of an SMTP password row.
+func respondUseTypedSMTPSettings(c *gin.Context) {
+	c.JSON(http.StatusBadRequest, gin.H{
+		"error":      "SMTP settings must be updated via POST /api/v1/settings/smtp",
+		"error_code": "use_typed_smtp_settings_endpoint",
+	})
+}
+
 // isInternalSettingKey reports whether key is reserved. It matches on the
 // normalized key prefix only, never on the client-supplied Category.
 func isInternalSettingKey(key string) bool {
@@ -371,6 +388,12 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 		return
 	}
 
+	// The SMTP password keys are sealed by the typed SMTP endpoint only.
+	if isSMTPPasswordSettingKey(req.Key) {
+		respondUseTypedSMTPSettings(c)
+		return
+	}
+
 	if req.Key == "security.admin_whitelist" {
 		if err := validateAdminWhitelist(req.Value); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid admin_whitelist: %v", err)})
@@ -545,6 +568,13 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	for _, key := range []string{models.CrowdSecEnabledSettingKey, models.CrowdSecRetiredModeSettingKey} {
 		if _, found := updates[key]; found {
 			respondCoded(c, http.StatusBadRequest, codeCrowdsecSettingUseSwitch, msgCrowdsecBulkUseSwitch, nil)
+			return
+		}
+	}
+
+	for _, key := range smtpPasswordSettingKeys {
+		if _, found := updates[key]; found {
+			respondUseTypedSMTPSettings(c)
 			return
 		}
 	}
@@ -897,8 +927,12 @@ func (h *SettingsHandler) UpdateSMTPConfig(c *gin.Context) {
 	}
 
 	// If password is masked (i.e., unchanged), keep the existing password
-	existingConfig, _ := h.MailService.GetSMTPConfig()
 	if req.Password == "********" || req.Password == "" {
+		existingConfig, err := h.MailService.GetSMTPConfig()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the stored SMTP password"})
+			return
+		}
 		req.Password = existingConfig.Password
 	}
 

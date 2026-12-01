@@ -1722,6 +1722,58 @@ test.describe('Notification Providers', () => {
     });
   });
 
+  test.describe('Stored Credentials', () => {
+    const GOTIFY_FIXTURE_TOKEN = 'fixture-gotify-token-0001';
+
+    /**
+     * Test: A saved Gotify token is stored and never returned by the list
+     * Priority: P1
+     * Note: a test send cannot succeed in the E2E stack (the URL validator blocks private
+     * receivers and the public-looking test host does not resolve), so the send is not asserted here.
+     */
+    test('should save a Gotify token without returning it', async ({ page, adminUser }) => {
+      const name = generateProviderName('gotify-stored');
+
+      await test.step('Enable the Gotify dispatch flag', async () => {
+        const response = await page.request.post('/api/v1/settings', {
+          headers: { Authorization: `Bearer ${adminUser.token}` },
+          data: {
+            key: 'feature.notifications.service.gotify.enabled',
+            value: 'true',
+            category: 'feature',
+            type: 'bool',
+          },
+        });
+        expect(response.ok()).toBeTruthy();
+      });
+
+      await test.step('Save a Gotify provider with a token through the form', async () => {
+        await page.getByRole('button', { name: /add.*provider/i }).click();
+        await page.getByTestId('provider-name').fill(name);
+        await page.getByTestId('provider-type').selectOption('gotify');
+        await page.getByTestId('provider-url').fill('https://gotify.test.local/message');
+        await page.getByTestId('provider-gotify-token').fill(GOTIFY_FIXTURE_TOKEN);
+        await page.getByTestId('provider-save-btn').click();
+      });
+
+      await test.step('The list reports a stored token without its value', async () => {
+        let saved: Record<string, unknown> | undefined;
+        await expect
+          .poll(async () => {
+            const response = await page.request.get('/api/v1/notifications/providers', {
+              headers: { Authorization: `Bearer ${adminUser.token}` },
+            });
+            const providers = (await response.json()) as Array<Record<string, unknown>>;
+            saved = providers.find((provider) => provider.name === name);
+            return saved?.has_token;
+          })
+          .toBe(true);
+
+        expect(JSON.stringify(saved)).not.toContain(GOTIFY_FIXTURE_TOKEN);
+      });
+    });
+  });
+
   test.describe('Error Handling', () => {
     /**
      * Test: Show error when test fails
