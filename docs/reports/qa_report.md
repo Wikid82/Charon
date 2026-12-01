@@ -1,133 +1,94 @@
-# QA Report: Stored Notification, Mail and Web Push Credentials
+# QA Report: Sign-in Limits, Invite Links and Session Tokens
 
-- Branch: `fix/encrypt-stored-credentials` (8 commits on `origin/development`, head `48a8ed713`)
-- Plan: `docs/plans/pr_fsecrets_encryption_plan.md`, sections 4.7 (edge cases), 6 (commit gates) and 7 (test
-  plan, container gates, Definition of Done)
-- Scope: notification provider tokens, the mail server password and Web Push subscription keys are stored with the
-  encryption key service when `CHARON_ENCRYPTION_KEY` is set, are moved at start-up and after a live restore, and are
-  covered by key rotation, the encryption page and the backup key flag; without a key they keep working and a
-  start-up warning gives the count; the general settings API refuses the mail password with
-  `use_typed_smtp_settings_endpoint`; a provider test with a credential that cannot be opened answers
-  `PROVIDER_CREDENTIAL_UNREADABLE`; the CrowdSec console enrollment key is used to enroll and is not kept, stored
-  copies are removed at start-up and after a restore, and the status answer has no `key_present`.
-- Images under test: `charon:local` built from the head above, and `wikid82/charon:dev` (`0.51.9+dev.2ab6428`, an
+- Branch: `fix/sign-in-limits` (12 commits on `origin/development` `bbf6a12bd`, head `589816144`)
+- Plan: `docs/plans/pr27_auth_throttling_plan.md`, sections 4.8 (edge cases), 6 (commit gates) and 7 (test plan,
+  container gates, Definition of Done)
+- Scope: password checks made by a signed-in account draw on a per-account budget as well as the per-address sign-in
+  budget; password-checking routes answer 503 when sign-in protection is not configured; the API rate limit keeps a
+  working budget and its settings are checked on write; break-glass checks count toward the sign-in budget; invite
+  link checks are limited per client; invite links are stored in hashed form, with links issued by earlier releases
+  moved at start-up; the session token is read from the `Authorization` header or the `auth_token` cookie only;
+  sign-in limiter evictions are counted and reported.
+- Images under test: `charon:local` built from the head above, and `wikid82/charon:dev` (`0.51.9+dev.d4159e0`, an
   ancestor of `origin/development`) as the previous release. All gate containers, volumes and the network were
-  throwaway (`prfsqa-*`, published on `127.0.0.1` high ports, rootless daemon) and were removed afterwards. Only
+  throwaway (`pr27qa-*`, published on `127.0.0.1` high ports, rootless daemon) and were removed afterwards. Only
   generated fixture values were used. The live containers `charon`, `charon-dev` and `orthrus-dev` were not touched.
-- Toolchain: Go 1.27.4, CodeQL CLI 2.27.5.
+  No proxy hosts were created.
+- Toolchain: Go 1.27.4, CodeQL CLI 2.27.5, golangci-lint 2.14.0.
 - Date: 2026-12-01.
 
 ## Verdict
 
-**Not approved yet.** One blocking item: the local CodeQL Go scan reports three new results on log calls in changed
-files (see "Blocking"). Every other test suite, build, lint, scan and container gate that was run passes. Test-only
-changes made during QA are listed below.
-
-## Blocking
-
-- CodeQL Go (`lefthook run codeql`, findings check): three new results in `backend/internal/crypto/rotation_service.go`,
-  `backend/internal/services/stored_secret_seal.go` and `backend/internal/services/notify_webpush_adapter.go`. The
-  logged values are counts and key version numbers; the scanner flags them because of the names of the fields they
-  come from. The findings gate fails on them locally and in CI. Needs a change in application code (or a reviewed
-  entry in `codeql-suppressions.yml`); handed back to the main session.
+**Approved**, subject to the main session's review of the items reported to it directly. Every test suite, build,
+lint, scan and container gate that was run passes. Test-only and CI-configuration changes made during QA are listed
+below.
 
 ## Definition of Done
 
 | Gate | Result |
 | --- | --- |
-| Playwright, firefox: `tests/settings/notifications.spec.ts`, `tests/settings/smtp-settings.spec.ts` | 50 passed |
-| Playwright, firefox: `tests/security/crowdsec-console-enrollment.spec.ts`, `tests/e2e/notifications-webpush.spec.ts` | 7 passed |
-| Playwright, security-tests: `tests/security/crowdsec-console-enrollment.spec.ts`, `tests/security-enforcement/zzz-security-ui/encryption-management.spec.ts` | 55 passed, 3 skipped (no next key in the test container), 1 failed: the "clearing fails" toast case tracked in issue 2099; passes on an isolated re-run |
-| GORM security scan (`./scripts/scan-gorm-security.sh --check`) | 0 critical, 0 high, 0 medium (2 informational) |
-| Local patch coverage (`bash scripts/local-patch-report.sh`) | backend 96.9% of 418 changed lines after the QA tests (76.8% before them); frontend and agent: no measured changed lines |
-| Backend coverage (`scripts/go-test-coverage.sh`) | 94.3% statements, 93.2% lines, no failures |
-| Frontend coverage (`scripts/frontend-test-coverage.sh`) | 92.06% statements, 92.91% lines; 380 files, 4735 tests passed |
-| CodeQL JS (`lefthook run codeql`) | no results |
-| CodeQL Go (`lefthook run codeql`) | 3 new results, see "Blocking" |
-| `lefthook run pre-commit --all-files` | all hooks pass after the QA change to `CrowdSecConfig.spec.tsx` (frontend lint failed before it) |
-| `go build ./...` | pass |
-| Frontend `npm run type-check`, `npm run build`, full ESLint | pass |
-| `make lint-backend` (run last) | 0 issues after the QA changes below |
-| Trivy | left to CI (plan section 7) |
+| Playwright, firefox: `tests/core/auth-rate-limit.spec.ts`, `tests/core/account-credentials.spec.ts` | 17 passed, none skipped (the per-account and invite cases ran, first attempt) |
+| Playwright, security-tests: `tests/security-enforcement/auth-api-enforcement.spec.ts`, `tests/security/websocket-connection-token.spec.ts`, `tests/security-enforcement/public-registration-removed.spec.ts`, `tests/security-enforcement/zzzz-break-glass-recovery.spec.ts` | 17 passed (setup included) |
+| GORM security scan (`./scripts/scan-gorm-security.sh --check`) | 0 critical, 0 high, 0 medium; 2 informational index suggestions on unchanged code |
+| Backend coverage (`scripts/go-test-coverage.sh`, 40 minute package timeout) | all packages pass; line coverage 93.2 % (gate 87 %) |
+| Frontend coverage (`scripts/frontend-test-coverage.sh`, run as input for the patch report; no frontend change) | pass; lines 92.91 % |
+| Local patch coverage (`scripts/local-patch-report.sh`) | backend 93.6 % of 249 changed lines before QA tests; see below |
+| CodeQL Go and JS (`lefthook run codeql`) | Go: one result, the known `go/cookie-secure-not-set` on the session cookie helper, covered by `codeql-suppressions.yml` after its line range was moved (see below). JS: none |
+| `lefthook run pre-commit --all-files` | all hooks pass except `golangci-lint-fast`, which flagged one QA test helper; fixed, then `make lint-backend` is clean |
+| `cd backend && go build ./...` | pass |
+| Frontend type check | pass (pre-commit hook); no frontend source change, so `npm run build` was not repeated |
+| `make lint-backend` (run last, after every QA edit) | first run: 4 gocritic findings in committed tests (three `http.NoBody` and one unnamed result pair); fixed, re-run: 0 issues |
+| Trivy | deferred to CI (no new feature surface) |
 
-## Patch coverage detail (after the QA tests)
+## Patch coverage follow-up
 
-| File | Patch coverage | Uncovered changed lines |
-| --- | ---: | --- |
-| `backend/internal/crypto/rotation_service.go` | 50.0% | 535, 549, 554 |
-| `backend/internal/api/handlers/notification_provider_handler.go` | 66.7% | 104-105 |
-| `backend/internal/models/webpush_subscription.go` | 66.7% | 54-55 |
-| `backend/internal/crypto/stores.go` | 81.8% | 201-202 |
-| `backend/internal/crowdsec/console_enroll.go` | 89.5% | 475-476 |
-| `backend/internal/api/routes/routes.go` | 92.3% | 377-378 |
+Uncovered changed lines from the first patch report and how they were handled:
 
-All remaining uncovered lines are error returns.
+| File | Lines | Handling |
+| --- | --- | --- |
+| `backend/internal/api/routes/routes.go` | 293, 295-296 | New `routes/invite_backfill_register_test.go`: start-up moves a stored invite link, and a refused update leaves start-up running |
+| `backend/internal/services/invite_backfill.go` | 25-26, 45-46, 51-52 | New test: a refused row update returns an error and leaves the row as it was |
+| `backend/internal/api/handlers/security_handler.go` | 599, 602-604 | New tests: enable with a code and no stored row is counted; an unreadable config answers 500 with a fixed message |
+| `backend/internal/services/auth_service.go` | 189 | New test: a read failure during a password change is reported as neither "not found" nor "wrong password" |
+| `backend/internal/api/middleware/auth_rate_limit.go` | 163-164 | Not reachable: the account limiter is built from the same values as the login limiter, which fails first |
+
+Each new test was confirmed to execute the listed lines with a targeted coverage profile.
 
 ## Container gates
 
-| Gate | Check | Result |
+| Gate | Steps | Result |
 | --- | --- | --- |
-| G1 | Previous release with a key: Gotify provider pointed at the `prfsqa-sink` receiver, mail password, Web Push provider and one subscription, console enrollment attempt (fails at the CrowdSec Central API step; the stored copy was written) | all values stored as entered on the previous release |
-| G1 | Branch image on the same volume with the same key | Info line "Stored notification and mail credentials moved to the encryption key" (2 provider tokens, 1 subscription, 1 mail password); Info line "Cleared stored console enrollment keys" (1); `token`, `auth` and `smtp_password` empty; `token_enc`, `auth_enc` and `smtp_password_enc` set; enrollment copy empty; the fixture values absent from the database file, the WAL and the container log |
-| G1 | Provider test send | reaches the receiver with the token in the `X-Gotify-Key` header |
-| G1 | Restart | no further moving or clearing lines |
-| G2 | Previous release without a key, then the branch image without a key | Warn line with count 4; enrollment copy cleared; values kept as entered; test send reaches the receiver |
-| G2 | Restart of the same volume with a key | values moved (2, 1, 1) |
-| G3 | `CHARON_ENCRYPTION_KEY_NEXT` set, rotation run | the three stores report every row rotated to the next version; a second run rotates nothing |
-| G3 | Key promoted (new key current, old key in `CHARON_ENCRYPTION_KEY_V1`) | old key shows 0 in use and removable; test send reaches the receiver; a Web Push send opens the signing key and the subscription key and stops at the destination check for the fake push address |
-| G4 | Backup taken on the previous release, restored on the branch image | restart required (the backup has fewer columns); after the restart the values are moved and the enrollment copy is cleared |
-| G4 | Backup taken on a keyless branch container, uploaded and restored live onto a keyed branch container | restored live without a restart; the restore fix-up moved the values (2, 1, 1); test send reaches the receiver |
-| G5 | `GET /api/v1/admin/crowdsec/console/status` after G1 | no `key_present` field; the CrowdSec page check is covered by the Playwright specs above |
-| Extra | General settings API writes of `smtp_password` (`POST /api/v1/settings`) and `smtp_password_enc` (`PATCH /api/v1/config`) | 400 `use_typed_smtp_settings_endpoint` |
-| Extra | `GET /api/v1/settings`, `GET /api/v1/settings/smtp` | mail password shown as `********` only |
-| Extra | Container started with a different key | start-up Warn lines name the stores and row ids only; provider list keeps `has_token: true`; test send answers 400 `PROVIDER_CREDENTIAL_UNREADABLE`; entering the Gotify token and the mail password again clears every unreadable count |
+| G1 upgrade | Previous release: set up an admin, issue two invites, take a backup, stop. PR image on the same volume | One Info line "Hashed legacy invite tokens" with count 2; `invite_token` empty and `invite_token_hash` set on both rows; the link issued by the previous release validates (200), is accepted (200) and the invitee signs in (200); a restart logs no second line. Pass |
+| G2 rollback | Previous release started on a copy of the upgraded volume | The link moved at upgrade answers 404 on the previous release; the invites stay pending, so an administrator resends them (matches the documented release note). Pass |
+| G3 per-account | `CHARON_TRUSTED_PROXIES` set to the gate network; wrong current password on `POST /api/v1/auth/change-password` with `X-Forwarded-For` values from two addresses | Admin: 5 + 5 answered 400, the next attempt from a third, unused address answered 429 with `Retry-After`; a second account from that third address answered 400; the second account from the first address got the address's remaining 5 attempts, then 429. Pass |
+| G4 session token | `GET /api/v1/auth/me` and the live log socket | `?token=` alone: 401 on both; `Authorization` header: 200; `auth_token` cookie: 200, and the log socket upgrades (101). The browser stream is covered by the websocket spec above. Pass |
+| G5 break-glass | Generate a code; `POST /api/v1/security/disable` from a non-loopback forwarded address | 10 wrong codes answered 401, the 11th 429 with `Retry-After`; the correct code from another address was refused (429) while the account budget was spent and accepted (200) once a token refilled; a request without a code answered 401 and was not counted. Pass |
+| G6 invite validate | 61 rapid `GET /api/v1/invite/validate` from one address | 61 answered 404, the next 429 with `Retry-After`; an accept from the same address right afterwards answered normally (404 for an unknown link); an empty token answered 400. Pass |
+| G7 settings | `POST /api/v1/settings` for `security.rate_limit.requests` with `abc`, `0`, `-1`, `100001`, empty, `100`; `PATCH /api/v1/config` with a non-numeric burst | 400 `invalid_rate_limit_setting` for the four invalid values and the batch update; empty and `100` accepted. Pass |
+| G8 restore | Restore the previous release's backup (with a pending invite) on the PR image | Restore completes with "restart required"; after the restart the start-up line reports count 2 and the restored invite link validates (200). Pass |
+| Secret handling | Searched the PR container log for the fixture passwords, break-glass code, invite links and session tokens; searched error answers from all gates | None found in the log or in any error answer. Database file results were reported to the main session |
 
-### Recovering Web Push after its signing key cannot be opened
+## Changes made during QA (uncommitted)
 
-With a key that does not open the stored values, these steps restored Web Push:
+- `backend/internal/api/routes/invite_backfill_register_test.go` (new): start-up invite link handling.
+- `backend/internal/services/invite_backfill_test.go`: refused row update case.
+- `backend/internal/services/auth_service_test.go`: read failure during a password change.
+- `backend/internal/api/handlers/security_handler_breakglass_test.go`: enable with no stored row and with an
+  unreadable config.
+- `backend/internal/api/routes/routes_test.go`: one comment reworded.
+- `backend/internal/api/middleware/auth_rate_limit_test.go`: three requests use `http.NoBody` (gocritic).
+- `backend/internal/api/handlers/security_handler_breakglass_test.go`: the helper `breakGlassHandler` names its results (gocritic).
+- `.github/codeql/codeql-suppressions.yml`: the line range of the session cookie entry ends at 195 instead of 185,
+  because a setter added to `auth_handler.go` moved the cookie call to line 187; the findings gate failed on the stale
+  range. The entry's `review_by` date is 2026-12-05.
 
-1. Delete the Web Push provider (`DELETE /api/v1/notifications/providers/<id>`, or delete it on the Notifications page).
-2. Provision it again (`POST /api/v1/notifications/providers/webpush/provision`). The new signing key is stored with
-   the current key.
-3. Remove the old subscriptions (`DELETE /api/v1/notifications/providers/webpush/subscriptions/<id>`); they stay in
-   the subscription list and on the encryption page as unreadable until removed.
-4. Subscribe each browser again (the public key changed, so old browser subscriptions do not work anyway).
+## Notes
 
-### Test send to the receiver
-
-The URL check allows the receiver only on `127.0.0.1` with `CHARON_ENV=development` and `CHARON_NOTIFY_ALLOW_HTTP=true`,
-so the `prfsqa-sink` receiver shared the Charon container's network namespace and listened on `127.0.0.1:9999`. A
-receiver on its own address in the Docker network is refused by the URL check.
-
-## Commit and text checks
-
-- Exactly one `(security)` subject; its body is empty.
-- No advisory or scanner identifiers in commit messages.
-- Added lines contain none of the reserved words listed in the plan, apart from one crypto parameter name in the
-  shared helpers (the plan's own signatures use it).
-- Added docs describe behaviour only.
-
-## Changes made during QA
-
-- `backend/internal/services/stored_secret_seal_paths_test.go` (new): the data fix with two stored forms and
-  unreadable values for subscriptions and the mail password, missing tables, failing seals and rejected writes.
-  Raised backend patch coverage from 76.8% to 96.9%, above the 87% Codecov patch target.
-- `backend/internal/services/mail_secret_paths_test.go` (new): mail password save with a failing seal and rejected
-  writes.
-- `backend/internal/services/notification_secret_paths_test.go` (new): provider create and update with a failing
-  seal, a Slack update while the stored URL cannot be opened, dispatch with an unreadable token, Web Push
-  registration with a failing seal, and a subscription that cannot be opened being skipped without a failure count.
-- `backend/internal/services/stored_secret_test.go`: named results on the test cipher's encrypt method (full backend
-  lint, `gocritic unnamedResult`).
-- `frontend/src/pages/__tests__/CrowdSecConfig.spec.tsx`: `findByText` instead of `waitFor` plus `getByText` in the
-  status test (ESLint `testing-library/prefer-find-by` blocked the pre-commit frontend lint).
-
-## Observations
-
-- Notification providers other than Discord that were created after a start are marked deprecated and turned off at
-  the next start; seen in every gate after a restart (existing behaviour on `development`). Handed to the main
-  session to track.
-- After provider events (for example creating a domain), the Gotify send to the receiver failed with "connection
-  failed" while the provider test send succeeded at the same time. Not traced further; handed to the main session.
-- Backups made before the upgrade keep the values as they were stored then; only the live database and later backups
-  hold the encrypted form.
+- The branch was rebased onto `origin/development` while the first coverage run was in progress; coverage, the patch
+  report, the image and every later gate were run on the rebased head.
+- One coverage run had three mail service TLS tests fail while a second test process wrote the same shared test
+  certificate file. The three tests pass when run alone, and the clean full run passed.
+- The sign-in budget refills one attempt per minute with the default settings (10 per 10 minutes), so `Retry-After`
+  values of about 60 seconds are expected.
+- A restart issues a new signing key when none is configured, so sessions from before the restart answer 401; this is
+  unchanged behaviour and only affected the order of the gate steps.
