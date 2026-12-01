@@ -570,7 +570,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	userHandler.SetSetupCodeGuard(setupCodeGuard)
 	api.GET("/setup", userHandler.GetSetupStatus)
 	api.POST("/setup", userHandler.Setup)
-	api.GET("/invite/validate", userHandler.ValidateInvite)
+	api.GET("/invite/validate", authRateLimiter.Limit(middleware.AuthRateLimitSession), userHandler.ValidateInvite)
 	api.POST("/invite/accept", handlers.LimitSmallJSONBody(), userHandler.AcceptInvite)
 
 	// Dropbox/Google Drive OAuth2 callback (spec §3.3/§3.8, Issue #32 Phase 2

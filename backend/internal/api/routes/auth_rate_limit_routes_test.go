@@ -348,3 +348,18 @@ func TestRegister_ChangePasswordChargesLoginBudgetOnce(t *testing.T) {
 		"one change-password attempt leaves one login token")
 	assertGeneric429(t, app.login("nobody@example.com", "x"))
 }
+
+func TestRegister_InviteValidateCountedWithSessionBudgetAndSeparateFromAccept(t *testing.T) {
+	app := newThrottledApp(t, withAuthBudget(2, 3))
+	const validate = "/api/v1/invite/validate"
+
+	for range 3 {
+		assert.Equal(t, http.StatusBadRequest, app.do(http.MethodGet, validate, "", "", nil).Code,
+			"a request without a token is refused by the handler and still counted")
+	}
+	assertGeneric429(t, app.do(http.MethodGet, validate+"?token=abc", "", "", nil))
+
+	accept := `{"token":"abc","name":"Invitee","password":"new-password-123"}`
+	assert.NotEqual(t, http.StatusTooManyRequests, app.do(http.MethodPost, "/api/v1/invite/accept", "", accept, nil).Code,
+		"accepting an invite draws on the sign-in budget, not the validation budget")
+}
