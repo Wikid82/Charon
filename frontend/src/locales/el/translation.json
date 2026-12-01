@@ -2274,7 +2274,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Διακριτικά παρόχων ειδοποιήσεων",
+      "webPushSubscriptionAuth": "Μυστικά συνδρομών Web Push",
+      "mailServerPassword": "Κωδικός διακομιστή αλληλογραφίας"
     }
   },
   "passthrough": {

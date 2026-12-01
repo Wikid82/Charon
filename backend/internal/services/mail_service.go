@@ -241,6 +241,7 @@ func (s *MailService) GetSMTPConfig() (*SMTPConfig, error) {
 		Encryption: "starttls",
 	}
 
+	var encryptedPassword, legacyPassword string
 	for _, setting := range settings {
 		switch setting.Key {
 		case "smtp_host":
@@ -251,8 +252,10 @@ func (s *MailService) GetSMTPConfig() (*SMTPConfig, error) {
 			}
 		case "smtp_username":
 			config.Username = setting.Value
-		case "smtp_password":
-			config.Password = setting.Value
+		case SettingKeySMTPPasswordEnc:
+			encryptedPassword = setting.Value
+		case SettingKeySMTPPassword:
+			legacyPassword = setting.Value
 		case "smtp_from_address":
 			config.FromAddress = setting.Value
 		case "smtp_encryption":
@@ -260,8 +263,23 @@ func (s *MailService) GetSMTPConfig() (*SMTPConfig, error) {
 		}
 	}
 
+	// The settings rows carry no key version, so the ciphertext is tried against every loaded key.
+	password, err := openValue(s.secrets, sealedValue{Cipher: encryptedPassword, Legacy: legacyPassword})
+	if err != nil {
+		return nil, fmt.Errorf("failed to open SMTP password: %w", err)
+	}
+	config.Password = password
+
 	return config, nil
 }
+
+// Settings keys of the SMTP password. The value as entered is kept under SettingKeySMTPPassword
+// when no encryption key is configured; otherwise its ciphertext is kept under
+// SettingKeySMTPPasswordEnc and the value as entered is removed.
+const (
+	SettingKeySMTPPassword    = "smtp_password"
+	SettingKeySMTPPasswordEnc = "smtp_password_enc"
+)
 
 // SaveSMTPConfig saves SMTP settings to the database using a transaction.
 func (s *MailService) SaveSMTPConfig(config *SMTPConfig) error {
@@ -269,39 +287,69 @@ func (s *MailService) SaveSMTPConfig(config *SMTPConfig) error {
 		"smtp_host":         config.Host,
 		"smtp_port":         fmt.Sprintf("%d", config.Port),
 		"smtp_username":     config.Username,
-		"smtp_password":     config.Password,
 		"smtp_from_address": config.FromAddress,
 		"smtp_encryption":   config.Encryption,
+	}
+	passwordKey, passwordValue, staleKey, err := s.smtpPasswordRow(config.Password)
+	if err != nil {
+		return err
 	}
 
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		for key, value := range settings {
-			var existing models.Setting
-			result := tx.Where("key = ?", key).First(&existing)
-
-			switch result.Error {
-			case gorm.ErrRecordNotFound:
-				setting := models.Setting{
-					Key:      key,
-					Value:    value,
-					Type:     "string",
-					Category: "smtp",
-				}
-				if err := tx.Create(&setting).Error; err != nil {
-					return fmt.Errorf("failed to create setting %s: %w", key, err)
-				}
-			case nil:
-				existing.Value = value
-				existing.Category = "smtp"
-				if err := tx.Save(&existing).Error; err != nil {
-					return fmt.Errorf("failed to update setting %s: %w", key, err)
-				}
-			default:
-				return fmt.Errorf("failed to query setting %s: %w", key, result.Error)
+			if err := upsertSMTPSetting(tx, key, value); err != nil {
+				return err
 			}
+		}
+		if err := upsertSMTPSetting(tx, passwordKey, passwordValue); err != nil {
+			return err
+		}
+		if err := tx.Where("key = ?", staleKey).Delete(&models.Setting{}).Error; err != nil {
+			return fmt.Errorf("failed to remove setting %s: %w", staleKey, err)
 		}
 		return nil
 	})
+}
+
+// smtpPasswordRow returns the settings row that holds the password and the row that must not
+// hold it, for the current key configuration.
+func (s *MailService) smtpPasswordRow(password string) (key, value, stale string, err error) {
+	if s.secrets == nil {
+		return SettingKeySMTPPassword, password, SettingKeySMTPPasswordEnc, nil
+	}
+	sealed, err := sealValue(s.secrets, password)
+	if err != nil {
+		return "", "", "", fmt.Errorf("failed to seal SMTP password: %w", err)
+	}
+	return SettingKeySMTPPasswordEnc, sealed.Cipher, SettingKeySMTPPassword, nil
+}
+
+// upsertSMTPSetting creates or updates one SMTP settings row within tx.
+func upsertSMTPSetting(tx *gorm.DB, key, value string) error {
+	var existing models.Setting
+	result := tx.Where("key = ?", key).First(&existing)
+
+	switch result.Error {
+	case gorm.ErrRecordNotFound:
+		setting := models.Setting{
+			Key:      key,
+			Value:    value,
+			Type:     "string",
+			Category: "smtp",
+		}
+		if err := tx.Create(&setting).Error; err != nil {
+			return fmt.Errorf("failed to create setting %s: %w", key, err)
+		}
+	case nil:
+		existing.Value = value
+		existing.Category = "smtp"
+		if err := tx.Save(&existing).Error; err != nil {
+			return fmt.Errorf("failed to update setting %s: %w", key, err)
+		}
+	default:
+		return fmt.Errorf("failed to query setting %s: %w", key, result.Error)
+	}
+	return nil
 }
 
 // IsConfigured returns true if SMTP is properly configured.

@@ -90,6 +90,11 @@ func TestEncryptedStores_SettingKeysMatchServiceConstants(t *testing.T) {
 
 	fset := token.NewFileSet()
 	found := map[string]bool{}
+	// Column names of the registry are not settings keys, even when they end in _enc.
+	columns := map[string]bool{}
+	for _, s := range crypto.EncryptedStores {
+		columns[s.CipherColumn] = true
+	}
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
@@ -103,7 +108,7 @@ func TestEncryptedStores_SettingKeysMatchServiceConstants(t *testing.T) {
 				return true
 			}
 			value, unquoteErr := strconv.Unquote(lit.Value)
-			if unquoteErr == nil && strings.HasSuffix(value, "_enc") {
+			if unquoteErr == nil && strings.HasSuffix(value, "_enc") && !columns[value] {
 				found[value] = true
 			}
 			return true
@@ -153,4 +158,29 @@ func TestTunnelConfigColumnOrderMatchesAfterUpgrade(t *testing.T) {
 
 	assert.Equal(t, freshColumns, columnNames(t, upgraded, "tunnel_configs"))
 	assert.Contains(t, tableNames(t, upgraded), "encryption_key_versions")
+}
+
+// TestCredentialColumnsMatchAfterUpgrade pins the positional-copy contract for the two tables that
+// gained encrypted columns: a fresh database and one upgraded from the previous release list the
+// same columns in the same order. The upgraded table is made by dropping the appended columns from
+// a freshly migrated one, which is the column layout the previous release left behind.
+func TestCredentialColumnsMatchAfterUpgrade(t *testing.T) {
+	appended := map[string][]string{
+		"notification_providers": {"token_enc", "token_key_version"},
+		"web_push_subscriptions": {"auth_enc", "auth_key_version"},
+	}
+	for table, columns := range appended {
+		t.Run(table, func(t *testing.T) {
+			fresh := newMigratedDB(t)
+			freshColumns := columnNames(t, fresh, table)
+
+			upgraded := newMigratedDB(t)
+			for _, column := range columns {
+				require.NoError(t, upgraded.Exec("ALTER TABLE "+table+" DROP COLUMN "+column).Error)
+			}
+			require.NoError(t, MigrateSchema(upgraded))
+
+			assert.Equal(t, freshColumns, columnNames(t, upgraded, table))
+		})
+	}
 }

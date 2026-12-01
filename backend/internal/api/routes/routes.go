@@ -119,6 +119,13 @@ func runInitialUptimeBootstrap(enabled bool, uptimeService uptimeBootstrapServic
 	// (spec §3.1.5).
 }
 
+// sealStoredSecrets moves stored notification, mail and Web Push credentials under the encryption key. It runs at
+// start-up and as a restore fix-up, so a backup taken before the credentials were sealed is sealed on restore.
+func sealStoredSecrets(ctx context.Context, db *gorm.DB, cipher crypto.VersionedCipher) error {
+	_, err := services.SealStoredSecrets(ctx, db, cipher)
+	return err
+}
+
 // clearApplyErrorText is the one-time clearing of stored proxy apply messages, used at start-up and as a restore fix-up.
 func clearApplyErrorText(ctx context.Context, db *gorm.DB) error {
 	_, err := services.ClearStoredApplyErrorText(ctx, db)
@@ -331,6 +338,12 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	caddyManager.SetSecretCipher(secrets)
 
+	// Stored credentials are sealed at start-up once a key is configured. A failure is logged
+	// and the values stay readable as entered until the next start.
+	if err := sealStoredSecrets(ctx, db, secrets); err != nil {
+		logger.Log().WithError(err).Warn("Failed to encrypt stored notification and mail credentials; retrying on next start")
+	}
+
 	// One mail service carries the stored SMTP password cipher; the notification service and
 	// the settings and user handlers share it.
 	mailService := services.NewMailService(db, services.WithMailSecretCipher(secrets))
@@ -410,7 +423,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                 // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText) // a backup taken before the clean-up has its text cleared on restore
-	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload)         // spec §3.7
+	backupService.AddRestoreFixup("stored_secrets", func(ctx context.Context, db *gorm.DB) error {
+		return sealStoredSecrets(ctx, db, secrets) // a backup taken before the credentials were sealed is sealed on restore
+	})
+	backupService.SetRemoteUploadHook(backupRemoteService.TriggerUpload) // spec §3.7
 	if gate != nil {
 		// Scheduled backups wait (not dropped) while an optimization is pending.
 		// Set before Start() so no cron tick can miss it.

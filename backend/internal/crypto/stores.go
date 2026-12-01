@@ -52,10 +52,12 @@ func (s EncryptedStore) Columns() []string {
 // EncryptedSettingKeys lists every settings row whose value is encrypted with
 // the key service. Each key becomes one store in EncryptedStores.
 //
-// The backup passphrase key is duplicated from services.SettingKeyBackupEncryptionPassphraseEnc
-// because crypto cannot import services; a services test asserts both values match.
+// The keys are duplicated from the services constants (for example
+// services.SettingKeyBackupEncryptionPassphraseEnc) because crypto cannot import
+// services; a routes test asserts that every value matches.
 var EncryptedSettingKeys = []string{
 	"backup.encryption_passphrase_enc",
+	"smtp_password_enc",
 }
 
 // EncryptedStores is the single list of encrypted secrets. Rotation, status,
@@ -69,6 +71,8 @@ func buildEncryptedStores() []EncryptedStore {
 		{Name: "remote_storage_targets", Table: "remote_storage_targets", CipherColumn: "secrets_encrypted", VersionColumn: "key_version"},
 		{Name: "certificate_keys", Table: "ssl_certificates", CipherColumn: "private_key_enc", VersionColumn: "key_version"},
 		{Name: "tunnels", Table: "tunnel_configs", CipherColumn: "encrypted_credentials", VersionColumn: "key_version"},
+		{Name: "notification_provider_tokens", Table: "notification_providers", CipherColumn: "token_enc", VersionColumn: "token_key_version", SecretOptional: true},
+		{Name: "webpush_subscription_auth", Table: "web_push_subscriptions", CipherColumn: "auth_enc", VersionColumn: "auth_key_version", SecretOptional: true},
 	}
 	for _, key := range EncryptedSettingKeys {
 		stores = append(stores, settingStore(key))

@@ -248,7 +248,6 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 				NotifySecurityACLDenies:     req.NotifyACLDenies,
 				NotifySecurityRateLimitHits: req.NotifyRateLimitHits,
 				URL:                         s.extractDestinationURL(req),
-				Token:                       s.extractDestinationToken(req),
 			}
 			return tx.Create(provider).Error
 		}
@@ -282,15 +281,11 @@ func (s *EnhancedSecurityNotificationService) updateManagedProviders(req *models
 					managedProviders[i].Type = destType
 					changed = true
 				}
-				if managedProviders[i].Token != s.extractDestinationToken(req) {
-					managedProviders[i].Token = s.extractDestinationToken(req)
-					changed = true
-				}
 			}
 
 			// Blocker 3: Only save (update timestamps) if values actually changed
 			if changed {
-				if err := tx.Save(&managedProviders[i]).Error; err != nil {
+				if err := tx.Omit(providerTokenColumns()...).Save(&managedProviders[i]).Error; err != nil {
 					return fmt.Errorf("update provider %s: %w", managedProviders[i].ID, err)
 				}
 			}
@@ -313,14 +308,6 @@ func (s *EnhancedSecurityNotificationService) extractDestinationURL(req *models.
 	}
 	if req.GotifyURL != "" {
 		return req.GotifyURL
-	}
-	return ""
-}
-
-// extractDestinationToken extracts the auth token from the request (currently only gotify).
-func (s *EnhancedSecurityNotificationService) extractDestinationToken(req *models.NotificationConfig) string {
-	if req.GotifyToken != "" {
-		return req.GotifyToken
 	}
 	return ""
 }
@@ -416,7 +403,7 @@ func (s *EnhancedSecurityNotificationService) MigrateFromLegacyConfig() error {
 			provider.NotifySecurityACLDenies = legacyConfig.NotifyACLDenies
 			provider.NotifySecurityRateLimitHits = legacyConfig.NotifyRateLimitHits
 			provider.URL = legacyConfig.WebhookURL
-			if saveErr := tx.Save(&provider).Error; saveErr != nil {
+			if saveErr := tx.Omit(providerTokenColumns()...).Save(&provider).Error; saveErr != nil {
 				return fmt.Errorf("update managed provider: %w", saveErr)
 			}
 		}

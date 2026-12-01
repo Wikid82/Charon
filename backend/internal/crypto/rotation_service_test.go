@@ -49,6 +49,8 @@ func newRotationFixture(t *testing.T) *rotationFixture {
 		&models.SSLCertificate{},
 		&models.TunnelConfig{},
 		&models.Setting{},
+		&models.NotificationProvider{},
+		&models.WebPushSubscription{},
 	))
 	return &rotationFixture{t: t, db: db}
 }
@@ -87,9 +89,9 @@ func seal(t *testing.T, svc *EncryptionService, plaintext string) string {
 
 // seedAll writes one row into every store, encrypted with svc and tagged with tag.
 // It returns the row id per store name.
-func (f *rotationFixture) seedAll(svc *EncryptionService, tag int) map[string]uint {
+func (f *rotationFixture) seedAll(svc *EncryptionService, tag int) map[string]any {
 	f.t.Helper()
-	ids := map[string]uint{}
+	ids := map[string]any{}
 
 	provider := models.DNSProvider{UUID: uuid.NewString(), Name: "p", ProviderType: "cloudflare"}
 	require.NoError(f.t, f.db.Create(&provider).Error)
@@ -116,16 +118,28 @@ func (f *rotationFixture) seedAll(svc *EncryptionService, tag int) map[string]ui
 	ids["tunnels"] = tunnel.ID
 	f.setCipher("tunnels", tunnel.ID, seal(f.t, svc, "tunnel"), tag)
 
-	setting := models.Setting{Key: EncryptedSettingKeys[0], Type: "string", Category: "backup"}
-	require.NoError(f.t, f.db.Where(models.Setting{Key: setting.Key}).Attrs(setting).FirstOrCreate(&setting).Error)
-	f.setCipher("setting:"+EncryptedSettingKeys[0], setting.ID, seal(f.t, svc, "passphrase"), 0)
-	ids["setting:"+EncryptedSettingKeys[0]] = setting.ID
+	for _, key := range EncryptedSettingKeys {
+		setting := models.Setting{Key: key, Type: "string", Category: "backup"}
+		require.NoError(f.t, f.db.Where(models.Setting{Key: setting.Key}).Attrs(setting).FirstOrCreate(&setting).Error)
+		f.setCipher("setting:"+key, setting.ID, seal(f.t, svc, "setting-"+key), 0)
+		ids["setting:"+key] = setting.ID
+	}
+
+	push := models.NotificationProvider{ID: uuid.NewString(), Name: "n", Type: "gotify"}
+	require.NoError(f.t, f.db.Create(&push).Error)
+	ids["notification_provider_tokens"] = push.ID
+	f.setCipher("notification_provider_tokens", push.ID, seal(f.t, svc, "token"), tag)
+
+	subscription := models.WebPushSubscription{ID: uuid.NewString(), ProviderID: push.ID, UserID: "u", Endpoint: "https://push.example.test/" + uuid.NewString()}
+	require.NoError(f.t, f.db.Create(&subscription).Error)
+	ids["webpush_subscription_auth"] = subscription.ID
+	f.setCipher("webpush_subscription_auth", subscription.ID, seal(f.t, svc, "auth"), tag)
 	return ids
 }
 
 // setCipher overwrites one row's cipher and tag directly, for fixtures that need a
 // specific tag or a ciphertext from a key that is not configured.
-func (f *rotationFixture) setCipher(storeName string, id uint, cipher string, tag int) {
+func (f *rotationFixture) setCipher(storeName string, id any, cipher string, tag int) {
 	f.t.Helper()
 	store := storeByName(f.t, storeName)
 	require.NoError(f.t, f.db.Transaction(func(tx *gorm.DB) error {

@@ -2274,7 +2274,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Bildirim sağlayıcı belirteçleri",
+      "webPushSubscriptionAuth": "Web Push abonelik gizli verileri",
+      "mailServerPassword": "Posta sunucusu parolası"
     }
   },
   "passthrough": {

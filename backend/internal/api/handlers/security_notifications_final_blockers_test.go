@@ -137,7 +137,7 @@ func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
 		Name:                    "Gotify Provider",
 		Type:                    "gotify",
 		URL:                     "https://gotify.example.com",
-		Token:                   "secret_gotify_token_12345",
+		LegacyToken:             "secret_gotify_token_12345",
 		Enabled:                 true,
 		NotifySecurityWAFBlocks: true,
 	}
@@ -162,7 +162,7 @@ func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
 	assert.False(t, tokenExists, "Token field should not be present in JSON response (json:\"-\" tag)")
 
 	// But Token should still be accessible in Go code
-	assert.Equal(t, "secret_gotify_token_12345", fetchedProvider.Token, "Token should still be accessible in Go code")
+	assert.Equal(t, "secret_gotify_token_12345", fetchedProvider.LegacyToken, "Token should still be accessible in Go code")
 }
 
 // TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly tests that only supported types are processed.
@@ -304,7 +304,7 @@ func TestBlocker2_GotifyTokenNeverExposed_Legacy(t *testing.T) {
 		Name:                    "Gotify Provider",
 		Type:                    "gotify",
 		URL:                     "https://gotify.example.com",
-		Token:                   "secret_gotify_token_xyz",
+		LegacyToken:             "secret_gotify_token_xyz",
 		Enabled:                 true,
 		ManagedLegacySecurity:   true,
 		NotifySecurityWAFBlocks: true,

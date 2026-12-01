@@ -383,7 +383,7 @@ func TestEnhancedService_UpdateManagedProviders_QueryManagedProvidersError(t *te
 	require.Error(t, err)
 }
 
-func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testing.T) {
+func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeKeepsStoredToken(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
@@ -392,7 +392,7 @@ func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testin
 		ID:                          "managed-change",
 		Type:                        "webhook",
 		URL:                         "https://example.com/webhook",
-		Token:                       "old-token",
+		LegacyToken:                 "old-token",
 		Enabled:                     true,
 		ManagedLegacySecurity:       true,
 		NotifySecurityWAFBlocks:     true,
@@ -415,7 +415,8 @@ func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeAndToken(t *testin
 	require.NoError(t, db.First(&updated, "id = ?", "managed-change").Error)
 	assert.True(t, updated.NotifySecurityACLDenies)
 	assert.Equal(t, "gotify", updated.Type)
-	assert.Equal(t, "new-token", updated.Token)
+	// The managed save writes no credential columns, so the stored value is unchanged.
+	assert.Equal(t, "old-token", updated.LegacyToken)
 }
 
 func TestEnhancedService_UpdateManagedProviders_SaveError(t *testing.T) {

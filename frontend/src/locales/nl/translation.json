@@ -2274,7 +2274,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Tokens van notificatieproviders",
+      "webPushSubscriptionAuth": "Geheimen van Web Push-abonnementen",
+      "mailServerPassword": "Wachtwoord van de mailserver"
     }
   },
   "passthrough": {

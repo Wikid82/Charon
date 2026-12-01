@@ -14,8 +14,8 @@ type sealedValue struct {
 	Legacy  string
 }
 
-// sealValue seals plaintext with cipher. A nil cipher keeps the value as entered
-// in Legacy. An empty plaintext stays empty.
+// sealValue encrypts value with cipher. A nil cipher keeps the value as entered
+// in Legacy. An empty value stays empty.
 func sealValue(cipher crypto.VersionedCipher, plaintext string) (sealedValue, error) {
 	if plaintext == "" {
 		return sealedValue{}, nil

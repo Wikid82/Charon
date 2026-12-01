@@ -2274,7 +2274,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Token dei fornitori di notifiche",
+      "webPushSubscriptionAuth": "Segreti delle iscrizioni Web Push",
+      "mailServerPassword": "Password del server di posta"
     }
   },
   "passthrough": {

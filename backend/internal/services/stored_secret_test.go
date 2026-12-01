@@ -22,7 +22,7 @@ func storedSecretCipher(t *testing.T) crypto.VersionedCipher {
 // failingCipher fails every operation, to check that errors are wrapped and returned.
 type failingCipher struct{}
 
-func (failingCipher) EncryptWithCurrentKey([]byte) (string, int, error) {
+func (failingCipher) EncryptWithCurrentKey([]byte) (ciphertext string, version int, err error) {
 	return "", 0, errors.New("cipher unavailable")
 }
 

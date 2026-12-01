@@ -537,34 +537,6 @@ func TestExtractDestinationURL(t *testing.T) {
 	}
 }
 
-func TestExtractDestinationToken(t *testing.T) {
-	service := &EnhancedSecurityNotificationService{}
-
-	testCases := []struct {
-		name     string
-		req      *models.NotificationConfig
-		expected string
-	}{
-		{
-			name:     "gotify_token",
-			req:      &models.NotificationConfig{GotifyToken: "token123"},
-			expected: "token123",
-		},
-		{
-			name:     "empty",
-			req:      &models.NotificationConfig{},
-			expected: "",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := service.extractDestinationToken(tc.req)
-			assert.Equal(t, tc.expected, result)
-		})
-	}
-}
-
 func TestMigrateFromLegacyConfig_FeatureFlagDisabled_ReadOnlyMode(t *testing.T) {
 	db := setupEnhancedServiceDB(t)
 	service := NewEnhancedSecurityNotificationService(db)

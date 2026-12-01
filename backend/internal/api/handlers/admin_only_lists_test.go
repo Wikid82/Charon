@@ -176,13 +176,13 @@ func TestPatchConfig_ReplyMasksSecrets(t *testing.T) {
 	admin := roleStampRouter("admin")
 	admin.PATCH("/config", h.PatchConfig)
 
-	w := serveJSON(t, admin, http.MethodPatch, "/config", `{"smtp_password":"hunter2","app":{"name":"Charon"}}`)
+	w := serveJSON(t, admin, http.MethodPatch, "/config", `{"integration_api_key":"hunter2","app":{"name":"Charon"}}`)
 
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	assert.Equal(t, "********", body["smtp_password"])
-	assert.Equal(t, true, body["smtp_password.has_secret"])
+	assert.Equal(t, "********", body["integration_api_key"])
+	assert.Equal(t, true, body["integration_api_key.has_secret"])
 	assert.NotContains(t, w.Body.String(), "hunter2")
 	assert.Equal(t, "Charon", body["app.name"])
 }

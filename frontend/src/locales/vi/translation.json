@@ -2274,7 +2274,10 @@
       "remoteBackupDestinations": "Remote backup destinations",
       "certificatePrivateKeys": "Certificate private keys",
       "tunnels": "Tunnels",
-      "backupPassphrase": "Backup passphrase"
+      "backupPassphrase": "Backup passphrase",
+      "notificationProviderTokens": "Mã truy cập của nhà cung cấp thông báo",
+      "webPushSubscriptionAuth": "Bí mật đăng ký Web Push",
+      "mailServerPassword": "Mật khẩu máy chủ thư"
     }
   },
   "passthrough": {
