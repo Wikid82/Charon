@@ -25,6 +25,7 @@ func newSecurityPinRouter(t *testing.T) (*SecurityHandler, *gin.Engine, *gorm.DB
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}, &models.SecurityAudit{}, &models.SecurityDecision{}))
 
 	h := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(h.Close)
 
 	router := gin.New()

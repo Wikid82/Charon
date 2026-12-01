@@ -20,10 +20,16 @@ type AuthHandler struct {
 	authService    *services.AuthService
 	db             *gorm.DB
 	trustedProxies security.TrustedProxyMatcher
+	passwordGuard  PasswordAttemptGuard
 }
 
 func NewAuthHandler(authService *services.AuthService, trustedProxies []string) *AuthHandler {
 	return &AuthHandler{authService: authService, trustedProxies: security.NewTrustedProxyMatcher(trustedProxies)}
+}
+
+// SetPasswordAttemptGuard charges change-password checks to the sign-in budget.
+func (h *AuthHandler) SetPasswordAttemptGuard(g PasswordAttemptGuard) {
+	h.passwordGuard = g
 }
 
 // NewAuthHandlerWithDB creates an AuthHandler with database access for forward auth.
@@ -142,8 +148,8 @@ func isLocalRequest(c *gin.Context, trustedProxies security.TrustedProxyMatcher)
 //   - Secure: true for HTTPS, or for any request whose origin is not
 //     local/private (fail-safe: a plain-HTTP request from a public host still
 //     gets Secure=true, so the browser silently drops the cookie rather than
-//     transmit it unencrypted — the Authorization-header/localStorage token
-//     path in extractAuthToken remains available regardless). Secure is false
+//     transmit it unencrypted — the Authorization-header token path in
+//     extractAuthToken remains available regardless). Secure is false
 //     only when scheme != "https" AND isLocalRequest(c) is true (loopback,
 //     RFC 1918, IPv6 ULA, or Tailscale/CGNAT 100.64.0.0/10) — this is what
 //     lets the cookie-fallback auth path (used by navigation-triggered
@@ -298,9 +304,20 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !allowPasswordAttempt(h.passwordGuard, c) {
+		return
+	}
 
 	if err := h.authService.ChangePassword(userID, req.OldPassword, req.NewPassword); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		switch {
+		case errors.Is(err, services.ErrCurrentPasswordInvalid):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Current password is incorrect"})
+		case errors.Is(err, services.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		default:
+			middleware.GetRequestLogger(c).WithError(err).Error("Failed to change password")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to change password"})
+		}
 		return
 	}
 

@@ -60,11 +60,14 @@ type User struct {
 	ChangelogOptOut bool   `json:"changelog_opt_out" gorm:"default:false"`
 
 	// Invite system fields
-	InviteToken   string     `json:"-" gorm:"index"`          // Token sent via email for account setup
-	InviteExpires *time.Time `json:"-"`                       // When the invite token expires
-	InvitedAt     *time.Time `json:"invited_at,omitempty"`    // When the invite was sent
-	InvitedBy     *uint      `json:"invited_by,omitempty"`    // ID of user who sent the invite
-	InviteStatus  string     `json:"invite_status,omitempty"` // "pending", "accepted", "expired"
+	InviteTokenHash string `json:"-" gorm:"index"` // SHA-256 (hex) of the token sent via email for account setup
+	// LegacyInviteToken keeps the column from before hashing so every database has the same columns.
+	// It is always empty after start-up.
+	LegacyInviteToken string     `json:"-" gorm:"column:invite_token"`
+	InviteExpires     *time.Time `json:"-"`                       // When the invite token expires
+	InvitedAt         *time.Time `json:"invited_at,omitempty"`    // When the invite was sent
+	InvitedBy         *uint      `json:"invited_by,omitempty"`    // ID of user who sent the invite
+	InviteStatus      string     `json:"invite_status,omitempty"` // "pending", "accepted", "expired"
 
 	// Permission system for forward auth / user gateway
 	PermissionMode PermissionMode `json:"permission_mode" gorm:"default:'allow_all'"` // "allow_all" or "deny_all"
@@ -130,7 +133,7 @@ const (
 // today's responses: a passed expiry is reported first, and only a pending invite with no expiry at
 // all fails closed as expired.
 func (u *User) InviteStateAt(now time.Time) InviteState {
-	if u.InviteToken == "" {
+	if u.InviteTokenHash == "" {
 		return InviteNone
 	}
 	if u.InviteExpires != nil && !u.InviteExpires.After(now) {

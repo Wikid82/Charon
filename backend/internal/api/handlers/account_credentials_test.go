@@ -43,7 +43,9 @@ func newCredentialsEnv(t *testing.T) *credentialsEnv {
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.Setting{}, &models.SecurityAudit{}))
 	auth := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 	authHandler := NewAuthHandler(auth, nil)
+	authHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	userHandler := NewUserHandler(db, auth)
+	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	r := gin.New()
 	r.POST("/auth/login", authHandler.Login)

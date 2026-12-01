@@ -14,6 +14,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -405,6 +406,9 @@ func TestRegister_AllRoutesRegistered(t *testing.T) {
 	assert.Greater(t, len(routes), 50, "Expected more than 50 routes to be registered")
 }
 
+// routesInviteeToken is the invite token the routes test presents; only its hash is stored.
+const routesInviteeToken = "routes-invitee-invite-token-fixture"
+
 // TestRegister_PublicRegistrationEndpointRemoved verifies that the public
 // self-registration endpoint no longer exists, while the two supported
 // account-creation paths — first-admin bootstrap via /setup and the admin
@@ -498,16 +502,18 @@ func TestRegister_PublicRegistrationEndpointRemoved(t *testing.T) {
 
 	var inviteeUser models.User
 	require.NoError(t, db.Where("email = ?", "invitee@example.com").First(&inviteeUser).Error)
-	require.NotEmpty(t, inviteeUser.InviteToken, "invited user must carry an invite token")
+	require.NotEmpty(t, inviteeUser.InviteTokenHash, "invited user must carry an invite token hash")
+	// The token itself is only in the invitation email, so the test stores the hash of a known token to drive the links.
+	require.NoError(t, db.Model(&inviteeUser).Update("invite_token_hash", util.HashInviteToken(routesInviteeToken)).Error)
 	assert.Equal(t, models.RoleUser, inviteeUser.Role, "invited user defaults to role=user")
 	assert.False(t, inviteeUser.Enabled, "invited user is disabled until acceptance")
 
-	validate := call(http.MethodGet, "/api/v1/invite/validate?token="+inviteeUser.InviteToken, "", "")
+	validate := call(http.MethodGet, "/api/v1/invite/validate?token="+routesInviteeToken, "", "")
 	assert.Equal(t, http.StatusOK, validate.Code)
 	assert.Contains(t, validate.Body.String(), `"valid":true`)
 
 	accept := call(http.MethodPost, "/api/v1/invite/accept",
-		`{"token":"`+inviteeUser.InviteToken+`","name":"Invitee","password":"inviteepassword123"}`, "")
+		`{"token":"`+routesInviteeToken+`","name":"Invitee","password":"inviteepassword123"}`, "")
 	require.Equal(t, http.StatusOK, accept.Code, "invite acceptance must succeed")
 
 	var acceptedUser models.User
@@ -521,7 +527,7 @@ func TestRegister_PublicRegistrationEndpointRemoved(t *testing.T) {
 
 	// A used link cannot set a second password; the first one keeps working.
 	replay := call(http.MethodPost, "/api/v1/invite/accept",
-		`{"token":"`+inviteeUser.InviteToken+`","name":"Intruder","password":"intruderpassword123"}`, "")
+		`{"token":"`+routesInviteeToken+`","name":"Intruder","password":"intruderpassword123"}`, "")
 	assert.Equal(t, http.StatusNotFound, replay.Code, "a used invite link must not be accepted again")
 
 	replayLogin := call(http.MethodPost, "/api/v1/auth/login",

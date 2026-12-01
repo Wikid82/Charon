@@ -18,6 +18,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/utils"
 	"github.com/Wikid82/charon/backend/internal/version"
 )
@@ -635,17 +636,17 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 	invitedAt := time.Now()
 
 	user := models.User{
-		UUID:           uuid.New().String(),
-		Email:          strings.ToLower(req.Email),
-		Role:           models.UserRole(req.Role),
-		Enabled:        false, // Disabled until invite is accepted
-		APIKey:         uuid.New().String(),
-		PermissionMode: models.PermissionMode(req.PermissionMode),
-		InviteToken:    inviteToken,
-		InviteExpires:  &inviteExpires,
-		InvitedAt:      &invitedAt,
-		InvitedBy:      &inviterID,
-		InviteStatus:   "pending",
+		UUID:            uuid.New().String(),
+		Email:           strings.ToLower(req.Email),
+		Role:            models.UserRole(req.Role),
+		Enabled:         false, // Disabled until invite is accepted
+		APIKey:          uuid.New().String(),
+		PermissionMode:  models.PermissionMode(req.PermissionMode),
+		InviteTokenHash: util.HashInviteToken(inviteToken),
+		InviteExpires:   &inviteExpires,
+		InvitedAt:       &invitedAt,
+		InvitedBy:       &inviterID,
+		InviteStatus:    "pending",
 	}
 
 	err = h.DB.Transaction(func(tx *gorm.DB) error {

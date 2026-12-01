@@ -1,6 +1,7 @@
 package cerberus
 
 import (
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -10,7 +11,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/Wikid82/charon/backend/internal/metrics"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/util"
@@ -21,6 +22,9 @@ const (
 	rateLimitWarnBurst    = 10
 	rateLimitWarnInterval = time.Minute
 )
+
+// apiRateLimiterName labels the API limiter in the eviction metric.
+const apiRateLimiterName = "api"
 
 // controlPlanePrefixes are the admin configuration paths exempt from the API
 // limiter for validated admins, so an admin can always manage security settings.
@@ -98,12 +102,29 @@ func (c *Cerberus) effectiveRateLimit() (requests, windowSec, burst int) {
 	return requests, windowSec, burst
 }
 
+// reconfigureLimiter applies a budget to the API limiter. It is a variable so tests can force a rejected budget.
+var reconfigureLimiter = (*ratelimit.KeyedLimiter).Reconfigure
+
+// applyAPIBudget sets the limiter to requests per windowSec, with burst as the bucket size.
+func applyAPIBudget(limiter *ratelimit.KeyedLimiter, requests, windowSec, burst int) error {
+	// float64 division: requests and windowSec are ints.
+	return reconfigureLimiter(limiter, rate.Limit(float64(requests)/float64(windowSec)), burst)
+}
+
 // RateLimitMiddleware enforces the opt-in per-client API limit configured by
 // security config and settings. Each call returns an independent limiter.
+//
+// A budget the limiter rejects falls back to the built-in defaults, so a request is still limited. If
+// the defaults are rejected too, the request is refused with 503 rather than passed through unlimited.
 func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 	clock := func() time.Time { return c.now() }
 	r, b := ratelimit.PerWindow(models.StandardRateLimitRequests, models.StandardRateLimitWindowSec*time.Second)
-	limiter := ratelimit.MustNewKeyedLimiter(ratelimit.Config{Rate: r, Burst: b, Now: clock})
+	limiter := ratelimit.MustNewKeyedLimiter(ratelimit.Config{
+		Rate:    r,
+		Burst:   b,
+		Now:     clock,
+		OnEvict: func() { metrics.IncRateLimitEviction(apiRateLimiterName) },
+	})
 
 	return func(ctx *gin.Context) {
 		if middleware.IsEmergencyBypass(ctx) || c.isAdminSecurityControlPlaneRequest(ctx) || !c.rateLimitEnabled() {
@@ -111,11 +132,8 @@ func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		requests, windowSec, burst := c.effectiveRateLimit()
-		// float64 division: requests and windowSec are ints.
-		if err := limiter.Reconfigure(rate.Limit(float64(requests)/float64(windowSec)), burst); err != nil {
-			logger.Log().WithError(err).Error("Cerberus rate limiter: invalid budget; request not limited")
-			ctx.Next()
+		if !c.applyBudgetOrDefault(ctx, limiter) {
+			ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": "Rate limiting is unavailable"})
 			return
 		}
 
@@ -128,6 +146,32 @@ func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 
 		c.logRateLimitDenial(ctx, key, decision)
 		ratelimit.Reject(ctx, decision)
+	}
+}
+
+// applyBudgetOrDefault sets the configured budget on limiter. If the limiter rejects it, the built-in
+// defaults are applied instead and the rejection is logged. It reports false only when the defaults are
+// rejected too.
+func (c *Cerberus) applyBudgetOrDefault(ctx *gin.Context, limiter *ratelimit.KeyedLimiter) bool {
+	requests, windowSec, burst := c.effectiveRateLimit()
+	err := applyAPIBudget(limiter, requests, windowSec, burst)
+	if err == nil {
+		return true
+	}
+	c.logBudgetError(ctx, err, "API rate limiter rejected the configured budget; using built-in defaults")
+
+	err = applyAPIBudget(limiter, models.StandardRateLimitRequests, models.StandardRateLimitWindowSec, models.StandardRateLimitBurst)
+	if err == nil {
+		return true
+	}
+	c.logBudgetError(ctx, err, "API rate limiter rejected the built-in budget; request refused")
+	return false
+}
+
+// logBudgetError logs a rejected budget at ERROR, within the shared WARN budget. No request data is logged.
+func (c *Cerberus) logBudgetError(ctx *gin.Context, err error, msg string) {
+	if ok, suppressed := c.rateLimitWarn.Take(); ok {
+		middleware.GetRequestLogger(ctx).WithError(err).WithField("suppressed", suppressed).Error(msg)
 	}
 }
 

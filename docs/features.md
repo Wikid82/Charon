@@ -76,7 +76,7 @@ Curious what's actually protecting your server, and why? From automatic HTTPS an
 
 ### 🚦 Login Protection
 
-Charon slows down repeated sign-in attempts automatically, so password guessing gets nowhere. It's on by default with nothing to set up, and administrators can check its status on the Security page.
+Charon slows down repeated sign-in attempts automatically, so trying lots of passwords gets nowhere. It also counts password checks made while signed in against each account, not just each device. It's on by default with nothing to set up, and administrators can check its status on the Security page.
 
 → [Learn More](features/login-protection.md) · [Trusted Proxies](configuration/trusted-proxies.md)
 

@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // openInviteTestDB opens a file-backed WAL database with a busy timeout, so concurrent
@@ -37,13 +38,13 @@ func seedPendingInvite(t *testing.T, db *gorm.DB, email, token string) *models.U
 	t.Helper()
 	expires := time.Now().Add(time.Hour)
 	user := models.User{
-		UUID:          uuid.New().String(),
-		APIKey:        uuid.New().String(),
-		Email:         email,
-		Role:          models.RoleUser,
-		InviteToken:   token,
-		InviteExpires: &expires,
-		InviteStatus:  models.InviteStatusPending,
+		UUID:            uuid.New().String(),
+		APIKey:          uuid.New().String(),
+		Email:           email,
+		Role:            models.RoleUser,
+		InviteTokenHash: util.HashInviteToken(token),
+		InviteExpires:   &expires,
+		InviteStatus:    models.InviteStatusPending,
 	}
 	require.NoError(t, CreateKeepingSent(db, &user, []string{"enabled"}))
 	return &user
@@ -117,7 +118,7 @@ func TestInviteService_AcceptSetsAcceptedFields(t *testing.T) {
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Equal(t, "Invitee Name", stored.Name)
 	assert.True(t, stored.Enabled)
-	assert.Empty(t, stored.InviteToken)
+	assert.Empty(t, stored.InviteTokenHash)
 	assert.Nil(t, stored.InviteExpires)
 	assert.Equal(t, models.InviteStatusAccepted, stored.InviteStatus)
 	assert.Equal(t, "1.2.3", stored.LastSeenVersion)
@@ -147,7 +148,7 @@ func TestInviteService_AcceptExpiredMarksInvite(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Equal(t, models.InviteStatusExpired, stored.InviteStatus)
-	assert.Equal(t, "tok-late", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-late"), stored.InviteTokenHash)
 	assert.Empty(t, stored.PasswordHash)
 }
 
@@ -172,7 +173,7 @@ func TestInviteService_AcceptHashFailureKeepsInvite(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInvitePasswordHash)
 
 	stored := reloadInviteUser(t, db, invitee.ID)
-	assert.Equal(t, "tok-long", stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-long"), stored.InviteTokenHash)
 	assert.Equal(t, models.InviteStatusPending, stored.InviteStatus)
 }
 

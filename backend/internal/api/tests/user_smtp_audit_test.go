@@ -22,6 +22,8 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/api/handlers"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // hashForTest returns a bcrypt hash using minimum cost for fast test setup.
@@ -94,6 +96,7 @@ func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
 	})
 
 	userHandler := handlers.NewUserHandler(db, nil)
+	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	settingsHandler := handlers.NewSettingsHandler(db)
 
 	api := r.Group("/api")
@@ -129,8 +132,12 @@ func TestInviteToken_MustBeUnguessable(t *testing.T) {
 
 	var invitedUser models.User
 	require.NoError(t, db.Where("email = ?", "user@test.com").First(&invitedUser).Error)
-	token := invitedUser.InviteToken
-	require.NotEmpty(t, token, "invite token must not be empty")
+	require.NotEmpty(t, invitedUser.InviteTokenHash, "invite must store a token hash")
+	require.Empty(t, invitedUser.LegacyInviteToken, "invite must not keep the token in the legacy column")
+
+	// The token itself is only in the invitation email, so the property is checked on the issuing function.
+	token, err := services.GenerateInviteToken()
+	require.NoError(t, err)
 
 	// Token MUST be at least 32 bytes (64 hex chars = 256 bits of entropy)
 	require.GreaterOrEqual(t, len(token), 64, "invite token must be at least 64 hex chars (256 bits); got len=%d token=%q", len(token), token)
@@ -139,7 +146,7 @@ func TestInviteToken_MustBeUnguessable(t *testing.T) {
 	// hex.DecodeString accepts both cases, so check for lowercase explicitly:
 	// hex.EncodeToString (used by generateSecureToken) always emits lowercase,
 	// so uppercase would indicate a regression in the token-generation path.
-	_, err := hex.DecodeString(token)
+	_, err = hex.DecodeString(token)
 	require.NoError(t, err, "invite token must be valid hex; got %q", token)
 	require.Equal(t, strings.ToLower(token), token, "invite token must be lowercase hex (as produced by hex.EncodeToString); got %q", token)
 }
@@ -152,14 +159,14 @@ func TestInviteToken_ExpiredCannotBeUsed(t *testing.T) {
 	expiredTime := time.Now().Add(-1 * time.Hour)
 	invitedAt := time.Now().Add(-50 * time.Hour)
 	user := models.User{
-		UUID:          "invite-uuid-1234",
-		Email:         "expired@test.com",
-		Role:          models.RoleUser,
-		Enabled:       false,
-		InviteToken:   "expired-token-12345678901234567890123456789012",
-		InviteExpires: &expiredTime,
-		InvitedAt:     &invitedAt,
-		InviteStatus:  "pending",
+		UUID:            "invite-uuid-1234",
+		Email:           "expired@test.com",
+		Role:            models.RoleUser,
+		Enabled:         false,
+		InviteTokenHash: util.HashInviteToken("expired-token-12345678901234567890123456789012"),
+		InviteExpires:   &expiredTime,
+		InvitedAt:       &invitedAt,
+		InviteStatus:    "pending",
 	}
 	require.NoError(t, db.Create(&user).Error)
 
@@ -180,15 +187,15 @@ func TestInviteToken_CannotBeReused(t *testing.T) {
 	// Create user with already accepted invite
 	invitedAt := time.Now().Add(-24 * time.Hour)
 	user := models.User{
-		UUID:         "accepted-uuid-1234",
-		Email:        "accepted@test.com",
-		Name:         "Accepted User",
-		Role:         models.RoleUser,
-		Enabled:      true,
-		PasswordHash: hashForTest(t, "somepassword"),
-		InviteToken:  "accepted-token-1234567890123456789012345678901",
-		InvitedAt:    &invitedAt,
-		InviteStatus: "accepted",
+		UUID:            "accepted-uuid-1234",
+		Email:           "accepted@test.com",
+		Name:            "Accepted User",
+		Role:            models.RoleUser,
+		Enabled:         true,
+		PasswordHash:    hashForTest(t, "somepassword"),
+		InviteTokenHash: util.HashInviteToken("accepted-token-1234567890123456789012345678901"),
+		InvitedAt:       &invitedAt,
+		InviteStatus:    "accepted",
 	}
 	require.NoError(t, db.Create(&user).Error)
 
@@ -245,14 +252,14 @@ func TestAcceptInvite_PasswordValidation(t *testing.T) {
 	expires := time.Now().Add(24 * time.Hour)
 	invitedAt := time.Now()
 	user := models.User{
-		UUID:          "pending-uuid-1234",
-		Email:         "pending@test.com",
-		Role:          models.RoleUser,
-		Enabled:       false,
-		InviteToken:   "valid-token-12345678901234567890123456789012345",
-		InviteExpires: &expires,
-		InvitedAt:     &invitedAt,
-		InviteStatus:  "pending",
+		UUID:            "pending-uuid-1234",
+		Email:           "pending@test.com",
+		Role:            models.RoleUser,
+		Enabled:         false,
+		InviteTokenHash: util.HashInviteToken("valid-token-12345678901234567890123456789012345"),
+		InviteExpires:   &expires,
+		InvitedAt:       &invitedAt,
+		InviteStatus:    "pending",
 	}
 	require.NoError(t, db.Create(&user).Error)
 
@@ -619,6 +626,7 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	userHandler := handlers.NewUserHandler(db, nil)
+	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	api := r.Group("/api")
 	userHandler.RegisterRoutes(api)
 
@@ -626,14 +634,14 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 	expires := time.Now().Add(24 * time.Hour)
 	invitedAt := time.Now()
 	user := models.User{
-		UUID:          "public-test-uuid",
-		Email:         "public@test.com",
-		Role:          models.RoleUser,
-		Enabled:       false,
-		InviteToken:   "public-test-token-123456789012345678901234567",
-		InviteExpires: &expires,
-		InvitedAt:     &invitedAt,
-		InviteStatus:  "pending",
+		UUID:            "public-test-uuid",
+		Email:           "public@test.com",
+		Role:            models.RoleUser,
+		Enabled:         false,
+		InviteTokenHash: util.HashInviteToken("public-test-token-123456789012345678901234567"),
+		InviteExpires:   &expires,
+		InvitedAt:       &invitedAt,
+		InviteStatus:    "pending",
 	}
 	require.NoError(t, db.Create(&user).Error)
 
@@ -653,3 +661,8 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code, "AcceptInvite should be accessible without auth")
 }
+
+// allowAllPasswordGuard admits every password check; the sign-in limiter has its own tests.
+type allowAllPasswordGuard struct{}
+
+func (allowAllPasswordGuard) AllowPasswordAttempt(*gin.Context) bool { return true }

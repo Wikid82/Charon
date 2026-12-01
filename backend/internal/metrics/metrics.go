@@ -34,13 +34,18 @@ var (
 		Name: "charon_auth_rate_limited_total",
 		Help: "Total number of requests rejected by the sign-in throttle, by class",
 	}, []string{"class"})
+	// rateLimitEvictionsTotal counts clients dropped from a rate limiter at its tracking cap, by limiter.
+	rateLimitEvictionsTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "charon_ratelimit_evictions_total",
+		Help: "Total number of tracked clients dropped from a rate limiter at its capacity cap, by limiter",
+	}, []string{"limiter"})
 )
 
 // Register registers every Prometheus collector this package serves on registry. Call once per registry at startup.
 func Register(registry *prometheus.Registry) {
 	registry.MustRegister(
 		wafRequestsTotal, wafBlockedTotal, crowdsecRequestsTotal, crowdsecBlockedTotal, authRateLimitedTotal,
-		URLValidationCounter, SSRFBlockCounter, URLTestDuration,
+		rateLimitEvictionsTotal, URLValidationCounter, SSRFBlockCounter, URLTestDuration,
 	)
 }
 
@@ -70,6 +75,15 @@ func RecordBlockedEntry(source string) {
 
 // IncAuthRateLimited increments the sign-in throttle rejection counter for class.
 func IncAuthRateLimited(class string) { authRateLimitedTotal.WithLabelValues(class).Inc() }
+
+// IncRateLimitEviction counts one client dropped from the named limiter (for example "api") at its capacity cap.
+func IncRateLimitEviction(limiter string) { rateLimitEvictionsTotal.WithLabelValues(limiter).Inc() }
+
+// RateLimitEvictionsCounter returns the eviction counter for limiter. Like AuthRateLimitedCounter, it exists so tests
+// can assert counter deltas; production code must use IncRateLimitEviction.
+func RateLimitEvictionsCounter(limiter string) prometheus.Counter {
+	return rateLimitEvictionsTotal.WithLabelValues(limiter)
+}
 
 // AuthRateLimitedCounter returns the rejection counter for class.
 //

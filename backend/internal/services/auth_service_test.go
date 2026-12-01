@@ -325,3 +325,14 @@ func registerTestUser(s *AuthService, email, name string) (*models.User, error) 
 	}
 	return user, nil
 }
+
+func TestAuthService_ChangePassword_ReadFailureIsNotReportedAsMissingUser(t *testing.T) {
+	db := setupAuthTestDB(t)
+	service := NewAuthService(db, config.Config{JWTSecret: "test-secret"})
+	require.NoError(t, db.Migrator().DropTable(&models.User{}))
+
+	err := service.ChangePassword(1, "password123", "newpassword123")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrUserNotFound)
+	assert.NotErrorIs(t, err, ErrCurrentPasswordInvalid)
+}

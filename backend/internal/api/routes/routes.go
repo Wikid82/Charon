@@ -287,6 +287,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if err := MigrateSchema(db); err != nil {
 		return Registered{UptimeShutdown: uptimeShutdown}, err
 	}
+	// Invite tokens stored before hashing move to the hashed column so their links keep working. A failure is logged;
+	// those invites answer 404 until they are sent again.
+	if hashed, err := services.HashLegacyInviteTokens(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to hash legacy invite tokens; affected invites must be sent again")
+	} else if hashed > 0 {
+		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
+	}
 	// One-time clean-up of the message text that earlier builds stored with proxy apply results. A failure is logged and
 	// retried on the next start.
 	if err := clearApplyErrorText(context.Background(), db); err != nil {
@@ -523,6 +530,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
 	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
+	authHandler.SetPasswordAttemptGuard(authRateLimiter)
 
 	// Cross-origin check for cookie sessions. It trusts the configured public address (read from the database here and
 	// on every public address save, never per request), so a proxy that rewrites Host does not refuse its own page.
@@ -569,7 +577,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	userHandler.SetSetupCodeGuard(setupCodeGuard)
 	api.GET("/setup", userHandler.GetSetupStatus)
 	api.POST("/setup", userHandler.Setup)
-	api.GET("/invite/validate", userHandler.ValidateInvite)
+	api.GET("/invite/validate", authRateLimiter.Limit(middleware.AuthRateLimitSession), userHandler.ValidateInvite)
 	api.POST("/invite/accept", handlers.LimitSmallJSONBody(), userHandler.AcceptInvite)
 
 	// Dropbox/Google Drive OAuth2 callback (spec §3.3/§3.8, Issue #32 Phase 2
@@ -1084,6 +1092,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Security Status
 		securityHandler := handlers.NewSecurityHandlerWithDeps(cfg.Security, db, caddyManager, cerb).WithCrowdsecLifecycle(crowdsecHandler)
 		securityHandler.SetGeoIPService(geoipSvc)
+		securityHandler.SetPasswordAttemptGuard(authRateLimiter)
 
 		// Notification bell alerts: country lists not enforced because no GeoIP database is usable.
 		alertsSvc := alerts.NewService(securityHandler.GeoIPAlertSource(), securityHandler.GeoIPManagementAlertSource())

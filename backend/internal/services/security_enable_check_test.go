@@ -34,7 +34,7 @@ func TestCheckCerberusEnable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckCerberusEnable(tt.row, tt.ip, tt.token)
+			err := checkEnableAgainst(tt.row, tt.ip, tt.token)
 			if tt.expect == nil {
 				assert.NoError(t, err)
 				return
@@ -75,4 +75,25 @@ func TestBreakGlassTokenMatches(t *testing.T) {
 	assert.True(t, BreakGlassTokenMatches(string(hash), "open-sesame"))
 	assert.False(t, BreakGlassTokenMatches(string(hash), "other"))
 	assert.False(t, BreakGlassTokenMatches("", ""), "an empty hash never matches")
+}
+
+// checkEnableAgainst runs the enable check the way the handler does: the code is matched against the hash that was
+// read, then the check runs against the row that is locked.
+func checkEnableAgainst(stored models.SecurityConfig, clientIP, token string) error {
+	match := BreakGlassTokenMatches(stored.BreakGlassHash, token)
+	return CheckCerberusEnableVerified(stored, clientIP, token, match, stored.BreakGlassHash)
+}
+
+// TestCheckCerberusEnableVerified_RowChangedAfterRead refuses a code whose hash was replaced between the read and the
+// lock, and leaves the allow-list path alone.
+func TestCheckCerberusEnableVerified_RowChangedAfterRead(t *testing.T) {
+	oldHash, err := bcrypt.GenerateFromPassword([]byte("open-sesame"), bcrypt.MinCost)
+	require.NoError(t, err)
+	newHash, err := bcrypt.GenerateFromPassword([]byte("rotated-code"), bcrypt.MinCost)
+	require.NoError(t, err)
+	locked := models.SecurityConfig{ID: 1, AdminWhitelist: "192.0.2.0/24", BreakGlassHash: string(newHash)}
+
+	assert.ErrorIs(t, CheckCerberusEnableVerified(locked, "198.51.100.1", "open-sesame", true, string(oldHash)), ErrSecurityConfigChanged)
+	assert.NoError(t, CheckCerberusEnableVerified(locked, "192.0.2.10", "", false, string(oldHash)),
+		"without a code the allow-list decides, whatever hash was read")
 }

@@ -84,6 +84,7 @@ func TestSecurityHandler_Disable_TokenPathReportsApplyFailure(t *testing.T) {
 	require.NoError(t, db.Create(&models.SecurityConfig{Name: "default", Enabled: true}).Error)
 	mgr := caddy.NewManager(noopCaddyClient{}, db, t.TempDir(), "", false, config.SecurityConfig{})
 	h := NewSecurityHandler(config.SecurityConfig{}, db, mgr)
+	h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(h.Close)
 	token, err := h.svc.GenerateBreakGlassToken("default")
 	require.NoError(t, err)
@@ -142,6 +143,7 @@ func TestSecurityHandler_Disable_ClearsStaleCerberusKeys(t *testing.T) {
 			db := seedReaderState(t, "enabled", "true", "true")
 			static := readerStatics["off"]
 			h := NewSecurityHandler(static, db, nil)
+			h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 			t.Cleanup(h.Close)
 
 			remoteAddr, body := disableRequest(t, h, caller.token)
@@ -181,6 +183,7 @@ func TestSecurityHandler_Disable_RejectedApplyRestoresKeysAndRow(t *testing.T) {
 			setReaderEnv(t, "")
 			db := seedReaderState(t, "enabled", "true", "true")
 			h := NewSecurityHandler(readerStatics["off"], db, failingApplyManager{})
+			h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 			t.Cleanup(h.Close)
 
 			remoteAddr, body := disableRequest(t, h, caller.token)

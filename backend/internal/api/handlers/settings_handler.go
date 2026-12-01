@@ -433,6 +433,14 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 		}
 	}
 
+	if err := services.ValidateAPIRateLimitSetting(req.Key, req.Value); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":      err.Error(),
+			"error_code": "invalid_rate_limit_setting",
+		})
+		return
+	}
+
 	if err := validateOptionalKeepaliveSetting(req.Key, req.Value); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -613,6 +621,13 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 		})
 		return
 	}
+	if err := validateAPIRateLimitUpdates(updates); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error":      err.Error(),
+			"error_code": "invalid_rate_limit_setting",
+		})
+		return
+	}
 
 	// The batch and its pre-image are taken under the shared write lock, so a module switch and the rows it mirrors are
 	// written together and a failed proxy apply can put the pre-image back.
@@ -780,6 +795,16 @@ func validateUptimeUpdates(updates map[string]string) error {
 			continue
 		}
 		if err := validateUptimeSetting(key, value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateAPIRateLimitUpdates enforces services.ValidateAPIRateLimitSetting on every key of a flattened batch update.
+func validateAPIRateLimitUpdates(updates map[string]string) error {
+	for key, value := range updates {
+		if err := services.ValidateAPIRateLimitSetting(key, value); err != nil {
 			return err
 		}
 	}

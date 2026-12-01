@@ -2,6 +2,7 @@ package cerberus
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
@@ -449,4 +451,46 @@ func TestCerberusRateLimitMiddleware_NonAdminRoleOnControlPlaneIsLimited(t *test
 	r := newLimitedRouter(cerb, []gin.HandlerFunc{setRole("user", 5)}, "/api/v1/settings")
 	assert.Equal(t, http.StatusOK, serve(r, http.MethodGet, "/api/v1/settings", "10.0.0.1:1234", nil).Code)
 	assert.Equal(t, http.StatusTooManyRequests, serve(r, http.MethodGet, "/api/v1/settings", "10.0.0.1:1234", nil).Code)
+}
+
+// forceReconfigureFailure makes budget changes fail unless allowed reports true for them. The
+// default budget is the only one a test lets through, so the limiter must fall back to it.
+func forceReconfigureFailure(t *testing.T, allowed func(burst int) bool) {
+	t.Helper()
+	orig := reconfigureLimiter
+	reconfigureLimiter = func(l *ratelimit.KeyedLimiter, r rate.Limit, burst int) error {
+		if !allowed(burst) {
+			return errors.New("forced budget failure")
+		}
+		return l.Reconfigure(r, burst)
+	}
+	t.Cleanup(func() { reconfigureLimiter = orig })
+}
+
+func TestCerberusRateLimitMiddleware_InvalidBudgetFallsBackToDefaults(t *testing.T) {
+	forceReconfigureFailure(t, func(burst int) bool { return burst == models.StandardRateLimitBurst })
+
+	// The configured budget (2 requests, burst 2) is rejected, so the built-in default applies.
+	cerb := New(enabledLimitConfig(2, 60, 2), nil)
+	capture, hook := captureLogger()
+	r := newLimitedRouter(cerb, []gin.HandlerFunc{capture}, "/")
+
+	for i := 0; i < models.StandardRateLimitBurst; i++ {
+		require.Equal(t, http.StatusOK, serve(r, http.MethodGet, "/", "10.0.0.1:1234", nil).Code, "request %d", i)
+	}
+	assert.Equal(t, http.StatusTooManyRequests, serve(r, http.MethodGet, "/", "10.0.0.1:1234", nil).Code)
+
+	// Every request hit the failure, and its Error line shares the WARN budget.
+	assert.Equal(t, rateLimitWarnBurst, countLevel(hook, logrus.ErrorLevel))
+}
+
+func TestCerberusRateLimitMiddleware_NoUsableBudgetAnswers503(t *testing.T) {
+	forceReconfigureFailure(t, func(int) bool { return false })
+
+	cerb := New(enabledLimitConfig(2, 60, 2), nil)
+	r := newLimitedRouter(cerb, nil, "/")
+	w := serve(r, http.MethodGet, "/", "10.0.0.1:1234", nil)
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.JSONEq(t, `{"error":"Rate limiting is unavailable"}`, w.Body.String())
 }

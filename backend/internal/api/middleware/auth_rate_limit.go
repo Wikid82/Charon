@@ -5,13 +5,16 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 
 	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/metrics"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/security"
@@ -29,6 +32,9 @@ const (
 	AuthRateLimitSession AuthRateLimitClass = "session"
 	// AuthRateLimitExempt routes are never throttled.
 	AuthRateLimitExempt AuthRateLimitClass = "exempt"
+	// AuthRateLimitAccount labels the per-account password budget in metrics.
+	// It is never assigned to a route; see AllowPasswordAttempt.
+	AuthRateLimitAccount AuthRateLimitClass = "account"
 )
 
 // Global cap on first-denial WARN lines, shared by all classes.
@@ -36,6 +42,9 @@ const (
 	authThrottleWarnBurst    = 10
 	authThrottleWarnInterval = time.Minute
 )
+
+// authEvictionWarnMsg is logged once per episode when a sign-in limiter drops its oldest tracked clients.
+const authEvictionWarnMsg = "Login protection is tracking its maximum number of clients; the oldest are being dropped"
 
 // detectorWarnInterval is the minimum spacing of forwarded-header WARNs per scope.
 const detectorWarnInterval = 15 * time.Minute
@@ -47,7 +56,7 @@ const trustedProxiesDoc = "docs/configuration/trusted-proxies.md"
 // inventory test fails until they are classified here.
 var authRouteClasses = map[string]AuthRateLimitClass{
 	"POST /api/v1/auth/login":             AuthRateLimitLogin,
-	"POST /api/v1/auth/change-password":   AuthRateLimitLogin,
+	"POST /api/v1/auth/change-password":   AuthRateLimitSession,
 	"POST /api/v1/auth/refresh":           AuthRateLimitSession,
 	"GET /api/v1/auth/status":             AuthRateLimitSession,
 	"GET /api/v1/auth/verify":             AuthRateLimitExempt,
@@ -112,66 +121,155 @@ func WithAuthRateLimitClock(now func() time.Time) AuthRateLimiterOption {
 // AuthRateLimiter is the always-on per-client throttle for sign-in and
 // password-verifying routes, plus the forwarded-header detector.
 type AuthRateLimiter struct {
-	cfg      config.AuthRateLimitConfig
-	now      func() time.Time
-	login    *ratelimit.KeyedLimiter
+	cfg   config.AuthRateLimitConfig
+	now   func() time.Time
+	login *ratelimit.KeyedLimiter
+	// account holds one budget per signed-in user for password re-checks; it
+	// applies on top of the per-address login budget.
+	account  *ratelimit.KeyedLimiter
 	session  *ratelimit.KeyedLimiter
 	trusted  security.TrustedProxyMatcher
 	warn     *ratelimit.WarnBudget
 	detector *forwardedHeaderDetector
+	// evictMu guards evictWarnedAt, the start of the last episode that logged an eviction WARN.
+	evictMu       sync.Mutex
+	evictWarnedAt time.Time
+	// evictLog receives the eviction WARN; tests replace it to capture the line.
+	evictLog *logrus.Entry
 }
 
 // NewAuthRateLimiter builds the throttle from cfg (normalized again here so
 // hand-built configs get secure defaults) and the effective trusted-proxy list.
 func NewAuthRateLimiter(cfg config.AuthRateLimitConfig, trustedProxies []string, opts ...AuthRateLimiterOption) (*AuthRateLimiter, error) {
 	cfg, _ = cfg.Normalize()
-	a := &AuthRateLimiter{cfg: cfg, now: time.Now, trusted: security.NewTrustedProxyMatcher(trustedProxies)}
+	a := &AuthRateLimiter{
+		cfg:      cfg,
+		now:      time.Now,
+		trusted:  security.NewTrustedProxyMatcher(trustedProxies),
+		evictLog: logger.Log(),
+	}
 	for _, opt := range opts {
 		opt(a)
 	}
 
 	var err error
-	if a.login, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now); err != nil {
+	if a.login, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now, a.evictionHook(AuthRateLimitLogin)); err != nil {
 		return nil, fmt.Errorf("create login throttle: %w", err)
 	}
-	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now); err != nil {
+	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now, a.evictionHook(AuthRateLimitSession)); err != nil {
 		return nil, fmt.Errorf("create session throttle: %w", err)
+	}
+	if a.account, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now, a.evictionHook(AuthRateLimitAccount)); err != nil {
+		return nil, fmt.Errorf("create account throttle: %w", err)
 	}
 	a.warn = ratelimit.NewWarnBudget(authThrottleWarnBurst, authThrottleWarnInterval, a.now)
 	a.detector = newForwardedHeaderDetector(a.now)
 	return a, nil
 }
 
-func newClassLimiter(requests, windowSec int, now func() time.Time) (*ratelimit.KeyedLimiter, error) {
+func newClassLimiter(requests, windowSec int, now func() time.Time, onEvict func()) (*ratelimit.KeyedLimiter, error) {
 	r, b := ratelimit.PerWindow(requests, time.Duration(windowSec)*time.Second)
-	return ratelimit.NewKeyedLimiter(ratelimit.Config{Rate: r, Burst: b, Now: now})
+	return ratelimit.NewKeyedLimiter(ratelimit.Config{Rate: r, Burst: b, Now: now, OnEvict: onEvict})
+}
+
+// evictionHook returns the OnEvict callback for the class limiter.
+func (a *AuthRateLimiter) evictionHook(class AuthRateLimitClass) func() {
+	return func() { a.recordEviction(class) }
+}
+
+// recordEviction counts one client dropped from the class limiter at its tracking cap. It logs one WARN per
+// authThrottleWarnInterval episode, through the same budget as the denial WARNs.
+func (a *AuthRateLimiter) recordEviction(class AuthRateLimitClass) {
+	metrics.IncRateLimitEviction(string(class))
+
+	a.evictMu.Lock()
+	defer a.evictMu.Unlock()
+	now := a.now()
+	if !a.evictWarnedAt.IsZero() && now.Sub(a.evictWarnedAt) < authThrottleWarnInterval {
+		return
+	}
+	if ok, suppressed := a.warn.Take(); ok {
+		a.evictWarnedAt = now
+		a.evictLog.WithFields(map[string]any{
+			"class":      string(class),
+			"suppressed": suppressed,
+		}).Warn(authEvictionWarnMsg)
+	}
 }
 
 // Middleware throttles the /api/v1/auth group per route class. The detector
 // runs on every request, including exempt and bypassed ones.
 func (a *AuthRateLimiter) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		a.detector.observe(c, a.trusted)
-		if a.skip(c) {
+		if a.admit(c, AuthRouteClass(c.Request.Method, c.FullPath())) {
 			c.Next()
-			return
 		}
-		class := AuthRouteClass(c.Request.Method, c.FullPath())
-		if class == AuthRateLimitExempt || a.allow(c, class) {
+	}
+}
+
+// Limit returns a handler that charges every request to class's budget and
+// stops the chain with 429 once the budget is spent. Routes outside the /auth
+// group use it for their own sign-in checks. It panics for the exempt class,
+// which has no budget to charge (a wiring error caught at start-up).
+func (a *AuthRateLimiter) Limit(class AuthRateLimitClass) gin.HandlerFunc {
+	if class == AuthRateLimitExempt {
+		panic("middleware: the exempt class has no budget to charge")
+	}
+	return func(c *gin.Context) {
+		if a.admit(c, class) {
 			c.Next()
 		}
 	}
 }
 
 // AllowPasswordAttempt charges one password verification outside the /auth
-// group against the caller's login budget. It returns false after writing the
+// group. The caller's address draws on the login budget; when the caller is
+// signed in, the account draws on its own budget as well, so the allowance
+// follows the account across addresses. It returns false after writing the
 // standard 429 response.
 func (a *AuthRateLimiter) AllowPasswordAttempt(c *gin.Context) bool {
 	a.detector.observe(c, a.trusted)
 	if a.skip(c) {
 		return true
 	}
-	return a.allow(c, AuthRateLimitLogin)
+	if !a.allow(c, AuthRateLimitLogin) {
+		return false
+	}
+	if id, ok := CallerID(c); ok && id > 0 {
+		return a.allowAccount(c, id)
+	}
+	return true
+}
+
+// allowAccount consumes one token from the signed-in account's password budget,
+// or rejects with 429. A token already taken from the address budget is kept.
+func (a *AuthRateLimiter) allowAccount(c *gin.Context, userID uint) bool {
+	key := "user:" + strconv.FormatUint(uint64(userID), 10)
+	decision := a.account.Allow(key)
+	if decision.Allowed {
+		return true
+	}
+
+	metrics.IncAuthRateLimited(string(AuthRateLimitAccount))
+	entry := GetRequestLogger(c).WithFields(map[string]any{
+		"class":   string(AuthRateLimitAccount),
+		"user_id": userID,
+		"route":   util.SanitizeForLog(c.FullPath()),
+	})
+	a.warn.LogDenial(entry, decision, "Password checks for one account were limited")
+	ratelimit.Reject(c, decision)
+	return false
+}
+
+// admit runs the detector, honours the disabled switch and the emergency
+// bypass, and charges class unless it is exempt. It returns false after
+// writing the 429 response.
+func (a *AuthRateLimiter) admit(c *gin.Context, class AuthRateLimitClass) bool {
+	a.detector.observe(c, a.trusted)
+	if a.skip(c) {
+		return true
+	}
+	return class == AuthRateLimitExempt || a.allow(c, class)
 }
 
 // Status reports the effective budgets, trust list size and detector state.
