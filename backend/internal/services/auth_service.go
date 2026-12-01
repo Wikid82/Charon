@@ -227,9 +227,10 @@ func ApplyPasswordChange(tx *gorm.DB, userID uint, passwordHash string) error {
 	if err := tx.Model(&models.User{}).
 		Where("id = ? AND invite_status = ?", userID, models.InviteStatusPending).
 		Updates(map[string]any{
-			"invite_token":   "",
-			"invite_expires": nil,
-			"invite_status":  "",
+			"invite_token_hash": "",
+			"invite_token":      "",
+			"invite_expires":    nil,
+			"invite_status":     "",
 		}).Error; err != nil {
 		return fmt.Errorf("close pending invite: %w", err)
 	}

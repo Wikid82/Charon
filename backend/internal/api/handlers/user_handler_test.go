@@ -15,6 +15,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
@@ -255,12 +256,12 @@ func TestUserHandler_GetProfile_SecretEchoContract(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
 	user := &models.User{
-		UUID:         uuid.NewString(),
-		Email:        "profile@example.com",
-		Name:         "Profile User",
-		APIKey:       "real-secret-api-key",
-		InviteToken:  "invite-secret-token",
-		PasswordHash: "hashed-password-value",
+		UUID:            uuid.NewString(),
+		Email:           "profile@example.com",
+		Name:            "Profile User",
+		APIKey:          "real-secret-api-key",
+		InviteTokenHash: util.HashInviteToken("invite-secret-token"),
+		PasswordHash:    "hashed-password-value",
 	}
 	require.NoError(t, db.Create(user).Error)
 
@@ -295,13 +296,13 @@ func TestUserHandler_ListUsers_SecretEchoContract(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	user := &models.User{ //nolint:gosec // G101: dummy credentials used to assert redaction
-		UUID:         uuid.NewString(),
-		Email:        "user@example.com",
-		Name:         "User",
-		Role:         models.RoleUser,
-		APIKey:       "raw-api-key",
-		InviteToken:  "raw-invite-token",
-		PasswordHash: "raw-password-hash",
+		UUID:            uuid.NewString(),
+		Email:           "user@example.com",
+		Name:            "User",
+		Role:            models.RoleUser,
+		APIKey:          "raw-api-key",
+		InviteTokenHash: util.HashInviteToken("raw-invite-token"),
+		PasswordHash:    "raw-password-hash",
 	}
 	require.NoError(t, db.Create(user).Error)
 
@@ -1283,12 +1284,12 @@ func TestUserHandler_ValidateInvite_ExpiredToken(t *testing.T) {
 
 	expiredTime := time.Now().Add(-24 * time.Hour) // Expired yesterday
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		Email:         "expired@example.com",
-		Name:          "Expired Invite",
-		InviteToken:   "expiredtoken123",
-		InviteExpires: &expiredTime,
-		InviteStatus:  "pending",
+		UUID:            uuid.NewString(),
+		Email:           "expired@example.com",
+		Name:            "Expired Invite",
+		InviteTokenHash: util.HashInviteToken("expiredtoken123"),
+		InviteExpires:   &expiredTime,
+		InviteStatus:    "pending",
 	}
 	db.Create(user)
 
@@ -1307,12 +1308,12 @@ func TestUserHandler_ValidateInvite_AlreadyAccepted(t *testing.T) {
 
 	expiresAt := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		Email:         "accepted@example.com",
-		Name:          "Accepted Invite",
-		InviteToken:   "acceptedtoken123",
-		InviteExpires: &expiresAt,
-		InviteStatus:  "accepted",
+		UUID:            uuid.NewString(),
+		Email:           "accepted@example.com",
+		Name:            "Accepted Invite",
+		InviteTokenHash: util.HashInviteToken("acceptedtoken123"),
+		InviteExpires:   &expiresAt,
+		InviteStatus:    "accepted",
 	}
 	db.Create(user)
 
@@ -1331,12 +1332,12 @@ func TestUserHandler_ValidateInvite_Success(t *testing.T) {
 
 	expiresAt := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		Email:         "valid@example.com",
-		Name:          "Valid Invite",
-		InviteToken:   "validtoken123",
-		InviteExpires: &expiresAt,
-		InviteStatus:  "pending",
+		UUID:            uuid.NewString(),
+		Email:           "valid@example.com",
+		Name:            "Valid Invite",
+		InviteTokenHash: util.HashInviteToken("validtoken123"),
+		InviteExpires:   &expiresAt,
+		InviteStatus:    "pending",
 	}
 	db.Create(user)
 
@@ -1391,12 +1392,12 @@ func TestUserHandler_AcceptInvite_Success(t *testing.T) {
 
 	expiresAt := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		Email:         "accept@example.com",
-		Name:          "Accept User",
-		InviteToken:   "accepttoken123",
-		InviteExpires: &expiresAt,
-		InviteStatus:  "pending",
+		UUID:            uuid.NewString(),
+		Email:           "accept@example.com",
+		Name:            "Accept User",
+		InviteTokenHash: util.HashInviteToken("accepttoken123"),
+		InviteExpires:   &expiresAt,
+		InviteStatus:    "pending",
 	}
 	db.Create(user)
 
@@ -1843,12 +1844,12 @@ func TestUserHandler_AcceptInvite_ExpiredToken(t *testing.T) {
 	// Create user with expired invite
 	expired := time.Now().Add(-24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		APIKey:        uuid.NewString(),
-		Email:         "expired-invite@example.com",
-		InviteToken:   "expiredtoken123",
-		InviteExpires: &expired,
-		InviteStatus:  "pending",
+		UUID:            uuid.NewString(),
+		APIKey:          uuid.NewString(),
+		Email:           "expired-invite@example.com",
+		InviteTokenHash: util.HashInviteToken("expiredtoken123"),
+		InviteExpires:   &expired,
+		InviteStatus:    "pending",
 	}
 	db.Create(user)
 
@@ -1874,12 +1875,12 @@ func TestUserHandler_AcceptInvite_AlreadyAccepted(t *testing.T) {
 
 	expires := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		APIKey:        uuid.NewString(),
-		Email:         "accepted-already@example.com",
-		InviteToken:   "acceptedtoken123",
-		InviteExpires: &expires,
-		InviteStatus:  "accepted",
+		UUID:            uuid.NewString(),
+		APIKey:          uuid.NewString(),
+		Email:           "accepted-already@example.com",
+		InviteTokenHash: util.HashInviteToken("acceptedtoken123"),
+		InviteExpires:   &expires,
+		InviteStatus:    "accepted",
 	}
 	db.Create(user)
 
@@ -2487,14 +2488,14 @@ func TestResendInvite_Success(t *testing.T) {
 	// Create user with pending invite
 	expires := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		APIKey:        uuid.NewString(),
-		Email:         "pending-user@example.com",
-		Name:          "Pending User",
-		InviteStatus:  "pending",
-		InviteToken:   "oldtoken123",
-		InviteExpires: &expires,
-		Enabled:       false,
+		UUID:            uuid.NewString(),
+		APIKey:          uuid.NewString(),
+		Email:           "pending-user@example.com",
+		Name:            "Pending User",
+		InviteStatus:    "pending",
+		InviteTokenHash: util.HashInviteToken("oldtoken123"),
+		InviteExpires:   &expires,
+		Enabled:         false,
 	}
 	db.Create(user)
 
@@ -2521,8 +2522,8 @@ func TestResendInvite_Success(t *testing.T) {
 	// Verify token was updated in DB
 	var updatedUser models.User
 	db.First(&updatedUser, user.ID)
-	assert.NotEqual(t, "oldtoken123", updatedUser.InviteToken)
-	assert.NotEmpty(t, updatedUser.InviteToken)
+	assert.NotEqual(t, util.HashInviteToken("oldtoken123"), updatedUser.InviteTokenHash)
+	assert.NotEmpty(t, updatedUser.InviteTokenHash)
 }
 
 func TestResendInvite_WithExpiredInvite(t *testing.T) {
@@ -2531,14 +2532,14 @@ func TestResendInvite_WithExpiredInvite(t *testing.T) {
 	// Create user with expired pending invite
 	expired := time.Now().Add(-24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		APIKey:        uuid.NewString(),
-		Email:         "expired-pending@example.com",
-		Name:          "Expired Pending User",
-		InviteStatus:  "pending",
-		InviteToken:   "expiredtoken",
-		InviteExpires: &expired,
-		Enabled:       false,
+		UUID:            uuid.NewString(),
+		APIKey:          uuid.NewString(),
+		Email:           "expired-pending@example.com",
+		Name:            "Expired Pending User",
+		InviteStatus:    "pending",
+		InviteTokenHash: util.HashInviteToken("expiredtoken"),
+		InviteExpires:   &expired,
+		Enabled:         false,
 	}
 	db.Create(user)
 

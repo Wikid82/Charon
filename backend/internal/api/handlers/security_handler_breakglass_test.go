@@ -22,18 +22,18 @@ const (
 
 // breakGlassHandler returns a handler over a disabled default row that holds a break-glass hash for breakGlassCode.
 // A nil guard leaves the handler unwired.
-func breakGlassHandler(t *testing.T, guard PasswordAttemptGuard) (*SecurityHandler, func() models.SecurityConfig) {
+func breakGlassHandler(t *testing.T, guard PasswordAttemptGuard) (h *SecurityHandler, stored func() models.SecurityConfig) {
 	t.Helper()
 	db := setupTestDB(t)
 	hash, err := bcrypt.GenerateFromPassword([]byte(breakGlassCode), bcrypt.MinCost)
 	require.NoError(t, err)
 	require.NoError(t, db.Create(&models.SecurityConfig{Name: models.DefaultSecurityConfigName, BreakGlassHash: string(hash)}).Error)
-	h := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	h = NewSecurityHandler(config.SecurityConfig{}, db, nil)
 	t.Cleanup(h.Close)
 	if guard != nil {
 		h.SetPasswordAttemptGuard(guard)
 	}
-	stored := func() models.SecurityConfig {
+	stored = func() models.SecurityConfig {
 		var row models.SecurityConfig
 		require.NoError(t, db.Where("name = ?", models.DefaultSecurityConfigName).First(&row).Error)
 		return row
@@ -157,4 +157,25 @@ func TestSecurityHandler_Disable_UnwiredGuardRefuses(t *testing.T) {
 
 	w := serveDisable(t, h, remoteOutsideLAN, `{"break_glass_token":"`+breakGlassCode+`"}`)
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+}
+
+func TestSecurityHandler_Enable_CodeWithoutStoredRowIsCounted(t *testing.T) {
+	db := setupTestDB(t)
+	h := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	t.Cleanup(h.Close)
+	guard := &fakePasswordGuard{allow: true}
+	h.SetPasswordAttemptGuard(guard)
+
+	w := enableWithCode(h, breakGlassCode)
+	assert.NotEqual(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Equal(t, 1, guard.calls)
+}
+
+func TestSecurityHandler_Enable_CodeWithUnreadableConfigIsServerError(t *testing.T) {
+	h, _ := breakGlassHandler(t, &fakePasswordGuard{allow: true})
+	require.NoError(t, h.db.Migrator().DropTable(&models.SecurityConfig{}))
+
+	w := enableWithCode(h, breakGlassCode)
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.JSONEq(t, `{"error":"failed to read config"}`, w.Body.String())
 }

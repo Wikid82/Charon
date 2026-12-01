@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // InviteTTL is how long an invite link stays usable after it is issued or resent.
@@ -62,7 +63,7 @@ func (s *InviteService) Lookup(token string) (*models.User, error) {
 	}
 
 	var user models.User
-	if err := s.db.Where("invite_token = ?", token).First(&user).Error; err != nil {
+	if err := s.db.Where("invite_token_hash = ?", util.HashInviteToken(token)).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrInviteNotFound
 		}
@@ -98,7 +99,7 @@ func (s *InviteService) Accept(token, name, password, lastSeenVersion string) (*
 	var accepted models.User
 	err = WithWriteLock(s.db, &models.User{}, func(tx *gorm.DB) error {
 		var row models.User
-		if readErr := tx.Where("invite_token = ?", token).First(&row).Error; readErr != nil {
+		if readErr := tx.Where("invite_token_hash = ?", util.HashInviteToken(token)).First(&row).Error; readErr != nil {
 			if errors.Is(readErr, gorm.ErrRecordNotFound) {
 				return ErrInviteNotFound
 			}
@@ -148,8 +149,9 @@ func (s *InviteService) Reissue(userID uint) (*models.User, string, time.Time, e
 		res := tx.Model(&models.User{}).
 			Where("id = ? AND invite_status = ? AND COALESCE(password_hash, '') = ''", userID, models.InviteStatusPending).
 			Updates(map[string]any{
-				"invite_token":   token,
-				"invite_expires": expires,
+				"invite_token_hash": util.HashInviteToken(token),
+				"invite_token":      "",
+				"invite_expires":    expires,
 			})
 		if res.Error != nil {
 			return fmt.Errorf("store invite token: %w", res.Error)
@@ -173,13 +175,13 @@ func (s *InviteService) Reissue(userID uint) (*models.User, string, time.Time, e
 // when nothing matched. Callers must hold the write lock through tx.
 func consumeInvite(tx *gorm.DB, row *models.User, name, passwordHash, lastSeenVersion string) error {
 	res := tx.Model(&models.User{}).
-		Where("id = ? AND invite_token = ? AND invite_status = ? AND COALESCE(password_hash, '') = ''",
-			row.ID, row.InviteToken, models.InviteStatusPending).
+		Where("id = ? AND invite_token_hash = ? AND invite_status = ? AND COALESCE(password_hash, '') = ''",
+			row.ID, row.InviteTokenHash, models.InviteStatusPending).
 		Updates(map[string]any{
 			"name":              name,
 			"password_hash":     passwordHash,
 			"enabled":           true,
-			"invite_token":      "",
+			"invite_token_hash": "",
 			"invite_expires":    nil,
 			"invite_status":     models.InviteStatusAccepted,
 			"last_seen_version": lastSeenVersion,
@@ -198,8 +200,8 @@ func consumeInvite(tx *gorm.DB, row *models.User, name, passwordHash, lastSeenVe
 // account that already has one never takes the expired status. A failure is logged; the caller still answers 410.
 func (s *InviteService) markExpired(id uint, token string) {
 	res := s.db.Model(&models.User{}).
-		Where("id = ? AND invite_token = ? AND invite_status = ? AND COALESCE(password_hash, '') = ''",
-			id, token, models.InviteStatusPending).
+		Where("id = ? AND invite_token_hash = ? AND invite_status = ? AND COALESCE(password_hash, '') = ''",
+			id, util.HashInviteToken(token), models.InviteStatusPending).
 		Update("invite_status", models.InviteStatusExpired)
 	if res.Error != nil {
 		logrus.WithError(res.Error).WithField("user_id", id).Warn("failed to mark invite expired")

@@ -287,6 +287,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if err := MigrateSchema(db); err != nil {
 		return Registered{UptimeShutdown: uptimeShutdown}, err
 	}
+	// Invite tokens stored before hashing move to the hashed column so their links keep working. A failure is logged;
+	// those invites answer 404 until they are sent again.
+	if hashed, err := services.HashLegacyInviteTokens(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to hash legacy invite tokens; affected invites must be sent again")
+	} else if hashed > 0 {
+		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
+	}
 	// One-time clean-up of the message text that earlier builds stored with proxy apply results. A failure is logged and
 	// retried on the next start.
 	if err := clearApplyErrorText(context.Background(), db); err != nil {

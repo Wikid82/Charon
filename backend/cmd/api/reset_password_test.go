@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -77,7 +78,7 @@ func TestResetUserPassword_ClosesPendingInviteAndKeepsDisabled(t *testing.T) {
 
 	expires := time.Now().Add(time.Hour)
 	invitee := models.User{Email: "invitee@example.com", Name: "Invitee", Enabled: false,
-		InviteToken: "cli-invite-token", InviteExpires: &expires, InviteStatus: models.InviteStatusPending}
+		InviteTokenHash: util.HashInviteToken("cli-invite-token"), InviteExpires: &expires, InviteStatus: models.InviteStatusPending}
 	require.NoError(t, db.Create(&invitee).Error)
 	require.NoError(t, db.Model(&invitee).Update("enabled", false).Error)
 
@@ -85,7 +86,7 @@ func TestResetUserPassword_ClosesPendingInviteAndKeepsDisabled(t *testing.T) {
 
 	var after models.User
 	require.NoError(t, db.First(&after, invitee.ID).Error)
-	require.Empty(t, after.InviteToken)
+	require.Empty(t, after.InviteTokenHash)
 	require.Nil(t, after.InviteExpires)
 	require.Empty(t, after.InviteStatus)
 	require.False(t, after.Enabled, "the recovery command must not switch the account on")

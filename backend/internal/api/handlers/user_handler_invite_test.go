@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -66,7 +67,7 @@ func seedInviteHTTPUser(t *testing.T, db *gorm.DB, email, token string, expires 
 		APIKey:        uuid.New().String(),
 		Email:         email,
 		Role:          models.RoleUser,
-		InviteToken:   token,
+		InviteTokenHash: util.HashInviteToken(token),
 		InviteExpires: expires,
 		InviteStatus:  models.InviteStatusPending,
 	}
@@ -175,7 +176,7 @@ func TestAcceptInvite_ConcurrentRequestsOneSucceeds(t *testing.T) {
 		require.NoError(t, db.First(&stored, invitee.ID).Error)
 		assert.Equal(t, fmt.Sprintf("Racer %d", winners[0]), stored.Name)
 		assert.NoError(t, bcrypt.CompareHashAndPassword([]byte(stored.PasswordHash), []byte(fmt.Sprintf("handler-password-%02d", winners[0]))))
-		assert.Empty(t, stored.InviteToken)
+		assert.Empty(t, stored.InviteTokenHash)
 		assert.Equal(t, models.InviteStatusAccepted, stored.InviteStatus)
 
 		// Audit entries are written asynchronously; wait for the queue before counting.

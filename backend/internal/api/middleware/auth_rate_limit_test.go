@@ -532,7 +532,7 @@ func TestAuthRateLimiter_LimitChargesNamedClassOnly(t *testing.T) {
 	r.POST("/session-limited", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
 	r.POST("/login-limited", lim.Limit(AuthRateLimitLogin), func(c *gin.Context) { c.Status(http.StatusOK) })
 	do := func(path string) int {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req := httptest.NewRequest(http.MethodPost, path, http.NoBody)
 		req.RemoteAddr = peerA
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
@@ -553,7 +553,7 @@ func TestAuthRateLimiter_LimitSkipsWhenDisabledOrBypassed(t *testing.T) {
 	r := gin.New()
 	r.POST("/invite/validate", lim.Limit(AuthRateLimitSession), func(c *gin.Context) { c.Status(http.StatusOK) })
 	for range 3 {
-		req := httptest.NewRequest(http.MethodPost, "/invite/validate", nil)
+		req := httptest.NewRequest(http.MethodPost, "/invite/validate", http.NoBody)
 		req.RemoteAddr = peerA
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
@@ -601,7 +601,7 @@ func accountPasswordHarness(t *testing.T, cfg config.AuthRateLimitConfig) (*Auth
 }
 
 func passwordCheck(r *gin.Engine, remote string, headers map[string]string) int {
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/user/password-check", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/user/password-check", http.NoBody)
 	req.RemoteAddr = remote
 	for k, v := range headers {
 		req.Header.Set(k, v)

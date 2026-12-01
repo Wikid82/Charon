@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 func TestInviteService_ReissueRenewsLapsedPendingInvite(t *testing.T) {
@@ -27,7 +28,7 @@ func TestInviteService_ReissueRenewsLapsedPendingInvite(t *testing.T) {
 	assert.WithinDuration(t, time.Now().Add(InviteTTL), expires, time.Minute)
 
 	stored := reloadInviteUser(t, db, invitee.ID)
-	assert.Equal(t, token, stored.InviteToken)
+	assert.Equal(t, util.HashInviteToken(token), stored.InviteTokenHash)
 	assert.Equal(t, models.InviteStatusPending, stored.InviteStatus)
 	require.NotNil(t, stored.InviteExpires)
 	assert.True(t, stored.InviteExpires.After(time.Now()))
@@ -41,7 +42,7 @@ func TestInviteService_ReissueAcceptsUnsetExpiry(t *testing.T) {
 
 	_, token, _, err := svc.Reissue(invitee.ID)
 	require.NoError(t, err)
-	assert.Equal(t, token, reloadInviteUser(t, db, invitee.ID).InviteToken)
+	assert.Equal(t, util.HashInviteToken(token), reloadInviteUser(t, db, invitee.ID).InviteTokenHash)
 }
 
 func TestInviteService_ReissueRefusesClosedInvites(t *testing.T) {
@@ -75,7 +76,7 @@ func TestInviteService_ReissueRefusesClosedInvites(t *testing.T) {
 			assert.ErrorIs(t, err, ErrInviteClosed)
 
 			after := reloadInviteUser(t, db, invitee.ID)
-			assert.Equal(t, before.InviteToken, after.InviteToken)
+			assert.Equal(t, before.InviteTokenHash, after.InviteTokenHash)
 			assert.Equal(t, before.InviteStatus, after.InviteStatus)
 		})
 	}
@@ -106,7 +107,7 @@ func TestInviteService_ReissueLosesToAcceptThatWinsFirst(t *testing.T) {
 
 	stored := reloadInviteUser(t, db, invitee.ID)
 	assert.Equal(t, models.InviteStatusAccepted, stored.InviteStatus)
-	assert.Empty(t, stored.InviteToken, "a resend must never write a token onto an accepted account")
+	assert.Empty(t, stored.InviteTokenHash, "a resend must never write a token onto an accepted account")
 	assert.NotEmpty(t, stored.PasswordHash)
 }
 
@@ -120,5 +121,5 @@ func TestInviteService_ReissueReportsWriteFailure(t *testing.T) {
 	_, _, _, err := svc.Reissue(invitee.ID)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrInviteClosed)
-	assert.Equal(t, "tok-resend-fail", reloadInviteUser(t, db, invitee.ID).InviteToken)
+	assert.Equal(t, util.HashInviteToken("tok-resend-fail"), reloadInviteUser(t, db, invitee.ID).InviteTokenHash)
 }
