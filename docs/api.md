@@ -1511,6 +1511,14 @@ The probe gives up after 2 seconds. A timeout reports `available: true` with rea
 
 ---
 
+### Stored Credentials
+
+Notification provider tokens, the mail server password and Web Push subscription secrets are never returned by the API. Provider responses show `has_token` instead, and the mail server password is shown as `********`.
+
+- **`POST /notifications/providers/test`** answers `400` with `error_code` `PROVIDER_CREDENTIAL_UNREADABLE` when a saved credential cannot be opened with the keys Charon is set up with. Enter the credential again on the provider, then test again.
+- **The mail server password** is changed only through `/settings/smtp`. The general settings endpoints (`POST /settings` and `PATCH /config`) answer `400` with `error_code` `use_typed_smtp_settings_endpoint` when asked to change `smtp_password` or `smtp_password_enc`.
+- **`GET /crowdsec/console/status`** does not include a key field. The Console enrollment key is used once, to enroll, and is not kept.
+
 ### Live Logs & Notifications
 
 #### Stream Live Logs (WebSocket)

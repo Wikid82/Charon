@@ -56,7 +56,7 @@ Need to secure `*.example.com` with a single certificate? Charon now supports DN
 
 Charon checks the addresses you enter for DNS providers and refuses ones that point back at the Charon host itself or at cloud-internal addresses.
 
-Your credentials are stored securely with encryption and key rotation, which you start yourself from the Encryption page. External DNS provider plugins can be limited to a signature list you set, and they run from a verified private copy. More providers are on the roadmap — see the [DNS Providers Guide](guides/dns-providers.md) for details.
+Your credentials are stored securely with encryption, including notification and mail server credentials once you set an encryption key. Key rotation is something you start yourself from the Encryption page. External DNS provider plugins can be limited to a signature list you set, and they run from a verified private copy. More providers are on the roadmap — see the [DNS Providers Guide](guides/dns-providers.md) for details.
 
 → [Learn More](features/dns-challenge.md)
 
