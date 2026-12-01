@@ -981,6 +981,10 @@ ARG MUSL_VERSION
 # Pin zlib and floor musl so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
 RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}"
+# Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
+# The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
+RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
+    sh /tmp/charon-build/strip-openssl.sh
 COPY --from=caddy-inline    /usr/bin/caddy          /usr/bin/caddy
 COPY --from=crowdsec-inline /crowdsec-out/crowdsec  /crowdsec-out/crowdsec
 COPY --from=crowdsec-inline /crowdsec-out/cscli     /crowdsec-out/cscli
@@ -1090,21 +1094,11 @@ RUN mkdir -p /app/geoip && \
     fi && \
     chown -R charon:charon /app/geoip
 
-# Remove OpenSSL (libcrypto3/libssl3) and the apk tooling from the runtime image. Nothing in Charon,
-# Caddy or CrowdSec calls OpenSSL at runtime: the Go binaries use crypto/tls and read the CA bundle from
-# /etc/ssl/certs/ca-certificates.crt (ca-certificates-bundle has no OpenSSL dependency). The remaining
-# consumers were apk itself and busybox ssl_client (HTTPS for the GeoLite download above, the last
-# HTTPS fetch in this stage), so this step must stay after every apk or HTTPS use. apk is removed by
-# design: a running container cannot install packages, so build a child image to add any.
-# The assertion fails the build if any libssl/libcrypto file survives in the image.
-RUN apk del --no-cache ssl_client apk-tools libapk libssl3 libcrypto3 && \
-    leftovers="$(find / -xdev \( -name 'libssl*' -o -name 'libcrypto*' \) 2>/dev/null || true)" && \
-    if [ -n "$leftovers" ]; then \
-        echo "ERROR: OpenSSL files remain in the runtime image:" >&2; \
-        echo "$leftovers" >&2; \
-        exit 1; \
-    fi && \
-    echo "Verified no libssl/libcrypto files remain in the runtime image"
+# Remove OpenSSL (libcrypto3/libssl3) and apk tooling from the runtime image. The rationale and the
+# leftover assertion live in the shared script (also used by toolchain-runtime); the script is bind-mounted
+# so it never lands in the image. Must stay after the GeoLite download above, the last apk/HTTPS use here.
+RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
+    sh /tmp/charon-build/strip-openssl.sh
 
 # Copy Caddy binary from caddy-builder (overwriting the one from base image)
 COPY --from=caddy-builder /usr/bin/caddy /usr/bin/caddy

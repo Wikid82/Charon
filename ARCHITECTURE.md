@@ -1527,9 +1527,10 @@ CMD ["/app/charon"]
 > The real `Dockerfile` is a much larger multi-stage build. The illustrative
 > snippet above is schematic only.
 >
-> The real runtime stage is Alpine-based and ships no OpenSSL: `libcrypto3`/`libssl3` and the apk
-> tooling are removed at the end of the stage, and the build fails if any `libssl*`/`libcrypto*`
-> file remains. Go components use `crypto/tls` and read the CA bundle from `ca-certificates-bundle`.
+> The real runtime stage and the `toolchain-runtime` (charon-toolchain) stage are both Alpine-based and
+> ship no OpenSSL: `libcrypto3`/`libssl3` and the apk tooling are removed at the end of each stage by the
+> shared `.docker/scripts/strip-openssl.sh`, and the build fails if any `libssl*`/`libcrypto*` file remains.
+> Go components use `crypto/tls` and read the CA bundle from `ca-certificates-bundle`.
 
 #### Prebuilt toolchain image
 

@@ -38,6 +38,7 @@ on:
       - 'scripts/toolchain-key.sh'
       - 'scripts/verify-toolchain-pin.sh'
       - 'scripts/lib/dockerfile-stage.sh'
+      - '.docker/scripts/strip-openssl.sh'
       # .trivyignore is NOT a toolchain-key input (scan-time filter; the key
       # never hashes it). It stays in these path filters only so that editing
       # it re-runs the Trivy gate in trivy-scan against the same image digest.
@@ -64,6 +65,7 @@ on:
       - 'scripts/toolchain-key.sh'
       - 'scripts/verify-toolchain-pin.sh'
       - 'scripts/lib/dockerfile-stage.sh'
+      - '.docker/scripts/strip-openssl.sh'
       # Kept for the Trivy gate re-run only; see the note on the pull_request
       # paths. Editing .trivyignore does not change the toolchain key.
       - '.trivyignore'

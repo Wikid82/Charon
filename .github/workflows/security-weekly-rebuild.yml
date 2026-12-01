@@ -104,7 +104,7 @@ jobs:
             echo ""
             echo '```'
             docker run --rm --entrypoint "" "${TOOLCHAIN_REF}" \
-              sh -c "apk info -v 2>/dev/null | grep -E 'zlib|openssl|libcrypto|libssl|musl|xz' || echo 'no matching apk packages (scratch/distroless layers)'" \
+              sh -c 'if command -v apk >/dev/null 2>&1; then apk info -v | grep -E "zlib|musl|xz" || true; else echo "apk tooling absent (removed by design; OpenSSL is not shipped)"; fi; echo "libssl/libcrypto files present: $(find / -xdev \( -name "libssl*" -o -name "libcrypto*" \) 2>/dev/null | wc -l)"' \
               || echo "toolchain image has no shell — inspect via the JSON artifact"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -19,7 +19,10 @@
 #      toolchain-runtime installs
 #   5. the `tonistiigi/xx` pin line (the digest-pinned golang builder base is
 #      the GOLANG_IMAGE ARG, covered by item 4) (N4)
-#   6. a SCHEMA_VERSION constant (bump to force a global rebuild if this
+#   6. the shared OpenSSL-strip script (.docker/scripts/strip-openssl.sh) that the
+#      toolchain-runtime stage bind-mounts; it is not part of any stage body, so it
+#      must be hashed explicitly or a script-only edit would never rebuild the image
+#   7. a SCHEMA_VERSION constant (bump to force a global rebuild if this
 #      extraction logic itself changes)
 #
 # Because the stage *bodies* only interpolate ${ARG}, a bump to e.g. CADDY_VERSION
@@ -46,7 +49,9 @@ set -euo pipefail
 # to the hashed input set.
 # rev-6: added the `toolchain-runtime` stage body and ZLIB_VERSION (the zlib pin
 # that stage installs) to the hashed input set (GitHub #2083).
-SCHEMA_VERSION=6
+# rev-7: added the shared OpenSSL-strip script (.docker/scripts/strip-openssl.sh)
+# that toolchain-runtime bind-mounts, to the hashed input set.
+SCHEMA_VERSION=7
 
 df="${1:-Dockerfile}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -64,6 +69,15 @@ crowdsec_stage="$(extract_stage crowdsec-inline "$df")"
 # toolchain-runtime has no build step, so it skips the sanity loop below;
 # extract_stage still fails loudly (exit 3) if the stage is missing.
 runtime_stage="$(extract_stage toolchain-runtime "$df")"
+
+# The OpenSSL-strip script is bind-mounted by toolchain-runtime (not inlined), so its
+# content is a key input in its own right. Resolved relative to this script, which
+# lives in scripts/ next to the .docker/ tree.
+strip_script="$here/../.docker/scripts/strip-openssl.sh"
+if [[ ! -f "$strip_script" ]]; then
+  echo "toolchain-key: missing bind-mounted script: $strip_script" >&2
+  exit 3
+fi
 
 # Sanity: each stage must be non-trivial and actually build a binary. Guards
 # against a future edit that removes a stage or breaks extraction (spec §3.10).
@@ -86,6 +100,7 @@ key="$(
     printf '%s\n' "$caddy_stage"
     printf '%s\n' "$crowdsec_stage"
     printf '%s\n' "$runtime_stage"
+    cat "$strip_script"
     grep -E "$arg_re" "$df"
     grep -E 'tonistiigi/xx:' "$df"
   } | sha256sum | cut -c1-16

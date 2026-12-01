@@ -11,6 +11,7 @@
 #   * changes when the shared MUSL_VERSION floor moves
 #   * changes when the shared ZLIB_VERSION pin moves (GitHub #2083)
 #   * changes when the toolchain-runtime stage body changes (GitHub #2083)
+#   * changes when the shared OpenSSL-strip script (.docker/scripts) changes
 #   * does NOT change when .trivyignore changes (scan-time filter, not an input)
 #   * works when no .trivyignore file exists (it is not a required input)
 #   * fails loudly if stage extraction breaks
@@ -180,4 +181,18 @@ key_of() { bash "$TF_ROOT/scripts/toolchain-key.sh" "$TF_DF"; }
   run key_of
   [ "$status" -ne 0 ]
   [[ "$output" == *"extraction looks wrong"* || "$output" == *"caddy-inline"* ]]
+}
+
+@test "changes when the shared OpenSSL-strip script changes" {
+  before="$(key_of)"
+  printf '# a script-only edit\n' >> "$TF_ROOT/.docker/scripts/strip-openssl.sh"
+  after="$(key_of)"
+  [ "$before" != "$after" ]
+}
+
+@test "fails loudly when the shared OpenSSL-strip script is missing" {
+  rm -f "$TF_ROOT/.docker/scripts/strip-openssl.sh"
+  run key_of
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"strip-openssl.sh"* ]]
 }
