@@ -1569,7 +1569,11 @@ image build. Instead:
   is **failure-closed** on trusted same-repo runs:
   it fails if the Dockerfile's pinned tag/digest is stale for the current
   recipe. When the daily rebuild produces a new digest, a bot opens
-  `bot/bump-toolchain-image` (base `development`).
+  `bot/bump-toolchain-image` (base `development`). Builds of the same key are
+  serialized across branches and callers (job-level concurrency
+  `toolchain-publish-<key>`). The pin-writing jobs re-resolve the tag in GHCR
+  right before writing, so concurrent publishers can't leave a stale pin (see
+  `docs/ci/toolchain-image.md` → "Concurrent publishers").
 - **Fork PR / bootstrap / offline fallback:** pass
   `--build-arg CADDY_BUILDER_SRC=caddy-inline --build-arg CROWDSEC_BUILDER_SRC=crowdsec-inline`
   (or `make build-offline`) to compile the byte-for-byte-identical recipe from

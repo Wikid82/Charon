@@ -245,10 +245,11 @@ jobs:
           shellcheck --severity=error \
             scripts/toolchain-key.sh \
             scripts/verify-toolchain-pin.sh \
+            scripts/ci/resolve-toolchain-digest.sh \
             scripts/lib/dockerfile-stage.sh
 
       - name: bats
-        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats
+        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats
 
   nightly-sequencing-guard-tests:
     name: release-please nightly sequencing guard (bats)
