@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: '26.13.1'
+  NODE_VERSION: '26.14.0'
   GOTOOLCHAIN: auto
   # Shard counts for the unit-test matrices; keep in sync with the matrix lists.
   BACKEND_TEST_SHARDS: '3'
