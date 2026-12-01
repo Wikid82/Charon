@@ -43,8 +43,12 @@ provenance/SBOM attestations (in `docker-build.yml`) are separate and unaffected
 
 Pull requests that change the toolchain recipe (the `pull_request` paths in
 `toolchain-image.yml`) publish the toolchain image. This is deliberate. Publishing from the PR lets the
-required pin check (`scripts/verify-toolchain-pin.sh`, also run in the `setup`
-job of `docker-build.yml` right after checkout) confirm the digest, and
+required pin check (`scripts/verify-toolchain-pin.sh`, wrapped by the
+`.github/actions/verify-toolchain-pin` composite action and also run as a
+fail-fast gate in the `setup` job of `docker-build.yml`, the `build` job of
+`e2e-tests-split.yml`, the prebuilt path of the `build-charon-image` action,
+and ahead of the sharded suites in `quality-checks.yml`
+and `codecov-upload.yml`) confirm the digest, and
 lets `sync-pin-on-pr` commit the new digest back to the PR branch, so the pin
 change is reviewed with the recipe change.
 

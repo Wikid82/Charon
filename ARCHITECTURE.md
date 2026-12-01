@@ -1558,9 +1558,15 @@ image build. Instead:
   digest-pinned `golang`/`xx` bases + a `SCHEMA_VERSION`. Scan ignore lists
   (`.trivyignore`, `.grype.yaml`) are intentionally **not** inputs: they are
   scan-time filters that never change the image bytes. `scripts/verify-toolchain-pin.sh` runs on
-  every PR (required check in `quality-checks.yml`), on every `docker-build.yml`
-  run (the `setup` job, before any build starts, so a stale pin fails in seconds),
-  and is **failure-closed** on trusted same-repo runs:
+  every PR (required check in `quality-checks.yml`) via the shared
+  `.github/actions/verify-toolchain-pin` composite action. It is also a fail-fast
+  gate wherever a stale pin would waste runner time on a head the toolchain
+  workflow is about to re-pin: the `docker-build.yml` `setup` job, the
+  `e2e-tests-split.yml` `build` job, the prebuilt path of the
+  `build-charon-image` composite action (integration, security-PR and
+  supply-chain-PR builds), and ahead of the sharded test suites in
+  `quality-checks.yml` and `codecov-upload.yml`. It
+  is **failure-closed** on trusted same-repo runs:
   it fails if the Dockerfile's pinned tag/digest is stale for the current
   recipe. When the daily rebuild produces a new digest, a bot opens
   `bot/bump-toolchain-image` (base `development`).

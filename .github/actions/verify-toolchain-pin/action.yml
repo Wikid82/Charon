@@ -1,0 +1,37 @@
+name: Verify toolchain pin
+description: >-
+  Fail-fast freshness gate for the prebuilt toolchain image pin. Installs a
+  pinned regctl and runs scripts/verify-toolchain-pin.sh, which fails if the
+  Dockerfile's CHARON_TOOLCHAIN_TAG/DIGEST is stale for the current recipe
+  (failure-closed on trusted same-repo runs; tag-only with a warning on fork
+  PRs). Run it before any expensive work: a stale pin means the toolchain
+  workflow will push a re-pin commit and every run on the old head is wasted.
+  The caller must check out the repository and grant `packages: read`.
+inputs:
+  ghcr-token:
+    description: >-
+      Token with packages:read used to resolve the toolchain tag in GHCR.
+      Callers pass secrets.GITHUB_TOKEN (composite actions cannot read the
+      secrets context themselves).
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install regctl
+      uses: iarekylew00t/regctl-installer@fc03facb7a858d44637c8823b7f0db3c26b0658e # v4.0.17
+      with:
+        # Pin the regctl binary to an explicit released version (not the
+        # action's `latest` default) so this gate is reproducible and can't
+        # shift underneath us when a new regctl ships.
+        regctl-release: v0.11.6
+
+    - name: Verify pinned toolchain image matches the recipe
+      shell: bash
+      env:
+        GHCR_READ_TOKEN: ${{ inputs.ghcr-token }}
+        GITHUB_EVENT_NAME: ${{ github.event_name }}
+        # The script cannot read the event payload itself; map head.repo.full_name
+        # explicitly so fork PRs are detected (B7 / supervisor caution #1).
+        GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: bash scripts/verify-toolchain-pin.sh

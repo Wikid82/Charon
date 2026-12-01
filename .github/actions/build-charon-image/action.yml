@@ -5,8 +5,10 @@ description: >-
   rebuilt-and-Trivy-scanned prebuilt toolchain image
   (ghcr.io/wikid82/charon-toolchain) via COPY --from — no xcaddy / CrowdSec
   compile on this path. Every remaining stage is GitHub Actions layer-cached
-  (type=gha). Pin freshness is enforced per-PR by
-  scripts/verify-toolchain-pin.sh. Loads the image into the local Docker daemon.
+  (type=gha). On the prebuilt path the pin freshness gate
+  (.github/actions/verify-toolchain-pin) runs first, so a stale pin fails in
+  seconds instead of building an image the toolchain workflow's re-pin commit
+  will supersede. Loads the image into the local Docker daemon.
 inputs:
   tag:
     description: Image tag to load locally.
@@ -37,6 +39,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # Inline builds compile the toolchain from the recipe and never read the
+    # pin, so only the prebuilt path is gated.
+    - name: Verify toolchain pin
+      if: inputs.builder-src != 'inline'
+      uses: ./.github/actions/verify-toolchain-pin
+      with:
+        ghcr-token: ${{ inputs.ghcr-token }}
     - name: Resolve builder source stages
       id: srcsel
       shell: bash
