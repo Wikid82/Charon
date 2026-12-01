@@ -42,7 +42,7 @@ Charon bridges the gap between simple solutions (like Nginx Proxy Manager) and c
 - **DNS Challenge Support:** 15+ DNS providers for wildcard certificates
 - **Docker Auto-Discovery:** One-click proxy setup for Docker containers
 - **Cerberus Security Suite:** WAF, ACL, CrowdSec, Rate Limiting
-- **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes
+- **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes, plus a per-account budget for password checks made while signed in
 - **Real-Time Monitoring:** Live logs, uptime tracking, and notifications
 - **Configuration Import:** Migrate from Caddyfile or Nginx Proxy Manager
 - **Supply Chain Security:** Cryptographic signatures, SLSA provenance, SBOM
@@ -643,7 +643,7 @@ check.
 - **WAF (Web Application Firewall):** Coraza engine with user-provided rule sets (CRS-compatible)
 - **CrowdSec:** Behavior-based threat detection with global intelligence
 - **Rate Limiter:** Opt-in per-client API throttling (shared `internal/ratelimit` component)
-- **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, independent of Cerberus settings
+- **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, plus a per-account budget for signed-in password checks, independent of Cerberus settings
 
 **Integration Points:**
 
@@ -1125,12 +1125,15 @@ pin (the stage already carries ~40 such pins).
 
 **Login protection.** `/api/v1/auth` is an explicit route group with an always-on per-client throttle (`middleware.AuthRateLimiter`), independent of all Cerberus settings, running after Cerberus and before `AuthMiddleware`:
 
-- **Classes:** `login` (default 10 requests per 600 s: sign-in and change-password) and `session` (default 60 per 60 s: refresh and status). `verify`, `me`, `logout`, `accessible-hosts` and `check-host` are exempt. Any future `/auth` route defaults to `session`.
-- **Other password checks:** `POST /api/v1/user/profile` (email change) and `POST /api/v1/certificates/:uuid/export` (`include_key`) call the same `login` bucket through a `PasswordAttemptGuard` just before the password branch, so all password verifications from one client draw on one budget.
+- **Classes:** `login` (default 10 requests per 600 s: sign-in) and `session` (default 60 per 60 s: refresh, status, and `POST /auth/change-password` itself). `verify`, `me`, `logout`, `accessible-hosts` and `check-host` are exempt. Any future `/auth` route defaults to `session`. `GET /api/v1/invite/validate` is wired to the `session` class directly (`routes.go`, `authRateLimiter.Limit`).
+- **Password checks:** `POST /api/v1/auth/change-password`, `POST /api/v1/user/profile` (email change), `PUT /api/v1/users/:id` (own password), `POST /api/v1/certificates/:uuid/export` (`include_key`), `POST /api/v1/invite/accept`, and break-glass code checks on `POST /api/v1/security/enable` and `/disable` call the same `login` bucket through a `PasswordAttemptGuard` (`AuthRateLimiter.AllowPasswordAttempt`) before the password or code branch, so all password verifications from one client draw on one budget. Break-glass checks run before the write lock; `enable` re-checks under the lock that the stored hash is unchanged (409 `security_config_changed`).
+- **Per-account budget:** for a signed-in caller, each password check also draws on `AuthRateLimiter.account`, a `KeyedLimiter` keyed `user:<id>` with the `login` numbers. It follows the account across addresses; emergency bypass requests skip both buckets; `CHARON_AUTH_RATELIMIT_ENABLED=false` skips both. Refusals log a budgeted Warn with `user_id` and count under `class="account"`.
+- **Missing guard:** a password-checking handler whose guard is nil answers `503` `{"error":"Sign-in protection is unavailable"}` and logs one budgeted Error (`handlers/password_guard.go`).
 - **Keying:** Gin's resolved client IP (IPv4 per address, IPv6 per /64; empty or unparsable maps to one shared key). Behind a trusted proxy the key is the rightmost untrusted `X-Forwarded-For` hop.
 - **Trust:** `CHARON_TRUSTED_PROXIES` is validated once at startup (`config.ValidateTrustedProxies`). One invalid entry yields an empty list plus a WARN. Gin, the session-cookie logic, the throttle and the status endpoint share that list; peers are matched as parsed prefixes, so `127.0.0.1` and `::1` must each be listed. See `docs/configuration/trusted-proxies.md`.
 - **Detector:** forwarded headers arriving from an untrusted peer are recorded per scope (local or public) with capped WARNs (at most one per 15 minutes per scope).
-- **Response:** `429`, `Retry-After` (integer seconds, at least 1) and `{"error":"Too many requests. Please wait before trying again."}`. Metric: `charon_auth_rate_limited_total{class}`.
+- **Response:** `429`, `Retry-After` (integer seconds, at least 1) and `{"error":"Too many requests. Please wait before trying again."}`. Metric: `charon_auth_rate_limited_total{class}` (classes `login`, `session`, `account`).
+- **Capacity:** each `KeyedLimiter` caps tracked keys at `DefaultMaxKeys` (10,000). Capacity evictions are counted by `KeyedLimiter.Evictions()`; only the API limiter exports them (`charon_ratelimit_evictions_total{limiter="api"}`, via `metrics.IncRateLimitEviction` and the `OnEvict` hook). The sign-in limiters do not export evictions and do not log a warning when they drop a client.
 - **Never throttled:** validated emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server. These are exempt from this login-protection bucket only; the emergency reset route has its own limit (see [Emergency Break-Glass Protocol](#emergency-break-glass-protocol)).
 - **Configuration:** environment variables only (table below). `AuthRateLimitConfig`'s zero value is the secure default.
 - **Admin status:** `GET /api/v1/security/login-protection` (admin only) returns the effective budgets, the effective trusted-proxy count, the key Charon derives for the caller, and the forwarded-header observations. The Security dashboard renders it as a card.
@@ -1209,7 +1212,15 @@ users; every subsequent account is created by an existing admin — directly
 Invite tokens are single-use: `services.InviteService` re-reads the token and
 consumes it under the write lock with a conditional update, so concurrent accepts
 produce exactly one account. The accept route draws on the password-attempt budget
-before any lookup and caps its request body at 64 KiB.
+before any lookup and caps its request body at 64 KiB. `GET /api/v1/invite/validate`
+draws on the `session` class.
+Invite tokens are stored only as SHA-256 hex digests in `users.invite_token_hash`
+(`util.HashInviteToken`); the plain token exists only in the invite email and the
+redacted admin responses. The legacy `invite_token` column stays declared (`LegacyInviteToken`)
+so every database has the same columns. `services.HashLegacyInviteTokens` runs at start-up
+after `MigrateSchema`, hashes any non-empty legacy value, clears the legacy column and logs
+the count. It is idempotent. Going back to a build without hashing leaves pending invites
+unable to validate until an administrator sends them again.
 
 **First-run setup code:** on startup with an empty users table, the server
 generates a one-time setup code and logs it once. `POST /api/v1/setup` requires

@@ -101,7 +101,15 @@ standard user.
   password the administrator set, once an administrator turns the account on.
   Setting the password does not turn the account on.
 - Accepting an invite counts toward the same sign-in allowance per address as
-  signing in. See [Login Protection](./login-protection.md).
+  signing in. Opening an invite link is checked too, with its own allowance that
+  does not use up your sign-in tries. See [Login Protection](./login-protection.md).
+- Invite links are stored in scrambled form (a one-way fingerprint, called a hash,
+  the same idea used for passwords). Someone who looks inside Charon's data finds
+  only fingerprints, and those cannot be used as invite links.
+- Invite links that were already sent keep working. Charon converts them the
+  first time it starts with this version.
+- If you go back to an older version of Charon, invites that are still pending
+  must be sent again. Older versions do not recognize the new links.
 
 ---
 
