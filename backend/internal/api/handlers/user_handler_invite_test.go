@@ -44,10 +44,13 @@ func newInviteHTTPRouter(db *gorm.DB) (*gin.Engine, *UserHandler) {
 	return newInviteHTTPRouterWithGuard(db, nil)
 }
 
-// newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil allows all).
+// newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil admits every attempt).
 func newInviteHTTPRouterWithGuard(db *gorm.DB, guard PasswordAttemptGuard) (*gin.Engine, *UserHandler) {
 	gin.SetMode(gin.TestMode)
 	h := NewUserHandler(db, nil)
+	if guard == nil {
+		guard = allowAllPasswordGuard{}
+	}
 	h.SetPasswordAttemptGuard(guard)
 	r := gin.New()
 	r.GET("/invite/validate", h.ValidateInvite)

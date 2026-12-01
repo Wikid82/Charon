@@ -6,15 +6,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/Wikid82/charon/backend/internal/testutil"
 )
@@ -22,9 +26,8 @@ import (
 func profileRouter(t *testing.T, guard PasswordAttemptGuard) (*gin.Engine, *gorm.DB, *models.User) {
 	t.Helper()
 	handler, db := setupUserHandler(t)
-	if guard != nil {
-		handler.SetPasswordAttemptGuard(guard)
-	}
+	// Set unconditionally: a nil guard here replaces the default test guard.
+	handler.SetPasswordAttemptGuard(guard)
 	user := &models.User{UUID: uuid.NewString(), Email: "guard@example.com", Name: "Guard", APIKey: uuid.NewString()}
 	require.NoError(t, user.SetPassword("password123"))
 	require.NoError(t, db.Create(user).Error)
@@ -130,12 +133,48 @@ func TestCertificateHandler_Export_PasswordGuardAllowsThenReauthenticates(t *tes
 	assert.Equal(t, 1, guard.calls)
 }
 
-func TestAllowPasswordAttempt_NilGuardAllows(t *testing.T) {
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	assert.True(t, allowPasswordAttempt(nil, c))
+func TestAllowPasswordAttempt_NilGuardRefusesWithoutVerifying(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	base, hook := logtest.NewNullLogger()
+	unconfiguredGuardWarn = ratelimit.NewWarnBudget(1, time.Minute, time.Now)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("logger", logrus.NewEntry(base))
+
+	assert.False(t, allowPasswordAttempt(nil, c))
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.JSONEq(t, `{"error":"Sign-in protection is unavailable"}`, w.Body.String())
+	require.Len(t, hook.Entries, 1)
+	assert.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
+
+	assert.False(t, allowPasswordAttempt(nil, c))
+	assert.Len(t, hook.Entries, 1, "the Error line is budgeted")
 }
 
-func TestAllowPasswordAttempt_AllowAllGuardAdmits(t *testing.T) {
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	assert.True(t, allowPasswordAttempt(allowAllPasswordGuard{}, c))
+func TestPasswordGuardedHandlers_UnwiredGuardRefusesBeforeVerifying(t *testing.T) {
+	t.Run("profile email change", func(t *testing.T) {
+		r, db, user := profileRouter(t, nil)
+		w := postJSON(r, "/profile", map[string]string{"name": "Guard", "email": "new@example.com", "current_password": "password123"})
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		var stored models.User
+		require.NoError(t, db.First(&stored, user.ID).Error)
+		assert.Equal(t, "guard@example.com", stored.Email)
+	})
+
+	t.Run("certificate key export", func(t *testing.T) {
+		r := exportRouter(t, nil)
+		w := postJSON(r, "/api/certificates/abc/export", map[string]any{"format": "pem", "include_key": true, "password": "x"})
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	})
+
+	t.Run("invite accept", func(t *testing.T) {
+		db := openInviteHTTPDB(t)
+		gin.SetMode(gin.TestMode)
+		h := NewUserHandler(db, nil)
+		r := gin.New()
+		r.POST("/accept", h.AcceptInvite)
+		w := postJSON(r, "/accept", map[string]string{"token": "unused-token", "name": "Invitee", "password": "password-1234"})
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	})
 }

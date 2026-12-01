@@ -44,6 +44,7 @@ func newCredentialsEnv(t *testing.T) *credentialsEnv {
 	auth := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 	authHandler := NewAuthHandler(auth, nil)
 	userHandler := NewUserHandler(db, auth)
+	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	r := gin.New()
 	r.POST("/auth/login", authHandler.Login)
