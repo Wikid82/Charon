@@ -331,6 +331,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	caddyManager.SetSecretCipher(secrets)
 
+	// One mail service carries the stored SMTP password cipher; the notification service and
+	// the settings and user handlers share it.
+	mailService := services.NewMailService(db, services.WithMailSecretCipher(secrets))
+
 	if cerb == nil {
 		cerb = cerberus.New(cfg.Security, db)
 	}
@@ -432,7 +436,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	wsStatusHandler := handlers.NewWebSocketStatusHandler(wsTracker)
 
 	// Notification Service (needed for multiple handlers)
-	notificationService := services.NewNotificationService(db, services.NewMailService(db))
+	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets))
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
@@ -445,6 +449,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Security Notification Handler - created early for runtime security event intake
 	dataRoot := filepath.Dir(cfg.DatabasePath)
 	enhancedSecurityNotificationService := services.NewEnhancedSecurityNotificationService(db)
+	enhancedSecurityNotificationService.SetSecretCipher(secrets)
 
 	// Blocker 3: Invoke migration marker flow at boot with checksum rerun/no-op logic
 	if err := enhancedSecurityNotificationService.MigrateFromLegacyConfig(); err != nil {
@@ -506,6 +511,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
+	userHandler.MailService = mailService
 	userHandler.SetPasswordAttemptGuard(authRateLimiter)
 	setupCodeGuard, setupIssue, err := services.IssueStartupSetupCode(db, cfg.SetupToken)
 	if err != nil {
@@ -653,6 +659,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Settings - with CaddyManager and Cerberus for security settings reload
 		settingsHandler := handlers.NewSettingsHandlerWithDeps(db, caddyManager, cerb, securityService, dataRoot).
 			WithCrowdsecLifecycle(crowdsecHandler).WithBrowserOriginRefresher(browserOrigin).WithACLMode(cfg.Security.ACLMode)
+		settingsHandler.MailService = mailService
 
 		// Settings reads load for every role; every mutation is admin-only
 		// (per-route guard here + belt-and-braces in-handler checks retained).

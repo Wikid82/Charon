@@ -17,6 +17,7 @@ import (
 	"github.com/Wikid82/Hermes/providers/webhook"
 	"github.com/Wikid82/Hermes/transport"
 
+	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -31,10 +32,20 @@ type NotificationService struct {
 	telegramAPIBaseURL string
 	pushoverAPIBaseURL string
 	validateSlackURL   func(string) error
+	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
+	secrets crypto.VersionedCipher
 }
 
 // NotificationServiceOption configures a NotificationService at construction time.
 type NotificationServiceOption func(*NotificationService)
+
+// WithSecretCipher sets the cipher used for stored notification credentials. Without it
+// credentials are kept as entered.
+func WithSecretCipher(c crypto.VersionedCipher) NotificationServiceOption {
+	return func(s *NotificationService) {
+		s.secrets = c
+	}
+}
 
 // WithSlackURLValidator overrides the Slack webhook URL validator. Intended for use
 // in tests that need to bypass real URL validation without mutating shared state.

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/util"
@@ -163,11 +164,28 @@ type SMTPConfig struct {
 // MailService handles sending emails via SMTP.
 type MailService struct {
 	db *gorm.DB
+	// secrets seals and opens the stored SMTP password. Nil when no encryption key is configured.
+	secrets crypto.VersionedCipher
+}
+
+// MailServiceOption configures a MailService at construction time.
+type MailServiceOption func(*MailService)
+
+// WithMailSecretCipher sets the cipher used for the stored SMTP password. Without it
+// the password is kept as entered.
+func WithMailSecretCipher(c crypto.VersionedCipher) MailServiceOption {
+	return func(s *MailService) {
+		s.secrets = c
+	}
 }
 
 // NewMailService creates a new mail service instance.
-func NewMailService(db *gorm.DB) *MailService {
-	return &MailService{db: db}
+func NewMailService(db *gorm.DB, opts ...MailServiceOption) *MailService {
+	s := &MailService{db: db}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *MailService) RenderNotificationEmail(templateName string, data EmailTemplateData) (string, error) {

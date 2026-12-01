@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/security"
@@ -23,6 +24,13 @@ import (
 // EnhancedSecurityNotificationService provides provider-based security notifications with compatibility layer.
 type EnhancedSecurityNotificationService struct {
 	db *gorm.DB
+	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
+	secrets crypto.VersionedCipher
+}
+
+// SetSecretCipher sets the cipher used for stored credentials of managed providers.
+func (s *EnhancedSecurityNotificationService) SetSecretCipher(c crypto.VersionedCipher) {
+	s.secrets = c
 }
 
 // NewEnhancedSecurityNotificationService creates a new enhanced service instance.
