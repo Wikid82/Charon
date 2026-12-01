@@ -117,12 +117,12 @@
     },
     {
       "customType": "regex",
-      "description": "Track Alpine apk package floors (libxml2, ca-certificates, openssl, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_24/libxml2) and must follow the ALPINE_IMAGE branch.",
+      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_24/libxml2) and must follow the ALPINE_IMAGE branch.",
       "managerFilePatterns": [
         "/^Dockerfile$/"
       ],
       "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>repology)\\s+depName=(?<depName>[^\\s]+)\\s+versioning=(?<versioning>[^\\s]+)\\s*\\nARG (?:LIBXML2|CA_CERTIFICATES|OPENSSL|MUSL)_VERSION=(?<currentValue>[^\\s]+)"
+        "#\\s*renovate:\\s*datasource=(?<datasource>repology)\\s+depName=(?<depName>[^\\s]+)\\s+versioning=(?<versioning>[^\\s]+)\\s*\\nARG (?:LIBXML2|CA_CERTIFICATES|MUSL)_VERSION=(?<currentValue>[^\\s]+)"
       ]
     },
     {

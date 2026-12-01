@@ -1027,27 +1027,20 @@ ARG ZLIB_VERSION
 # every stage that installs musl.
 ARG MUSL_VERSION
 #
-# ca-certificates is a minimum-version floor so the image always carries a Mozilla bundle that
+# ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
 # layer is stale; Renovate (repology, Alpine v3.24 repo) raises the floor as newer bundles ship.
+# Only the bundle is installed: the ca-certificates package adds update-ca-certificates tooling
+# that depends on OpenSSL, and nothing in the runtime image needs it (see the OpenSSL removal below).
 # renovate: datasource=repology depName=alpine_3_24/ca-certificates versioning=loose
 ARG CA_CERTIFICATES_VERSION=20261020-r0
-#
-# OpenSSL (libcrypto3/libssl3) is a minimum-version floor. Grype flags four HIGH OpenSSL CVEs
-# against 3.5.9-r0 with no fixed version yet; they are accepted in .grype.yaml and .trivyignore
-# (2026-11-18 batch). The floor guarantees the image never installs an older OpenSSL build, and
-# Renovate (repology, Alpine v3.24 repo, tracked via libcrypto3) raises it once a patched release
-# is published. libcrypto3 and libssl3 are built from the same Alpine `openssl` aport.
-# renovate: datasource=repology depName=alpine_3_24/libcrypto3 versioning=loose
-ARG OPENSSL_VERSION=3.5.9-r2
 # hadolint ignore=DL3018
 
 ARG SQLITE_VERSION
 
 RUN apk add --no-cache \
-    bash "ca-certificates>=${CA_CERTIFICATES_VERSION}" "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
+    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache "libcrypto3>=${OPENSSL_VERSION}" "libssl3>=${OPENSSL_VERSION}" \
     && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
@@ -1096,6 +1089,22 @@ RUN mkdir -p /app/geoip && \
         touch /app/geoip/GeoLite2-Country.mmdb.placeholder /app/geoip/.missing; \
     fi && \
     chown -R charon:charon /app/geoip
+
+# Remove OpenSSL (libcrypto3/libssl3) and the apk tooling from the runtime image. Nothing in Charon,
+# Caddy or CrowdSec calls OpenSSL at runtime: the Go binaries use crypto/tls and read the CA bundle from
+# /etc/ssl/certs/ca-certificates.crt (ca-certificates-bundle has no OpenSSL dependency). The remaining
+# consumers were apk itself and busybox ssl_client (HTTPS for the GeoLite download above, the last
+# HTTPS fetch in this stage), so this step must stay after every apk or HTTPS use. apk is removed by
+# design: a running container cannot install packages, so build a child image to add any.
+# The assertion fails the build if any libssl/libcrypto file survives in the image.
+RUN apk del --no-cache ssl_client apk-tools libapk libssl3 libcrypto3 && \
+    leftovers="$(find / -xdev \( -name 'libssl*' -o -name 'libcrypto*' \) 2>/dev/null || true)" && \
+    if [ -n "$leftovers" ]; then \
+        echo "ERROR: OpenSSL files remain in the runtime image:" >&2; \
+        echo "$leftovers" >&2; \
+        exit 1; \
+    fi && \
+    echo "Verified no libssl/libcrypto files remain in the runtime image"
 
 # Copy Caddy binary from caddy-builder (overwriting the one from base image)
 COPY --from=caddy-builder /usr/bin/caddy /usr/bin/caddy
