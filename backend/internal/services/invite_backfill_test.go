@@ -185,9 +185,9 @@ func openFileInviteDB(t *testing.T) (db *gorm.DB, dbPath string) {
 // databaseBytes returns the main database file and its WAL file concatenated. A missing WAL file contributes nothing.
 func databaseBytes(t *testing.T, dbPath string) []byte {
 	t.Helper()
-	main, err := os.ReadFile(dbPath)
+	main, err := os.ReadFile(filepath.Clean(dbPath))
 	require.NoError(t, err)
-	wal, err := os.ReadFile(dbPath + "-wal")
+	wal, err := os.ReadFile(filepath.Clean(dbPath + "-wal"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		require.NoError(t, err)
 	}
