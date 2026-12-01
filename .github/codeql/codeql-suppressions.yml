@@ -28,7 +28,7 @@ suppressions:
     path: backend/internal/api/handlers/auth_handler.go
     line_range:
       start: 167
-      end: 185
+      end: 195
     reason: >
       Secure is false only when isLocalRequest(c) AND scheme != "https"
       (loopback/RFC1918/IPv6-ULA/Tailscale-CGNAT origin over plain HTTP) —
@@ -54,6 +54,8 @@ suppressions:
       Extended 2026-11-15: the forwarded host and scheme helper moved that
       logic out of auth_handler.go, so the sink moved up to ~181; the range
       follows it. Behavior unchanged.
+      Extended 2026-12-01: a setter added above the cookie helper moved the
+      sink to ~187; the range end follows it. Behavior unchanged.
     added: "2026-08-04"
     review_by: "2026-12-05"
 
