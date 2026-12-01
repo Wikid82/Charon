@@ -1085,6 +1085,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Security Status
 		securityHandler := handlers.NewSecurityHandlerWithDeps(cfg.Security, db, caddyManager, cerb).WithCrowdsecLifecycle(crowdsecHandler)
 		securityHandler.SetGeoIPService(geoipSvc)
+		securityHandler.SetPasswordAttemptGuard(authRateLimiter)
 
 		// Notification bell alerts: country lists not enforced because no GeoIP database is usable.
 		alertsSvc := alerts.NewService(securityHandler.GeoIPAlertSource(), securityHandler.GeoIPManagementAlertSource())

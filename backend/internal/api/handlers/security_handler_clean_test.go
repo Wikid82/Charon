@@ -254,6 +254,7 @@ func TestSecurityHandler_Enable_Disable_WithAdminWhitelistAndToken(t *testing.T)
 	}
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {

@@ -57,6 +57,14 @@ type SecurityHandler struct {
 	geoipStore   *services.GeoIPDatabaseStore
 	cerberus     CacheInvalidator
 	crowdsec     CrowdsecLifecycle
+	passwordGuard PasswordAttemptGuard
+	// afterBreakGlassRead runs between the stored-row read and the locked write of an enable (tests only).
+	afterBreakGlassRead func()
+}
+
+// SetPasswordAttemptGuard charges break-glass code checks to the sign-in budget.
+func (h *SecurityHandler) SetPasswordAttemptGuard(g PasswordAttemptGuard) {
+	h.passwordGuard = g
 }
 
 // WithCrowdsecLifecycle wires the CrowdSec lifecycle that the security switches drive. A typed-nil handler is not wired.
@@ -576,9 +584,34 @@ func (h *SecurityHandler) Enable(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&body)
 
+	// A break-glass code is a password check. It draws on the sign-in budget and is matched before the write lock,
+	// so the bcrypt comparison does not hold the lock; the locked check confirms the row was not replaced meanwhile.
+	var hashSeen string
+	tokenMatch := false
+	if body.Token != "" {
+		if !allowPasswordAttempt(h.passwordGuard, c) {
+			return
+		}
+		stored, readErr := h.svc.Get()
+		switch {
+		case readErr == nil:
+			hashSeen = stored.BreakGlassHash
+		case errors.Is(readErr, services.ErrSecurityConfigNotFound):
+			// No row yet: the locked check sees the same absence, or refuses if a row appeared.
+		default:
+			logger.Log().WithError(readErr).Error("Failed to read Cerberus config for enable")
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read config"})
+			return
+		}
+		tokenMatch = services.BreakGlassTokenMatches(hashSeen, body.Token)
+	}
+	if h.afterBreakGlassRead != nil {
+		h.afterBreakGlassRead()
+	}
+
 	enabled := true
 	_, snapshot, err := h.svc.ApplyUpdateFunc(auditActor(c), models.DefaultSecurityConfigName, func(stored models.SecurityConfig) (services.SecurityConfigUpdate, error) {
-		if err := services.CheckCerberusEnable(stored, adminIP, body.Token); err != nil {
+		if err := services.CheckCerberusEnableVerified(stored, adminIP, body.Token, tokenMatch, hashSeen); err != nil {
 			return services.SecurityConfigUpdate{}, err
 		}
 		return services.SecurityConfigUpdate{Enabled: &enabled}, nil
@@ -589,6 +622,9 @@ func (h *SecurityHandler) Enable(c *gin.Context) {
 		return
 	case errors.Is(err, services.ErrBreakGlassInvalid):
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "break glass token invalid"})
+		return
+	case errors.Is(err, services.ErrSecurityConfigChanged):
+		c.JSON(http.StatusConflict, gin.H{"error": "security configuration changed; retry", "error_code": "security_config_changed"})
 		return
 	case errors.Is(err, services.ErrAdminIPNotAllowed):
 		c.JSON(http.StatusForbidden, gin.H{"error": "admin IP not present in admin_whitelist"})
@@ -629,6 +665,9 @@ func (h *SecurityHandler) Disable(c *gin.Context) {
 	}
 	if body.Token == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "break glass token required to disable Cerberus from non-localhost"})
+		return
+	}
+	if !allowPasswordAttempt(h.passwordGuard, c) {
 		return
 	}
 	ok, err := h.svc.VerifyBreakGlassToken(cfg.Name, body.Token)

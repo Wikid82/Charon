@@ -562,6 +562,7 @@ func TestSecurityHandler_Enable_WithValidBreakGlassToken(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.SecurityConfig{}))
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -607,6 +608,7 @@ func TestSecurityHandler_Enable_WithInvalidBreakGlassToken(t *testing.T) {
 	db.Create(&cfg)
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.POST("/security/enable", handler.Enable)
@@ -632,6 +634,7 @@ func TestSecurityHandler_Disable_FromLocalhost(t *testing.T) {
 	db.Create(&cfg)
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.POST("/security/disable", func(c *gin.Context) {
@@ -657,6 +660,7 @@ func TestSecurityHandler_Disable_FromRemoteWithToken(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.SecurityConfig{}))
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
@@ -726,6 +730,7 @@ func TestSecurityHandler_Disable_FromRemoteInvalidToken(t *testing.T) {
 	db.Create(&cfg)
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
+	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	t.Cleanup(handler.Close)
 	router := gin.New()
 	router.POST("/security/disable", func(c *gin.Context) {
