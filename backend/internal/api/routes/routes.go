@@ -523,6 +523,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
 	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
+	authHandler.SetPasswordAttemptGuard(authRateLimiter)
 
 	// Cross-origin check for cookie sessions. It trusts the configured public address (read from the database here and
 	// on every public address save, never per request), so a proxy that rewrites Host does not refuse its own page.

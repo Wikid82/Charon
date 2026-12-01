@@ -323,3 +323,28 @@ func assertRetryAfterNear(t *testing.T, w *httptest.ResponseRecorder, nominal in
 	assert.LessOrEqual(t, got, nominal)
 	assert.GreaterOrEqual(t, got, nominal-elapsed-1)
 }
+
+func TestRegister_AccountPasswordBudgetFollowsAccountAcrossAddresses(t *testing.T) {
+	app := newThrottledApp(t, withAuthBudget(2, 60))
+	_, token := app.createUser(models.RoleUser)
+	_, otherToken := app.createUser(models.RoleUser)
+	change := `{"old_password":"wrong","new_password":"new-password-123"}`
+
+	assert.Equal(t, http.StatusBadRequest, app.doFrom("198.51.100.1:4000", http.MethodPost, "/api/v1/auth/change-password", token, change, nil).Code)
+	assert.Equal(t, http.StatusBadRequest, app.doFrom("198.51.100.2:4000", http.MethodPost, "/api/v1/auth/change-password", token, change, nil).Code)
+	assertGeneric429(t, app.doFrom("198.51.100.3:4000", http.MethodPost, "/api/v1/auth/change-password", token, change, nil))
+
+	assert.Equal(t, http.StatusBadRequest, app.doFrom("198.51.100.4:4000", http.MethodPost, "/api/v1/auth/change-password", otherToken, change, nil).Code,
+		"another account from a fresh address keeps its own allowance")
+}
+
+func TestRegister_ChangePasswordChargesLoginBudgetOnce(t *testing.T) {
+	app := newThrottledApp(t, withAuthBudget(2, 60))
+	_, token := app.createUser(models.RoleUser)
+	change := `{"old_password":"wrong","new_password":"new-password-123"}`
+
+	assert.Equal(t, http.StatusBadRequest, app.do(http.MethodPost, "/api/v1/auth/change-password", token, change, nil).Code)
+	assert.NotEqual(t, http.StatusTooManyRequests, app.login("nobody@example.com", "x").Code,
+		"one change-password attempt leaves one login token")
+	assertGeneric429(t, app.login("nobody@example.com", "x"))
+}

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,9 @@ const (
 	AuthRateLimitSession AuthRateLimitClass = "session"
 	// AuthRateLimitExempt routes are never throttled.
 	AuthRateLimitExempt AuthRateLimitClass = "exempt"
+	// AuthRateLimitAccount labels the per-account password budget in metrics.
+	// It is never assigned to a route; see AllowPasswordAttempt.
+	AuthRateLimitAccount AuthRateLimitClass = "account"
 )
 
 // Global cap on first-denial WARN lines, shared by all classes.
@@ -47,7 +51,7 @@ const trustedProxiesDoc = "docs/configuration/trusted-proxies.md"
 // inventory test fails until they are classified here.
 var authRouteClasses = map[string]AuthRateLimitClass{
 	"POST /api/v1/auth/login":             AuthRateLimitLogin,
-	"POST /api/v1/auth/change-password":   AuthRateLimitLogin,
+	"POST /api/v1/auth/change-password":   AuthRateLimitSession,
 	"POST /api/v1/auth/refresh":           AuthRateLimitSession,
 	"GET /api/v1/auth/status":             AuthRateLimitSession,
 	"GET /api/v1/auth/verify":             AuthRateLimitExempt,
@@ -112,9 +116,12 @@ func WithAuthRateLimitClock(now func() time.Time) AuthRateLimiterOption {
 // AuthRateLimiter is the always-on per-client throttle for sign-in and
 // password-verifying routes, plus the forwarded-header detector.
 type AuthRateLimiter struct {
-	cfg      config.AuthRateLimitConfig
-	now      func() time.Time
-	login    *ratelimit.KeyedLimiter
+	cfg   config.AuthRateLimitConfig
+	now   func() time.Time
+	login *ratelimit.KeyedLimiter
+	// account holds one budget per signed-in user for password re-checks; it
+	// applies on top of the per-address login budget.
+	account  *ratelimit.KeyedLimiter
 	session  *ratelimit.KeyedLimiter
 	trusted  security.TrustedProxyMatcher
 	warn     *ratelimit.WarnBudget
@@ -136,6 +143,9 @@ func NewAuthRateLimiter(cfg config.AuthRateLimitConfig, trustedProxies []string,
 	}
 	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now); err != nil {
 		return nil, fmt.Errorf("create session throttle: %w", err)
+	}
+	if a.account, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now); err != nil {
+		return nil, fmt.Errorf("create account throttle: %w", err)
 	}
 	a.warn = ratelimit.NewWarnBudget(authThrottleWarnBurst, authThrottleWarnInterval, a.now)
 	a.detector = newForwardedHeaderDetector(a.now)
@@ -173,10 +183,42 @@ func (a *AuthRateLimiter) Limit(class AuthRateLimitClass) gin.HandlerFunc {
 }
 
 // AllowPasswordAttempt charges one password verification outside the /auth
-// group against the caller's login budget. It returns false after writing the
+// group. The caller's address draws on the login budget; when the caller is
+// signed in, the account draws on its own budget as well, so the allowance
+// follows the account across addresses. It returns false after writing the
 // standard 429 response.
 func (a *AuthRateLimiter) AllowPasswordAttempt(c *gin.Context) bool {
-	return a.admit(c, AuthRateLimitLogin)
+	a.detector.observe(c, a.trusted)
+	if a.skip(c) {
+		return true
+	}
+	if !a.allow(c, AuthRateLimitLogin) {
+		return false
+	}
+	if id, ok := CallerID(c); ok && id > 0 {
+		return a.allowAccount(c, id)
+	}
+	return true
+}
+
+// allowAccount consumes one token from the signed-in account's password budget,
+// or rejects with 429. A token already taken from the address budget is kept.
+func (a *AuthRateLimiter) allowAccount(c *gin.Context, userID uint) bool {
+	key := "user:" + strconv.FormatUint(uint64(userID), 10)
+	decision := a.account.Allow(key)
+	if decision.Allowed {
+		return true
+	}
+
+	metrics.IncAuthRateLimited(string(AuthRateLimitAccount))
+	entry := GetRequestLogger(c).WithFields(map[string]any{
+		"class":   string(AuthRateLimitAccount),
+		"user_id": userID,
+		"route":   util.SanitizeForLog(c.FullPath()),
+	})
+	a.warn.LogDenial(entry, decision, "Password checks for one account were limited")
+	ratelimit.Reject(c, decision)
+	return false
 }
 
 // admit runs the detector, honours the disabled switch and the emergency
