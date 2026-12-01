@@ -735,7 +735,7 @@ jobs:
             printf "Changed files (HEAD~10 fallback):\n%s\n" "$CHANGED"
           fi
 
-          if echo "$CHANGED" | grep -q '^frontend/'; then
+          if grep -q '^frontend/' <<<"$CHANGED"; then
             echo "frontend_changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "frontend_changed=false" >> "$GITHUB_OUTPUT"

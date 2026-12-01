@@ -138,7 +138,7 @@ verify_waf_config() {
             continue
         fi
 
-        if echo "$caddy_config" | grep -q '"handler":"waf"'; then
+        if grep -q '"handler":"waf"' <<<"$caddy_config"; then
             log_info "  ✓ WAF handler found in Caddy config"
             return 0
         else
@@ -572,14 +572,14 @@ log_test "TC-9: Verify Caddy Config has WAF Handler"
 # Note: the Caddy admin API requires a trailing slash
 CADDY_CONFIG=$(docker exec "${CONTAINER_NAME}" /app/charon caddy-admin get /config/ 2>/dev/null || echo "")
 
-if echo "$CADDY_CONFIG" | grep -q '"handler":"waf"'; then
+if grep -q '"handler":"waf"' <<<"$CADDY_CONFIG"; then
     log_info "  ✓ WAF handler found in Caddy config"
     PASSED=$((PASSED + 1))
 else
     fail_test "WAF handler NOT found in Caddy config"
 fi
 
-if echo "$CADDY_CONFIG" | grep -q 'SecRuleEngine'; then
+if grep -q 'SecRuleEngine' <<<"$CADDY_CONFIG"; then
     log_info "  ✓ SecRuleEngine directive found"
     PASSED=$((PASSED + 1))
 else

@@ -101,7 +101,7 @@ has_suppression_comment() {
     # Check for // gorm-scanner:ignore comment on the line or the line before
     local start_line=$((line_num > 1 ? line_num - 1 : line_num))
 
-    if sed -n "${start_line},${line_num}p" "$file" 2>/dev/null | grep -q '//.*gorm-scanner:ignore'; then
+    if grep -q '//.*gorm-scanner:ignore' <<<"$(sed -n "${start_line},${line_num}p" "$file" 2>/dev/null)"; then
         log_debug "Suppression comment found at $file:$line_num"
         : $((SUPPRESSED_COUNT++))
         return 0

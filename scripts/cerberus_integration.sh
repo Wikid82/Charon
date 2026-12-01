@@ -360,7 +360,7 @@ log_test "TC-1: Verify All Features Enabled"
 STATUS_RESP=$(curl -s -b "${TMP_COOKIE}" "http://localhost:${API_PORT}/api/v1/security/status")
 
 # Check Cerberus enabled (nested: "cerberus":{"enabled":true})
-if echo "$STATUS_RESP" | grep -qE '"cerberus":\s*\{[^}]*"enabled":\s*true'; then
+if grep -qE '"cerberus":\s*\{[^}]*"enabled":\s*true' <<<"$STATUS_RESP"; then
     log_info "  ✓ Cerberus enabled"
     PASSED=$((PASSED + 1))
 else
@@ -368,7 +368,7 @@ else
 fi
 
 # Check WAF mode (nested: "waf":{"mode":"block",...})
-if echo "$STATUS_RESP" | grep -qE '"waf":\s*\{[^}]*"mode":\s*"block"'; then
+if grep -qE '"waf":\s*\{[^}]*"mode":\s*"block"' <<<"$STATUS_RESP"; then
     log_info "  ✓ WAF mode is 'block'"
     PASSED=$((PASSED + 1))
 else
@@ -376,7 +376,7 @@ else
 fi
 
 # Check rate limit enabled (nested: "rate_limit":{"enabled":true,...})
-if echo "$STATUS_RESP" | grep -qE '"rate_limit":\s*\{[^}]*"enabled":\s*true'; then
+if grep -qE '"rate_limit":\s*\{[^}]*"enabled":\s*true' <<<"$STATUS_RESP"; then
     log_info "  ✓ Rate limit enabled"
     PASSED=$((PASSED + 1))
 else
@@ -603,7 +603,7 @@ log_info "  Sending 10 legitimate requests..."
 FLOW_SUCCESS=0
 for i in $(seq 1 10); do
     BODY=$(curl -s -H "Host: ${TEST_DOMAIN}" "http://localhost:${HTTP_PORT}/get?test=$i")
-    if echo "$BODY" | grep -q "args\|headers\|origin\|url"; then
+    if grep -q "args\|headers\|origin\|url" <<<"$BODY"; then
         FLOW_SUCCESS=$((FLOW_SUCCESS + 1))
         echo "    Request $i: ✓ Success (reached upstream)"
     else

@@ -1111,12 +1111,18 @@ RUN setcap 'cap_net_bind_service=+ep' /usr/bin/caddy
 # exposes the four custom plugins the recipe adds — a wrong-arch or stale-recipe
 # image fails here immediately. The authoritative embed-version checks remain in
 # caddy-inline (run by toolchain-image.yml) and docker-build.yml's post-build step.
+# The list goes to a temp file, not a pipe: under pipefail, `printf | grep -q` can
+# report a present module as missing (grep exits early, printf gets SIGPIPE).
 RUN set -e; \
-    mods="$(/usr/bin/caddy list-modules 2>/dev/null)"; \
+    mods_file="$(mktemp)"; \
+    if ! /usr/bin/caddy list-modules >"$mods_file" 2>&1; then \
+        echo "ERROR: 'caddy list-modules' failed"; cat "$mods_file"; rm -f "$mods_file"; exit 1; \
+    fi; \
     for m in http.handlers.rate_limit http.handlers.crowdsec http.handlers.geoip2 http.handlers.waf; do \
-        printf '%s\n' "$mods" | grep -qx "$m" \
-            || { echo "ERROR: toolchain caddy binary missing expected module: $m"; printf '%s\n' "$mods"; exit 1; }; \
+        grep -qxF "$m" "$mods_file" \
+            || { echo "ERROR: toolchain caddy binary missing expected module: $m"; cat "$mods_file"; rm -f "$mods_file"; exit 1; }; \
     done; \
+    rm -f "$mods_file"; \
     echo "Verified toolchain caddy binary exposes rate_limit / crowdsec / geoip2 / waf(coraza)"
 
 # Copy CrowdSec binaries from the crowdsec-builder stage (built with Go 1.26.3+)

@@ -71,7 +71,7 @@ for pair in "caddy-inline:$caddy_stage" "crowdsec-inline:$crowdsec_stage"; do
   name="${pair%%:*}"
   body="${pair#*:}"
   if [[ "$(printf '%s\n' "$body" | wc -l)" -lt 20 ]] \
-     || ! printf '%s\n' "$body" | grep -Eq 'go build|xx-go build'; then
+     || ! grep -Eq 'go build|xx-go build' <<<"$body"; then
     echo "toolchain-key: stage '$name' extraction looks wrong (too short or no build step)" >&2
     exit 3
   fi

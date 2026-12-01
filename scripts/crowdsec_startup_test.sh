@@ -226,7 +226,7 @@ if [ "$PARSERS_OUTPUT" = "CSCLI_NOT_AVAILABLE" ]; then
     log_warn "  cscli command not available - cannot check parsers"
     # Not a failure - cscli may not be in the image
     pass_test
-elif echo "$PARSERS_OUTPUT" | grep -q "PARSERS"; then
+elif grep -q "PARSERS" <<<"$PARSERS_OUTPUT"; then
     # cscli output includes "PARSERS" header
     PARSER_COUNT=$(echo "$PARSERS_OUTPUT" | grep -c "✔" || echo "0")
     if [ "$PARSER_COUNT" -ge 1 ]; then
@@ -253,7 +253,7 @@ SCENARIOS_OUTPUT=$(docker exec ${CONTAINER_NAME} cscli scenarios list 2>&1 || ec
 if [ "$SCENARIOS_OUTPUT" = "CSCLI_NOT_AVAILABLE" ]; then
     log_warn "  cscli command not available - cannot check scenarios"
     pass_test
-elif echo "$SCENARIOS_OUTPUT" | grep -q "SCENARIOS"; then
+elif grep -q "SCENARIOS" <<<"$SCENARIOS_OUTPUT"; then
     SCENARIO_COUNT=$(echo "$SCENARIOS_OUTPUT" | grep -c "✔" || echo "0")
     if [ "$SCENARIO_COUNT" -ge 1 ]; then
         log_info "  Found $SCENARIO_COUNT installed scenario(s)"

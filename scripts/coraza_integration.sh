@@ -107,11 +107,11 @@ verify_waf_config() {
         fi
 
         # Check for WAF handler
-        if echo "$caddy_config" | grep -q '"handler":"waf"'; then
+        if grep -q '"handler":"waf"' <<<"$caddy_config"; then
             echo "  ✓ WAF handler found in Caddy config"
 
             # Also verify the directives include our ruleset
-            if echo "$caddy_config" | grep -q "$expected_ruleset"; then
+            if grep -q "$expected_ruleset" <<<"$caddy_config"; then
                 echo "  ✓ Ruleset '${expected_ruleset}' found in directives"
                 return 0
             else

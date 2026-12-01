@@ -327,8 +327,8 @@ jobs:
             | jq -r '.manifests[]?.platform | select(.) | "\(.os)/\(.architecture)"' | sort -u)"
           echo "Published platforms:"
           echo "$PLATFORMS"
-          echo "$PLATFORMS" | grep -qx 'linux/amd64' || { echo "::error::missing linux/amd64 child"; exit 1; }
-          echo "$PLATFORMS" | grep -qx 'linux/arm64' || { echo "::error::missing linux/arm64 child"; exit 1; }
+          grep -qx 'linux/amd64' <<<"$PLATFORMS" || { echo "::error::missing linux/amd64 child"; exit 1; }
+          grep -qx 'linux/arm64' <<<"$PLATFORMS" || { echo "::error::missing linux/arm64 child"; exit 1; }
 
       - name: Summary
         if: always()
