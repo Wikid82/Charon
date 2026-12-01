@@ -455,6 +455,28 @@ If you encounter critical issues after migration, you can temporarily roll back 
 
 ---
 
+## Upgrade Note: HTTPS Connections to Your Apps
+
+### What Happens During the Upgrade
+
+The first time this version starts, Charon sets the connection type of every proxy host and custom location to **HTTP**, if it was set to HTTPS. This happens once. Charon records that the step is done, so it does not repeat on later starts. A backup from an older version gets the same one-time step when you restore it.
+
+Apps that talk plain HTTP are not affected. If any settings were changed, Charon writes one line to its log with the number of hosts and locations it changed.
+
+### What You Need to Do
+
+If one of your apps really does serve HTTPS:
+
+1. Click **Proxy Hosts** in the sidebar and click the host's edit button.
+2. Set **Scheme** to **HTTPS**.
+3. Click **Save**, then open the site in your browser to check it.
+
+If the app uses a self-signed certificate, the check will fail. Use **HTTP** for that host. See the note on certificates in [Getting Started](getting-started.md).
+
+Custom locations are reset in the same way. Charon's screens do not edit custom locations, so set those with the [API](api.md) (a way for other programs to control Charon).
+
+---
+
 ## Support
 
 **Need help?**
