@@ -3,7 +3,7 @@ module github.com/Wikid82/charon/backend
 go 1.27.4
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/Wikid82/Hermes v0.3.11
 	github.com/coder/websocket v1.8.15
 	github.com/distribution/reference v0.6.0
