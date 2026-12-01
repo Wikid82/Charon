@@ -129,20 +129,12 @@ jobs:
           fetch-depth: 0
       # Fail-fast freshness gate for the prebuilt toolchain pin. Runs before any
       # build job so a stale Dockerfile TAG/DIGEST fails in seconds instead of
-      # after the per-arch builds have finished. Same script and same pinned
-      # regctl as the quality-checks.yml `verify-toolchain-pin` required check.
-      - name: Install regctl
-        uses: iarekylew00t/regctl-installer@fc03facb7a858d44637c8823b7f0db3c26b0658e # v4.0.17
+      # after the per-arch builds have finished. Same shared action as the
+      # quality-checks.yml `verify-toolchain-pin` required check.
+      - name: Verify toolchain pin
+        uses: ./.github/actions/verify-toolchain-pin
         with:
-          # Explicit release (not the action's `latest` default), matching quality-checks.yml.
-          regctl-release: v0.11.6
-      - name: Verify pinned toolchain image matches the recipe
-        env:
-          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: bash scripts/verify-toolchain-pin.sh
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Normalize image name
         run: |
           IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')

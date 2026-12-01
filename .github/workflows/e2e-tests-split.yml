@@ -195,24 +195,14 @@ jobs:
       # Go/Node setup, npm install, and Docker build so a stale Dockerfile
       # TAG/DIGEST (which forces a toolchain rebuild + re-pin) fails in seconds
       # instead of after the image build and the whole E2E matrix. Same script and
-      # same pinned regctl as docker-build.yml and the quality-checks.yml
+      # shared action as docker-build.yml and the quality-checks.yml
       # `verify-toolchain-pin` required check. Skipped when a prebuilt image_ref
       # is passed in (docker-build.yml already ran this gate for that image).
-      - name: Install regctl
+      - name: Verify toolchain pin
         if: steps.resolve-image.outputs.image_source == 'build'
-        uses: iarekylew00t/regctl-installer@fc03facb7a858d44637c8823b7f0db3c26b0658e # v4.0.17
+        uses: ./.github/actions/verify-toolchain-pin
         with:
-          # Explicit release (not the action's `latest` default), matching quality-checks.yml.
-          regctl-release: v0.11.6
-
-      - name: Verify pinned toolchain image matches the recipe
-        if: steps.resolve-image.outputs.image_source == 'build'
-        env:
-          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: bash scripts/verify-toolchain-pin.sh
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Dev/test-only "What's New" changelog fixture injection. Mirrors the
       # local docker-rebuild-e2e workflow (see

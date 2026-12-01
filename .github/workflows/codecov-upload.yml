@@ -39,6 +39,34 @@ permissions:
   pull-requests: write
 
 jobs:
+  # Setup gate: fail fast on a stale prebuilt-toolchain pin before the sharded
+  # suites start. A stale pin means the toolchain workflow will push a re-pin
+  # commit that re-runs this workflow anyway, so the shards would be wasted.
+  # Same shared action as quality-checks.yml's required `verify-toolchain-pin`.
+  verify-toolchain-pin:
+    name: Toolchain pin freshness
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Verify toolchain pin
+        uses: ./.github/actions/verify-toolchain-pin
+        with:
+          ghcr-token: ${{ secrets.GITHUB_TOKEN }}
+
   # The Go suite runs as parallel shards (scripts/ci/shard-go-packages.sh). Each
   # shard uploads its coverage profile; `backend-codecov` merges them, enforces
   # the coverage gate once, and stages the merged profile for upload-codecov.
@@ -46,6 +74,7 @@ jobs:
     name: Backend Codecov Shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: [verify-toolchain-pin]
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_backend }}
     strategy:
       fail-fast: false
@@ -131,6 +160,7 @@ jobs:
     name: Frontend Codecov Shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    needs: [verify-toolchain-pin]
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_frontend }}
     strategy:
       fail-fast: false
@@ -214,6 +244,7 @@ jobs:
     name: Agent Codecov Upload
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: [verify-toolchain-pin]
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_agent }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
