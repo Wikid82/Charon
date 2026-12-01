@@ -532,7 +532,7 @@ func rotateStore(tx *gorm.DB, store EncryptedStore, state *keyState, target int)
 			counts.AlreadyCurrent++
 			if store.hasVersion() && row.Version != target {
 				if err := store.updateVersion(tx, row.ID, target); err != nil {
-					return counts, fmt.Errorf("fix key version of row %d: %w", row.ID, err)
+					return counts, fmt.Errorf("fix key version of row %v: %w", row.ID, err)
 				}
 			}
 			continue
@@ -546,15 +546,15 @@ func rotateStore(tx *gorm.DB, store EncryptedStore, state *keyState, target int)
 		}
 		newCipher, err := targetSvc.Encrypt(plaintext)
 		if err != nil {
-			return counts, fmt.Errorf("encrypt row %d: %w", row.ID, err)
+			return counts, fmt.Errorf("encrypt row %v: %w", row.ID, err)
 		}
 		// Self-check: the new ciphertext must open with the target key to the same bytes.
 		check, err := targetSvc.Decrypt(newCipher)
 		if err != nil || !bytes.Equal(check, plaintext) {
-			return counts, fmt.Errorf("self-check failed for row %d", row.ID)
+			return counts, fmt.Errorf("self-check failed for row %v", row.ID)
 		}
 		if err := store.updateRow(tx, row.ID, newCipher, target); err != nil {
-			return counts, fmt.Errorf("write row %d: %w", row.ID, err)
+			return counts, fmt.Errorf("write row %v: %w", row.ID, err)
 		}
 		counts.Rotated++
 	}
@@ -562,8 +562,8 @@ func rotateStore(tx *gorm.DB, store EncryptedStore, state *keyState, target int)
 }
 
 // logUnreadable records a row no key can open. Only the store and row id are logged.
-func logUnreadable(store string, id uint) {
-	logger.Log().WithFields(map[string]any{"store": store, "row_id": id}).
+func logUnreadable(store string, id any) {
+	logger.Log().WithFields(map[string]any{"store": store, "row_id": fmt.Sprint(id)}).
 		Warn("Stored secret could not be opened with any configured encryption key")
 }
 
@@ -587,7 +587,7 @@ func (rs *RotationService) scanUsage(ctx context.Context) (*usageReport, error) 
 			_, opened, openErr := state.open(row.Cipher, row.Version)
 			if openErr != nil {
 				usage.Unreadable++
-				report.unreadable = append(report.unreadable, store.Name+"#"+strconv.FormatUint(uint64(row.ID), 10))
+				report.unreadable = append(report.unreadable, store.Name+"#"+fmt.Sprint(row.ID))
 				continue
 			}
 			usage.ByVersion[opened]++

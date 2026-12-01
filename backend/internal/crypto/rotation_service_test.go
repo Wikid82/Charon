@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -152,7 +153,7 @@ func (f *rotationFixture) snapshot() map[string]string {
 		rows, err := s.loadRows(f.db)
 		require.NoError(f.t, err)
 		for _, r := range rows {
-			out[s.Name+"/"+strconv.FormatUint(uint64(r.ID), 10)] = r.Cipher + "|" + strconv.Itoa(r.Version)
+			out[s.Name+"/"+fmt.Sprint(r.ID)] = r.Cipher + "|" + strconv.Itoa(r.Version)
 		}
 	}
 	return out
@@ -670,4 +671,77 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	logger.Init(true, &buf)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 	return &buf
+}
+
+// withTextIDStore adds a test-only store whose rows are keyed by UUID text, the shape the
+// notification and Web Push tables use. It is removed from the registry when the test ends.
+func withTextIDStore(t *testing.T, db *gorm.DB) EncryptedStore {
+	t.Helper()
+	require.NoError(t, db.Exec("CREATE TABLE text_secrets (id TEXT PRIMARY KEY, secret_enc TEXT, key_version INTEGER)").Error)
+	store := EncryptedStore{
+		Name:           "text_secrets",
+		Table:          "text_secrets",
+		CipherColumn:   "secret_enc",
+		VersionColumn:  "key_version",
+		SecretOptional: true,
+	}
+	previous := EncryptedStores
+	EncryptedStores = append(append([]EncryptedStore{}, previous...), store)
+	t.Cleanup(func() { EncryptedStores = previous })
+	return store
+}
+
+func TestLoadRows_TextIDsAreReadAsStrings(t *testing.T) {
+	f := newRotationFixture(t)
+	store := withTextIDStore(t, f.db)
+	id := uuid.NewString()
+	require.NoError(t, f.db.Exec("INSERT INTO text_secrets (id, secret_enc, key_version) VALUES (?, ?, ?)", id, "ct", 1).Error)
+
+	rows, err := store.loadRows(f.db)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, id, rows[0].ID)
+}
+
+func TestRotateAll_TextIDRowsRotateAndUnreadableIDsAreNamed(t *testing.T) {
+	buf := captureLogs(t)
+	f := newRotationFixture(t)
+	withTextIDStore(t, f.db)
+	current, next := key(t), key(t)
+	rs := f.newService(config.EncryptionKeys{Current: current, Next: next})
+	nextSvc := service(t, next)
+
+	oldRow, unreadableRow, currentRow := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	oldCipher := seal(t, service(t, current), "old")
+	require.NoError(t, f.db.Exec("INSERT INTO text_secrets (id, secret_enc, key_version) VALUES (?, ?, ?)", oldRow, oldCipher, 1).Error)
+	require.NoError(t, f.db.Exec("INSERT INTO text_secrets (id, secret_enc, key_version) VALUES (?, ?, ?)", unreadableRow, seal(t, service(t, key(t)), "lost"), 1).Error)
+	require.NoError(t, f.db.Exec("INSERT INTO text_secrets (id, secret_enc, key_version) VALUES (?, ?, ?)", currentRow, seal(t, nextSvc, "new"), 0).Error)
+
+	result, err := rs.RotateAll(context.Background())
+	require.NoError(t, err)
+	var counts StoreRotation
+	for _, s := range result.Stores {
+		if s.Store == "text_secrets" {
+			counts = s
+		}
+	}
+	assert.Equal(t, 3, counts.Total)
+	assert.Equal(t, 1, counts.Rotated)
+	assert.Equal(t, 1, counts.AlreadyCurrent)
+	assert.Equal(t, 1, counts.Unreadable)
+
+	var tag int
+	require.NoError(t, f.db.Raw("SELECT key_version FROM text_secrets WHERE id = ?", currentRow).Scan(&tag).Error)
+	assert.Equal(t, result.TargetVersion, tag, "a current row with a wrong tag is re-tagged by its text id")
+
+	var rotated string
+	require.NoError(t, f.db.Raw("SELECT secret_enc FROM text_secrets WHERE id = ?", oldRow).Scan(&rotated).Error)
+	plain, err := nextSvc.Decrypt(rotated)
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(plain))
+
+	report, err := rs.scanUsage(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"text_secrets#" + unreadableRow}, report.unreadable)
+	assert.Contains(t, buf.String(), unreadableRow, "the unreadable row is named by its id")
 }
