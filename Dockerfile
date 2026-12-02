@@ -59,7 +59,7 @@ ARG MUSL_VERSION=1.2.6-r3
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
-ARG CROWDSEC_VERSION=1.8.3-rc1
+ARG CROWDSEC_VERSION=1.8.3-rc2
 
 # ---- Shared Go Security Patches ----
 # renovate: datasource=github-tags depName=expr-lang/expr extractVersion=^v(?<version>.+)$
