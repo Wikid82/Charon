@@ -10,6 +10,7 @@ import (
 	neturl "net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -26,6 +27,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// notificationSendTimeout bounds one send: one provider, or one Web Push subscription.
+// It is a variable only so tests can shorten it.
+var notificationSendTimeout = 60 * time.Second
+
+// webPushFanOutTimeout bounds one Web Push provider's sends to all of its subscriptions.
+// It is a variable only so tests can shorten it.
+var webPushFanOutTimeout = 3 * time.Minute
+
 type NotificationService struct {
 	DB                 *gorm.DB
 	notifyWrapper      *transport.Wrapper
@@ -35,10 +44,21 @@ type NotificationService struct {
 	validateSlackURL   func(string) error
 	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
 	secrets crypto.VersionedCipher
+	// lifetime is the application context. When it ends, every send in flight stops. Nil means
+	// sends stop only at their own time limit.
+	lifetime context.Context
 }
 
 // NotificationServiceOption configures a NotificationService at construction time.
 type NotificationServiceOption func(*NotificationService)
+
+// WithLifetime sets the context whose end stops every send in flight (Charon shutting down).
+// Sends started by SendExternal do not stop when the request that started them ends.
+func WithLifetime(ctx context.Context) NotificationServiceOption {
+	return func(s *NotificationService) {
+		s.lifetime = ctx
+	}
+}
 
 // WithSecretCipher sets the cipher used for stored notification credentials. Without it
 // credentials are kept as entered.
@@ -229,6 +249,32 @@ func (s *NotificationService) MarkAllAsRead() error {
 
 // External Notifications (Custom Webhooks)
 
+// detachedSendBase returns the base context for the sends one SendExternal call starts. It keeps the
+// values of ctx but not its cancellation, and it ends when the service lifetime ends. release must be
+// called once those sends have finished; it drops the lifetime registration and cancels the base.
+func (s *NotificationService) detachedSendBase(ctx context.Context) (base context.Context, release func()) {
+	base, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	var stop func() bool
+	if s.lifetime != nil {
+		stop = context.AfterFunc(s.lifetime, cancel)
+	}
+	return base, func() {
+		if stop != nil {
+			stop()
+		}
+		cancel()
+	}
+}
+
+// sendContext returns the context for one send. It keeps the values and cancellation of base and ends
+// after notificationSendTimeout.
+func sendContext(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, notificationSendTimeout)
+}
+
+// SendExternal sends a notification to every enabled provider that subscribes to eventType. Sends run in
+// the background. Each one finishes, reaches its time limit, or stops when Charon shuts down; ending ctx
+// does not stop them.
 func (s *NotificationService) SendExternal(ctx context.Context, eventType, title, message string, data map[string]any) {
 	var providers []models.NotificationProvider
 	if err := s.DB.Where("enabled = ?", true).Find(&providers).Error; err != nil {
@@ -244,6 +290,23 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 	data["Message"] = message
 	data["Time"] = time.Now().Format(time.RFC3339)
 	data["EventType"] = eventType
+
+	base, release := s.detachedSendBase(ctx)
+	var sends sync.WaitGroup
+	// Release the base once every send started below has finished. Runs even when no send was started.
+	defer func() {
+		go func() {
+			sends.Wait()
+			release()
+		}()
+	}()
+	goSend := func(send func()) {
+		sends.Add(1)
+		go func() {
+			defer sends.Done()
+			send()
+		}()
+	}
 
 	for _, provider := range providers {
 		// Filter based on preferences
@@ -284,20 +347,20 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(provider.Type)) == "email" {
-			go s.dispatchEmailViaNotify(ctx, provider, eventType, title, message)
+			goSend(func() { s.dispatchEmailViaNotify(base, provider, eventType, title, message) })
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(provider.Type)) == "webpush" {
-			go s.dispatchWebPushViaNotify(ctx, provider, eventType, title, message, data)
+			goSend(func() { s.dispatchWebPushViaNotify(base, provider, eventType, title, message, data) })
 			continue
 		}
-		go func(p models.NotificationProvider) {
-			if !supportsJSONTemplates(p.Type) {
-				logger.Log().WithField("provider", util.SanitizeForLog(p.Name)).WithField("type", p.Type).Warn("Provider type is not supported by notify-only runtime")
+		goSend(func() {
+			if !supportsJSONTemplates(provider.Type) {
+				logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).WithField("type", provider.Type).Warn("Provider type is not supported by notify-only runtime")
 				return
 			}
-			s.dispatchViaNotify(ctx, p, eventType, title, message, data)
-		}(provider)
+			s.dispatchViaNotify(base, provider, eventType, title, message, data)
+		})
 	}
 }
 
@@ -349,7 +412,9 @@ func (s *NotificationService) dispatchViaNotify(ctx context.Context, p models.No
 		Data:      notifyMessageDataFromLegacyFlatMap(data),
 	}
 
-	if err := sender.Send(ctx, msg); err != nil {
+	sendCtx, cancel := sendContext(ctx)
+	defer cancel()
+	if err := sender.Send(sendCtx, msg); err != nil {
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(p.Name)).Error("Failed to send notification via notify module")
 	}
 }
@@ -384,10 +449,10 @@ func (s *NotificationService) dispatchEmailViaNotify(ctx context.Context, p mode
 		EventType: eventType,
 	}
 
-	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	sendCtx, cancel := sendContext(ctx)
 	defer cancel()
 
-	if err := client.Send(timeoutCtx, msg); err != nil {
+	if err := client.Send(sendCtx, msg); err != nil {
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(p.Name)).Error("Failed to send email notification")
 	}
 }

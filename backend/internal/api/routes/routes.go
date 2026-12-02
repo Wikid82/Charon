@@ -494,7 +494,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	wsStatusHandler := handlers.NewWebSocketStatusHandler(wsTracker)
 
 	// Notification Service (needed for multiple handlers)
-	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets))
+	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets), services.WithLifetime(ctx))
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
