@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -49,20 +50,21 @@ type switchWriter struct {
 	cerberus CacheInvalidator
 }
 
-// write stores the switch and applies the proxy. It returns the stored setting. A storage failure is returned as it
-// is. A refused apply restores the pre-image and returns errSwitchApplyFailed.
+// write stores the switch and applies the proxy. It returns the setting as stored, read in the same transaction as the
+// write, so its id and updated_at are the database's. A storage failure is returned as it is. A refused apply restores
+// the pre-image and returns errSwitchApplyFailed.
 func (w switchWriter) write(ctx context.Context, key string, on bool, actor string) (models.Setting, error) {
-	if err := w.writeBatch(ctx, actor, key, on, nil, nil); err != nil {
+	var stored models.Setting
+	readStored := func(tx *gorm.DB) error {
+		if err := tx.Where("key = ?", key).First(&stored).Error; err != nil {
+			return fmt.Errorf("read stored %s: %w", key, err)
+		}
+		return nil
+	}
+	if err := w.writeBatch(ctx, actor, key, on, nil, readStored); err != nil {
 		return models.Setting{}, err
 	}
-	stored, category := "false", "security"
-	if on {
-		stored = "true"
-	}
-	if key == models.CerberusFeatureSettingKey {
-		category = "feature"
-	}
-	return models.Setting{Key: key, Value: stored, Category: category, Type: "bool"}, nil
+	return stored, nil
 }
 
 // writeBatch stores the switch together with the extra writes, in one write-locked transaction, and then applies the

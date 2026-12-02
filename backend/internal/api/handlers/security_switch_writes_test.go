@@ -256,3 +256,37 @@ func TestFeatureFlagsCerberus_FailedFlagWriteStoresNothing(t *testing.T) {
 	requireCerberusKeysAbsent(t, db)
 	assert.Equal(t, 0, applier.count())
 }
+
+// A switch write answers the setting as it is stored: the row's id and updated_at come from the database, not from the
+// value the handler built.
+func TestSwitchWriterAnswersStoredRow(t *testing.T) {
+	_, db := setupToggleTest(t)
+	w := switchWriter{db: db}
+
+	got, err := w.write(context.Background(), models.SecurityWAFEnabledSettingKey, true, "tester")
+
+	require.NoError(t, err)
+	var stored models.Setting
+	require.NoError(t, db.Where("key = ?", models.SecurityWAFEnabledSettingKey).First(&stored).Error)
+	assert.Equal(t, stored.ID, got.ID)
+	assert.Equal(t, stored.UpdatedAt, got.UpdatedAt)
+	assert.False(t, got.UpdatedAt.IsZero())
+	assert.Equal(t, "true", got.Value)
+	assert.Equal(t, "security", got.Category)
+}
+
+// The Cerberus switch is answered from its feature row, which carries the feature category.
+func TestSwitchWriterAnswersStoredCerberusRow(t *testing.T) {
+	_, db := setupToggleTest(t)
+	w := switchWriter{db: db}
+
+	got, err := w.write(context.Background(), models.CerberusFeatureSettingKey, false, "tester")
+
+	require.NoError(t, err)
+	var stored models.Setting
+	require.NoError(t, db.Where("key = ?", models.CerberusFeatureSettingKey).First(&stored).Error)
+	assert.Equal(t, stored.ID, got.ID)
+	assert.Equal(t, stored.UpdatedAt, got.UpdatedAt)
+	assert.Equal(t, "feature", got.Category)
+	assert.Equal(t, "false", got.Value)
+}
