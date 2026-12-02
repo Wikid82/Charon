@@ -53,6 +53,16 @@ Before proposing ANY code change or fix, build a mental map of the feature:
 - Do not assume the error log is the *cause*; it is often just the *victim* of an upstream failure.
 - If you find an error, search for "upstream callers" to see *why* that data was bad in the first place.
 
+## 🧹 Vulnerability Suppression Hygiene (MANDATORY)
+
+`SECURITY.md` ("Known Vulnerabilities"), `.trivyignore`, `.grype.yaml`, and the `audit-ci.json` allowlists (root + `frontend/`) are a **live list of open risks**, not a history log. Whenever you add, extend, or touch a suppression entry in any of them, run this audit in the same change:
+
+1. Re-scan with suppressions disabled (e.g. `grype <image> -c <empty-config>` with `ignore: []`, `trivy image` without `--ignorefile`, `npm audit`) and compare against every existing entry.
+2. **Delete** every entry whose finding no longer appears (patched, pinned, or dropped dependency) and every entry past its `expiry`/`exp` date. Expired but still-present findings must be re-verified and re-dated with a fresh review note, never silently left lapsed.
+3. Remove entries from all four places together (`SECURITY.md`, `.trivyignore`, `.grype.yaml`, `audit-ci.json`). Keep duplicate-root-cause/alias IDs (CVE + GHSA) in sync.
+4. **Do not keep patched vulnerabilities in `SECURITY.md`** (no "Resolved"/"Patched" sections). Fix history belongs in the changelog / release notes.
+5. Keep each `SECURITY.md` entry short: ID, severity, status, one-paragraph what/why-unreachable, target fix, review date.
+
 ## Big Picture
 
 - Charon is a self-hosted web app for managing reverse proxy host configurations with the novice user in mind. Everything should prioritize simplicity, usability, reliability, and security, all rolled into one simple binary + static assets deployment. No external dependencies.
