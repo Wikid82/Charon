@@ -1258,15 +1258,15 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		securityHeadersHandler := handlers.NewSecurityHeadersHandler(db, caddyManager)
 		securityHeaders := management.Group("/security/headers")
 		securityHeaders.GET("/profiles", securityHeadersHandler.ListProfiles)
-		securityHeaders.GET("/profiles/:id", securityHeadersHandler.GetProfile)
+		securityHeaders.GET("/profiles/:uuid", securityHeadersHandler.GetProfile)
 		securityHeaders.GET("/presets", securityHeadersHandler.GetPresets)
 		securityHeaders.POST("/score", securityHeadersHandler.CalculateScore)
 		securityHeaders.POST("/csp/validate", securityHeadersHandler.ValidateCSP)
 		securityHeaders.POST("/csp/build", securityHeadersHandler.BuildCSP)
 		securityHeadersAdmin := managementAdmin.Group("/security/headers")
 		securityHeadersAdmin.POST("/profiles", securityHeadersHandler.CreateProfile)
-		securityHeadersAdmin.PUT("/profiles/:id", securityHeadersHandler.UpdateProfile)
-		securityHeadersAdmin.DELETE("/profiles/:id", securityHeadersHandler.DeleteProfile)
+		securityHeadersAdmin.PUT("/profiles/:uuid", securityHeadersHandler.UpdateProfile)
+		securityHeadersAdmin.DELETE("/profiles/:uuid", securityHeadersHandler.DeleteProfile)
 		securityHeadersAdmin.POST("/presets/apply", securityHeadersHandler.ApplyPreset)
 
 		// Certificate routes

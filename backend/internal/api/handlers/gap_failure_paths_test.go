@@ -67,7 +67,7 @@ func TestDeleteProfile_StorageFailureIsInternal(t *testing.T) {
 
 	router := gin.New()
 	registerSecurityHeadersRoutesForTest(router.Group("/"), NewSecurityHeadersHandler(db, nil))
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 

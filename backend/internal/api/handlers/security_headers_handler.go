@@ -2,12 +2,11 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
 	"github.com/Wikid82/charon/backend/internal/database"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -20,17 +19,47 @@ import (
 // SecurityHeadersHandler manages security header profiles
 type SecurityHeadersHandler struct {
 	db           *gorm.DB
-	caddyManager *caddy.Manager
+	caddyManager CaddyConfigManager
 	service      *services.SecurityHeadersService
 }
 
 // NewSecurityHeadersHandler creates a new handler
-func NewSecurityHeadersHandler(db *gorm.DB, caddyManager *caddy.Manager) *SecurityHeadersHandler {
+func NewSecurityHeadersHandler(db *gorm.DB, caddyManager CaddyConfigManager) *SecurityHeadersHandler {
 	return &SecurityHeadersHandler{
 		db:           db,
-		caddyManager: caddyManager,
+		caddyManager: nilIfTypedNil(caddyManager),
 		service:      services.NewSecurityHeadersService(db),
 	}
+}
+
+// profileByUUID returns the stored profile with the given uuid. A value that is not a uuid matches no profile.
+func (h *SecurityHeadersHandler) profileByUUID(ref string) (models.SecurityHeaderProfile, error) {
+	var profile models.SecurityHeaderProfile
+	if _, err := uuid.Parse(ref); err != nil {
+		return profile, gorm.ErrRecordNotFound
+	}
+	if err := h.db.Where("uuid = ?", ref).First(&profile).Error; err != nil {
+		return profile, fmt.Errorf("read security header profile: %w", err)
+	}
+	return profile, nil
+}
+
+// countHostsUsing returns how many proxy hosts use the profile with the given id.
+func (h *SecurityHeadersHandler) countHostsUsing(profileID uint) (int64, error) {
+	var count int64
+	if err := h.db.Model(&models.ProxyHost{}).Where("security_header_profile_id = ?", profileID).Count(&count).Error; err != nil {
+		return 0, fmt.Errorf("count proxy hosts using security header profile %d: %w", profileID, err)
+	}
+	return count, nil
+}
+
+// respondProfileLookupError answers a failed profile lookup: 404 when no profile matches, 500 otherwise.
+func respondProfileLookupError(c *gin.Context, err error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
+		return
+	}
+	c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 }
 
 // ListProfiles returns all security header profiles
@@ -44,35 +73,14 @@ func (h *SecurityHeadersHandler) ListProfiles(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"profiles": profiles})
 }
 
-// GetProfile returns a single profile by ID or UUID
-// GET /api/v1/security/headers/profiles/:id
+// GetProfile returns a single profile by its uuid
+// GET /api/v1/security/headers/profiles/:uuid
 func (h *SecurityHeadersHandler) GetProfile(c *gin.Context) {
-	idParam := c.Param("id")
-
-	var profile models.SecurityHeaderProfile
-
-	// Try to parse as uint ID first
-	if id, err := strconv.ParseUint(idParam, 10, 32); err == nil {
-		if err := h.db.First(&profile, uint(id)).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-	} else {
-		// Try UUID
-		if err := h.db.Where("uuid = ?", idParam).First(&profile).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+	profile, err := h.profileByUUID(c.Param("uuid"))
+	if err != nil {
+		respondProfileLookupError(c, err)
+		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"profile": profile})
 }
 
@@ -127,22 +135,12 @@ func (h *SecurityHeadersHandler) CreateProfile(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"profile": req})
 }
 
-// UpdateProfile updates an existing profile
-// PUT /api/v1/security/headers/profiles/:id
+// UpdateProfile updates an existing profile. A save that the proxy refuses is put back when a host uses the profile.
+// PUT /api/v1/security/headers/profiles/:uuid
 func (h *SecurityHeadersHandler) UpdateProfile(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	existing, err := h.profileByUUID(c.Param("uuid"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid ID"})
-		return
-	}
-
-	var existing models.SecurityHeaderProfile
-	if err := h.db.First(&existing, uint(id)).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondProfileLookupError(c, err)
 		return
 	}
 
@@ -168,30 +166,37 @@ func (h *SecurityHeadersHandler) UpdateProfile(c *gin.Context) {
 	scoreResult := services.CalculateSecurityScore(&updates)
 	updates.SecurityScore = scoreResult.TotalScore
 
-	if err := h.db.Save(&updates).Error; err != nil {
+	inUse, err := h.countHostsUsing(existing.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	before, written, err := services.UpdateRowAsSnapshot[models.SecurityHeaderProfile](h.db, existing.ID, func(tx *gorm.DB) error {
+		return tx.Save(&updates).Error
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"profile": updates})
+	// A profile no host uses is in no proxy configuration, so nothing is applied for it.
+	if inUse > 0 {
+		restore := func() error { return services.RestoreRowIfUnchanged(h.db, existing.ID, before, written) }
+		if applyErr := applyOrRestore(c.Request.Context(), h.caddyManager, restore); applyErr != nil {
+			respondProxyApplyFailed(c, applyErr, nil)
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"profile": written})
 }
 
 // DeleteProfile deletes a profile (not presets)
-// DELETE /api/v1/security/headers/profiles/:id
+// DELETE /api/v1/security/headers/profiles/:uuid
 func (h *SecurityHeadersHandler) DeleteProfile(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	profile, err := h.profileByUUID(c.Param("uuid"))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid ID"})
-		return
-	}
-
-	var profile models.SecurityHeaderProfile
-	if err := h.db.First(&profile, uint(id)).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "profile not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		respondProfileLookupError(c, err)
 		return
 	}
 
@@ -202,8 +207,8 @@ func (h *SecurityHeadersHandler) DeleteProfile(c *gin.Context) {
 	}
 
 	// Check if profile is in use by any proxy hosts
-	var count int64
-	if err := h.db.Model(&models.ProxyHost{}).Where("security_header_profile_id = ?", id).Count(&count).Error; err != nil {
+	count, err := h.countHostsUsing(profile.ID)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -278,11 +283,11 @@ func (h *SecurityHeadersHandler) ValidateCSP(c *gin.Context) {
 		return
 	}
 
-	errors := validateCSPString(req.CSP)
+	problems := validateCSPString(req.CSP)
 
 	c.JSON(http.StatusOK, gin.H{
-		"valid":  len(errors) == 0,
-		"errors": errors,
+		"valid":  len(problems) == 0,
+		"errors": problems,
 	})
 }
 
@@ -314,18 +319,18 @@ func (h *SecurityHeadersHandler) BuildCSP(c *gin.Context) {
 
 // validateCSPString performs basic validation on a CSP string
 func validateCSPString(csp string) []string {
-	var errors []string
+	var problems []string
 
 	if csp == "" {
-		errors = append(errors, "CSP cannot be empty")
-		return errors
+		problems = append(problems, "CSP cannot be empty")
+		return problems
 	}
 
 	// Try to parse as JSON
 	var directivesMap map[string][]string
 	if err := json.Unmarshal([]byte(csp), &directivesMap); err != nil {
-		errors = append(errors, "CSP must be valid JSON")
-		return errors
+		problems = append(problems, "CSP must be valid JSON")
+		return problems
 	}
 
 	// Validate known directives
@@ -352,7 +357,7 @@ func validateCSPString(csp string) []string {
 
 	for directive := range directivesMap {
 		if !validDirectives[directive] {
-			errors = append(errors, fmt.Sprintf("unknown CSP directive: %s", directive))
+			problems = append(problems, fmt.Sprintf("unknown CSP directive: %s", directive))
 		}
 	}
 
@@ -360,10 +365,10 @@ func validateCSPString(csp string) []string {
 	for directive, values := range directivesMap {
 		for _, value := range values {
 			if strings.Contains(value, "unsafe-inline") || strings.Contains(value, "unsafe-eval") {
-				errors = append(errors, fmt.Sprintf("'%s' contains unsafe directive in %s", value, directive))
+				problems = append(problems, fmt.Sprintf("'%s' contains unsafe directive in %s", value, directive))
 			}
 		}
 	}
 
-	return errors
+	return problems
 }
