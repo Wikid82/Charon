@@ -142,6 +142,17 @@ Create hosts but leave them disabled for review before enabling.
 | Custom certificates | Create host, flag for manual cert upload |
 | No TLS | Create HTTP-only host |
 
+### Connection Type to Your App (Upstream Scheme)
+
+Charon picks each host's connection type from the address written after `reverse_proxy`:
+
+| Your Caddyfile says | Charon sets the scheme to |
+| -------------------- | ------------------------- |
+| `reverse_proxy app:8080` | `http` (even if the site itself is served over HTTPS) |
+| `reverse_proxy https://app:8443` | `https` |
+
+If the site adds custom TLS options for the app (such as skipping the certificate check or using a custom certificate authority), Charon still imports the host as `https`. It adds a warning to the import review saying those options are not supported, and it checks the app's certificate with the default settings.
+
 ## Migration from Other Caddy Setups
 
 ### From Caddy Standalone
@@ -169,6 +180,7 @@ Some Caddyfile features require manual configuration after import:
 - Complex matcher expressions
 - Snippet references (imported inline)
 - Global options (applied separately)
+- Custom TLS options for an app, such as skipping its certificate check or a custom certificate authority (Charon checks the certificate with its default settings)
 
 ## Troubleshooting
 

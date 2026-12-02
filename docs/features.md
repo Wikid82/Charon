@@ -17,6 +17,8 @@ Say goodbye to editing configuration files and memorizing commands. Charon gives
 
 Whether you're setting up your first website or managing dozens of services, everything happens through intuitive forms and buttons. No terminal required.
 
+Each app can be reached over plain HTTP or over HTTPS. When you choose HTTPS, Charon checks the app's certificate by default. Charon has no option to skip that check, so apps with self-signed certificates should use HTTP.
+
 → [Learn More](features/web-ui.md)
 
 ---

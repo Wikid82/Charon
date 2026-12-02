@@ -1,5 +1,7 @@
 package caddy
 
+import "strings"
+
 // Config represents Caddy's top-level JSON configuration structure.
 // Reference: https://caddyserver.com/docs/json/
 type Config struct {
@@ -157,6 +159,18 @@ type Match struct {
 // Handler is the interface for all handler types.
 // Actual types will implement handler-specific fields.
 type Handler map[string]any
+
+// isHTTPSScheme reports whether a stored forward scheme selects TLS to the upstream.
+func isHTTPSScheme(scheme string) bool {
+	return strings.EqualFold(strings.TrimSpace(scheme), "https")
+}
+
+// upstreamTLSTransport is the reverse_proxy transport for an HTTPS upstream. The
+// empty tls object turns TLS on with Caddy's defaults: the certificate is
+// verified against the forward host.
+func upstreamTLSTransport() map[string]any {
+	return map[string]any{"protocol": "http", "tls": map[string]any{}}
+}
 
 // ReverseProxyHandler creates a reverse_proxy handler.
 // application: "none", "plex", "jellyfin", "emby", "homeassistant", "nextcloud", "vaultwarden"

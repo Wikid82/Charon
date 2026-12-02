@@ -460,7 +460,10 @@ Let's say you have an app running at `192.168.1.100:3000` and you want it availa
    - **Domain:** `myapp.example.com`
    - **Forward To:** `192.168.1.100`
    - **Port:** `3000`
-   - **Scheme:** `http` (or `https` if your app already has SSL)
+   - **Scheme:** `http` (the usual choice), or `https` if your app itself serves a secure connection
+     - With `https`, Charon connects to your app securely and checks the app's certificate (its digital ID card) to make sure it is really your app. Charon checks this by default.
+     - The certificate must name the same address you typed in **Forward To**.
+     - Apps that use a certificate they made for themselves (self-signed), or one from a private certificate authority, will fail this check. Charon has no option to skip the check, so use `http` for those apps.
    - **Enable Standard Proxy Headers:** ✅ (recommended — allows your app to see the real client IP)
 4. **Click "Save"**
 

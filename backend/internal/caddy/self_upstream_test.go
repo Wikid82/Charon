@@ -31,6 +31,8 @@ func testHopSecret(t *testing.T) *selfhop.Secret {
 type proxyUse struct {
 	dial string
 	set  map[string][]string
+	// transport is the handler's transport object, nil when it has none.
+	transport map[string]any
 }
 
 func collectProxies(t *testing.T, cfg *Config) []proxyUse {
@@ -50,6 +52,7 @@ func collectProxies(t *testing.T, cfg *Config) []proxyUse {
 				if ups, ok := x["upstreams"].([]any); ok && len(ups) > 0 {
 					use.dial, _ = ups[0].(map[string]any)["dial"].(string)
 				}
+				use.transport, _ = x["transport"].(map[string]any)
 				if hdrs, ok := x["headers"].(map[string]any); ok {
 					if req, ok := hdrs["request"].(map[string]any); ok {
 						if set, ok := req["set"].(map[string]any); ok {

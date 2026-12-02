@@ -104,6 +104,12 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 	host.DomainNames = CanonicalDomainNames(host.DomainNames)
 	host.ForwardHost = strings.TrimSpace(host.ForwardHost)
 
+	scheme, err := normalizeForwardScheme(host.ForwardScheme)
+	if err != nil {
+		return err
+	}
+	host.ForwardScheme = scheme
+
 	if host.DomainNames == "" {
 		return errors.New("domain names is required")
 	}
@@ -253,6 +259,23 @@ func proxyAdminFieldsOf(host *models.ProxyHost) hostAdminFields {
 	}
 }
 
+// ErrInvalidForwardScheme is returned for a forward scheme other than http or https.
+var ErrInvalidForwardScheme = errors.New("forward scheme must be http or https")
+
+// normalizeForwardScheme trims and lowercases a forward scheme. An empty value
+// means http. Any other value that is not http or https is refused.
+func normalizeForwardScheme(raw string) (string, error) {
+	scheme := strings.ToLower(strings.TrimSpace(raw))
+	switch scheme {
+	case "":
+		return "http", nil
+	case "http", "https":
+		return scheme, nil
+	default:
+		return "", ErrInvalidForwardScheme
+	}
+}
+
 // errForwardHostForm is returned for a forward host that is not a host, an
 // optional port and an optional http:// or https:// prefix.
 var errForwardHostForm = errors.New("forward host must be a valid IP address or hostname")
@@ -281,9 +304,15 @@ func checkForwardHostForm(raw string) error {
 	return nil
 }
 
-// validateLocationTargets applies the forward target rules to each location.
+// validateLocationTargets applies the forward target rules to each location and
+// normalizes its forward scheme in place.
 func validateLocationTargets(locations []models.Location) error {
 	for i := range locations {
+		scheme, err := normalizeForwardScheme(locations[i].ForwardScheme)
+		if err != nil {
+			return err
+		}
+		locations[i].ForwardScheme = scheme
 		if err := checkForwardHostForm(locations[i].ForwardHost); err != nil {
 			return err
 		}
