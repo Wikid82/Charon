@@ -304,3 +304,49 @@ func TestRun_ReportsLeakInUnreadableDirectory(t *testing.T) {
 		t.Fatalf("code=%d report=%s, want leak named and exit 1", code, out)
 	}
 }
+
+// A test binary started by a guarded package inherits the parent's root: it
+// runs its tests without creating a root of its own, so nothing it leaves
+// behind through os.Exit is missed, and the root is not removed early.
+func TestRun_ReusesRootInheritedFromGuardedParent(t *testing.T) {
+	root := useRoot(t)
+	parentRoot := filepath.Join(root, prefix+"parent")
+	if err := os.Mkdir(parentRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(rootEnv, parentRoot)
+
+	ran := false
+	code := run(func() int {
+		ran = true
+		return 0
+	})
+
+	if !ran || code != 0 {
+		t.Fatalf("tests ran=%v exit=%d, want ran and exit 0", ran, code)
+	}
+	if _, err := os.Stat(parentRoot); err != nil {
+		t.Fatalf("the parent's root must survive the child run: %v", err)
+	}
+	if got := guardDirs(t, root); len(got) != 1 || got[0] != prefix+"parent" {
+		t.Fatalf("child nested a second root: %v", got)
+	}
+}
+
+func TestRun_ExportsRootWhileTestsRunAndClearsItAfterwards(t *testing.T) {
+	useRoot(t)
+	t.Setenv(rootEnv, "")
+
+	var seen string
+	code := run(func() int {
+		seen = os.Getenv(rootEnv)
+		return 0
+	})
+
+	if code != 0 || seen == "" {
+		t.Fatalf("exit=%d exported=%q, want exit 0 and an exported root", code, seen)
+	}
+	if got := os.Getenv(rootEnv); got != "" {
+		t.Fatalf("export still set after the run: %q", got)
+	}
+}

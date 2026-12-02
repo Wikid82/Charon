@@ -18,7 +18,7 @@ func TestMain_CaddyAdminCommandRunsBeforeBoot_Subprocess(t *testing.T) {
 		return
 	}
 
-	tmp := t.TempDir()
+	tmp := newShortTempDir(t)
 	socketPath := filepath.Join(tmp, "run", "admin.sock")
 	ctx, cancel := context.WithTimeout(context.Background(), bootSubprocessTimeout)
 	defer cancel()
