@@ -172,6 +172,7 @@ func TestEmailTemplateForEventType(t *testing.T) {
 		{"security_crowdsec", "email_security_alert.html"},
 		{"SECURITY_WAF", "email_security_alert.html"},
 		{"cert", "email_ssl_event.html"},
+		{"cert_expiry", "email_ssl_event.html"},
 		{"uptime", "email_uptime_event.html"},
 		{"proxy_host", "email_system_event.html"},
 		{"remote_server", "email_system_event.html"},

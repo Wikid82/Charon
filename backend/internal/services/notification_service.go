@@ -318,7 +318,7 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 			shouldSend = provider.NotifyRemoteServers
 		case "domain":
 			shouldSend = provider.NotifyDomains
-		case "cert":
+		case "cert", "cert_expiry":
 			shouldSend = provider.NotifyCerts
 		case "uptime":
 			shouldSend = provider.NotifyUptime
@@ -475,7 +475,7 @@ func emailTemplateForEventType(eventType string) string {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
 	case "security_waf", "security_acl", "security_rate_limit", "security_crowdsec":
 		return "email_security_alert.html"
-	case "cert":
+	case "cert", "cert_expiry":
 		return "email_ssl_event.html"
 	case "uptime":
 		return "email_uptime_event.html"
