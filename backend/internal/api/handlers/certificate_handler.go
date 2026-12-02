@@ -511,6 +511,14 @@ const minBackupFreeSpaceBytes = 100 * 1024 * 1024
 // backup taken before a certificate delete (single or bulk).
 const certificateDeleteBackupKind = "pre_delete"
 
+// A delete that finds a backup or restore running answers 409 with this error
+// text and code, and asks the client to retry after backupInProgressRetryAfter seconds.
+const (
+	backupInProgressDeleteMessage = "A backup or restore is running. Try again in a moment."
+	backupInProgressDeleteCode    = "backup_in_progress"
+	backupInProgressRetryAfter    = "5"
+)
+
 // errCertUsageCheck marks a failed in-use lookup so it keeps its own response message.
 var errCertUsageCheck = errors.New("certificate usage check failed")
 
@@ -531,6 +539,12 @@ func (h *CertificateHandler) backupBeforeDelete(c *gin.Context) bool {
 	}
 
 	if _, err := h.backupService.CreateAutomaticBackup(certificateDeleteBackupKind); err != nil {
+		if errors.Is(err, services.ErrBackupInProgress) {
+			logger.Log().Info("certificate delete deferred: a backup or restore is running")
+			c.Header("Retry-After", backupInProgressRetryAfter)
+			c.JSON(http.StatusConflict, gin.H{"error": backupInProgressDeleteMessage, "error_code": backupInProgressDeleteCode})
+			return false
+		}
 		logger.Log().WithError(err).Error("failed to create backup before deletion")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create backup before deletion"})
 		return false
