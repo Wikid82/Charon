@@ -234,46 +234,6 @@ export const previewExternalTemplate = async (templateId?: string, template?: st
   return response.data;
 };
 
-// Security Notification Settings
-/** Security notification configuration. */
-export interface SecurityNotificationSettings {
-  enabled: boolean;
-  min_log_level: string;
-  security_waf_enabled: boolean;
-  security_acl_enabled: boolean;
-  security_rate_limit_enabled: boolean;
-  destination_ambiguous?: boolean;
-  webhook_url?: string;
-  discord_webhook_url?: string;
-  slack_webhook_url?: string;
-  gotify_url?: string;
-  gotify_token?: string;
-  email_recipients?: string;
-}
-
-/**
- * Fetches security notification settings.
- * @returns Promise resolving to SecurityNotificationSettings
- * @throws {AxiosError} If the request fails
- */
-export const getSecurityNotificationSettings = async (): Promise<SecurityNotificationSettings> => {
-  const response = await client.get<SecurityNotificationSettings>('/notifications/settings/security');
-  return response.data;
-};
-
-/**
- * Updates security notification settings.
- * @param settings - Partial settings to update
- * @returns Promise resolving to the updated SecurityNotificationSettings
- * @throws {AxiosError} If update fails
- */
-export const updateSecurityNotificationSettings = async (
-  settings: Partial<SecurityNotificationSettings>
-): Promise<SecurityNotificationSettings> => {
-  const response = await client.put<SecurityNotificationSettings>('/notifications/settings/security', settings);
-  return response.data;
-};
-
 // Web Push provider
 /** A single browser/device subscription registered for Web Push delivery. */
 export interface WebPushSubscription {
