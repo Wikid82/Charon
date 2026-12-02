@@ -274,6 +274,7 @@ func (h *CrowdsecHandler) StartCrowdSec(reqCtx context.Context) (CrowdsecStartRe
 		}
 		return CrowdsecStartResult{}, fmt.Errorf("%w: %w", errCrowdsecPersist, persistErr)
 	}
+	h.invalidateSecurityCache()
 	runHook(h.hooks.afterPersist)
 
 	if running {
@@ -413,10 +414,19 @@ func (h *CrowdsecHandler) StopCrowdSec(reqCtx context.Context) (CrowdsecStopResu
 
 	h.stateMu.Lock()
 	h.persistCrowdsecStopped()
+	h.invalidateSecurityCache()
 	h.stateMu.Unlock()
 
 	// The engine is stopped and the mode is written, so the proxy must stop routing through CrowdSec.
 	return CrowdsecStopResult{ProxyApplied: h.applyProxyConfig(ctx) == nil}, nil
+}
+
+// invalidateSecurityCache drops the Cerberus decision cache after the lifecycle has changed the security state, so the
+// middleware reads the new state. Every CrowdSec start, revert and stop goes through here.
+func (h *CrowdsecHandler) invalidateSecurityCache() {
+	if h.cerberus != nil {
+		h.cerberus.InvalidateCache()
+	}
 }
 
 // persistCrowdsecStopped writes the stopped state: the default row and the enabled setting. Each write is logged on

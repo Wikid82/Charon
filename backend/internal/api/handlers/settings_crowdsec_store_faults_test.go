@@ -79,18 +79,6 @@ func TestUpdateSetting_CrowdSecEmptyAnswersErrorWhenEnabledReadFails(t *testing.
 	assert.Contains(t, w.Body.String(), "Failed to read CrowdSec setting")
 }
 
-// A successful start drops the cached security decision, so the next request sees the new state.
-func TestUpdateSetting_CrowdSecTrueInvalidatesCacheAfterStart(t *testing.T) {
-	h, _ := newCrowdsecSettingsHandler(t, inertCrowdsecLifecycle{})
-	invalidator := &recordingCacheInvalidator{}
-	h.Cerberus = invalidator
-
-	w := postCrowdsecEnabled(t, settingsRouterFor(h), "true")
-
-	require.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, 1, invalidator.calls)
-}
-
 // After a successful start the stored setting is read back to answer the request. A failed read is a server error.
 func TestUpdateSetting_CrowdSecTrueAnswersErrorWhenStoredSettingReadFails(t *testing.T) {
 	h, db := newCrowdsecSettingsHandler(t, inertCrowdsecLifecycle{})

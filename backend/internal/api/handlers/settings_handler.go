@@ -312,10 +312,6 @@ func (h *SettingsHandler) switchCrowdsecFromSetting(c *gin.Context, enable bool)
 		respondCrowdsecLifecycleError(c, err)
 		return
 	}
-	// The lifecycle changed the security state, so the Cerberus cache must not serve the old decision.
-	if h.Cerberus != nil {
-		h.Cerberus.InvalidateCache()
-	}
 	h.respondCrowdsecSetting(c)
 }
 
