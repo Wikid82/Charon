@@ -456,10 +456,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		backupService.SetEncryptionRehydrator(rotation)
 	}
 	backupRemoteService := services.NewBackupRemoteService(db, secrets, backupService.BackupDir)
-	// Targets saved over http:// before the HTTPS rule are flagged at start-up so they keep working (D-36-17). A failure
-	// only means the flag is missing until the next start or live restore; uploads still work.
-	if _, err := backupRemoteService.MarkExistingInsecureWebDAV(ctx); err != nil {
-		logger.Log().WithError(err).Warn("Could not mark existing WebDAV backup targets as allowing unencrypted HTTP")
+	// Targets saved over http:// (WebDAV) or with TLS off (S3) before the encryption rules are flagged at start-up so they
+	// keep working (D-36-17). A failure only means the flag is missing until the next start or live restore; uploads still work.
+	if _, err := backupRemoteService.MarkExistingUnencryptedTargets(ctx); err != nil {
+		logger.Log().WithError(err).Warn("Could not mark existing backup targets that send without encryption")
 	}
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                      // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                      // a backup taken before the clean-up has its text cleared on restore

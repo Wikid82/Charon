@@ -47,7 +47,7 @@ func TestValidateRemoteTargetConfig_S3_SSRFRejected(t *testing.T) {
 
 func TestValidateRemoteTargetConfig_S3_ValidEndpointWithPort(t *testing.T) {
 	// 203.0.113.0/24 is RFC 5737 TEST-NET-3, safe/deterministic for SSRF checks.
-	err := validateRemoteTargetConfig("s3", RemoteTargetConfig{Endpoint: "203.0.113.10:9000", Bucket: "b"})
+	err := validateRemoteTargetConfig("s3", RemoteTargetConfig{Endpoint: "203.0.113.10:9000", Bucket: "b", UseSSL: true})
 	require.NoError(t, err)
 }
 

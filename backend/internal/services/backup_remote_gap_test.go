@@ -60,15 +60,15 @@ func TestBackupRemoteDelete_StorageFailuresAreReported(t *testing.T) {
 	})
 }
 
-func TestMarkExistingInsecureWebDAV_UpdateFailureIsReported(t *testing.T) {
+func TestMarkExistingUnencryptedTargets_UpdateFailureIsReported(t *testing.T) {
 	db := newSharedRemoteTestDB(t)
 	svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 	seedWebDAVTarget(t, db, "legacy-update", `{"webdav":{"url":"http://203.0.113.10/dav/"}}`, "")
 	refuseOn(t, db, "UPDATE", "remote_storage_targets")
 
-	count, err := svc.MarkExistingInsecureWebDAV(context.Background())
+	count, err := svc.MarkExistingUnencryptedTargets(context.Background())
 
-	assert.ErrorContains(t, err, "flag webdav remote target")
+	assert.ErrorContains(t, err, "flag remote target")
 	assert.Zero(t, count)
 }
 
@@ -79,13 +79,13 @@ func TestRehydrate_BackfillFailureIsReported(t *testing.T) {
 
 	err := svc.Rehydrate(context.Background())
 
-	assert.ErrorContains(t, err, "backfill webdav remote targets after restore")
+	assert.ErrorContains(t, err, "backfill remote targets after restore")
 }
 
 func TestFlagInsecureWebDAVConfig_NonWebDAVConfigIsUnchanged(t *testing.T) {
 	raw := `{"endpoint":"http://203.0.113.10"}`
 
-	updated, changed, err := flagInsecureWebDAVConfig(raw)
+	updated, changed, err := flagUnencryptedTargetConfig("webdav", raw)
 
 	require.NoError(t, err)
 	assert.False(t, changed)
