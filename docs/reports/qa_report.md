@@ -1,105 +1,81 @@
-# QA Report: Security Settings, Header Profiles and the Proxy in Step
+# QA Report: Restore Tables by Column Name and Limit Restore Checks
 
-- Branch: `fix/security-settings-apply` (11 commits on `origin/development` `dcc3af009`, head `4ce5a8ef3`)
+- Branch: `fix/backup-restore-handling` (11 commits on `origin/development` `315cfd1fe`, head `8bc2c1a11`)
 - Date: 2026-12-02
-- Scope: saves the proxy refuses are put back (rule sets, access lists, `security.*` settings, module switches),
-  header profile edits applied to the hosts that use them, header profiles addressed by `uuid` (API, UI, bulk
-  apply), CrowdSec start and stop refresh the security settings cache, the emergency reset clears the management
-  access choice, switch writes answer the stored setting, the settings response type, docs
-- Closes: #2019, #2020, #1971, #1966, #1982, #1973, #1968
-- Verdict: **PASS** after QA fixes. Every gate is green. The QA changes (five full-lint findings, seven frontend
-  lint warnings and one new backend test file, listed below) are left for the main session to commit.
+- Scope: restore checks bounded by a fixed total size and entry count, restored tables copied by column name, the
+  unused two-step restore removed, certificate deletes during a backup answered with 409 and `Retry-After`, S3
+  destinations without TLS need a deliberate opt-in and show a note, temp-file guards for the remaining backend test
+  packages, local E2E data directory size, docs
+- Closes: #2044, #2077, #2049, #1448, #2050, #2055
+- Verdict: **PASS** after QA fixes. Every gate is green. The QA changes (three full-lint findings and one new backend
+  test, listed below) are left for the main session to commit.
 
 ## Commits reviewed
 
 | Commit | Subject | Body |
 | --- | --- | --- |
-| `bc5b29c35` | `test: cover header profile edits, deletes, bulk apply and the emergency reset choice` | empty |
-| `383844b58` | `refactor: share the restore steps of refused proxy applies` | empty |
-| `996bf6203` | `fix: put back rule set, access list and security setting saves the proxy refuses` | empty |
-| `765d1f91d` | `fix: apply header profile edits and address profiles by uuid` | empty |
-| `80290a4a8` | `fix: refresh the security settings cache when CrowdSec starts or stops` | empty |
-| `4c5f6bcec` | `fix: keep the emergency reset's management access choice cleared` | empty |
-| `fef25888c` | `fix: answer security switch writes with the stored setting` | empty |
-| `7f72fd06b` | `fix: edit, delete and bulk-apply header profiles by uuid` | empty |
-| `34c5aed2d` | `fix: describe the boolean flags in the settings response type` | empty |
-| `c0886cc6e` | `test: enable the header profile and emergency reset cases` | empty |
-| `4ce5a8ef3` | `docs: describe what the emergency reset clears and when header profile edits apply` | empty |
+| `8928a4ce1` | `test: cover the note on S3 destinations without TLS` | empty |
+| `f3f893a3c` | `refactor: remove the unused two-step restore` | empty |
+| `ef34b7f03` | `test: guard the remaining backend test packages against leftover temp files` | empty |
+| `c0b7c4e7b` | `fix: limit restore validation work` | one line |
+| `ed80ca14b` | `fix: copy restored tables by column name` | empty |
+| `1f74a3981` | `fix: answer certificate deletes during a backup with a conflict` | empty |
+| `37c6681fa` | `fix: require a deliberate choice to send S3 backups without TLS` | empty |
+| `11fd1a0f9` | `fix: show when S3 backup targets send archives without TLS` | empty |
+| `9e92b4002` | `test: give the local E2E data directory more room` | empty |
+| `72c016d4e` | `test: enable the S3 note cases and remove the backups certificate delete creates` | empty |
+| `8bc2c1a11` | `docs: describe restore limits, certificate deletes during a backup and S3 destinations without TLS` | empty |
 
-No subject carries a `(security)` scope, a `!` marker or a `BREAKING CHANGE` footer. No subject uses contrast
-wording. History is linear on the tip of `origin/development`. **Merge with "Create a merge commit"**.
+No subject carries a `(security)` scope, a `!` marker or a `BREAKING CHANGE` footer. History is linear on the tip of
+`origin/development`. The branch was rebased from `8ca2e058e` to `315cfd1fe` while QA ran; `git range-diff` shows all
+11 patches unchanged, and the E2E, coverage and lint gates below were run (or re-run) on the rebased head.
 
-## Gate results
+## Gates
 
-| Gate | Command | Result |
+| # | Gate | Result |
 | --- | --- | --- |
-| E2E image | `.claude/skills/scripts/skill-runner.sh docker-rebuild-e2e` | Rebuilt from the branch tip |
-| E2E (security) | `npx playwright test tests/security/security-headers.spec.ts tests/security-enforcement/security-headers-enforcement.spec.ts tests/security-enforcement/emergency-reset.spec.ts --project=security-tests` | 35 passed, no `test.fixme` left |
-| E2E (core) | `npx playwright test tests/core/proxy-hosts.spec.ts --project=firefox` | 46 passed, bulk-apply profile case included |
-| GORM scan | `./scripts/scan-gorm-security.sh --check` | 0 critical, 0 high, 0 medium, 2 info |
-| Patch coverage | `bash scripts/local-patch-report.sh` (strict) | Overall 92.3%, backend 91.7%, frontend 100% |
-| Backend coverage | `scripts/go-test-coverage.sh` | 93.3% lines, 94.3% statements, all packages pass |
-| Frontend coverage | `scripts/frontend-test-coverage.sh` | 92.91% lines, all tests pass |
-| Lefthook | `lefthook run pre-commit` on every changed file | Pass (after the frontend lint fixes) |
-| CodeQL | `lefthook run codeql --all-files` (CLI 2.27.5) | Go: 1 result, suppressed, outside this PR. JS: 0 |
-| Trivy (repo) | `skill-runner.sh security-scan-trivy` | 0 high or critical in tracked files (see below) |
-| Trivy (image) | `trivy image` on the rebuilt `charon:local` | 0 critical; 3 high, all accepted and tracked (see below) |
-| Type check | `npx tsc --noEmit` | Pass |
-| Full backend lint | `make lint-backend` (gosec included), run last | 0 issues |
+| 1 | Playwright, firefox: `tests/tasks/backups-remote-targets.spec.ts`, `tests/core/certificates.spec.ts` | PASS, 90/90 (run on the old base and again on a rebuilt image of the rebased head) |
+| 1.5 | GORM scan `./scripts/scan-gorm-security.sh --check` | PASS, 0 critical, 0 high, 0 medium, 2 info |
+| 2 | Local patch report (`origin/development...HEAD`, fresh coverage inputs) | PASS, overall 91.5%, backend 91.2%, frontend 100% |
+| 3a | CodeQL Go + JS (`lefthook run codeql --all-files`, CLI 2.27.5) | PASS, JS 0 results, Go 1 pre-existing suppressed result (`auth_handler.go`, not in this PR) |
+| 3b | Trivy filesystem (CRITICAL,HIGH) | PASS for tracked files: `backend/go.mod`, `agent/go.mod`, `plugins/powerdns/go.mod`, `frontend/package-lock.json`, `docs-site/requirements.txt` all 0 |
+| 3c | Trivy image `charon:local` (CRITICAL,HIGH) | PASS under repo policy: 3 HIGH in third-party binaries (go-jose in `caddy`, pgproto3 in `crowdsec`/`cscli`), all already listed in `.trivyignore` and `.grype.yaml`, none introduced here |
+| 4 | `lefthook run pre-commit --all-files` | PASS, 20/20 hooks (warnings only, all in files outside this PR) |
+| 5 | `make lint-backend` (full config, gosec on all files), run last | PASS after QA fixes, 0 issues. `agent/` not changed, so `make lint-agent` not needed |
+| 6 | Coverage | PASS. Backend 94.3% statements / 93.3% lines. Frontend 92.91% lines, 92.06% statements, 86.89% branches |
+| 7 | `npm run type-check` | PASS |
+| 8 | `go build ./...`, `npm run build` | PASS |
+| 9 | Full suites | PASS. All backend packages; frontend 381 files, 4749 tests, 0 failures; `internal/services` re-run in full after QA edits |
+| 10 | Clean-up scan of the PR diff (debug prints, `.only`, skips, TODOs) | PASS, none found |
 
-## Changes made during QA
+Gotify token review: not applicable, no notification code, logs or fixtures changed.
 
-1. Full backend lint (`make lint-backend`, CI configuration) found five issues in files this PR changes:
-   - `backend/internal/services/security_service.go`: two `govet shadow` findings in
-     `UpsertRuleSetAsSnapshot`; the inner errors are named `createErr` and `saveErr`.
-   - `backend/internal/api/handlers/security_headers_handler.go`: two `gocritic importShadow` findings (locals named
-     `errors` shadow the `errors` package the uuid lookup imports); the locals in `ValidateCSP` and
-     `validateCSPString` are named `problems`. The JSON key `errors` is unchanged.
-   - `backend/internal/api/handlers/security_ruleset_apply_restore_test.go:111`: `staticcheck S1030`, uses
-     `res.Body.Bytes()`.
-2. Frontend lint (`npm run lint`, `--max-warnings 0`) failed with seven warnings in files this PR changes:
-   import order of `../utils/settingsMap` in `Layout.tsx`, `AppearanceSettings.tsx`, `ProxyHosts.tsx`,
-   `SystemSettings.tsx` and `utils/__tests__/settingsMap.test.ts` (`eslint --fix`), and an `import()` type
-   annotation in `components/__tests__/Layout.test.tsx` (uses `typeof settingsApi`).
-3. New `backend/internal/api/handlers/settings_security_key_save_test.go`: the `security.*` single-key save path
-   had no test for its success path with a Cerberus cache or for its store failures. Three tests cover the cache
-   drop and single apply on success, a failed setting write (500 `Failed to save setting`, no apply, nothing
-   stored) and a failed default-row allow-list write (500 `Failed to update security config`, both values kept).
-   This raises overall patch coverage from 89.2% to 92.3% (the strict local gate is 90%).
+## QA fixes (uncommitted)
 
-## Security review
+| File | Change | Fold into |
+| --- | --- | --- |
+| `backend/internal/services/backup_service_rehydrate_test.go` | name the results of `validateRestoreSnapshot` (gocritic `unnamedResult`) | `f3f893a3c` refactor: remove the unused two-step restore |
+| `backend/internal/services/backup_service.go` (`rehydrateOnConnection`) | `if err = tx.Exec(...)` for the table clear and column copy, so `err` is not shadowed (govet `shadow`) | `ed80ca14b` fix: copy restored tables by column name |
+| `backend/internal/services/backup_service.go` (`extractDatabaseFromBackupWithSizes`) | entry-count check uses `countErr` (govet `shadow`; `err =` trips gocritic `sloppyReassign`) | `c0b7c4e7b` fix: limit restore validation work |
+| `backend/internal/services/backup_restore_safe_limits_test.go` | new `TestRestoreLimits_EveryPassRefusesTooManyFiles`: the checksum pass, the database extraction and the zip apply each refuse too many files on their own | `c0b7c4e7b` fix: limit restore validation work |
 
-- Saves the proxy refuses: every writer runs the write in a write-locked transaction, then `applyOrRestore`; the
-  restore is compare-and-restore, so a newer concurrent write is kept. Rule set, access list and header profile
-  answers use generic text (`Failed to reload configuration`, `proxy_apply_failed`).
-- `services/row_restore.go`: every query uses bound parameters. `DeleteRowAsSnapshot` takes the query text from
-  its caller; the only callers pass the constants `"id = ?"` and `"uuid = ?"`.
-- Header profile routes accept a `uuid` only; any other value answers 404 `profile not found`. The bulk request
-  resolves the profile through the same resolver as the single-host form; an unknown `uuid` answers 400.
-- Emergency reset stores an empty management set and keeps the row, so the start-up seed does not choose lists
-  again. The docs describe this.
-- No Gotify token appears in the changed code, tests, logs or docs.
+The pre-commit hook runs only the fast lint config, so these three lint findings would have failed CI's full
+`golangci-lint` run without blocking a local commit.
 
-## Scanner notes (not introduced by this PR)
+## Review notes
 
-- Trivy repository scan: the only high findings are in files git does not track: stale checkouts under
-  `.claude/worktrees/` and a local, gitignored `backend/internal/api/routes/keys/hecate-ca.key`. The tracked
-  `go.mod` and `package-lock.json` have no high or critical findings.
-- Trivy image scan: `go-jose/v3` in the bundled Caddy (CVE-2026-116587, accepted in `.grype.yaml`, missing from
-  `.trivyignore`, tracked in #1979) and `pgproto3/v2` in the bundled CrowdSec binaries (CVE-2026-32286, accepted in
-  `.trivyignore`). This PR changes no dependency.
-- CodeQL: the one Go result (`go/cookie-secure-not-set`, `auth_handler.go`) is suppressed in
-  `codeql-suppressions.yml` with a review date of 2026-12-05.
+- Restore column copy: the table name is passed to `pragma_table_info` as a bound parameter, column names come from
+  SQLite's own schema and are quoted through `quoteSQLiteIdentifier`. A column-set mismatch refuses the live copy and
+  falls back to the restart path.
+- Restore limits: the manifest size cap, entry count and per-pass total are checked before an entry is read, and the
+  running total cannot overflow.
+- S3 without TLS: the server refuses `use_ssl: false` without `allow_unencrypted` (`s3_tls_required`), targets saved
+  before the rule are flagged at start-up, and the UI shows the opt-in and the note.
+- Certificate delete during a backup: 409 with `error_code: backup_in_progress` and `Retry-After: 5`.
 
-## Remaining uncovered changed lines (accepted)
+## Findings outside this PR
 
-- `services/management_access.go:117-118,126` and `emergency_handler.go:319-320`: the error branch of
-  `json.Marshal` on a string slice, which cannot fail.
-- `settings_handler.go:521-523,525-526`: the invalid allow-list and permission branches of the save error
-  responder; the request is validated before the write, so these are defensive.
-- A few store-error branches in `security_service.go`, `access_list_service.go`, `row_restore.go` and
-  `security_module_writers.go`.
-
-## Blocking issues
-
-None.
+| Severity | Finding | Suggested action |
+| --- | --- | --- |
+| Low | Stale worktree checkouts under `.claude/worktrees/` (`fix-banner-image`, `fix-renovate-gin-lookup`) hold old lockfiles and a local key, which add noise to Trivy filesystem scans. Untracked; not in git. | Remove them locally, or exclude `.claude/worktrees` in the Trivy skill's skip list. |
+| Info | `codeql-suppressions.yml` entry for `go/cookie-secure-not-set` has a review date of 2026-12-05. | Re-review on schedule. |
