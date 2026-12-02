@@ -461,8 +461,9 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if _, err := backupRemoteService.MarkExistingInsecureWebDAV(ctx); err != nil {
 		logger.Log().WithError(err).Warn("Could not mark existing WebDAV backup targets as allowing unencrypted HTTP")
 	}
-	backupService.SetRemoteTargetRehydrator(backupRemoteService)                 // re-applies the same backfill after a live restore
-	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText) // a backup taken before the clean-up has its text cleared on restore
+	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                      // re-applies the same backfill after a live restore
+	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                      // a backup taken before the clean-up has its text cleared on restore
+	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup) // a backup taken before the reset holds https schemes that it resets
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}
@@ -997,6 +998,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 		if err := services.MigrateUptimeRetentionDefault(db); err != nil {
 			logger.Log().WithError(err).Warn("Failed to apply uptime retention default migration; will retry next boot")
+		}
+
+		// Runs before the first Caddy apply, so the first generated config already uses the reset schemes.
+		if hosts, locations, err := services.MigrateForwardSchemes(db); err != nil {
+			logger.Log().WithError(err).Error("Failed to set the upstream scheme of existing proxy hosts; will retry next boot")
+		} else {
+			services.ReportForwardSchemeMigration(hosts, locations)
 		}
 
 		if err := services.ExpireOwnerlessChallenges(db); err != nil {

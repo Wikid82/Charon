@@ -42,8 +42,8 @@ func TestImporter_ExtractHosts_TLSConnectionPolicyAndDialWithoutPort(t *testing.
 	res, err := importer.ExtractHosts(out)
 	require.NoError(t, err)
 	require.Len(t, res.Hosts, 2)
-	// First host should have scheme https because Listen :443
-	require.Equal(t, "https", res.Hosts[0].ForwardScheme)
+	// First host is on a :443 site, but its upstream has no transport, so http
+	require.Equal(t, "http", res.Hosts[0].ForwardScheme)
 	// second host with dial 'app' should be parsed with default port 80
 	require.Equal(t, 80, res.Hosts[1].ForwardPort)
 }
@@ -185,7 +185,7 @@ func TestImporter_ExtractHosts_SSLForcedByDomainScheme(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Hosts, 1)
 	require.Equal(t, true, res.Hosts[0].SSLForced)
-	require.Equal(t, "https", res.Hosts[0].ForwardScheme)
+	require.Equal(t, "http", res.Hosts[0].ForwardScheme)
 }
 
 func TestImporter_ExtractHosts_MultipleHostsInMatch(t *testing.T) {

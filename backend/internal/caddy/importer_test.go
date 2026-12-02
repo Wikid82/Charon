@@ -738,5 +738,5 @@ func TestExtractHosts_TLSConnectionPolicies(t *testing.T) {
 	assert.Len(t, result.Hosts, 1)
 	assert.Equal(t, "secure.example.com", result.Hosts[0].DomainNames)
 	assert.True(t, result.Hosts[0].SSLForced, "SSLForced should be true when tls_connection_policies is set")
-	assert.Equal(t, "https", result.Hosts[0].ForwardScheme, "ForwardScheme should be https for SSL")
+	assert.Equal(t, "http", result.Hosts[0].ForwardScheme, "ForwardScheme follows the upstream address, not the site TLS state")
 }
