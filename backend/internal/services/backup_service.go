@@ -100,6 +100,56 @@ func quoteSQLiteIdentifier(identifier string) (string, error) {
 	return `"` + identifier + `"`, nil
 }
 
+// errRestoreColumnsDiffer reports that a restored table does not have the same
+// set of columns as the live table, so its rows cannot be copied by name.
+var errRestoreColumnsDiffer = errors.New("the backup's columns for this table differ from this version's; the restore finishes after a restart")
+
+// restoreCopyColumns returns table's quoted column names in the live order
+// when the restored copy (attached as restore_src) has the same set of
+// columns, compared case-insensitively. Otherwise it returns errRestoreColumnsDiffer.
+func restoreCopyColumns(tx *gorm.DB, table string) ([]string, error) {
+	var liveNames, restoredNames []string
+	if err := tx.Raw(`SELECT name FROM pragma_table_info(?, 'main') ORDER BY cid`, table).Scan(&liveNames).Error; err != nil {
+		return nil, fmt.Errorf("list live columns: %w", err)
+	}
+	if err := tx.Raw(`SELECT name FROM pragma_table_info(?, 'restore_src') ORDER BY cid`, table).Scan(&restoredNames).Error; err != nil {
+		return nil, fmt.Errorf("list restored columns: %w", err)
+	}
+	if !sameColumnSet(liveNames, restoredNames) {
+		return nil, errRestoreColumnsDiffer
+	}
+
+	quoted := make([]string, 0, len(liveNames))
+	for _, name := range liveNames {
+		quotedName, err := quoteSQLiteIdentifier(name)
+		if err != nil {
+			return nil, fmt.Errorf("quote column name: %w", err)
+		}
+		quoted = append(quoted, quotedName)
+	}
+	return quoted, nil
+}
+
+// sameColumnSet reports whether a and b hold the same column names, ignoring
+// order and case (SQLite column names are case-insensitive).
+func sameColumnSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	counts := make(map[string]int, len(a))
+	for _, name := range a {
+		counts[strings.ToLower(name)]++
+	}
+	for _, name := range b {
+		key := strings.ToLower(name)
+		if counts[key] == 0 {
+			return false
+		}
+		counts[key]--
+	}
+	return true
+}
+
 // SafeJoinPath sanitizes and validates file paths to prevent directory traversal attacks.
 // It ensures the resulting path is within the base directory.
 func SafeJoinPath(baseDir, userPath string) (string, error) {
@@ -1606,7 +1656,7 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 				return fmt.Errorf("quote table identifier: %w", err)
 			}
 
-			if err := tx.Exec("DELETE FROM " + quotedTable).Error; err != nil {
+			if err = tx.Exec("DELETE FROM " + quotedTable).Error; err != nil {
 				return fmt.Errorf("clear table %s: %w", tableName, err)
 			}
 
@@ -1614,7 +1664,12 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 				continue
 			}
 
-			if err := tx.Exec("INSERT INTO " + quotedTable + " SELECT * FROM restore_src." + quotedTable).Error; err != nil {
+			columns, err := restoreCopyColumns(tx, tableName)
+			if err != nil {
+				return fmt.Errorf("copy table %s: %w", tableName, err)
+			}
+			columnList := strings.Join(columns, ", ")
+			if err = tx.Exec("INSERT INTO " + quotedTable + " (" + columnList + ") SELECT " + columnList + " FROM restore_src." + quotedTable).Error; err != nil {
 				return fmt.Errorf("copy table %s: %w", tableName, err)
 			}
 		}
@@ -1628,7 +1683,7 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 			if err := tx.Exec("DELETE FROM sqlite_sequence").Error; err != nil {
 				return fmt.Errorf("clear sqlite_sequence: %w", err)
 			}
-			if err := tx.Exec("INSERT INTO sqlite_sequence SELECT * FROM restore_src.sqlite_sequence").Error; err != nil {
+			if err := tx.Exec("INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM restore_src.sqlite_sequence").Error; err != nil {
 				return fmt.Errorf("copy sqlite_sequence: %w", err)
 			}
 		}

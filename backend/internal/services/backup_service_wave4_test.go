@@ -243,7 +243,7 @@ func TestBackupServiceWave4_Rehydrate_CopySQLiteSequenceError(t *testing.T) {
 	require.NoError(t, restoreDB.Exec(`INSERT INTO users (name) VALUES ('alice')`).Error)
 
 	registerBackupRawErrorHook(t, activeDB, "wave4-copy-sqlite-sequence", func(tx *gorm.DB) bool {
-		return backupSQLContains(tx, "insert into sqlite_sequence select * from restore_src.sqlite_sequence")
+		return backupSQLContains(tx, "insert into sqlite_sequence (name, seq) select name, seq from restore_src.sqlite_sequence")
 	})
 
 	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
