@@ -2,11 +2,13 @@ package services
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -137,6 +139,11 @@ func (s *BackupService) validateBackupArchive(filename, passphrase string) (*val
 	result.legacyFormat = legacy
 
 	if manifest != nil {
+		if boundsErr := checkManifestBounds(manifest); boundsErr != nil {
+			result.cleanup()
+			return nil, fmt.Errorf("%w: %s", ErrBackupValidationFailed, boundsErr.Error())
+		}
+
 		result.sizes = make(map[string]int64, len(manifest.Contents))
 		for _, entry := range manifest.Contents {
 			result.sizes[filepath.Clean(entry.Path)] = entry.Size
@@ -579,6 +586,10 @@ func readBackupManifest(archivePath string) (manifest *BackupManifest, legacyFor
 		_ = r.Close()
 	}()
 
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return nil, false, err
+	}
+
 	for _, f := range r.File {
 		if filepath.Clean(f.Name) != "manifest.json" {
 			continue
@@ -593,7 +604,8 @@ func readBackupManifest(archivePath string) (manifest *BackupManifest, legacyFor
 	return nil, true, nil
 }
 
-// readManifestEntry opens and decodes a single manifest.json zip entry.
+// readManifestEntry opens and decodes a single manifest.json zip entry. A
+// manifest longer than maxManifestSize is refused before it is decoded.
 func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 	rc, err := f.Open()
 	if err != nil {
@@ -603,8 +615,16 @@ func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 		_ = rc.Close()
 	}()
 
+	raw, err := io.ReadAll(io.LimitReader(rc, maxManifestSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest entry: %w", err)
+	}
+	if int64(len(raw)) > maxManifestSize {
+		return nil, fmt.Errorf("backup manifest is larger than %d bytes", maxManifestSize)
+	}
+
 	var parsed BackupManifest
-	if err := json.NewDecoder(rc).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("parse manifest.json: %w", err)
 	}
 	return &parsed, nil
@@ -612,8 +632,8 @@ func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 
 // verifyManifestChecksums streams every manifest-declared entry from the
 // archive at archivePath, bounding each entry's read by its own declared
-// Size + manifestEntrySizeSlack (spec §3.5 V4, §3.9), and rejects on the
-// first size or checksum mismatch.
+// Size + manifestEntrySizeSlack and the pass's shared total budget (spec §3.5
+// V4, §3.9), and rejects on the first size or checksum mismatch.
 func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
@@ -622,6 +642,11 @@ func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error
 	defer func() {
 		_ = r.Close()
 	}()
+
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return err
+	}
+	budget := newArchiveBudget()
 
 	byPath := make(map[string]*zip.File, len(r.File))
 	for _, f := range r.File {
@@ -641,18 +666,17 @@ func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error
 		}
 
 		h := sha256.New()
-		lr := &io.LimitedReader{R: rc, N: entry.Size + manifestEntrySizeSlack + 1}
-		written, copyErr := io.Copy(h, lr)
+		written, copyErr := copyWithinBudget(h, rc, entry.Size+manifestEntrySizeSlack, budget)
 		closeErr := rc.Close()
 
+		if errors.Is(copyErr, errEntryOverCap) {
+			return fmt.Errorf("archive entry %q exceeds its declared size plus slack", entry.Path)
+		}
 		if copyErr != nil {
 			return fmt.Errorf("read archive entry %q: %w", entry.Path, copyErr)
 		}
 		if closeErr != nil {
 			return fmt.Errorf("close archive entry %q: %w", entry.Path, closeErr)
-		}
-		if lr.N == 0 {
-			return fmt.Errorf("archive entry %q exceeds its declared size plus slack", entry.Path)
 		}
 		if written != entry.Size {
 			return fmt.Errorf("archive entry %q size mismatch: manifest declares %d bytes, archive has %d", entry.Path, entry.Size, written)

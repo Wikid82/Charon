@@ -1735,9 +1735,15 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 		}
 	}
 
+	if countErr := checkArchiveEntryCount(len(r.File)); countErr != nil {
+		return "", countErr
+	}
 	if dbEntry == nil {
 		return "", fmt.Errorf("database entry %s not found in backup archive", s.DatabaseName)
 	}
+
+	// The database and its -wal/-shm siblings share one budget for this pass.
+	budget := newArchiveBudget()
 
 	tmpFile, err := os.CreateTemp("", "charon-restore-db-*.sqlite")
 	if err != nil {
@@ -1766,15 +1772,12 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 			_ = rc.Close()
 		}()
 
-		maxDecompressedSize := entryDecompressionCap(filepath.Clean(file.Name), sizes)
-		lr := &io.LimitedReader{R: rc, N: maxDecompressedSize + 1}
-		written, err := io.Copy(outFile, lr)
-		if err != nil {
+		entryCap := entryDecompressionCap(filepath.Clean(file.Name), sizes)
+		if _, err := copyWithinBudget(outFile, rc, entryCap, budget); err != nil {
+			if errors.Is(err, errEntryOverCap) {
+				return fmt.Errorf("archive entry %s exceeded decompression limit (%d bytes), potential decompression bomb", file.Name, entryCap)
+			}
 			return fmt.Errorf("copy archive entry: %w", err)
-		}
-		_ = written
-		if lr.N == 0 {
-			return fmt.Errorf("archive entry %s exceeded decompression limit (%d bytes), potential decompression bomb", file.Name, maxDecompressedSize)
 		}
 		if err := outFile.Sync(); err != nil {
 			return fmt.Errorf("sync destination file: %w", err)
@@ -1857,11 +1860,11 @@ func (s *BackupService) extractZip(src, dest string, skipEntries map[string]stru
 		}
 	}()
 
-	if len(r.File) > maxExtractedEntryCount {
-		return fmt.Errorf("archive contains %d entries, exceeding the maximum of %d", len(r.File), maxExtractedEntryCount)
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return err
 	}
 
-	var totalExtracted int64
+	budget := newArchiveBudget()
 
 	for _, f := range r.File {
 		cleanName := filepath.Clean(f.Name)
@@ -1911,30 +1914,12 @@ func (s *BackupService) extractZip(src, dest string, skipEntries map[string]stru
 			return err
 		}
 
-		// Per-entry cap, further bounded by whatever total-size budget
-		// remains, so a long run of just-under-cap entries can't blow past
-		// maxTotalExtractedSize before the running total is even checked.
-		remainingBudget := maxTotalExtractedSize - totalExtracted
-		if remainingBudget < 0 {
-			remainingBudget = 0
-		}
+		// The per-entry cap and the archive-wide budget both bound the copy, so
+		// a run of just-under-cap entries cannot pass the total limit.
 		entryCap := entryDecompressionCap(cleanName, sizes)
-		limit := entryCap
-		if remainingBudget < limit {
-			limit = remainingBudget
-		}
-
-		// Use limit+1 so lr.N == 0 only when a byte beyond the limit was
-		// consumed, avoiding a false positive for files exactly at the cap.
-		lr := &io.LimitedReader{R: rc, N: limit + 1}
-		written, err := io.Copy(outFile, lr)
-		totalExtracted += written
-
-		if err == nil && lr.N == 0 {
+		_, err = copyWithinBudget(outFile, rc, entryCap, budget)
+		if errors.Is(err, errEntryOverCap) {
 			err = fmt.Errorf("file %s exceeded decompression limit (%d bytes), potential decompression bomb", f.Name, entryCap)
-		}
-		if err == nil && totalExtracted > maxTotalExtractedSize {
-			err = fmt.Errorf("archive exceeds total extracted size limit (%d bytes)", maxTotalExtractedSize)
 		}
 
 		// Check for close errors on writable file
