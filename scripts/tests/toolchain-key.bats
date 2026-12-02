@@ -101,6 +101,14 @@ key_of() { bash "$TF_ROOT/scripts/toolchain-key.sh" "$TF_DF"; }
   [ "$before" != "$after" ]
 }
 
+@test "changes when the shared BUSYBOX_VERSION floor is bumped" {
+  before="$(key_of)"
+  export TF_BUSYBOX_VERSION=1.37.0-r33
+  tf_write_dockerfile
+  after="$(key_of)"
+  [ "$before" != "$after" ]
+}
+
 @test "changes when the shared ZLIB_VERSION pin is bumped" {
   before="$(key_of)"
   export TF_ZLIB_VERSION=1.4-r1

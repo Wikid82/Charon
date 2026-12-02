@@ -57,6 +57,15 @@ ARG ZLIB_VERSION=1.4-r0
 # renovate: datasource=repology depName=alpine_3_24/musl versioning=loose
 ARG MUSL_VERSION=1.2.6-r3
 
+# ---- Shared BusyBox Floor ----
+# busybox (and its busybox-binsh / busybox-extras / ssl_client siblings) ship in the Alpine base
+# layer, which can lag behind the repo's fixed build (CVE-2026-140044 fixed in 1.37.0-r32). Like
+# musl, a minimum-version floor: the build always pulls the newest package Alpine publishes.
+# Consumed by the toolchain-runtime stage and the final runtime stage.
+# BUSYBOX_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
+# renovate: datasource=repology depName=alpine_3_24/busybox versioning=loose
+ARG BUSYBOX_VERSION=1.37.0-r32
+
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
 ARG CROWDSEC_VERSION=1.8.3-rc2
@@ -978,9 +987,10 @@ FROM ${ALPINE_IMAGE} AS toolchain-runtime
 ARG CHARON_TOOLCHAIN_TAG
 ARG ZLIB_VERSION
 ARG MUSL_VERSION
-# Pin zlib and floor musl so the published toolchain image does not carry stale base-layer builds.
+ARG BUSYBOX_VERSION
+# Pin zlib and floor musl/busybox so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}"
+RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
 # Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
 # The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
 RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
@@ -1030,6 +1040,8 @@ ARG ZLIB_VERSION
 # musl: minimum-version floor is declared globally (MUSL_VERSION, top of file) and shared with
 # every stage that installs musl.
 ARG MUSL_VERSION
+# busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
+ARG BUSYBOX_VERSION
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
@@ -1045,7 +1057,7 @@ ARG SQLITE_VERSION
 RUN apk add --no-cache \
     bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
+    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
