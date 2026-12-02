@@ -35,7 +35,7 @@ ignore:
     reason: |
       HIGH — SQLite FTS5 heap overflow (fts5MergeRowidLists). No Alpine fix yet; only reachable
       via the operator-run sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119373
     package:
       name: sqlite-libs
@@ -43,7 +43,7 @@ ignore:
     reason: |
       HIGH — SQLite FTS5 heap overflow (fts5MergeRowidLists). No Alpine fix yet; sqlite-libs is
       only a dependency of the sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119374
     package:
       name: sqlite
@@ -51,7 +51,7 @@ ignore:
     reason: |
       HIGH — SQLite FTS5 heap overflow (fts5DoSecureDelete). No Alpine fix yet; only reachable
       via the operator-run sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119374
     package:
       name: sqlite-libs
@@ -59,7 +59,7 @@ ignore:
     reason: |
       HIGH — SQLite FTS5 heap overflow (fts5DoSecureDelete). No Alpine fix yet; sqlite-libs is
       only a dependency of the sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119379
     package:
       name: sqlite
@@ -67,7 +67,7 @@ ignore:
     reason: |
       HIGH — SQLite session-extension heap overflow. No Alpine fix yet; only reachable via the
       operator-run sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119379
     package:
       name: sqlite-libs
@@ -75,7 +75,7 @@ ignore:
     reason: |
       HIGH — SQLite session-extension heap overflow. No Alpine fix yet; sqlite-libs is only a
       dependency of the sqlite3 CLI. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119586
     package:
       name: sqlite
@@ -83,7 +83,7 @@ ignore:
     reason: |
       HIGH — sqlite3 CLI `.recover` command injection. No Alpine fix yet; triggers only if an
       operator runs `.recover` on an untrusted database. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
   - vulnerability: CVE-2026-119586
     package:
       name: sqlite-libs
@@ -91,7 +91,7 @@ ignore:
     reason: |
       HIGH — sqlite3 CLI `.recover` command injection (reported against sqlite-libs by the same
       advisory). No Alpine fix yet. See block comment above.
-    expiry: "2026-12-04"
+    expiry: "2027-01-01"
 
   # - CVE-2026-116585:
   - vulnerability: GHSA-4w3g-jfj2-cw2q
@@ -100,16 +100,16 @@ ignore:
       type: go-module
     reason: |
       HIGH — Panic during CBC-HMAC processing
-    expiry: "2026-11-29"
+    expiry: "2027-01-01"
 
   # - CVE-2026-116586:
-  - vulnerability: GHSA-6mp9-8xrw-74r4
+  - vulnerability: GHSA-vvm8-gf78-28g4
     package:
       name: github.com/go-jose/go-jose/v3
       type: go-module
     reason: |
       HIGH — Parsing deeply nested JSON structures can hit Go's stack limit, causing the application to crash.
-    expiry: "2026-11-29"
+    expiry: "2027-01-01"
 
   # GHSA-mgcc-cww5-fp2q / CVE-2026-116587: Go JOSE: DoS when parsing JWKs that contain RSA keys
   # Severity: HIGH
@@ -134,155 +134,7 @@ ignore:
       On Go 1.24 and later, crafted large or degenerate RSA parameters can make that
       validation consume cubic CPU time, allowing remote denial of service in applications
       that parse JWKs from untrusted sources.
-    expiry: "2026-11-28"
-
-  # GHSA-hrxh-6v49-42gf: grpc-go xDS RBAC and HTTP/2 vulnerabilities
-  # Severity: HIGH
-  # Package: google.golang.org/grpc (embedded in Caddy, CrowdSec, and cscli binaries)
-  # Status: Patched upstream in grpc-go v1.82.1. Charon's Dockerfile pins v1.82.1 for the
-  # Caddy and CrowdSec build paths, but GitHub Security may still report the advisory while
-  # upstream binaries are rebuilt and rescanned. The vulnerable path is not exposed through
-  # Charon's default deployment surface.
-  #
-  # Review: Revisit once the upstream binaries are rebuilt against grpc-go >= v1.82.1.
-  # Removal criteria: rebuild the image and confirm GHSA-hrxh-6v49-42gf no longer appears in
-  # the current scan output, then remove this entry and the corresponding .trivyignore entry.
-  - vulnerability: GHSA-hrxh-6v49-42gf
-    package:
-      name: google.golang.org/grpc
-      type: go-module
-    reason: |
-      HIGH — grpc-go xDS RBAC and HTTP/2 vulnerabilities in google.golang.org/grpc embedded
-      in Caddy, CrowdSec, and cscli. Charon now pins grpc-go v1.82.1 in the Dockerfile,
-      but GitHub Security may still report the advisory while upstream binaries are rebuilt and
-      rescanned. Risk accepted pending upstream rebuilds.
-    expiry: "2026-08-01"
-
-  # GHSA-69x3-g4r3-p962 / CVE-2026-25793: Nebula ECDSA Signature Malleability
-  # Severity: HIGH (CVSS 8.1)
-  # Package: github.com/slackhq/nebula v1.9.7 (embedded in /usr/bin/caddy via smallstep/certificates)
-  # Status: Fix exists in nebula v1.10.3 — smallstep/certificates cannot compile against v1.10+ APIs
-  #
-  # Vulnerability Details:
-  # - ECDSA signature malleability in nebula allows potential authentication bypass via
-  #   crafted certificate signatures (CWE-347).
-  # - CVSSv3: AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N (CVSS 8.1)
-  #
-  # Root Cause (Third-Party Binary + Upstream API Incompatibility):
-  # - Charon does not use nebula directly. The library is compiled into the Caddy binary
-  #   via the caddy-security plugin → smallstep/certificates dependency chain.
-  # - Nebula v1.10.3 patches the vulnerability but removes legacy APIs that
-  #   smallstep/certificates (through v0.30.2) depends on, causing compile failures.
-  # - Fix path: once smallstep/certificates releases a version compatible with nebula >= v1.10.3,
-  #   update the Dockerfile and remove this suppression.
-  #
-  # Risk Assessment: ACCEPTED (No direct use + upstream API incompatibility blocks fix)
-  # - Charon does not use Nebula VPN PKI by default. The vulnerable code path is only
-  #   reachable if Nebula-based certificate provisioning is explicitly configured.
-  # - The attack requires network access and a crafted certificate, which is not part of
-  #   standard Charon deployment.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor smallstep/certificates releases: https://github.com/smallstep/certificates/releases
-  # - Monitor nebula releases: https://github.com/slackhq/nebula/releases
-  # - Weekly CI security rebuild flags the moment a compatible upstream ships.
-  #
-  # Review:
-  # - Reviewed 2026-02-19 (initial suppression in .trivyignore): certificates v0.27.5 pins nebula v1.9.x.
-  # - Re-evaluated 2026-04-10: nebula v1.10.3 has the fix but certificates (through v0.30.2)
-  #   uses legacy APIs removed in v1.10+. Still blocked. Set 30-day review.
-  # - Next review: 2026-05-10. Remove suppression once certificates ships with nebula >= v1.10.3.
-  #
-  # Removal Criteria:
-  # - smallstep/certificates releases a version compatible with nebula >= v1.10.3
-  # - Update Dockerfile nebula pin, rebuild, run security-scan-docker-image, confirm resolved
-  # - Remove this entry and the corresponding .trivyignore entry simultaneously
-  #
-  # References:
-  # - GHSA-69x3-g4r3-p962: https://github.com/advisories/GHSA-69x3-g4r3-p962
-  # - CVE-2026-25793: https://nvd.nist.gov/vuln/detail/CVE-2026-25793
-  # - Nebula releases: https://github.com/slackhq/nebula/releases
-  # - smallstep/certificates releases: https://github.com/smallstep/certificates/releases
-  - vulnerability: CVE-2026-25793
-    package:
-      name: github.com/slackhq/nebula
-      version: "v1.9.7"
-      type: go-module
-    reason: |
-      HIGH — ECDSA signature malleability in nebula v1.9.7 embedded in /usr/bin/caddy.
-      Fix exists in nebula v1.10.3 but smallstep/certificates (through v0.30.2) uses legacy APIs
-      removed in v1.10+, causing compile failures. Charon does not use Nebula VPN PKI by default.
-      Risk accepted; no remediation until smallstep/certificates ships with nebula >= v1.10.3.
-      Re-evaluated 2026-04-10: still blocked by upstream API incompatibility.
-    expiry: "2026-08-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-08-01.
-
-  # GHSA-6g7g-w4f8-9c9x: buger/jsonparser Delete panic on malformed JSON (DoS)
-  # Severity: HIGH (CVSS 7.5)
-  # Package: github.com/buger/jsonparser v1.1.1 (embedded in /usr/local/bin/crowdsec and /usr/local/bin/cscli)
-  # Status: UPSTREAM FIX EXISTS (v1.1.2 released 2026-03-20) — awaiting CrowdSec to update dependency
-  # NOTE: As of 2026-04-20, grype v0.111.0 with fresh DB no longer flags this finding in the image.
-  #       This suppression is retained as a safety net in case future DB updates re-surface it.
-  #
-  # Vulnerability Details:
-  # - The Delete function fails to validate offsets on malformed JSON input, producing a
-  #   negative slice index and a runtime panic — denial of service (CWE-125).
-  # - CVSSv3: AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H
-  #
-  # Root Cause (Third-Party Binary — Fix Exists Upstream, Not Yet in CrowdSec):
-  # - Charon does not use buger/jsonparser directly. It is compiled into CrowdSec binaries.
-  # - buger/jsonparser released v1.1.2 on 2026-03-20 fixing issue #275.
-  # - CrowdSec has not yet released a version built with buger/jsonparser v1.1.2.
-  # - Fix path: once CrowdSec updates their dependency and rebuilds, rebuild the Docker image
-  #   and remove this suppression.
-  #
-  # Risk Assessment: ACCEPTED (Limited exploitability; fix exists upstream but not yet in CrowdSec)
-  # - The DoS vector requires passing malformed JSON to the vulnerable Delete function within
-  #   CrowdSec's internal processing pipeline; this is not a direct attack surface in Charon.
-  # - CrowdSec's exposed surface is its HTTP API (not raw JSON stream parsing via this path).
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor CrowdSec releases for a build using buger/jsonparser >= v1.1.2.
-  # - CrowdSec releases: https://github.com/crowdsecurity/crowdsec/releases
-  # - Weekly CI security rebuild flags the moment a fixed image ships.
-  #
-  # Review:
-  # - Reviewed 2026-03-19 (initial suppression): no upstream fix. Set 30-day review.
-  # - Extended 2026-04-04: no upstream fix. buger/jsonparser issue #275 still open.
-  # - Updated 2026-04-20: buger/jsonparser v1.1.2 released 2026-03-20. CrowdSec not yet updated.
-  #   Grype v0.111.0 with fresh DB (2026-04-20) no longer flags this finding. Suppression retained
-  #   as a safety net. Next review: 2026-05-19 — remove if CrowdSec ships with v1.1.2+.
-  #
-  # Removal Criteria:
-  # - CrowdSec releases a version built with buger/jsonparser >= v1.1.2
-  # - Rebuild Docker image, run security-scan-docker-image, confirm finding is resolved
-  # - Remove this entry and the corresponding .trivyignore entry simultaneously
-  #
-  # References:
-  # - GHSA-6g7g-w4f8-9c9x: https://github.com/advisories/GHSA-6g7g-w4f8-9c9x
-  # - Upstream fix: https://github.com/buger/jsonparser/releases/tag/v1.1.2
-  # - golang/vulndb: https://github.com/golang/vulndb/issues/4514
-  # - CrowdSec releases: https://github.com/crowdsecurity/crowdsec/releases
-  - vulnerability: GHSA-6g7g-w4f8-9c9x
-    package:
-      name: github.com/buger/jsonparser
-      version: "v1.1.1"
-      type: go-module
-    reason: |
-      HIGH — DoS panic via malformed JSON in buger/jsonparser v1.1.1 embedded in CrowdSec binaries.
-      Upstream fix: buger/jsonparser v1.1.2 released 2026-03-20; CrowdSec has not yet updated their
-      dependency. Grype no longer flags this as of 2026-04-20 (fresh DB). Suppression retained as
-      safety net pending CrowdSec update. Charon does not use this package directly.
-      Updated 2026-04-20: fix v1.1.2 exists upstream; awaiting CrowdSec dependency update.
-    expiry: "2026-08-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-08-01.
-
-    # Action items when this suppression expires:
-    # 1. Check if CrowdSec has released a version with buger/jsonparser >= v1.1.2:
-    #    https://github.com/crowdsecurity/crowdsec/releases
-    # 2. If CrowdSec has updated: rebuild Docker image, run security-scan-docker-image,
-    #    and remove this suppression entry and the corresponding .trivyignore entry
-    # 3. If grype still does not flag it with fresh DB: consider removing the suppression as
-    #    it may no longer be necessary
-    # 4. If no CrowdSec update yet: Extend expiry by 30 days
+    expiry: "2027-01-01"
 
   # GHSA-jqcq-xjh3-6g23: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
   # Severity: HIGH (CVSS 7.5)
@@ -340,7 +192,7 @@ ignore:
       Charon uses SQLite, not PostgreSQL; this code path is not reachable in a standard deployment.
       Risk accepted; no remediation until CrowdSec ships with pgx/v5.
       Reviewed 2026-03-19: pgproto3/v2 EOL confirmed; CrowdSec has not migrated to pgx/v5 yet.
-    expiry: "2026-09-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-09-01.
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
 
     # Action items when this suppression expires:
     # 1. Check CrowdSec releases for pgx/v5 migration:
@@ -415,7 +267,7 @@ ignore:
       Charon uses SQLite, not PostgreSQL; this code path is not reachable in a standard deployment.
       Risk accepted; no remediation until CrowdSec ships with pgx/v5.
       Reviewed 2026-03-21: pgproto3/v2 EOL confirmed; CrowdSec has not migrated to pgx/v5 yet.
-    expiry: "2026-09-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-09-01.
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
 
     # Action items when this suppression expires:
     # 1. Check CrowdSec releases for pgx/v5 migration:
@@ -467,7 +319,7 @@ ignore:
   #   pre-releases) both still declare `github.com/jackc/pgx/v4 v4.18.3` ->
   #   `github.com/jackc/pgproto3/v2 v2.3.3`, and jackc/pgproto3 remains archived with no new tags
   #   past v2.3.3. Risk assessment unchanged: not reachable via Charon's default SQLite deployment.
-  #   Next review: 2026-09-01, aligned with GHSA-jqcq-xjh3-6g23 and GHSA-x6gf-mpr2-68h6 so all
+  #   Next review: 2027-01-01, aligned with GHSA-jqcq-xjh3-6g23 and GHSA-x6gf-mpr2-68h6 so all
   #   three duplicate-root-cause entries for this bug review together going forward.
   #
   # Removal Criteria:
@@ -494,7 +346,7 @@ ignore:
       Reviewed 2026-04-10: pgproto3/v2 EOL confirmed; CrowdSec has not migrated to pgx/v5 yet.
       Reviewed 2026-07-29: re-verified against upstream go.mod (CrowdSec v1.7.8 stable and
       v1.8.0-rc1 pre-release both still pgx/v4 -> pgproto3/v2 v2.3.3); no change in risk.
-    expiry: "2026-09-01"  # Extended 2026-07-29: no upstream fix available (re-verified). Next review: 2026-09-01.
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
 
     # Action items when this suppression expires:
     # 1. Check CrowdSec releases for pgx/v5 migration:
@@ -506,422 +358,6 @@ ignore:
     #    b. Remove this entry, GHSA-jqcq-xjh3-6g23 entry, GHSA-x6gf-mpr2-68h6 entry, and all .trivyignore entries
     # 4. If not yet migrated: Extend expiry by 30 days and update the review comment above
     # 5. If extended 3+ times: Open an upstream issue on crowdsecurity/crowdsec requesting pgx/v5 migration
-
-  # GHSA-pxq6-2prw-chj9 / CVE-2026-33997: Moby off-by-one error in plugin privilege validation
-  # Severity: MEDIUM (CVSS 6.8)
-  # Package: github.com/docker/docker v28.5.2+incompatible (go-module)
-  # Status: Fixed in moby/moby v29.3.1 — NO fix available for docker/docker import path
-  #
-  # Vulnerability Details:
-  # - Off-by-one error in Moby's plugin privilege validation allows potential privilege escalation
-  #   via crafted plugin configurations.
-  #
-  # Root Cause (No Fix Available for Import Path):
-  # - Same import path issue as CVE-2026-34040. The fix exists in moby/moby v29.3.1 but not
-  #   for the docker/docker import path that Charon uses.
-  # - Fix path: same dependency migration pattern as CVE-2026-34040 (if needed) or upstream fix.
-  #
-  # Risk Assessment: ACCEPTED (Not exploitable in Charon context)
-  # - Charon uses the Docker client SDK only (list containers). The vulnerability is in Docker's
-  #   plugin privilege validation, which is server-side functionality.
-  # - Charon does not run a Docker daemon, install Docker plugins, or interact with plugin privileges.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor docker/docker releases: https://github.com/moby/moby/releases
-  # - Weekly CI security rebuild flags the moment a fixed version ships.
-  #
-  # Review:
-  # - Reviewed 2026-03-30 (initial suppression): no fix for docker/docker import path. Set 30-day review.
-  # - Next review: 2026-04-30. Remove suppression once a fix is available for the docker/docker import path.
-  #
-  # Removal Criteria:
-  # - docker/docker publishes a patched version OR moby/moby/v2 stabilizes
-  # - Update dependency, rebuild, run security-scan-docker-image, confirm finding is resolved
-  # - Remove this entry and all corresponding .trivyignore entries simultaneously
-  #
-  # References:
-  # - GHSA-pxq6-2prw-chj9: https://github.com/advisories/GHSA-pxq6-2prw-chj9
-  # - CVE-2026-33997: https://nvd.nist.gov/vuln/detail/CVE-2026-33997
-  # - moby/moby releases: https://github.com/moby/moby/releases
-  - vulnerability: GHSA-pxq6-2prw-chj9
-    package:
-      name: github.com/docker/docker
-      version: "v28.5.2+incompatible"
-      type: go-module
-    reason: |
-      MEDIUM — Off-by-one error in Moby plugin privilege validation in docker/docker v28.5.2+incompatible.
-      Fixed in moby/moby v29.3.1 but no fix for docker/docker import path.
-      Charon uses Docker client SDK only (list containers); the vulnerability is in Docker's server-side
-      plugin privilege validation. Charon does not run a Docker daemon or install Docker plugins.
-      Risk accepted; no remediation path until docker/docker publishes a fix or moby/moby/v2 stabilizes.
-      Reviewed 2026-03-30: no patched release available for docker/docker import path.
-    expiry: "2026-08-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-08-01.
-
-    # Action items when this suppression expires:
-    # 1. Check docker/docker and moby/moby releases: https://github.com/moby/moby/releases
-    # 2. Check if moby/moby/v2 has stabilized: https://github.com/moby/moby
-    # 3. If a fix has shipped for docker/docker import path OR moby/moby/v2 is stable:
-    #    a. Update the dependency and rebuild Docker image
-    #    b. Run local security-scan-docker-image and confirm finding is resolved
-    #    c. Remove this entry and all corresponding .trivyignore entries
-    # 4. If no fix yet: Extend expiry by 30 days and update the review comment above
-    # 5. If extended 3+ times: Open an issue to track moby/moby/v2 migration feasibility
-
-  # GHSA-78h2-9frx-2jm8: go-jose JWE decryption panic (DoS)
-  # Severity: HIGH
-  # Packages: github.com/go-jose/go-jose/v3 v3.0.4 and github.com/go-jose/go-jose/v4 v4.1.3
-  #           (embedded in /usr/bin/caddy)
-  # Status: Fix available in go-jose/v3 v3.0.5 and go-jose/v4 v4.1.4 — requires upstream Caddy rebuild
-  #
-  # Vulnerability Details:
-  # - JWE decryption can trigger a panic due to improper input validation, causing
-  #   a denial-of-service condition (runtime crash).
-  #
-  # Root Cause (Third-Party Binary):
-  # - Charon does not use go-jose directly. The library is compiled into the Caddy binary
-  #   shipped in the Docker image.
-  # - Fixes are available upstream (v3.0.5 and v4.1.4) but require a Caddy rebuild to pick up.
-  # - Fix path: once the upstream Caddy release includes the patched go-jose versions,
-  #   rebuild the Docker image and remove these suppressions.
-  #
-  # Risk Assessment: ACCEPTED (No direct use + fix requires upstream rebuild)
-  # - Charon does not import or call go-jose functions; the library is only present as a
-  #   transitive dependency inside the Caddy binary.
-  # - The attack vector requires crafted JWE input reaching Caddy's internal JWT handling,
-  #   which is limited to authenticated admin-API paths not exposed in Charon deployments.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor Caddy releases: https://github.com/caddyserver/caddy/releases
-  # - Weekly CI security rebuild flags the moment a fixed image ships.
-  #
-  # Review:
-  # - Reviewed 2026-04-05 (initial suppression): fix available upstream but not yet in Caddy release.
-  #   Set 30-day review.
-  # - Next review: 2026-05-05. Remove suppression once Caddy ships with patched go-jose.
-  #
-  # Removal Criteria:
-  # - Caddy releases a version built with go-jose/v3 >= v3.0.5 and go-jose/v4 >= v4.1.4
-  # - Rebuild Docker image, run security-scan-docker-image, confirm finding is resolved
-  # - Remove both entries (v3 and v4) and any corresponding .trivyignore entries simultaneously
-  #
-  # References:
-  # - GHSA-78h2-9frx-2jm8: https://github.com/advisories/GHSA-78h2-9frx-2jm8
-  # - go-jose releases: https://github.com/go-jose/go-jose/releases
-  # - Caddy releases: https://github.com/caddyserver/caddy/releases
-  - vulnerability: GHSA-78h2-9frx-2jm8
-    package:
-      name: github.com/go-jose/go-jose/v3
-      version: "v3.0.4"
-      type: go-module
-    reason: |
-      HIGH — JWE decryption panic in go-jose v3.0.4 embedded in /usr/bin/caddy.
-      Fix available in v3.0.5 but requires upstream Caddy rebuild. Charon does not use go-jose
-      directly. Deferring to next Caddy release.
-    expiry: "2026-08-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-08-01.
-
-    # Action items when this suppression expires:
-    # 1. Check Caddy releases: https://github.com/caddyserver/caddy/releases
-    # 2. Verify with: `go version -m /usr/bin/caddy | grep go-jose`
-    #    Expected: go-jose/v3 >= v3.0.5
-    # 3. If Caddy has updated:
-    #    a. Rebuild Docker image and run local security-scan-docker-image
-    #    b. Remove this entry, the v4 entry below, and any corresponding .trivyignore entries
-    # 4. If not yet updated: Extend expiry by 30 days and update the review comment above
-    # 5. If extended 3+ times: Open an upstream issue on caddyserver/caddy requesting go-jose update
-
-  # GHSA-78h2-9frx-2jm8 (go-jose/v4) — see full justification in the go-jose/v3 entry above
-  - vulnerability: GHSA-78h2-9frx-2jm8
-    package:
-      name: github.com/go-jose/go-jose/v4
-      version: "v4.1.3"
-      type: go-module
-    reason: |
-      HIGH — JWE decryption panic in go-jose v4.1.3 embedded in /usr/bin/caddy.
-      Fix available in v4.1.4 but requires upstream Caddy rebuild. Charon does not use go-jose
-      directly. Deferring to next Caddy release.
-    expiry: "2026-08-01"  # Review: Extended 2026-06-02 — no upstream fix confirmed. Next review: 2026-08-01.
-
-  # GO-2024-2565 / CVE-2024-21495: Use of Insufficiently Random Values in caddy-security
-  # Severity: CRITICAL (CVSS 9.8)
-  # Package: github.com/greenpau/caddy-security v1.1.62 (embedded in /usr/bin/caddy)
-  # Status: FALSE POSITIVE — Go vulnerability database entry has no fixed version recorded;
-  #         per Snyk/NVD the fix was shipped in v1.0.42, and we run v1.1.62.
-  #
-  # Vulnerability Details:
-  # - Insecure random number generation used for OAuth nonce values, MFA secrets, and API keys.
-  # - An attacker could predict generated nonces to conduct OAuth replay attacks (CWE-330).
-  # - Trail of Bits audit: https://blog.trailofbits.com/2023/09/18/security-flaws-in-an-sso-plugin-for-caddy
-  #
-  # False Positive Analysis:
-  # - The Go vulnerability database entry (GO-2024-2565) has fix.versions = [] (empty), causing
-  #   grype to flag every caddy-security version regardless of whether the fix is present.
-  # - Per Snyk (SNYK-GOLANG-GITHUBCOMGREENPAUCADDYSECURITY-6248275) and NVD, the fix was
-  #   introduced in go-authcrunch commit ecd3725 and released in caddy-security >= v1.0.42.
-  # - We run v1.1.62, which is significantly past the v1.0.42 fix point.
-  # - This is a database completeness issue, not an actual vulnerability in our deployment.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor Go vuln DB for an update to GO-2024-2565 with a fixed version recorded:
-  #   https://pkg.go.dev/vuln/GO-2024-2565
-  # - Weekly CI security rebuild will surface any change automatically.
-  #
-  # Review:
-  # - Reviewed 2026-06-05 (initial suppression): confirmed false positive. caddy-security v1.1.62
-  #   incorporates the go-authcrunch fix from v1.0.42. Go vulndb lacks the fixed version.
-  # - Next review: 2026-09-05.
-  #
-  # Removal Criteria:
-  # - Go vulnerability database records a fixed version for GO-2024-2565, and grype no longer
-  #   flags caddy-security v1.1.62+ as vulnerable; OR upgrade caddy-security to a version
-  #   that grype explicitly marks clean.
-  #
-  # References:
-  # - GO-2024-2565: https://pkg.go.dev/vuln/GO-2024-2565
-  # - CVE-2024-21495: https://nvd.nist.gov/vuln/detail/CVE-2024-21495
-  # - Snyk: https://security.snyk.io/vuln/SNYK-GOLANG-GITHUBCOMGREENPAUCADDYSECURITY-6248275
-  # - Fix commit (go-authcrunch): https://github.com/greenpau/go-authcrunch/commit/ecd3725baf2683eb1519bb3c81ae41085fbf7dc2
-  - vulnerability: GO-2024-2565
-    package:
-      name: github.com/greenpau/caddy-security
-      version: "v1.1.62"
-      type: go-module
-    reason: |
-      CRITICAL (FALSE POSITIVE) — Use of Insufficiently Random Values in caddy-security.
-      Go vulndb entry GO-2024-2565 has no fixed version recorded. Per Snyk/NVD, the fix is in
-      v1.0.42+; we run v1.1.62 which incorporates the fix. Suppressed as false positive due to
-      incomplete Go vulnerability database entry. Reviewed 2026-06-05.
-    expiry: "2026-09-05"  # Review: Initial suppression 2026-06-05. Next review: 2026-09-05.
-
-    # Action items when this suppression expires:
-    # 1. Check if Go vulndb has been updated: https://pkg.go.dev/vuln/GO-2024-2565
-    # 2. If fixed version is now recorded and we run >= that version: remove this entry
-    # 3. If still not recorded: Extend expiry by 90 days and update the review comment above
-    # 4. If extended 2+ times: file an issue against golang/vulndb to add the fixed version
-
-  # GO-2024-2557 / CVE-2024-21492: Insufficient Session Expiration in caddy-security
-  # Severity: HIGH (CVSS 5.3)
-  # Package: github.com/greenpau/caddy-security v1.1.62 (embedded in /usr/bin/caddy)
-  # Status: NO upstream fix available — session invalidation not implemented on logout
-  #
-  # Vulnerability Details:
-  # - User sessions are not properly invalidated when a user clicks "Sign Out".
-  # - Sessions remain valid after requests to /logout and /oauth2/google/logout endpoints.
-  # - An attacker holding a stolen session token can reuse it after the victim logs out.
-  # - Trail of Bits audit: https://blog.trailofbits.com/2023/09/18/security-flaws-in-an-sso-plugin-for-caddy
-  #
-  # Root Cause (No Fix Available):
-  # - No fixed version exists; Go vulndb GO-2024-2557 records no fixed version.
-  # - caddy-security uses stateless JWT tokens; server-side revocation is architecturally absent.
-  # - Fix path: caddy-security upstream adds a server-side session revocation list.
-  #
-  # Risk Assessment: ACCEPTED (Limited impact in Charon context)
-  # - JWT token lifetimes (typically 1 hour) bound the post-logout exploitation window.
-  # - An attacker must already possess a valid session token (requires prior compromise).
-  # - Charon deployments typically sit behind network controls limiting token exposure.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Configure short JWT TTLs in caddy-security to limit the post-logout window.
-  # - Monitor caddy-security releases and issue #272:
-  #   https://github.com/greenpau/caddy-security/issues/272
-  # - Weekly CI security rebuild flags the moment a fixed version ships.
-  #
-  # Review:
-  # - Reviewed 2026-06-05 (initial suppression): no upstream fix available. Risk accepted
-  #   given JWT TTL bounds the exploitation window. Set 90-day review.
-  # - Next review: 2026-09-05.
-  #
-  # Removal Criteria:
-  # - caddy-security releases a version with proper server-side session invalidation on logout
-  # - Rebuild Docker image, run security-scan-docker-image, confirm finding is resolved
-  #
-  # References:
-  # - GO-2024-2557: https://pkg.go.dev/vuln/GO-2024-2557
-  # - CVE-2024-21492: https://nvd.nist.gov/vuln/detail/CVE-2024-21492
-  # - GitHub issue: https://github.com/greenpau/caddy-security/issues/272
-  # - Snyk: https://security.snyk.io/vuln/SNYK-GOLANG-GITHUBCOMGREENPAUCADDYSECURITY-5920787
-  - vulnerability: GO-2024-2557
-    package:
-      name: github.com/greenpau/caddy-security
-      version: "v1.1.62"
-      type: go-module
-    reason: |
-      HIGH — Insufficient Session Expiration in caddy-security v1.1.62 embedded in /usr/bin/caddy.
-      No upstream fix; session tokens persist after logout. Risk accepted: JWT TTL bounds the
-      post-logout exploitation window; no server-side session store in caddy-security.
-      Reviewed 2026-06-05: monitoring caddy-security releases and issue #272.
-    expiry: "2026-09-05"  # Review: Initial suppression 2026-06-05. Next review: 2026-09-05.
-
-    # Action items when this suppression expires:
-    # 1. Check caddy-security releases: https://github.com/greenpau/caddy-security/releases
-    # 2. Check issue #272: https://github.com/greenpau/caddy-security/issues/272
-    # 3. If a fix is available: upgrade, rebuild, confirm clean, remove this entry
-    # 4. If no fix: Extend expiry by 90 days and update the review comment above
-    # 5. If extended 3+ times: evaluate migrating authentication to an alternative provider
-
-  # GO-2026-4518: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
-  # Severity: HIGH (CVSS 7.5)
-  # Package: github.com/jackc/pgproto3/v2 v2.3.3 (embedded in /usr/local/bin/crowdsec and /usr/local/bin/cscli)
-  # Status: NO fix in pgproto3/v2 (archived/EOL) — Go vulndb alias for the same underlying
-  #         vulnerability already suppressed under GHSA-jqcq-xjh3-6g23 and CVE-2026-4427.
-  #
-  # This is the golang.org/x/vuln database tracking issue (golang/vulndb#4518) for the same
-  # DataRow negative field length panic already documented in GHSA-jqcq-xjh3-6g23 above.
-  # All justification, risk assessment, and removal criteria are identical to that entry.
-  #
-  # Remove this entry simultaneously with GHSA-jqcq-xjh3-6g23, GHSA-x6gf-mpr2-68h6,
-  # CVE-2026-4427, and CVE-2026-32286 when CrowdSec migrates to pgx/v5.
-  #
-  # References:
-  # - GO-2026-4518: https://github.com/golang/vulndb/issues/4518
-  # - GHSA-jqcq-xjh3-6g23 (same vuln): https://github.com/advisories/GHSA-jqcq-xjh3-6g23
-  - vulnerability: GO-2026-4518
-    package:
-      name: github.com/jackc/pgproto3/v2
-      version: "v2.3.3"
-      type: go-module
-    reason: |
-      HIGH — DoS panic via negative field length in pgproto3/v2 v2.3.3 in CrowdSec binaries.
-      Go vulndb alias (GO-2026-4518) for the same underlying bug as GHSA-jqcq-xjh3-6g23 / CVE-2026-4427.
-      pgproto3/v2 is archived/EOL; fix requires CrowdSec to migrate to pgx/v5.
-      Charon uses SQLite; PostgreSQL code path is not reachable in a standard deployment.
-    expiry: "2026-09-01"  # Review: Initial suppression 2026-06-05. Same timeline as GHSA-jqcq-xjh3-6g23.
-
-    # Action items when this suppression expires:
-    # 1. Check CrowdSec releases for pgx/v5 migration
-    # 2. If migrated: rebuild, confirm clean, remove this entry AND GHSA-jqcq-xjh3-6g23 / CVE-2026-4427 / CVE-2026-32286
-    # 3. If not: Extend expiry by 30 days
-
-  # GO-2026-5024 / CVE-2026-39824: golang.org/x/sys/windows NewNTUnicodeString integer overflow
-  # Severity: HIGH — Package: golang.org/x/sys v0.46.0 (embedded in /app/charon)
-  # Published: 2026-05-22
-  #
-  # Vulnerability Details:
-  # - NewNTUnicodeString in golang.org/x/sys/windows does not validate that the input string
-  #   fits within the 16-bit byte-length field of NTUnicodeString. Oversized strings are
-  #   silently truncated rather than returning an error (CWE-190: Integer Overflow).
-  # - Affected function lives exclusively in the /windows sub-package; Charon is a Linux-only
-  #   application and this code path is never compiled into nor executed by the charon binary.
-  #
-  # Root Cause of Suppression (Database Discrepancy):
-  # - Go vulndb (pkg.go.dev/vuln/GO-2026-5024) marks this FIXED at golang.org/x/sys v0.44.0.
-  #   Charon ships v0.46.0 — above the fix threshold. govulncheck reports clean.
-  # - NVD currently shows "no confirmed patch", causing Trivy v0.71.2+ to flag v0.46.0 as
-  #   vulnerable. Local Trivy v0.52.2 with fresh DB (2026-06-23) finds no issue.
-  # - No golang.org/x/sys version > v0.46.0 (current latest) exists to upgrade to.
-  #
-  # Risk Assessment: ACCEPTED (Windows-only code path; database discrepancy; no upgrade path)
-  # - Attack surface is zero on Linux: the vulnerable function is in the windows package which
-  #   Go's build constraints exclude from Linux builds entirely.
-  # - Charon does not ship Windows builds; no Windows runtime is present in the Docker image.
-  # - Per Go's own advisory, we are already running the patched version.
-  #
-  # Mitigation:
-  # - Monitor golang.org/x/sys releases; upgrade as soon as a version > v0.46.0 is available.
-  # - Monitor NVD for database update that aligns fixed version with Go vulndb (v0.44.0).
-  # - Remove suppression and upgrade once NVD converges or x/sys v0.47.0+ ships.
-  #
-  # Review:
-  # - Initial suppression 2026-06-23: NVD/Trivy discrepancy; no upgrade path exists.
-  # - Next review: 2026-09-23. Remove if x/sys > v0.46.0 is available OR NVD/Trivy divergence
-  #   is resolved and Trivy no longer flags v0.46.0.
-  #
-  # Removal Criteria:
-  # - golang.org/x/sys v0.47.0+ is released: upgrade go.mod and verify clean scan
-  # - OR NVD updates fixed version to v0.44.0+, Trivy stops flagging v0.46.0
-  #
-  # References:
-  # - GO-2026-5024: https://pkg.go.dev/vuln/GO-2026-5024
-  # - CVE-2026-39824: https://nvd.nist.gov/vuln/detail/CVE-2026-39824
-  # - Go issue: https://go.dev/issue/78916
-  # - Fix CL: https://go.dev/cl/770080
-  - vulnerability: GO-2026-5024
-    package:
-      name: golang.org/x/sys
-      version: "v0.46.0"
-      type: go-module
-    reason: |
-      HIGH — Integer overflow in golang.org/x/sys/windows.NewNTUnicodeString v0.46.0 in /app/charon.
-      Go vulndb considers fixed at v0.44.0; we ship v0.46.0 (above threshold). The affected
-      function is Windows-only; Charon is Linux-only and this code path is never executed.
-      NVD database discrepancy causes Trivy v0.71.2+ to flag despite Go vulndb reporting clean.
-      No x/sys > v0.46.0 (current latest) exists to upgrade to. govulncheck reports clean.
-    expiry: "2026-09-23"  # Review: Initial suppression 2026-06-23. Next review: 2026-09-23.
-
-    # Action items when this suppression expires:
-    # 1. Check if golang.org/x/sys v0.47.0+ is available: upgrade go.mod and run Trivy v0.71.2+
-    # 2. Check NVD CVE-2026-39824: if fixed version now shows v0.44.0, Trivy will stop flagging
-    # 3. If neither: extend expiry 30 days
-  - vulnerability: CVE-2026-39824
-    package:
-      name: golang.org/x/sys
-      version: "v0.46.0"
-      type: go-module
-    reason: |
-      HIGH — CVE alias for GO-2026-5024. Integer overflow in golang.org/x/sys/windows.NewNTUnicodeString.
-      Go vulndb considers fixed at v0.44.0; we ship v0.46.0. Windows-only function; Charon is
-      Linux-only. NVD/Trivy discrepancy; no upgrade path (v0.46.0 is latest). govulncheck clean.
-    expiry: "2026-09-23"  # Review: Initial suppression 2026-06-23. Remove when Trivy/NVD converge.
-
-    # Action items: same as GO-2026-5024 entry above.
-
-  # GO-2026-5932: golang.org/x/crypto/openpgp is unmaintained, unsafe by design
-  # Severity: UNKNOWN in Go vulndb (Trivy substitutes another vendor's rating) —
-  # Package: golang.org/x/crypto v0.53.0, flagged in /app/charon, /usr/bin/caddy,
-  # /usr/local/bin/crowdsec, /usr/local/bin/cscli
-  #
-  # Vulnerability Details:
-  # - Go's advisory database flags golang.org/x/crypto/openpgp as unmaintained and unsafe by
-  #   design (not a specific exploitable bug) and recommends migrating to a maintained fork
-  #   such as github.com/ProtonMail/go-crypto.
-  # - No fixed version is recorded — this cannot be resolved by upgrading golang.org/x/crypto.
-  #
-  # Root Cause of Suppression (No Fix Path):
-  # - Trivy's gobinary scanner flags based on module versions embedded in the compiled binary's
-  #   buildinfo, not on which subpackages are actually imported/linked.
-  # - Verified via `go list -deps ./...` in backend: the openpgp subpackage is not imported
-  #   anywhere in Charon's own code. app/charon is a false positive.
-  # - caddy, crowdsec, and cscli are third-party binaries built in the Dockerfile; x/crypto is
-  #   a transitive dependency of theirs that we don't control the internals of.
-  #
-  # Risk Assessment: ACCEPTED (no fix exists; not reachable via Charon's own code)
-  # - Charon's own binary does not call any x/crypto/openpgp API.
-  # - No upstream action can resolve this short of the vendor projects dropping the dependency.
-  #
-  # Mitigation:
-  # - Monitor whether caddy/crowdsec/cscli upstream drop their dependency on x/crypto/openpgp.
-  # - Re-run govulncheck periodically to confirm Charon's own code stays clean.
-  #
-  # Review:
-  # - Initial suppression 2026-07-08: no fixed version exists; false positive for app/charon.
-  # - Next review: 2026-08-08.
-  #
-  # Removal Criteria:
-  # - Go vulndb publishes a fixed version for golang.org/x/crypto, OR
-  # - Trivy adds subpackage-aware (symbol-level) matching instead of module-level matching
-  #
-  # References:
-  # - GO-2026-5932: https://pkg.go.dev/vuln/GO-2026-5932
-  # NOTE: no `version:` constraint — this advisory has no fixed version and will never
-  # have one, and the flagged x/crypto version moves with every third-party binary rebuild
-  # (v0.53.0 -> v0.55.0 in crowdsec/cscli, v0.56.0 in /app/charon and /usr/bin/caddy as of
-  # the 2026-09-04 scan). Pinning a single version here let newer builds re-surface it.
-  # Mirrors the version-less `.trivyignore` entry.
-  - vulnerability: GO-2026-5932
-    package:
-      name: golang.org/x/crypto
-      type: go-module
-    reason: |
-      UNKNOWN/HIGH — golang.org/x/crypto/openpgp is flagged as unmaintained and unsafe by design.
-      No fixed version exists; this is not a patchable bug. Verified via `go list -deps ./...`
-      that Charon's own code (app/charon) does not import the openpgp subpackage — false positive
-      from Trivy's module-level (not symbol-level) binary scanning. caddy/crowdsec/cscli are
-      third-party binaries with their own transitive dependency on x/crypto.
-    expiry: "2026-12-04"  # Review: broadened + re-reviewed 2026-09-04 (was 2026-08-08). Next review: 2026-12-04.
-
-    # Action items when this suppression expires:
-    # 1. Check if Go vulndb has published a fixed version for golang.org/x/crypto
-    # 2. Re-run `go list -deps ./...` in backend to confirm openpgp is still not imported
-    # 3. If neither changes: extend expiry by 90 days
 
   # CVE-2026-41889 / GHSA-j88v-2chj-qfwx: pgx SQL-injection via placeholder confusion in
   #   dollar-quoted string literals (simple protocol only)
@@ -964,7 +400,7 @@ ignore:
       Charon uses SQLite and never links pgx; pgx is reachable only if an operator configures
       CrowdSec with a PostgreSQL backend, which is not the default. Same fix path as the
       pgproto3/v2 entries above (CrowdSec -> pgx/v5). Mirrors the .trivyignore entry.
-    expiry: "2026-12-04"  # Review: initial suppression 2026-09-04. Aligned with pgproto3/v2 entries.
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
   - vulnerability: CVE-2026-41889
     package:
       name: github.com/jackc/pgx/v4
@@ -974,7 +410,7 @@ ignore:
       SQL-injection (simple protocol only). No fix for the pgx v4 line. Not reachable in a
       standard Charon deployment (SQLite; pgx only in bundled CrowdSec with a non-default
       PostgreSQL backend). See the GHSA-j88v-2chj-qfwx entry above for full justification.
-    expiry: "2026-12-04"  # Review: initial suppression 2026-09-04. Aligned with pgproto3/v2 entries.
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
 
   # CVE-2025-60876: BusyBox wget accepts raw CR/LF/C0 control bytes in the HTTP
   #   request-target -> request-line splitting / header injection (CWE-284)
@@ -1014,79 +450,7 @@ ignore:
       HEALTHCHECK and the build-time GeoIP download, both with static URLs. No runtime path
       passes user input to busybox wget. Risk accepted pending an Alpine upstream patch.
       Documented in SECURITY.md. Mirrors the .trivyignore entry.
-    expiry: "2026-12-04"  # Review: initial suppression 2026-09-04. Next review: 2026-12-04.
-
-  # CVE-2026-85091: zlib gz_vacate() heap buffer overflow via stale gzwrite() buffer pointers (DoS)
-  # Severity: HIGH (CVSS 8.3 v4.0 / 7.4 v3.1)
-  # Package: zlib 1.3.2-r1 (Alpine apk base image; bumped from 1.3.2-r0 on 2026-10-07 when Alpine
-  # published -r1 on 2026-10-06. grype still reports no fix, so the pin must follow the shipped version)
-  # Status: No upstream fix available — grype reports fix.versions: [] / fix.state: "" as of 2026-09-18
-  #
-  # Vulnerability Details:
-  # - Heap buffer overflow in gz_vacate() when processing non-blocking gzwrite() operations with
-  #   stale external buffer pointers. Triggered by calling gzprintf()/gzvprintf() after a write
-  #   stall, causing an unchecked memmove() to write beyond the internal input buffer boundary.
-  # - CWE-787 (Out-of-bounds Write).
-  #
-  # Root Cause (No Fix Available):
-  # - grype's NVD-sourced advisory records no fixed version for CVE-2026-85091 as of 2026-09-18.
-  # - Alpine's zlib package tracker has not yet published a patched build past 1.3.2-r1.
-  # - Fix path: once Alpine (or upstream zlib) ships a patched package, rebuild the Docker image
-  #   and remove this suppression.
-  #
-  # Risk Assessment: ACCEPTED (No exploitable path in Charon's default deployment)
-  # - The vulnerable path requires an application to call gzprintf()/gzvprintf() on a non-blocking
-  #   gz stream after a write stall. Charon's own Go backend does not link zlib directly (it uses
-  #   Go's compress/gzip and compress/flate). zlib is present as an Alpine base-image system
-  #   library dependency, not invoked by Charon's own code paths.
-  # - Container-level isolation reduces the attack surface further.
-  #
-  # Mitigation (active while suppression is in effect):
-  # - Monitor Alpine's zlib package tracker for a patched build past 1.3.2-r1.
-  # - Weekly CI security rebuild (security-weekly-rebuild.yml) flags any new CVEs in the full image.
-  #
-  # Review:
-  # - Reviewed 2026-09-18 (initial suppression): no upstream fix available (fix.versions empty in
-  #   grype output). Set 30-day review.
-  # - Next review: 2026-10-18. Remove suppression immediately once upstream fixes.
-  #
-  # Removal Criteria:
-  # - Alpine (or upstream zlib) publishes a patched package fixing CVE-2026-85091
-  # - Rebuild Docker image and verify CVE-2026-85091 no longer appears in grype-results.json
-  # - Remove this entry and the corresponding .trivyignore entry simultaneously
-  #
-  # References:
-  # - CVE-2026-85091: https://nvd.nist.gov/vuln/detail/CVE-2026-85091
-  # - Advisory: https://www.vulncheck.com/advisories/zlib-1.3.1.2-through-1.3.2-heap-buffer-overflow-via-gz-vacate
-  # - zlib source: https://github.com/madler/zlib
-  - vulnerability: CVE-2026-85091
-    package:
-      name: zlib
-      version: "1.3.2-r1"
-      type: apk
-    reason: |
-      HIGH — zlib gz_vacate() heap buffer overflow via stale gzwrite() buffer pointers (DoS) in
-      zlib 1.3.2-r1 (Alpine base image). No upstream fix: grype reports fix.versions empty as of
-      2026-09-18. Charon's Go backend uses compress/gzip and compress/flate, not zlib directly;
-      zlib is present only as an Alpine system-library dependency. Risk accepted pending an
-      Alpine/upstream patch.
-    expiry: "2026-10-18"  # Review: Initial suppression 2026-09-18. Next review: 2026-10-18.
-
-     # References:
-  # - CVE-2026-116586:
-  - vulnerability: GHSA-6mp9-8xrw-74r4
-    package:
-      name: Go JOSE
-    reason: |
-      HIGH — Parsing deeply nested JSON structures can hit Go's stack limit, causing the application to crash.
-    expiry: "2026-11-23"  # Review: Initial suppression 2026-09-18. Next review: 2026-10-18.
-
-    # Action items when this suppression expires:
-    # 1. Check Alpine's zlib package tracker for a patched build past 1.3.2-r0
-    # 2. If a patched package is available: rebuild Docker image, run security-scan-docker-image,
-    #    confirm CVE-2026-85091 no longer appears, then remove this entry and the .trivyignore entry
-    # 3. If no fix yet: extend expiry by 14–30 days and update the review comment above
-    # 4. If extended 3+ times: open an issue to track the upstream status formally
+    expiry: "2027-01-01"  # Re-verified still present 2026-12-02. Next review: 2027-01-01.
 
 # Match exclusions (patterns to ignore during scanning)
 # Use sparingly - prefer specific CVE suppressions above
