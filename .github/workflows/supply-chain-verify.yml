@@ -711,7 +711,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Cosign
-        uses: step-security/cosign-installer@7d5ca7d0ecba292387fa6f81cde2c05e53a2a6d7 # v4.1.2
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
         with:
           cosign-release: 'v3.1.4'
 
@@ -818,7 +818,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Cosign
-        uses: step-security/cosign-installer@7d5ca7d0ecba292387fa6f81cde2c05e53a2a6d7 # v4.1.2
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
         with:
           cosign-release: 'v3.1.4'
 
