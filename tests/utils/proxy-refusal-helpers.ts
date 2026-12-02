@@ -25,7 +25,6 @@ export const PROFILE_HEADER_EXPECTATIONS = {
 };
 
 export interface HeaderProfile {
-  id: number;
   uuid: string;
 }
 
@@ -112,11 +111,18 @@ export async function createHeaderProfile(request: APIRequestContext, name: stri
   );
   expect(response.ok(), `create header profile: ${response.status()}`).toBe(true);
   const { profile } = (await response.json()) as { profile: HeaderProfile };
-  return { id: profile.id, uuid: profile.uuid };
+  return { uuid: profile.uuid };
 }
 
+/**
+ * Deletes a header profile by its uuid. The API answers no numeric id, so the uuid is the only address.
+ * 404 is accepted because a case may already have deleted the profile through the UI; cleanup must not fail then.
+ */
 export async function deleteHeaderProfile(request: APIRequestContext, profile: HeaderProfile): Promise<void> {
-  await withRateLimitRetry(() => request.delete(`${SECURITY_HEADER_PROFILES_PATH}/${profile.id}`));
+  const response = await withRateLimitRetry(() =>
+    request.delete(`${SECURITY_HEADER_PROFILES_PATH}/${profile.uuid}`),
+  );
+  expect([200, 404], `delete header profile ${profile.uuid}: ${response.status()}`).toContain(response.status());
 }
 
 /** Creates an enabled proxy host that forwards to a local port, optionally with an access list and header profile. */
