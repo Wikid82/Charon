@@ -276,7 +276,7 @@ func (f *fakeConfigurableCaddyReloader) ApplyConfig(_ context.Context) error {
 // db argument is a real, WAL-mode *gorm.DB opened against the same on-disk
 // charon.db RestoreBackupSafe will restore — exercising the `s.db != nil`
 // live-rehydrate branch inside RestoreBackupSafe itself (distinct from the
-// standalone RehydrateLiveDatabase tests in backup_service_rehydrate_test.go,
+// standalone rehydrateLiveDatabase tests in backup_service_rehydrate_test.go,
 // which never go through RestoreBackupSafe's own db-attached branch).
 func newLiveDBHardeningTestService(t *testing.T) *BackupService {
 	t.Helper()

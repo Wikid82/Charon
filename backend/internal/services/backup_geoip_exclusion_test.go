@@ -30,7 +30,6 @@ func TestBackupService_ExcludesGeoIPFolder(t *testing.T) {
 	}
 
 	service := NewBackupService(&config.Config{DatabasePath: dbPath}, nil, nil)
-	t.Cleanup(service.discardRestoreSnapshot)
 	defer service.Stop()
 
 	filename, err := service.CreateBackup()

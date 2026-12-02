@@ -78,7 +78,7 @@ func TestBackupServiceWave7_ExtractDatabaseFromBackup_DBEntryOverLimit(t *testin
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "extract database entry from backup archive")
 	require.Contains(t, err.Error(), "decompression limit")
@@ -111,7 +111,7 @@ func TestBackupServiceWave7_ExtractDatabaseFromBackup_WALEntryOverLimit(t *testi
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "extract wal entry from backup archive")
 	require.Contains(t, err.Error(), "decompression limit")

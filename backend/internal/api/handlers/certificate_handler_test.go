@@ -280,22 +280,6 @@ func (m *mockBackupService) CreateAutomaticBackup(kind string) (*models.BackupRe
 	return nil, fmt.Errorf("not implemented")
 }
 
-func (m *mockBackupService) ListBackups() ([]services.BackupFile, error) {
-	return nil, fmt.Errorf("not implemented")
-}
-
-func (m *mockBackupService) DeleteBackup(filename string) error {
-	return fmt.Errorf("not implemented")
-}
-
-func (m *mockBackupService) GetBackupPath(filename string) (string, error) {
-	return "", fmt.Errorf("not implemented")
-}
-
-func (m *mockBackupService) RestoreBackup(filename string) error {
-	return fmt.Errorf("not implemented")
-}
-
 func (m *mockBackupService) GetAvailableSpace() (int64, error) {
 	if m.availableSpaceFunc != nil {
 		return m.availableSpaceFunc()

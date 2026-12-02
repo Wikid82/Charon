@@ -77,27 +77,6 @@ func setupRehydrateDBPair(t *testing.T) (db *gorm.DB, activeDataDir, restoreDBPa
 	return activeDB, dataDir, restoreDBPath
 }
 
-func TestBackupServiceWave4_Rehydrate_CheckpointWarningPath(t *testing.T) {
-	tmpDir := t.TempDir()
-	dataDir := filepath.Join(tmpDir, "data")
-	require.NoError(t, os.MkdirAll(dataDir, 0o700))
-
-	activeDBPath := filepath.Join(tmpDir, "active.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
-	activeSQLDB, err := activeDB.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = activeSQLDB.Close() })
-
-	// Place an invalid database file at DataDir/DatabaseName so checkpointSQLiteDatabase fails
-	restoredDBPath := filepath.Join(dataDir, "charon.db")
-	require.NoError(t, os.WriteFile(restoredDBPath, []byte("not-sqlite"), 0o600))
-
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
-	err = svc.RehydrateLiveDatabase(activeDB)
-	require.Error(t, err)
-}
-
 func TestBackupServiceWave4_Rehydrate_CreateTempFailure(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
@@ -114,7 +93,7 @@ func TestBackupServiceWave4_Rehydrate_CreateTempFailure(t *testing.T) {
 
 	t.Setenv("TMPDIR", filepath.Join(tmpDir, "missing-temp-dir"))
 	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
-	err = svc.RehydrateLiveDatabase(activeDB)
+	err = svc.rehydrateLiveDatabase(activeDB, dbPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "create temporary restore database copy")
 }
@@ -134,8 +113,8 @@ func TestBackupServiceWave4_Rehydrate_CopyErrorFromDirectorySource(t *testing.T)
 	badSourceDir := filepath.Join(tmpDir, "restore-source-dir")
 	require.NoError(t, os.MkdirAll(badSourceDir, 0o700))
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: badSourceDir}
-	err = svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err = svc.rehydrateLiveDatabase(activeDB, badSourceDir)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "copy restored database to temporary file")
 }
@@ -162,8 +141,8 @@ func TestBackupServiceWave4_Rehydrate_CopyTableErrorOnSchemaMismatch(t *testing.
 	require.NoError(t, restoreDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, extra TEXT)`).Error)
 	require.NoError(t, restoreDB.Exec(`INSERT INTO users (name, extra) VALUES ('alice', 'x')`).Error)
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err = svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err = svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "copy table users")
 }
@@ -184,7 +163,7 @@ func TestBackupServiceWave4_ExtractDatabaseFromBackup_CreateTempError(t *testing
 	t.Setenv("TMPDIR", filepath.Join(tmpDir, "missing-temp-dir"))
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "create restore snapshot file")
 }
@@ -236,8 +215,8 @@ func TestBackupServiceWave4_Rehydrate_ClearSQLiteSequenceError(t *testing.T) {
 		return backupSQLContains(tx, "delete from sqlite_sequence")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err = svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err = svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "clear sqlite_sequence")
 }
@@ -267,8 +246,8 @@ func TestBackupServiceWave4_Rehydrate_CopySQLiteSequenceError(t *testing.T) {
 		return backupSQLContains(tx, "insert into sqlite_sequence select * from restore_src.sqlite_sequence")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err = svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err = svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "copy sqlite_sequence")
 }
@@ -280,8 +259,8 @@ func TestBackupServiceWave4_Rehydrate_DetachErrorNotBusyOrLocked(t *testing.T) {
 		return backupSQLContains(tx, "detach database restore_src")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err := svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err := svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "detach restored database")
 }
@@ -293,8 +272,8 @@ func TestBackupServiceWave4_Rehydrate_WALCheckpointErrorNotBusyOrLocked(t *testi
 		return backupSQLContains(tx, "pragma wal_checkpoint(truncate)")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err := svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err := svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "checkpoint wal after rehydrate")
 }

@@ -23,7 +23,7 @@ import (
 // successful rehydrate. Closing the live db's underlying *sql.DB before
 // calling RestoreBackupSafe forces every db.Exec/db.Model call from that
 // point on to fail with a non-transient "sql: database is closed" error:
-// RehydrateLiveDatabase fails on its very first write, the retry loop's
+// rehydrateLiveDatabase fails on its very first write, the retry loop's
 // non-transient branch breaks immediately (no retries), the "rehydrate
 // failed" warning logs, F3's pending-restore file is written successfully
 // (DataDir/the extracted temp file are both untouched by the closed db),

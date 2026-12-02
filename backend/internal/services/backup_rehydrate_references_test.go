@@ -34,13 +34,11 @@ func openRehydrateReferenceDB(t *testing.T, path string) *gorm.DB {
 	return db
 }
 
-// newRehydrateService builds a backup service whose restore source is restorePath.
-func newRehydrateService(t *testing.T, livePath, restorePath string) *BackupService {
+// newRehydrateService builds a backup service for the live database at livePath.
+func newRehydrateService(t *testing.T, livePath string) *BackupService {
 	t.Helper()
 	svc := NewBackupService(&config.Config{DatabasePath: livePath}, nil, nil)
-	t.Cleanup(svc.discardRestoreSnapshot)
 	t.Cleanup(svc.Stop)
-	svc.restoreDBPath = restorePath
 	return svc
 }
 
@@ -61,8 +59,8 @@ func TestRehydrateLiveDatabase_RepairsReferences(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlArchive.Close())
 
-	svc := newRehydrateService(t, filepath.Join(dir, "live.db"), restorePath)
-	require.NoError(t, svc.RehydrateLiveDatabase(live))
+	svc := newRehydrateService(t, filepath.Join(dir, "live.db"))
+	require.NoError(t, svc.rehydrateLiveDatabase(live, restorePath))
 
 	var certificateID *int64
 	require.NoError(t, live.Raw("SELECT certificate_id FROM proxy_hosts WHERE uuid = 'restored'").Scan(&certificateID).Error)
@@ -92,8 +90,8 @@ func TestRehydrateLiveDatabase_RepairFailureRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlArchive.Close())
 
-	svc := newRehydrateService(t, filepath.Join(dir, "live.db"), restorePath)
-	err = svc.RehydrateLiveDatabase(live)
+	svc := newRehydrateService(t, filepath.Join(dir, "live.db"))
+	err = svc.rehydrateLiveDatabase(live, restorePath)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "repair references after restore")

@@ -30,10 +30,6 @@ const (
 // BackupServiceInterface defines the contract for backup service operations
 type BackupServiceInterface interface {
 	CreateAutomaticBackup(kind string) (*models.BackupRecord, error)
-	ListBackups() ([]services.BackupFile, error)
-	DeleteBackup(filename string) error
-	GetBackupPath(filename string) (string, error)
-	RestoreBackup(filename string) error
 	GetAvailableSpace() (int64, error)
 }
 

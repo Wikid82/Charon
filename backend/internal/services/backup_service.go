@@ -143,7 +143,6 @@ type BackupService struct {
 	BackupDir        string
 	DatabaseName     string
 	Cron             *cron.Cron
-	restoreDBPath    string
 	createBackupOpts func(BackupOptions) (*models.BackupRecord, error)
 	cleanupOld       func(int) (int, error)
 
@@ -797,10 +796,8 @@ func (s *BackupService) resolveAutomaticBackupOptions(kind string) (BackupOption
 }
 
 // CreateBackup creates an unencrypted, manual-type format-v2 archive of the
-// database, caddy/, and crowdsec/ directories, and returns just its filename
-// — the original v1 signature, kept because the certificate handler's
-// BackupServiceInterface (certificate_handler.go) and cron test seams depend
-// on it (spec §3.2). It is now a thin wrapper over CreateBackupWithOptions.
+// database, caddy/, and crowdsec/ directories, and returns just its filename.
+// It is a thin wrapper over CreateBackupWithOptions.
 func (s *BackupService) CreateBackup() (string, error) {
 	record, err := s.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 	if err != nil {
@@ -831,9 +828,8 @@ func (s *BackupService) CreateAutomaticBackup(kind string) (*models.BackupRecord
 // + crowdsec/** + manifest.json written last, per spec §3.2), optionally
 // encrypts it with age/scrypt (spec §3.6), persists a BackupRecord, and —
 // once the local file is safely on disk — fires the remote-upload hook in a
-// tracked goroutine (spec §3.7). Serialized against RestoreBackupSafe /
-// RestoreBackup via mu so a create cannot race a restore touching the same
-// DataDir (spec §3.10).
+// tracked goroutine (spec §3.7). Serialized against RestoreBackupSafe via mu
+// so a create cannot race a restore touching the same DataDir (spec §3.10).
 func (s *BackupService) CreateBackupWithOptions(opts BackupOptions) (*models.BackupRecord, error) {
 	if opts.Type == "" {
 		opts.Type = "manual"
@@ -1463,47 +1459,9 @@ func (s *BackupService) GetBackupPath(filename string) (string, error) {
 	return path, nil
 }
 
-// RestoreBackup restores the database and caddy data from a zip archive.
-// Serialized against CreateBackup via mu (see CreateBackup's comment).
-func (s *BackupService) RestoreBackup(filename string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cleanName := filepath.Base(filename)
-	if filename != cleanName {
-		return fmt.Errorf("invalid filename: path traversal attempt detected")
-	}
-	// 1. Verify backup exists
-	srcPath := filepath.Join(s.BackupDir, cleanName)
-	if !strings.HasPrefix(srcPath, filepath.Clean(s.BackupDir)) {
-		return fmt.Errorf("invalid filename: path traversal attempt detected")
-	}
-	if _, err := os.Stat(srcPath); err != nil {
-		return err
-	}
-
-	if restoreDBPath, err := s.extractDatabaseFromBackup(srcPath); err != nil {
-		return fmt.Errorf("extract database from backup: %w", err)
-	} else {
-		if s.restoreDBPath != "" && s.restoreDBPath != restoreDBPath {
-			_ = os.Remove(s.restoreDBPath)
-		}
-		s.restoreDBPath = restoreDBPath
-	}
-
-	// 2. Unzip to DataDir while skipping database files.
-	// Database data is applied through controlled live rehydrate to avoid corrupting the active SQLite file.
-	skipEntries := map[string]struct{}{
-		s.DatabaseName:          {},
-		s.DatabaseName + "-wal": {},
-		s.DatabaseName + "-shm": {},
-	}
-	return s.unzipWithSkip(srcPath, s.DataDir, skipEntries)
-}
-
-// RehydrateLiveDatabase reloads the currently-open SQLite database from the restored DB file
-// without requiring a process restart.
-func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
+// rehydrateLiveDatabase reloads the currently-open SQLite database from the
+// validated snapshot at sourcePath without requiring a process restart.
+func (s *BackupService) rehydrateLiveDatabase(db *gorm.DB, sourcePath string) error {
 	if db == nil {
 		return fmt.Errorf("database handle is required")
 	}
@@ -1520,21 +1478,8 @@ func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	restoredDBPath := filepath.Join(s.DataDir, s.DatabaseName)
-	rehydrateSourcePath := restoredDBPath
-	if s.restoreDBPath != "" {
-		if _, err := os.Stat(s.restoreDBPath); err == nil {
-			rehydrateSourcePath = s.restoreDBPath
-		}
-	}
-
-	if _, err := os.Stat(rehydrateSourcePath); err != nil {
+	if _, err := os.Stat(sourcePath); err != nil {
 		return fmt.Errorf("restored database file missing: %w", err)
-	}
-	if rehydrateSourcePath == restoredDBPath {
-		if err := checkpointSQLiteDatabase(restoredDBPath); err != nil {
-			logger.Log().WithError(err).Warn("failed to checkpoint restored sqlite wal before live rehydrate")
-		}
 	}
 
 	tempRestoreFile, err := os.CreateTemp("", "charon-restore-src-*.sqlite")
@@ -1550,7 +1495,7 @@ func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
 		_ = os.Remove(tempRestorePath)
 	}()
 
-	sourceFile, err := os.Open(rehydrateSourcePath) // #nosec G304 -- rehydrate source path is internal controlled path
+	sourceFile, err := os.Open(sourcePath) // #nosec G304 -- sourcePath is the validated snapshot staged by the restore pipeline
 	if err != nil {
 		return fmt.Errorf("open restored database file: %w", err)
 	}
@@ -1761,21 +1706,12 @@ func entryDecompressionCap(name string, sizes map[string]int64) int64 {
 	return legacyPerEntryDecompressionCap
 }
 
-// extractDatabaseFromBackup extracts the database (+ -wal/-shm siblings, if
-// present) from zipPath to a temporary file, using the flat legacy
-// decompression cap for every entry (no manifest available). It is kept as
-// the zero-manifest entry point for the legacy RestoreBackup path and
-// existing tests; RestoreBackupSafe uses
-// extractDatabaseFromBackupWithSizes for the v2, manifest-scaled path.
-func (s *BackupService) extractDatabaseFromBackup(zipPath string) (string, error) {
-	return s.extractDatabaseFromBackupWithSizes(zipPath, nil)
-}
-
-// extractDatabaseFromBackupWithSizes is extractDatabaseFromBackup, but
-// entries named in sizes (archive-relative path -> checksum-verified
-// declared size, from a v2 manifest) get a per-entry cap scaled to that
-// declared size + slack instead of the flat legacy cap (spec §3.5 V4-V5,
-// §3.9).
+// extractDatabaseFromBackupWithSizes extracts the database (+ -wal/-shm
+// siblings, if present) from zipPath to a temporary file. Entries named in
+// sizes (archive-relative path -> checksum-verified declared size, from a v2
+// manifest) get a per-entry cap scaled to that declared size + slack; nil
+// sizes (a legacy archive without a manifest) uses the flat legacy cap for
+// every entry (spec §3.5 V4-V5, §3.9).
 func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes map[string]int64) (string, error) {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -1883,9 +1819,9 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 
 // unzipWithSkip extracts src into dest, skipping entries named in
 // skipEntries, using the flat legacy per-entry decompression cap (no
-// manifest available). Kept as the zero-manifest entry point for the legacy
-// RestoreBackup path and existing tests; RestoreBackupSafe's apply step uses
-// unzipWithSkipManifest for the v2, manifest-scaled path.
+// manifest available). RestoreBackupSafe's apply step uses
+// unzipWithSkipManifest for the v2, manifest-scaled path; this entry point
+// serves the F2 re-apply of the pre-restore archive.
 func (s *BackupService) unzipWithSkip(src, dest string, skipEntries map[string]struct{}) error {
 	return s.extractZip(src, dest, skipEntries, nil)
 }

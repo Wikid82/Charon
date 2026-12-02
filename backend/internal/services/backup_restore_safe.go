@@ -75,16 +75,6 @@ func (v *validatedArchive) cleanup() {
 	}
 }
 
-func (v *validatedArchive) dropFromCleanup(path string) {
-	filtered := v.cleanupPaths[:0]
-	for _, p := range v.cleanupPaths {
-		if p != path {
-			filtered = append(filtered, p)
-		}
-	}
-	v.cleanupPaths = filtered
-}
-
 // validateBackupArchive performs spec §3.5 steps V1-V6: path sanitation,
 // age-decryption (if applicable), manifest parsing (rejecting format
 // versions newer than this build understands), per-entry checksum
@@ -261,21 +251,6 @@ func (s *BackupService) RestoreBackupSafe(filename, passphrase string) (*Restore
 	return s.restoreBackupSafeLockedWithProgress(filename, passphrase, nil)
 }
 
-// discardRestoreSnapshot removes the extracted database snapshot staged in
-// s.restoreDBPath (plus its -wal/-shm sidecars) and clears the field, so a
-// finished restore does not leave a database-sized file in the temp
-// directory. A snapshot that is already gone is not an error. Callers MUST
-// hold s.mu.
-func (s *BackupService) discardRestoreSnapshot() {
-	if s.restoreDBPath == "" {
-		return
-	}
-	for _, p := range []string{s.restoreDBPath, s.restoreDBPath + "-wal", s.restoreDBPath + "-shm"} {
-		_ = os.Remove(p)
-	}
-	s.restoreDBPath = ""
-}
-
 // restoreBackupSafeLockedWithProgress is RestoreBackupSafe's full V->S->A->
 // R->F pipeline body, extracted verbatim except for the progress(stage)
 // calls threaded in at the checkpoints in this plan's §3.3.2 table.
@@ -295,17 +270,10 @@ func (s *BackupService) restoreBackupSafeLockedWithProgress(filename, passphrase
 		return nil, err // F1: nothing was touched.
 	}
 
-	// The extracted DB temp file must outlive the validation step (it's
-	// consumed by RehydrateLiveDatabase / copied into the pending-restore
-	// file below), so pull it out of validatedArchive's own cleanup list and
-	// stage it in s.restoreDBPath. Once this pipeline returns nothing needs
-	// it any more, so discardRestoreSnapshot removes it on every exit path.
-	validated.dropFromCleanup(validated.restoreDBPath)
+	// validated.restoreDBPath (and its -wal/-shm siblings) is consumed by the
+	// live rehydrate and the pending-restore copy below; cleanup removes it
+	// on every exit path.
 	defer validated.cleanup()
-
-	s.discardRestoreSnapshot() // a snapshot staged by an earlier legacy RestoreBackup
-	s.restoreDBPath = validated.restoreDBPath
-	defer s.discardRestoreSnapshot()
 
 	result := &RestoreResult{LegacyFormat: validated.legacyFormat}
 
@@ -351,7 +319,7 @@ func (s *BackupService) restoreBackupSafeLockedWithProgress(filename, passphrase
 	var rehydrateErr error
 	if s.db != nil {
 		for attempt := 0; attempt < 5; attempt++ {
-			rehydrateErr = s.RehydrateLiveDatabase(s.db)
+			rehydrateErr = s.rehydrateLiveDatabase(s.db, validated.restoreDBPath)
 			if rehydrateErr == nil {
 				rehydrated = true
 				break
