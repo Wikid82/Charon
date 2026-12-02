@@ -20,6 +20,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/Wikid82/charon/backend/internal/testutil"
 )
@@ -908,4 +909,27 @@ func TestEmergencySecurityReset_ManagementEntryForms(t *testing.T) {
 			assert.Equal(t, tc.wantStatus, w.Code)
 		})
 	}
+}
+
+// The reset stores the management access choice as an empty set, so the boot seed does not choose lists again.
+func TestEmergencySecurityReset_ClearsManagementAccessChoice(t *testing.T) {
+	db := setupEmergencyTestDB(t)
+	handler := NewEmergencyHandler(db)
+	t.Cleanup(handler.Close)
+	router := setupEmergencyRouter(handler)
+
+	validToken := "this-is-a-valid-emergency-token-with-32-chars-minimum"
+	require.NoError(t, os.Setenv(EmergencyTokenEnvVar, validToken))
+	defer func() { require.NoError(t, os.Unsetenv(EmergencyTokenEnvVar)) }()
+	require.NoError(t, db.Create(&models.Setting{Key: security.ManagementListsSettingKey, Value: `["list-a"]`, Category: "security", Type: "json"}).Error)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/emergency/security-reset", http.NoBody)
+	req.Header.Set(EmergencyTokenHeader, validToken)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var stored models.Setting
+	require.NoError(t, db.Where("key = ?", security.ManagementListsSettingKey).First(&stored).Error)
+	assert.Equal(t, "[]", stored.Value)
 }
