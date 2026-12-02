@@ -30,6 +30,15 @@ func TestCheckpointSQLiteDatabase_InvalidDBPath(t *testing.T) {
 	require.Error(t, err)
 }
 
+// validateRestoreSnapshot runs the validation step of the restore pipeline and
+// returns the extracted database snapshot, with a func that removes it.
+func validateRestoreSnapshot(t *testing.T, svc *BackupService, filename string) (snapshotPath string, cleanup func()) {
+	t.Helper()
+	validated, err := svc.validateBackupArchive(filename, "")
+	require.NoError(t, err)
+	return validated.restoreDBPath, validated.cleanup
+}
+
 func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
@@ -56,7 +65,6 @@ func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 	require.NoError(t, db.Create(&seedUser).Error)
 
 	svc := NewBackupService(&config.Config{DatabasePath: dbPath}, nil, nil)
-	t.Cleanup(svc.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	defer svc.Stop()
 
 	backupFile, err := svc.CreateBackup()
@@ -67,8 +75,9 @@ func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 	require.NoError(t, db.Model(&models.User{}).Count(&countAfterDelete).Error)
 	require.Equal(t, int64(0), countAfterDelete)
 
-	require.NoError(t, svc.RestoreBackup(backupFile))
-	require.NoError(t, svc.RehydrateLiveDatabase(db))
+	snapshot, cleanupSnapshot := validateRestoreSnapshot(t, svc, backupFile)
+	defer cleanupSnapshot()
+	require.NoError(t, svc.rehydrateLiveDatabase(db, snapshot))
 
 	var restoredUsers []models.User
 	require.NoError(t, db.Find(&restoredUsers).Error)
@@ -106,7 +115,6 @@ func TestBackupService_RehydrateLiveDatabase_FromBackupWithWAL(t *testing.T) {
 	require.NoError(t, err)
 
 	svc := NewBackupService(&config.Config{DatabasePath: dbPath}, nil, nil)
-	t.Cleanup(svc.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	defer svc.Stop()
 
 	backupName := "backup_with_wal.zip"
@@ -134,8 +142,9 @@ func TestBackupService_RehydrateLiveDatabase_FromBackupWithWAL(t *testing.T) {
 	require.NoError(t, backupFile.Close())
 
 	require.NoError(t, db.Where("1 = 1").Delete(&models.User{}).Error)
-	require.NoError(t, svc.RestoreBackup(backupName))
-	require.NoError(t, svc.RehydrateLiveDatabase(db))
+	snapshot, cleanupSnapshot := validateRestoreSnapshot(t, svc, backupName)
+	defer cleanupSnapshot()
+	require.NoError(t, svc.rehydrateLiveDatabase(db, snapshot))
 
 	var restoredUsers []models.User
 	require.NoError(t, db.Find(&restoredUsers).Error)
@@ -165,7 +174,7 @@ func TestBackupService_ExtractDatabaseFromBackup_WALCheckpointFailure(t *testing
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "checkpoint extracted sqlite wal")
 }
@@ -187,12 +196,11 @@ func TestBackupService_RehydrateLiveDatabase_InvalidRestoreDB(t *testing.T) {
 	require.NoError(t, os.WriteFile(invalidRestorePath, []byte("invalid sqlite content"), 0o600))
 
 	svc := &BackupService{
-		DataDir:       dataDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: invalidRestorePath,
+		DataDir:      dataDir,
+		DatabaseName: "charon.db",
 	}
 
-	err = svc.RehydrateLiveDatabase(activeDB)
+	err = svc.rehydrateLiveDatabase(activeDB, invalidRestorePath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "attach restored database")
 }
@@ -220,12 +228,11 @@ func TestBackupService_RehydrateLiveDatabase_InvalidTableIdentifier(t *testing.T
 	require.NoError(t, restoreDB.Exec("INSERT INTO \"bad-name\" (value) VALUES (?)", "ok").Error)
 
 	svc := &BackupService{
-		DataDir:       dataDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: restoreDBPath,
+		DataDir:      dataDir,
+		DatabaseName: "charon.db",
 	}
 
-	err = svc.RehydrateLiveDatabase(activeDB)
+	err = svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "quote table identifier")
 }
@@ -300,12 +307,11 @@ func TestBackupService_RehydrateLiveDatabase_MidLoopFailure_RollsBackAtomically(
 	require.NoError(t, restoreDB.Close())
 
 	svc := &BackupService{
-		DataDir:       dataDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: restoreDBPath,
+		DataDir:      dataDir,
+		DatabaseName: "charon.db",
 	}
 
-	err = svc.RehydrateLiveDatabase(activeDB)
+	err = svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err, "the mid-loop UNIQUE constraint violation on second_table must still surface as an error")
 	assert.Contains(t, err.Error(), "copy table second_table")
 

@@ -43,7 +43,7 @@ func TestBackupServiceWave6_ExtractDatabaseFromBackup_WithShmEntry(t *testing.T)
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	restoredPath, err := svc.extractDatabaseFromBackup(zipPath)
+	restoredPath, err := svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.NoError(t, err)
 	require.FileExists(t, restoredPath)
 	t.Cleanup(func() { _ = os.Remove(restoredPath) })

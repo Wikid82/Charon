@@ -16,6 +16,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/database"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/testutil/tmpguard"
 	"gorm.io/gorm"
 )
 
@@ -28,7 +29,7 @@ func TestMain(m *testing.M) {
 	// failures (see backend/internal/database/database_test.go's TestMain
 	// for the same fix applied to that package's own tests).
 	database.SyncIntegrityCheckForTesting()
-	os.Exit(m.Run())
+	os.Exit(tmpguard.Run(m))
 }
 
 func TestResetPasswordCommand_Succeeds(t *testing.T) {
@@ -369,7 +370,7 @@ func TestMain_DefaultStartupGracefulShutdown_Subprocess(t *testing.T) {
 		return
 	}
 
-	tmp := t.TempDir()
+	tmp := newShortTempDir(t)
 	dbPath := filepath.Join(tmp, "data", "test.db")
 	httpPort, err := findFreeTCPPort()
 	if err != nil {

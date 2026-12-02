@@ -19,14 +19,13 @@ func useScopedTempDir(t *testing.T) string {
 	return dir
 }
 
-// assertRestoreSnapshotDiscarded fails when the service still tracks a staged
-// restore snapshot or any extracted snapshot file remains in tmpDir.
-func assertRestoreSnapshotDiscarded(t *testing.T, svc *BackupService, tmpDir string) {
+// assertNoRestoreTempFiles fails when any restore temp file (the extracted
+// database snapshot, its sidecars or the rehydrate copy) remains in tmpDir.
+func assertNoRestoreTempFiles(t *testing.T, tmpDir string) {
 	t.Helper()
-	assert.Empty(t, svc.restoreDBPath, "staged restore snapshot must no longer be tracked")
-	leftovers, err := filepath.Glob(filepath.Join(tmpDir, "charon-restore-db-*"))
+	leftovers, err := filepath.Glob(filepath.Join(tmpDir, "charon-restore-*"))
 	require.NoError(t, err)
-	assert.Empty(t, leftovers, "extracted restore snapshot must be removed")
+	assert.Empty(t, leftovers, "restore temp files must be removed when the restore returns")
 }
 
 func TestRestoreBackupSafe_Success_DiscardsStagedSnapshot(t *testing.T) {
@@ -40,7 +39,7 @@ func TestRestoreBackupSafe_Success_DiscardsStagedSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.LiveRehydrateApplied)
 
-	assertRestoreSnapshotDiscarded(t, svc, tmpDir)
+	assertNoRestoreTempFiles(t, tmpDir)
 }
 
 func TestRestoreBackupSafe_PreRestoreBackupFailure_DiscardsStagedSnapshot(t *testing.T) {
@@ -54,7 +53,7 @@ func TestRestoreBackupSafe_PreRestoreBackupFailure_DiscardsStagedSnapshot(t *tes
 	_, err = svc.RestoreBackupSafe(record.Filename, "")
 	require.ErrorContains(t, err, "create pre-restore safety backup")
 
-	assertRestoreSnapshotDiscarded(t, svc, tmpDir)
+	assertNoRestoreTempFiles(t, tmpDir)
 }
 
 func TestRestoreBackupSafe_ApplyFailure_DiscardsStagedSnapshot(t *testing.T) {
@@ -82,7 +81,7 @@ func TestRestoreBackupSafe_ApplyFailure_DiscardsStagedSnapshot(t *testing.T) {
 	_, err = svc.RestoreBackupSafe(filename, "")
 	require.ErrorContains(t, err, "restore failed, previous state restored")
 
-	assertRestoreSnapshotDiscarded(t, svc, tmpDir)
+	assertNoRestoreTempFiles(t, tmpDir)
 }
 
 // The durable pending-restore file is a copy, so discarding the staged
@@ -101,7 +100,7 @@ func TestRestoreBackupSafe_PendingFileWritten_DiscardsSnapshotButKeepsPendingCop
 	require.NoError(t, err)
 	require.True(t, result.DatabaseSwapPending)
 
-	assertRestoreSnapshotDiscarded(t, svc, tmpDir)
+	assertNoRestoreTempFiles(t, tmpDir)
 	info, statErr := os.Stat(filepath.Join(svc.DataDir, svc.DatabaseName+".pending-restore"))
 	require.NoError(t, statErr, "pending-restore file must survive the snapshot discard")
 	assert.Positive(t, info.Size())
@@ -121,35 +120,5 @@ func TestRestoreBackupSafe_Unrecoverable_DiscardsStagedSnapshot(t *testing.T) {
 	_, err = svc.RestoreBackupSafe(record.Filename, "")
 	require.ErrorIs(t, err, ErrRestoreUnrecoverable)
 
-	assertRestoreSnapshotDiscarded(t, svc, tmpDir)
-}
-
-func TestDiscardRestoreSnapshot_RemovesSnapshotAndSidecars(t *testing.T) {
-	svc := newHardeningTestService(t)
-	base := filepath.Join(t.TempDir(), "snapshot.sqlite")
-	for _, p := range []string{base, base + "-wal", base + "-shm"} {
-		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
-	}
-	svc.restoreDBPath = base
-
-	svc.discardRestoreSnapshot()
-
-	assert.Empty(t, svc.restoreDBPath)
-	for _, p := range []string{base, base + "-wal", base + "-shm"} {
-		assert.NoFileExists(t, p)
-	}
-}
-
-func TestDiscardRestoreSnapshot_EmptyFieldIsNoop(t *testing.T) {
-	svc := newHardeningTestService(t)
-	svc.restoreDBPath = ""
-	svc.discardRestoreSnapshot()
-	assert.Empty(t, svc.restoreDBPath)
-}
-
-func TestDiscardRestoreSnapshot_AlreadyRemovedFileStillClearsField(t *testing.T) {
-	svc := newHardeningTestService(t)
-	svc.restoreDBPath = filepath.Join(t.TempDir(), "gone.sqlite")
-	svc.discardRestoreSnapshot()
-	assert.Empty(t, svc.restoreDBPath)
+	assertNoRestoreTempFiles(t, tmpDir)
 }

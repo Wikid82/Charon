@@ -39,6 +39,10 @@ type WebDAVConfig struct {
 // Its text is shown to the user verbatim, so it is fixed and keeps its capitals and punctuation (ST1005 does not apply).
 var ErrWebDAVHTTPSRequired = errors.New(`Use an https:// address, or turn on "Allow unencrypted HTTP" for this destination.`) //nolint:staticcheck // ST1005: user-facing text shown verbatim
 
+// ErrS3TLSRequired is returned when an S3 destination has "Use SSL" off and does not allow an unencrypted connection.
+// Its text is shown to the user verbatim, so it is fixed and keeps its capitals and punctuation (ST1005 does not apply).
+var ErrS3TLSRequired = errors.New(`Turn on "Use SSL", or turn on "Allow unencrypted connection" for this destination.`) //nolint:staticcheck // ST1005: user-facing text shown verbatim
+
 // ErrWebDAVScheme is returned when a WebDAV address uses a scheme other than http or https.
 var ErrWebDAVScheme = errors.New("WebDAV addresses must start with https:// or http://.") //nolint:staticcheck // ST1005: user-facing text shown verbatim
 
@@ -72,6 +76,8 @@ type RemoteTargetConfig struct {
 	PathPrefix     string `json:"path_prefix,omitempty"`
 	UseSSL         bool   `json:"use_ssl,omitempty"`
 	ForcePathStyle bool   `json:"force_path_style,omitempty"`
+	// AllowUnencrypted lets an S3 target be saved with use_ssl off. Without it use_ssl must be on.
+	AllowUnencrypted bool `json:"allow_unencrypted,omitempty"`
 
 	// SFTP
 	Host               string `json:"host,omitempty"`
@@ -501,6 +507,9 @@ func validateRemoteTargetConfig(targetType string, config RemoteTargetConfig) er
 		if err := remotestorage.ValidateHostSSRF(host); err != nil {
 			return fmt.Errorf("s3 endpoint failed SSRF validation: %w", err)
 		}
+		if !config.UseSSL && !config.AllowUnencrypted {
+			return ErrS3TLSRequired
+		}
 	case "sftp":
 		if strings.TrimSpace(config.Host) == "" {
 			return fmt.Errorf("sftp host is required")
@@ -559,22 +568,23 @@ func checkWebDAVScheme(scheme string, allowInsecureHTTP bool) error {
 	}
 }
 
-// MarkExistingInsecureWebDAV sets webdav.allow_insecure_http on targets saved with an http:// address before the HTTPS
-// rule existed, so they keep working and the form shows the flag. Only config_json changes: keys this build does not
-// know are kept, and updated_at and the secret columns are not touched. Targets that are already flagged, use https,
+// MarkExistingUnencryptedTargets sets the opt-in flag on targets saved before the encryption rules existed, so they keep
+// working and the form shows the flag: webdav.allow_insecure_http on WebDAV targets with an http:// address, and
+// allow_unencrypted on S3 targets whose use_ssl is absent or false. Only config_json changes: keys this build does not
+// know are kept, and updated_at and the secret columns are not touched. Targets that are already flagged, are secure,
 // or hold unreadable JSON are skipped. It returns how many targets were flagged. Running it again changes nothing.
-func (s *BackupRemoteService) MarkExistingInsecureWebDAV(ctx context.Context) (int, error) {
+func (s *BackupRemoteService) MarkExistingUnencryptedTargets(ctx context.Context) (int, error) {
 	var targets []models.RemoteStorageTarget
-	if err := s.db.WithContext(ctx).Where("type = ?", "webdav").Find(&targets).Error; err != nil {
-		return 0, fmt.Errorf("list webdav remote targets: %w", err)
+	if err := s.db.WithContext(ctx).Where("type IN ?", []string{"webdav", "s3"}).Find(&targets).Error; err != nil {
+		return 0, fmt.Errorf("list webdav and s3 remote targets: %w", err)
 	}
 
 	flagged := 0
 	for i := range targets {
-		updatedJSON, changed, err := flagInsecureWebDAVConfig(targets[i].ConfigJSON)
+		updatedJSON, changed, err := flagUnencryptedTargetConfig(targets[i].Type, targets[i].ConfigJSON)
 		if err != nil {
 			logger.Log().WithError(err).WithField("target", util.SanitizeForLog(targets[i].Name)).
-				Warn("skipped WebDAV target whose stored config could not be read")
+				Warn("skipped remote target whose stored config could not be read")
 			continue
 		}
 		if !changed {
@@ -583,40 +593,56 @@ func (s *BackupRemoteService) MarkExistingInsecureWebDAV(ctx context.Context) (i
 		if err := s.db.WithContext(ctx).Model(&models.RemoteStorageTarget{}).
 			Where("id = ?", targets[i].ID).
 			UpdateColumn("config_json", updatedJSON).Error; err != nil {
-			return flagged, fmt.Errorf("flag webdav remote target %q: %w", targets[i].Name, err)
+			return flagged, fmt.Errorf("flag remote target %q: %w", targets[i].Name, err)
 		}
 		flagged++
 	}
 
 	if flagged > 0 {
-		logger.Log().WithField("count", flagged).Info("Marked existing WebDAV backup targets as allowing unencrypted HTTP")
+		logger.Log().WithField("count", flagged).Info("Marked existing backup targets that send without encryption")
 	}
 	return flagged, nil
 }
 
-// flagInsecureWebDAVConfig returns raw with webdav.allow_insecure_http set when the target is a WebDAV target on an
-// http:// address that does not yet have the flag. The bool reports whether the JSON changed. Numbers are decoded as
-// json.Number so unknown numeric keys round-trip unchanged.
-func flagInsecureWebDAVConfig(raw string) (updated string, changed bool, err error) {
+// flagUnencryptedTargetConfig returns raw with the opt-in flag set when a target of targetType sends without
+// encryption and does not have the flag yet: a WebDAV target on an http:// address (webdav.allow_insecure_http), or
+// an S3 target whose use_ssl is absent or false (allow_unencrypted). The bool reports whether the JSON changed. Numbers
+// are decoded as json.Number so unknown numeric keys round-trip unchanged.
+func flagUnencryptedTargetConfig(targetType, raw string) (updated string, changed bool, err error) {
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
 	var doc map[string]any
 	if decodeErr := decoder.Decode(&doc); decodeErr != nil {
 		return "", false, fmt.Errorf("decode remote target config: %w", decodeErr)
 	}
-	dav, ok := doc["webdav"].(map[string]any)
-	if !ok {
+
+	switch targetType {
+	case "webdav":
+		dav, ok := doc["webdav"].(map[string]any)
+		if !ok {
+			return raw, false, nil
+		}
+		rawURL, _ := dav["url"].(string)
+		parsed, parseErr := url.Parse(rawURL)
+		if parseErr != nil || parsed.Scheme != "http" {
+			return raw, false, nil
+		}
+		if allowed, _ := dav["allow_insecure_http"].(bool); allowed {
+			return raw, false, nil
+		}
+		dav["allow_insecure_http"] = true
+	case "s3":
+		if useSSL, _ := doc["use_ssl"].(bool); useSSL {
+			return raw, false, nil
+		}
+		if allowed, _ := doc["allow_unencrypted"].(bool); allowed {
+			return raw, false, nil
+		}
+		doc["allow_unencrypted"] = true
+	default:
 		return raw, false, nil
 	}
-	rawURL, _ := dav["url"].(string)
-	parsed, err := url.Parse(rawURL)
-	if err != nil || parsed.Scheme != "http" {
-		return raw, false, nil
-	}
-	if allowed, _ := dav["allow_insecure_http"].(bool); allowed {
-		return raw, false, nil
-	}
-	dav["allow_insecure_http"] = true
+
 	out, err := json.Marshal(doc)
 	if err != nil {
 		return "", false, fmt.Errorf("encode remote target config: %w", err)
@@ -624,11 +650,11 @@ func flagInsecureWebDAVConfig(raw string) (updated string, changed bool, err err
 	return string(out), true, nil
 }
 
-// Rehydrate repeats the WebDAV backfill after a live restore replaced the database, because the restored rows can
-// predate the flag. It satisfies the remote-target hook that BackupService calls after a live restore.
+// Rehydrate repeats the opt-in backfill after a live restore replaced the database, because the restored rows can
+// predate the flags. It satisfies the remote-target hook that BackupService calls after a live restore.
 func (s *BackupRemoteService) Rehydrate(ctx context.Context) error {
-	if _, err := s.MarkExistingInsecureWebDAV(ctx); err != nil {
-		return fmt.Errorf("backfill webdav remote targets after restore: %w", err)
+	if _, err := s.MarkExistingUnencryptedTargets(ctx); err != nil {
+		return fmt.Errorf("backfill remote targets after restore: %w", err)
 	}
 	return nil
 }

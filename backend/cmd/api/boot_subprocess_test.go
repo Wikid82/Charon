@@ -13,11 +13,24 @@ import (
 // bootSubprocessTimeout bounds a boot run. A regression that keeps the server running must fail the test, not hang it.
 const bootSubprocessTimeout = 60 * time.Second
 
+// newShortTempDir returns a temporary directory whose path stays short. t.TempDir() embeds the full test name, and
+// tmpguard nests TMPDIR under its own root, so the Caddy admin socket under data/run can exceed the AF_UNIX path
+// limit. A fixed short prefix keeps data/run/caddy-admin.sock well under 107 bytes.
+func newShortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "cs")
+	if err != nil {
+		t.Fatalf("create short temp dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
 // newBootDatabasePath returns a fresh temporary directory and the database path inside its data folder. The data
 // folder exists, so a seeded database can be written before the boot runs.
 func newBootDatabasePath(t *testing.T) (tmp, dbPath string) {
 	t.Helper()
-	tmp = t.TempDir()
+	tmp = newShortTempDir(t)
 	dbPath = filepath.Join(tmp, "data", "test.db")
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o750); err != nil {
 		t.Fatalf("mkdir db dir: %v", err)

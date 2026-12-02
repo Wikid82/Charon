@@ -239,6 +239,8 @@ func (h *BackupRemoteHandler) respondRemoteTargetError(c *gin.Context, err error
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": "oauth_revoked"})
 	case errors.Is(err, services.ErrWebDAVHTTPSRequired):
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "error_code": "webdav_https_required"})
+	case errors.Is(err, services.ErrS3TLSRequired):
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "error_code": "s3_tls_required"})
 	default:
 		code := http.StatusBadRequest
 		if errors.Is(err, gorm.ErrRecordNotFound) {

@@ -20,6 +20,10 @@ const (
 	// staleAfter is the age after which a prefix-named directory is assumed
 	// to belong to an aborted run (SIGKILL, timeout panic, OOM) and is removed.
 	staleAfter = 24 * time.Hour
+	// rootEnv is exported while the tests run so the test binaries a package
+	// starts (subprocess tests) reuse the private root instead of nesting one
+	// that an os.Exit inside the child would leave behind.
+	rootEnv = "CHARON_TMPGUARD_ROOT"
 )
 
 // report receives the leak report; replaced in tests.
@@ -32,6 +36,12 @@ type testMain interface{ Run() int }
 // returns the exit code for os.Exit. It returns 1 when the tests passed but
 // left files behind, and removes the private root in every case.
 func Run(m testMain) int {
+	if os.Getenv(rootEnv) != "" {
+		// A guarded parent process owns the private root and checks it after
+		// this process exits, so a nested root would only be left behind.
+		return m.Run()
+	}
+
 	origTmp := os.TempDir()
 	sweepStale(origTmp, time.Now())
 
@@ -43,7 +53,9 @@ func Run(m testMain) int {
 
 	// base comes from MkdirTemp and cannot hold a NUL byte, the only way Setenv fails.
 	_ = os.Setenv("TMPDIR", base)
+	_ = os.Setenv(rootEnv, base)
 	code := m.Run()
+	_ = os.Unsetenv(rootEnv)
 	_ = os.Setenv("TMPDIR", origTmp)
 
 	leaked := listLeaks(base)

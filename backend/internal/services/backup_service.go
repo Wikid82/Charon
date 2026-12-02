@@ -100,6 +100,56 @@ func quoteSQLiteIdentifier(identifier string) (string, error) {
 	return `"` + identifier + `"`, nil
 }
 
+// errRestoreColumnsDiffer reports that a restored table does not have the same
+// set of columns as the live table, so its rows cannot be copied by name.
+var errRestoreColumnsDiffer = errors.New("the backup's columns for this table differ from this version's; the restore finishes after a restart")
+
+// restoreCopyColumns returns table's quoted column names in the live order
+// when the restored copy (attached as restore_src) has the same set of
+// columns, compared case-insensitively. Otherwise it returns errRestoreColumnsDiffer.
+func restoreCopyColumns(tx *gorm.DB, table string) ([]string, error) {
+	var liveNames, restoredNames []string
+	if err := tx.Raw(`SELECT name FROM pragma_table_info(?, 'main') ORDER BY cid`, table).Scan(&liveNames).Error; err != nil {
+		return nil, fmt.Errorf("list live columns: %w", err)
+	}
+	if err := tx.Raw(`SELECT name FROM pragma_table_info(?, 'restore_src') ORDER BY cid`, table).Scan(&restoredNames).Error; err != nil {
+		return nil, fmt.Errorf("list restored columns: %w", err)
+	}
+	if !sameColumnSet(liveNames, restoredNames) {
+		return nil, errRestoreColumnsDiffer
+	}
+
+	quoted := make([]string, 0, len(liveNames))
+	for _, name := range liveNames {
+		quotedName, err := quoteSQLiteIdentifier(name)
+		if err != nil {
+			return nil, fmt.Errorf("quote column name: %w", err)
+		}
+		quoted = append(quoted, quotedName)
+	}
+	return quoted, nil
+}
+
+// sameColumnSet reports whether a and b hold the same column names, ignoring
+// order and case (SQLite column names are case-insensitive).
+func sameColumnSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	counts := make(map[string]int, len(a))
+	for _, name := range a {
+		counts[strings.ToLower(name)]++
+	}
+	for _, name := range b {
+		key := strings.ToLower(name)
+		if counts[key] == 0 {
+			return false
+		}
+		counts[key]--
+	}
+	return true
+}
+
 // SafeJoinPath sanitizes and validates file paths to prevent directory traversal attacks.
 // It ensures the resulting path is within the base directory.
 func SafeJoinPath(baseDir, userPath string) (string, error) {
@@ -143,7 +193,6 @@ type BackupService struct {
 	BackupDir        string
 	DatabaseName     string
 	Cron             *cron.Cron
-	restoreDBPath    string
 	createBackupOpts func(BackupOptions) (*models.BackupRecord, error)
 	cleanupOld       func(int) (int, error)
 
@@ -797,10 +846,8 @@ func (s *BackupService) resolveAutomaticBackupOptions(kind string) (BackupOption
 }
 
 // CreateBackup creates an unencrypted, manual-type format-v2 archive of the
-// database, caddy/, and crowdsec/ directories, and returns just its filename
-// — the original v1 signature, kept because the certificate handler's
-// BackupServiceInterface (certificate_handler.go) and cron test seams depend
-// on it (spec §3.2). It is now a thin wrapper over CreateBackupWithOptions.
+// database, caddy/, and crowdsec/ directories, and returns just its filename.
+// It is a thin wrapper over CreateBackupWithOptions.
 func (s *BackupService) CreateBackup() (string, error) {
 	record, err := s.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 	if err != nil {
@@ -831,9 +878,8 @@ func (s *BackupService) CreateAutomaticBackup(kind string) (*models.BackupRecord
 // + crowdsec/** + manifest.json written last, per spec §3.2), optionally
 // encrypts it with age/scrypt (spec §3.6), persists a BackupRecord, and —
 // once the local file is safely on disk — fires the remote-upload hook in a
-// tracked goroutine (spec §3.7). Serialized against RestoreBackupSafe /
-// RestoreBackup via mu so a create cannot race a restore touching the same
-// DataDir (spec §3.10).
+// tracked goroutine (spec §3.7). Serialized against RestoreBackupSafe via mu
+// so a create cannot race a restore touching the same DataDir (spec §3.10).
 func (s *BackupService) CreateBackupWithOptions(opts BackupOptions) (*models.BackupRecord, error) {
 	if opts.Type == "" {
 		opts.Type = "manual"
@@ -1463,47 +1509,9 @@ func (s *BackupService) GetBackupPath(filename string) (string, error) {
 	return path, nil
 }
 
-// RestoreBackup restores the database and caddy data from a zip archive.
-// Serialized against CreateBackup via mu (see CreateBackup's comment).
-func (s *BackupService) RestoreBackup(filename string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	cleanName := filepath.Base(filename)
-	if filename != cleanName {
-		return fmt.Errorf("invalid filename: path traversal attempt detected")
-	}
-	// 1. Verify backup exists
-	srcPath := filepath.Join(s.BackupDir, cleanName)
-	if !strings.HasPrefix(srcPath, filepath.Clean(s.BackupDir)) {
-		return fmt.Errorf("invalid filename: path traversal attempt detected")
-	}
-	if _, err := os.Stat(srcPath); err != nil {
-		return err
-	}
-
-	if restoreDBPath, err := s.extractDatabaseFromBackup(srcPath); err != nil {
-		return fmt.Errorf("extract database from backup: %w", err)
-	} else {
-		if s.restoreDBPath != "" && s.restoreDBPath != restoreDBPath {
-			_ = os.Remove(s.restoreDBPath)
-		}
-		s.restoreDBPath = restoreDBPath
-	}
-
-	// 2. Unzip to DataDir while skipping database files.
-	// Database data is applied through controlled live rehydrate to avoid corrupting the active SQLite file.
-	skipEntries := map[string]struct{}{
-		s.DatabaseName:          {},
-		s.DatabaseName + "-wal": {},
-		s.DatabaseName + "-shm": {},
-	}
-	return s.unzipWithSkip(srcPath, s.DataDir, skipEntries)
-}
-
-// RehydrateLiveDatabase reloads the currently-open SQLite database from the restored DB file
-// without requiring a process restart.
-func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
+// rehydrateLiveDatabase reloads the currently-open SQLite database from the
+// validated snapshot at sourcePath without requiring a process restart.
+func (s *BackupService) rehydrateLiveDatabase(db *gorm.DB, sourcePath string) error {
 	if db == nil {
 		return fmt.Errorf("database handle is required")
 	}
@@ -1520,21 +1528,8 @@ func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
-	restoredDBPath := filepath.Join(s.DataDir, s.DatabaseName)
-	rehydrateSourcePath := restoredDBPath
-	if s.restoreDBPath != "" {
-		if _, err := os.Stat(s.restoreDBPath); err == nil {
-			rehydrateSourcePath = s.restoreDBPath
-		}
-	}
-
-	if _, err := os.Stat(rehydrateSourcePath); err != nil {
+	if _, err := os.Stat(sourcePath); err != nil {
 		return fmt.Errorf("restored database file missing: %w", err)
-	}
-	if rehydrateSourcePath == restoredDBPath {
-		if err := checkpointSQLiteDatabase(restoredDBPath); err != nil {
-			logger.Log().WithError(err).Warn("failed to checkpoint restored sqlite wal before live rehydrate")
-		}
 	}
 
 	tempRestoreFile, err := os.CreateTemp("", "charon-restore-src-*.sqlite")
@@ -1550,7 +1545,7 @@ func (s *BackupService) RehydrateLiveDatabase(db *gorm.DB) error {
 		_ = os.Remove(tempRestorePath)
 	}()
 
-	sourceFile, err := os.Open(rehydrateSourcePath) // #nosec G304 -- rehydrate source path is internal controlled path
+	sourceFile, err := os.Open(sourcePath) // #nosec G304 -- sourcePath is the validated snapshot staged by the restore pipeline
 	if err != nil {
 		return fmt.Errorf("open restored database file: %w", err)
 	}
@@ -1661,7 +1656,7 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 				return fmt.Errorf("quote table identifier: %w", err)
 			}
 
-			if err := tx.Exec("DELETE FROM " + quotedTable).Error; err != nil {
+			if err = tx.Exec("DELETE FROM " + quotedTable).Error; err != nil {
 				return fmt.Errorf("clear table %s: %w", tableName, err)
 			}
 
@@ -1669,7 +1664,12 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 				continue
 			}
 
-			if err := tx.Exec("INSERT INTO " + quotedTable + " SELECT * FROM restore_src." + quotedTable).Error; err != nil {
+			columns, err := restoreCopyColumns(tx, tableName)
+			if err != nil {
+				return fmt.Errorf("copy table %s: %w", tableName, err)
+			}
+			columnList := strings.Join(columns, ", ")
+			if err = tx.Exec("INSERT INTO " + quotedTable + " (" + columnList + ") SELECT " + columnList + " FROM restore_src." + quotedTable).Error; err != nil {
 				return fmt.Errorf("copy table %s: %w", tableName, err)
 			}
 		}
@@ -1683,7 +1683,7 @@ func (s *BackupService) rehydrateOnConnection(conn *gorm.DB, tempRestorePath str
 			if err := tx.Exec("DELETE FROM sqlite_sequence").Error; err != nil {
 				return fmt.Errorf("clear sqlite_sequence: %w", err)
 			}
-			if err := tx.Exec("INSERT INTO sqlite_sequence SELECT * FROM restore_src.sqlite_sequence").Error; err != nil {
+			if err := tx.Exec("INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM restore_src.sqlite_sequence").Error; err != nil {
 				return fmt.Errorf("copy sqlite_sequence: %w", err)
 			}
 		}
@@ -1761,21 +1761,12 @@ func entryDecompressionCap(name string, sizes map[string]int64) int64 {
 	return legacyPerEntryDecompressionCap
 }
 
-// extractDatabaseFromBackup extracts the database (+ -wal/-shm siblings, if
-// present) from zipPath to a temporary file, using the flat legacy
-// decompression cap for every entry (no manifest available). It is kept as
-// the zero-manifest entry point for the legacy RestoreBackup path and
-// existing tests; RestoreBackupSafe uses
-// extractDatabaseFromBackupWithSizes for the v2, manifest-scaled path.
-func (s *BackupService) extractDatabaseFromBackup(zipPath string) (string, error) {
-	return s.extractDatabaseFromBackupWithSizes(zipPath, nil)
-}
-
-// extractDatabaseFromBackupWithSizes is extractDatabaseFromBackup, but
-// entries named in sizes (archive-relative path -> checksum-verified
-// declared size, from a v2 manifest) get a per-entry cap scaled to that
-// declared size + slack instead of the flat legacy cap (spec §3.5 V4-V5,
-// §3.9).
+// extractDatabaseFromBackupWithSizes extracts the database (+ -wal/-shm
+// siblings, if present) from zipPath to a temporary file. Entries named in
+// sizes (archive-relative path -> checksum-verified declared size, from a v2
+// manifest) get a per-entry cap scaled to that declared size + slack; nil
+// sizes (a legacy archive without a manifest) uses the flat legacy cap for
+// every entry (spec §3.5 V4-V5, §3.9).
 func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes map[string]int64) (string, error) {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -1799,9 +1790,15 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 		}
 	}
 
+	if countErr := checkArchiveEntryCount(len(r.File)); countErr != nil {
+		return "", countErr
+	}
 	if dbEntry == nil {
 		return "", fmt.Errorf("database entry %s not found in backup archive", s.DatabaseName)
 	}
+
+	// The database and its -wal/-shm siblings share one budget for this pass.
+	budget := newArchiveBudget()
 
 	tmpFile, err := os.CreateTemp("", "charon-restore-db-*.sqlite")
 	if err != nil {
@@ -1830,15 +1827,12 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 			_ = rc.Close()
 		}()
 
-		maxDecompressedSize := entryDecompressionCap(filepath.Clean(file.Name), sizes)
-		lr := &io.LimitedReader{R: rc, N: maxDecompressedSize + 1}
-		written, err := io.Copy(outFile, lr)
-		if err != nil {
+		entryCap := entryDecompressionCap(filepath.Clean(file.Name), sizes)
+		if _, err := copyWithinBudget(outFile, rc, entryCap, budget); err != nil {
+			if errors.Is(err, errEntryOverCap) {
+				return fmt.Errorf("archive entry %s exceeded decompression limit (%d bytes), potential decompression bomb", file.Name, entryCap)
+			}
 			return fmt.Errorf("copy archive entry: %w", err)
-		}
-		_ = written
-		if lr.N == 0 {
-			return fmt.Errorf("archive entry %s exceeded decompression limit (%d bytes), potential decompression bomb", file.Name, maxDecompressedSize)
 		}
 		if err := outFile.Sync(); err != nil {
 			return fmt.Errorf("sync destination file: %w", err)
@@ -1883,9 +1877,9 @@ func (s *BackupService) extractDatabaseFromBackupWithSizes(zipPath string, sizes
 
 // unzipWithSkip extracts src into dest, skipping entries named in
 // skipEntries, using the flat legacy per-entry decompression cap (no
-// manifest available). Kept as the zero-manifest entry point for the legacy
-// RestoreBackup path and existing tests; RestoreBackupSafe's apply step uses
-// unzipWithSkipManifest for the v2, manifest-scaled path.
+// manifest available). RestoreBackupSafe's apply step uses
+// unzipWithSkipManifest for the v2, manifest-scaled path; this entry point
+// serves the F2 re-apply of the pre-restore archive.
 func (s *BackupService) unzipWithSkip(src, dest string, skipEntries map[string]struct{}) error {
 	return s.extractZip(src, dest, skipEntries, nil)
 }
@@ -1921,11 +1915,11 @@ func (s *BackupService) extractZip(src, dest string, skipEntries map[string]stru
 		}
 	}()
 
-	if len(r.File) > maxExtractedEntryCount {
-		return fmt.Errorf("archive contains %d entries, exceeding the maximum of %d", len(r.File), maxExtractedEntryCount)
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return err
 	}
 
-	var totalExtracted int64
+	budget := newArchiveBudget()
 
 	for _, f := range r.File {
 		cleanName := filepath.Clean(f.Name)
@@ -1975,30 +1969,12 @@ func (s *BackupService) extractZip(src, dest string, skipEntries map[string]stru
 			return err
 		}
 
-		// Per-entry cap, further bounded by whatever total-size budget
-		// remains, so a long run of just-under-cap entries can't blow past
-		// maxTotalExtractedSize before the running total is even checked.
-		remainingBudget := maxTotalExtractedSize - totalExtracted
-		if remainingBudget < 0 {
-			remainingBudget = 0
-		}
+		// The per-entry cap and the archive-wide budget both bound the copy, so
+		// a run of just-under-cap entries cannot pass the total limit.
 		entryCap := entryDecompressionCap(cleanName, sizes)
-		limit := entryCap
-		if remainingBudget < limit {
-			limit = remainingBudget
-		}
-
-		// Use limit+1 so lr.N == 0 only when a byte beyond the limit was
-		// consumed, avoiding a false positive for files exactly at the cap.
-		lr := &io.LimitedReader{R: rc, N: limit + 1}
-		written, err := io.Copy(outFile, lr)
-		totalExtracted += written
-
-		if err == nil && lr.N == 0 {
+		_, err = copyWithinBudget(outFile, rc, entryCap, budget)
+		if errors.Is(err, errEntryOverCap) {
 			err = fmt.Errorf("file %s exceeded decompression limit (%d bytes), potential decompression bomb", f.Name, entryCap)
-		}
-		if err == nil && totalExtracted > maxTotalExtractedSize {
-			err = fmt.Errorf("archive exceeds total extracted size limit (%d bytes)", maxTotalExtractedSize)
 		}
 
 		// Check for close errors on writable file
