@@ -174,7 +174,7 @@ export const bulkUpdateACL = async (
 
 export interface BulkUpdateSecurityHeadersRequest {
   host_uuids: string[];
-  security_header_profile_id: number | null;
+  security_header_profile_id: string | null;
 }
 
 export interface BulkUpdateSecurityHeadersResponse {
@@ -185,19 +185,19 @@ export interface BulkUpdateSecurityHeadersResponse {
 /**
  * Bulk updates security header profile assignments for multiple proxy hosts.
  * @param hostUUIDs - Array of proxy host UUIDs to update
- * @param securityHeaderProfileId - The security header profile ID to assign, or null to remove
+ * @param securityHeaderProfileUuid - The UUID of the security header profile to assign, or null to remove
  * @returns Promise resolving to the bulk update result with success/error counts
  * @throws {AxiosError} If the request fails
  */
 export const bulkUpdateSecurityHeaders = async (
   hostUUIDs: string[],
-  securityHeaderProfileId: number | null
+  securityHeaderProfileUuid: string | null
 ): Promise<BulkUpdateSecurityHeadersResponse> => {
   const { data } = await client.put<BulkUpdateSecurityHeadersResponse>(
     '/proxy-hosts/bulk-update-security-headers',
     {
       host_uuids: hostUUIDs,
-      security_header_profile_id: securityHeaderProfileId,
+      security_header_profile_id: securityHeaderProfileUuid,
     }
   );
   return data;

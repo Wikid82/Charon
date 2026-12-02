@@ -11,7 +11,6 @@ import {
 } from '../../api/securityHeaders';
 import {
   useSecurityHeaderProfiles,
-  useSecurityHeaderProfile,
   useCreateSecurityHeaderProfile,
   useUpdateSecurityHeaderProfile,
   useDeleteSecurityHeaderProfile,
@@ -46,8 +45,8 @@ describe('useSecurityHeaders', () => {
   describe('useSecurityHeaderProfiles', () => {
     it('should fetch profiles successfully', async () => {
       const mockProfiles: SecurityHeaderProfile[] = [
-        { id: 1, name: 'Profile 1', security_score: 85 } as SecurityHeaderProfile,
-        { id: 2, name: 'Profile 2', security_score: 90 } as SecurityHeaderProfile,
+        { uuid: 'profile-uuid-1', name: 'Profile 1', security_score: 85 } as SecurityHeaderProfile,
+        { uuid: 'profile-uuid-2', name: 'Profile 2', security_score: 90 } as SecurityHeaderProfile,
       ];
 
       vi.mocked(securityHeadersApi.listProfiles).mockResolvedValue(mockProfiles);
@@ -75,36 +74,10 @@ describe('useSecurityHeaders', () => {
     });
   });
 
-  describe('useSecurityHeaderProfile', () => {
-    it('should fetch a single profile', async () => {
-      const mockProfile: SecurityHeaderProfile = { id: 1, name: 'Profile 1', security_score: 85 } as SecurityHeaderProfile;
-
-      vi.mocked(securityHeadersApi.getProfile).mockResolvedValue(mockProfile);
-
-      const { result } = renderHook(() => useSecurityHeaderProfile(1), {
-        wrapper: createWrapper(),
-      });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      expect(result.current.data).toEqual(mockProfile);
-      expect(securityHeadersApi.getProfile).toHaveBeenCalledWith(1);
-    });
-
-    it('should not fetch when id is undefined', () => {
-      const { result } = renderHook(() => useSecurityHeaderProfile(undefined), {
-        wrapper: createWrapper(),
-      });
-
-      expect(result.current.data).toBeUndefined();
-      expect(securityHeadersApi.getProfile).not.toHaveBeenCalled();
-    });
-  });
-
   describe('useCreateSecurityHeaderProfile', () => {
     it('should create a profile successfully', async () => {
       const newProfile: CreateProfileRequest = { name: 'New Profile', hsts_enabled: true };
-      const createdProfile: SecurityHeaderProfile = { id: 1, ...newProfile, security_score: 80 } as SecurityHeaderProfile;
+      const createdProfile: SecurityHeaderProfile = { uuid: 'profile-uuid-1', ...newProfile, security_score: 80 } as SecurityHeaderProfile;
 
       vi.mocked(securityHeadersApi.createProfile).mockResolvedValue(createdProfile);
 
@@ -138,7 +111,7 @@ describe('useSecurityHeaders', () => {
   describe('useUpdateSecurityHeaderProfile', () => {
     it('should update a profile successfully', async () => {
       const updateData: Partial<CreateProfileRequest> = { name: 'Updated Profile' };
-      const updatedProfile: SecurityHeaderProfile = { id: 1, ...updateData, security_score: 85 } as SecurityHeaderProfile;
+      const updatedProfile: SecurityHeaderProfile = { uuid: 'profile-uuid-1', ...updateData, security_score: 85 } as SecurityHeaderProfile;
 
       vi.mocked(securityHeadersApi.updateProfile).mockResolvedValue(updatedProfile);
 
@@ -146,11 +119,11 @@ describe('useSecurityHeaders', () => {
         wrapper: createWrapper(),
       });
 
-      result.current.mutate({ id: 1, data: updateData });
+      result.current.mutate({ uuid: 'profile-uuid-1', data: updateData });
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-      expect(securityHeadersApi.updateProfile).toHaveBeenCalledWith(1, updateData);
+      expect(securityHeadersApi.updateProfile).toHaveBeenCalledWith('profile-uuid-1', updateData);
       expect(toast.success).toHaveBeenCalledWith('Security header profile updated successfully');
     });
 
@@ -161,7 +134,7 @@ describe('useSecurityHeaders', () => {
         wrapper: createWrapper(),
       });
 
-      result.current.mutate({ id: 1, data: { name: 'Test' } });
+      result.current.mutate({ uuid: 'profile-uuid-1', data: { name: 'Test' } });
 
       await waitFor(() => expect(result.current.isError).toBe(true));
 
@@ -177,11 +150,11 @@ describe('useSecurityHeaders', () => {
         wrapper: createWrapper(),
       });
 
-      result.current.mutate(1);
+      result.current.mutate('profile-uuid-1');
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-      expect(securityHeadersApi.deleteProfile).toHaveBeenCalledWith(1);
+      expect(securityHeadersApi.deleteProfile).toHaveBeenCalledWith('profile-uuid-1');
       expect(toast.success).toHaveBeenCalledWith('Security header profile deleted successfully');
     });
 
@@ -192,7 +165,7 @@ describe('useSecurityHeaders', () => {
         wrapper: createWrapper(),
       });
 
-      result.current.mutate(1);
+      result.current.mutate('profile-uuid-1');
 
       await waitFor(() => expect(result.current.isError).toBe(true));
 
@@ -221,7 +194,7 @@ describe('useSecurityHeaders', () => {
 
   describe('useApplySecurityHeaderPreset', () => {
     it('should apply preset successfully', async () => {
-      const appliedProfile: SecurityHeaderProfile = { id: 1, name: 'Basic Security', security_score: 65 } as SecurityHeaderProfile;
+      const appliedProfile: SecurityHeaderProfile = { uuid: 'profile-uuid-1', name: 'Basic Security', security_score: 65 } as SecurityHeaderProfile;
 
       vi.mocked(securityHeadersApi.applyPreset).mockResolvedValue(appliedProfile);
 
