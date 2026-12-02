@@ -1,95 +1,105 @@
-# QA Report: HTTPS Upstreams Use TLS
+# QA Report: Security Settings, Header Profiles and the Proxy in Step
 
-- Branch: `fix/https-upstreams` (4 commits on `origin/development` `0c2ed188c`, head `44af69846`)
+- Branch: `fix/security-settings-apply` (11 commits on `origin/development` `dcc3af009`, head `4ce5a8ef3`)
 - Date: 2026-12-02
-- Scope: Caddyfile import scheme, forward scheme validation, TLS transport for HTTPS upstreams, one-time scheme
-  reset at start-up and after restore, docs
-- Verdict: **PASS** after one lint fix. All gates green. Changes made during QA (a lint fix, two comment-only
-  tidy-ups and two test additions, listed below) are left uncommitted.
+- Scope: saves the proxy refuses are put back (rule sets, access lists, `security.*` settings, module switches),
+  header profile edits applied to the hosts that use them, header profiles addressed by `uuid` (API, UI, bulk
+  apply), CrowdSec start and stop refresh the security settings cache, the emergency reset clears the management
+  access choice, switch writes answer the stored setting, the settings response type, docs
+- Closes: #2019, #2020, #1971, #1966, #1982, #1973, #1968
+- Verdict: **PASS** after QA fixes. Every gate is green. The QA changes (five full-lint findings, seven frontend
+  lint warnings and one new backend test file, listed below) are left for the main session to commit.
 
 ## Commits reviewed
 
 | Commit | Subject | Body |
-|---|---|---|
-| `ede2830eb` | `fix: set the upstream scheme of Caddyfile imports from the upstream address` | empty |
-| `62529ddbc` | `fix: accept only http or https as the forward scheme` | empty |
-| `b9c29e2eb` | `fix(security): harden upstream connection settings` | empty (verified with `git log --format=%B -1`) |
-| `44af69846` | `docs: explain the HTTPS upstream scheme and its certificate check` | empty |
+| --- | --- | --- |
+| `bc5b29c35` | `test: cover header profile edits, deletes, bulk apply and the emergency reset choice` | empty |
+| `383844b58` | `refactor: share the restore steps of refused proxy applies` | empty |
+| `996bf6203` | `fix: put back rule set, access list and security setting saves the proxy refuses` | empty |
+| `765d1f91d` | `fix: apply header profile edits and address profiles by uuid` | empty |
+| `80290a4a8` | `fix: refresh the security settings cache when CrowdSec starts or stops` | empty |
+| `4c5f6bcec` | `fix: keep the emergency reset's management access choice cleared` | empty |
+| `fef25888c` | `fix: answer security switch writes with the stored setting` | empty |
+| `7f72fd06b` | `fix: edit, delete and bulk-apply header profiles by uuid` | empty |
+| `34c5aed2d` | `fix: describe the boolean flags in the settings response type` | empty |
+| `c0886cc6e` | `test: enable the header profile and emergency reset cases` | empty |
+| `4ce5a8ef3` | `docs: describe what the emergency reset clears and when header profile edits apply` | empty |
 
-History is linear on `0c2ed188c` with no merge commits. `origin/development` has one newer commit
-(`03fbf7d43`, a frontend dependency bump); `git merge-tree` reports a clean merge. **Merge with "Create a merge
-commit"**; do not squash or rebase.
+No subject carries a `(security)` scope, a `!` marker or a `BREAKING CHANGE` footer. No subject uses contrast
+wording. History is linear on the tip of `origin/development`. **Merge with "Create a merge commit"**.
 
-## Behavior verified (code review)
-
-- Importer: the forward scheme comes from the adapted `reverse_proxy` transport (`tls` object present means
-  `https`), also for handlers nested in subroutes. Extra TLS options on an imported upstream add a host warning.
-  `ssl_forced` stays tied to the site.
-- Validation: the service trims and lowercases the scheme, maps empty to `http`, and answers 400
-  `forward scheme must be http or https` for any other value, for hosts and each custom location.
-- Generator: an `https` scheme adds `{"protocol":"http","tls":{}}` to the `reverse_proxy` handler. No option that
-  skips the certificate check was added anywhere in non-test code. Other stored values produce no transport.
-- One-time reset: `MigrateForwardSchemes` is gated by the settings marker `migration.forward_scheme_tls_upstreams`,
-  runs in one transaction, uses `UpdateColumn` (does not change `updated_at`), and runs before the first Caddy apply.
-- Restore: the same reset is registered as a restore fix-up; fix-ups run before the Caddy reload in the restore
-  pipeline (`backup_restore_safe.go`).
-- Charon's own API as upstream: an `https` scheme keeps the plain transport and the hop headers, on the main route,
-  the reset route and custom locations, and logs one warning per route per config generation.
-
-## Container gates (throwaway `b801qa-*` containers on the rootless daemon, removed afterwards)
-
-| Gate | Steps | Result |
-|---|---|---|
-| G1 upgrade | Booted the pre-change image to create the schema, seeded hosts with `https` and ` HTTPS `, a host with `http`, and an `https` custom location, then booted the new image on the same volume | **PASS**. One Info line: `Upstream scheme set to http for 2 proxy hosts and 1 custom locations`. All rows `http`, `updated_at` unchanged, marker written. Two further restarts logged nothing more. An `https` choice made after the marker was kept across restarts. The `http` host was untouched. |
-| G2 generated config | Read the running Caddy config through the admin socket | **PASS**. `http` host and location: transport carries only the resolver Charon adds at load, no `tls`. `https` host and location: `tls: {}` plus the resolver; zero certificate-check skip keys in the whole config. Wire check: an `https` host pointing at a self-signed TLS app answered 502 with `tls: failed to verify certificate: x509: certificate signed by unknown authority`; an `http` host to a plain app answered 200. |
-| G3 restore | Took a backup on the pre-change image holding `https` values and no marker, upgraded (boot reset ran), restored that backup through the API | **PASS**. Restore job `completed`, `caddy_reloaded: true`; the fix-up logged the same Info line and all restored rows are `http` with the marker present. Converse: a backup taken after the marker, holding an `https` choice, kept `https` on restore and logged nothing. |
-| G4 Charon's own API | Host `127.0.0.1:8080` and a custom location `localhost:8080`, both `https` | **PASS**. Both routes (and the host's reset route) carry no `tls` and keep the hop headers; requests through both answered 200. One warning per route: `HTTPS is not used for Charon's own API, which serves HTTP; the connection stays on HTTP`. |
-
-Fixture note: a first G2 attempt put two custom locations on one host; Caddy validation refused it with
-`duplicate host with paths`. That is the open issue #1984 (two or more locations on one host fail the config check),
-unrelated to this PR; the fixture was reduced to one location per host.
-
-## Definition of Done
+## Gate results
 
 | Gate | Command | Result |
-|---|---|---|
-| E2E image | `.claude/skills/scripts/skill-runner.sh docker-rebuild-e2e` | Rebuilt, healthy |
-| Targeted E2E (firefox) | `npx playwright test tests/integration/proxy-certificate.spec.ts --project=firefox` | 17 passed |
-| Targeted E2E (firefox) | `npx playwright test tests/core/proxy-hosts.spec.ts --project=firefox` | 45 passed; no config-load errors in the E2E container log |
-| Backend coverage | `scripts/go-test-coverage.sh` | 94.3% statements, 93.3% lines (gate 87%); caddy 97.7%, services 93.0%, routes 96.7%, handlers 93.5%; no failures |
-| Frontend coverage | `scripts/frontend-test-coverage.sh` | 380 files, 4735 tests passed; 92.06% statements (no frontend diff). A first run failed on a coverage temp-file read while CodeQL ran in parallel; the rerun passed. |
-| Patch coverage | `bash scripts/local-patch-report.sh` | Overall 91.8% (89/97), backend 91.8%, pass. The 8 uncovered lines were the reset's error branches; the QA test below covers them (targeted profile: `forward_scheme_migration.go` 100%). |
-| GORM scan | `./scripts/scan-gorm-security.sh --check` | 0 critical, 0 high, 0 medium; passed |
-| CodeQL | `lefthook run codeql` | Go: 1 result, suppressed (`go/cookie-secure-not-set`, `auth_handler.go:187`); JS: 0. Parity check passed. |
-| Pre-commit | `lefthook run pre-commit --all-files` | 20 of 20 hooks passed |
-| Full lint | `make lint-backend` (run last) | First run: 2 `govet` `shadow` findings in `forward_scheme_migration.go` (inner `err` shadowing the named return; not in the fast pre-commit config). Fixed (item 4 below); rerun after the last code edit: 0 issues. |
-| Build | `cd backend && go build ./...` | passed |
+| --- | --- | --- |
+| E2E image | `.claude/skills/scripts/skill-runner.sh docker-rebuild-e2e` | Rebuilt from the branch tip |
+| E2E (security) | `npx playwright test tests/security/security-headers.spec.ts tests/security-enforcement/security-headers-enforcement.spec.ts tests/security-enforcement/emergency-reset.spec.ts --project=security-tests` | 35 passed, no `test.fixme` left |
+| E2E (core) | `npx playwright test tests/core/proxy-hosts.spec.ts --project=firefox` | 46 passed, bulk-apply profile case included |
+| GORM scan | `./scripts/scan-gorm-security.sh --check` | 0 critical, 0 high, 0 medium, 2 info |
+| Patch coverage | `bash scripts/local-patch-report.sh` (strict) | Overall 92.3%, backend 91.7%, frontend 100% |
+| Backend coverage | `scripts/go-test-coverage.sh` | 93.3% lines, 94.3% statements, all packages pass |
+| Frontend coverage | `scripts/frontend-test-coverage.sh` | 92.91% lines, all tests pass |
+| Lefthook | `lefthook run pre-commit` on every changed file | Pass (after the frontend lint fixes) |
+| CodeQL | `lefthook run codeql --all-files` (CLI 2.27.5) | Go: 1 result, suppressed, outside this PR. JS: 0 |
+| Trivy (repo) | `skill-runner.sh security-scan-trivy` | 0 high or critical in tracked files (see below) |
+| Trivy (image) | `trivy image` on the rebuilt `charon:local` | 0 critical; 3 high, all accepted and tracked (see below) |
+| Type check | `npx tsc --noEmit` | Pass |
+| Full backend lint | `make lint-backend` (gosec included), run last | 0 issues |
 
-## Changes made during QA (uncommitted)
+## Changes made during QA
 
-1. `backend/internal/caddy/types.go`: restored the space in the `ReverseProxyHandler` doc comment
-   (`// application: "none", ...`), which commit `b9c29e2eb` had dropped. Comment only.
-2. `backend/internal/services/forward_scheme_migration_test.go`: reworded the `seedSchemeHost` comment; added
-   `TestMigrateForwardSchemes_FailedStepChangesNothing` (fails the host update, the location update and the marker
-   write in turn; expects the error, every stored scheme kept and no marker).
-3. `backend/internal/api/routes/forward_scheme_startup_test.go` (new):
-   `TestRegisterWithDeps_SetsStoredHTTPSSchemesToHTTPOnce` pins the start-up call (seeded `https` host and location
-   become `http`, marker written, one Info line; `http` host untouched). Confirmed it fails when the start-up call
-   is removed and passes with it.
+1. Full backend lint (`make lint-backend`, CI configuration) found five issues in files this PR changes:
+   - `backend/internal/services/security_service.go`: two `govet shadow` findings in
+     `UpsertRuleSetAsSnapshot`; the inner errors are named `createErr` and `saveErr`.
+   - `backend/internal/api/handlers/security_headers_handler.go`: two `gocritic importShadow` findings (locals named
+     `errors` shadow the `errors` package the uuid lookup imports); the locals in `ValidateCSP` and
+     `validateCSPString` are named `problems`. The JSON key `errors` is unchanged.
+   - `backend/internal/api/handlers/security_ruleset_apply_restore_test.go:111`: `staticcheck S1030`, uses
+     `res.Body.Bytes()`.
+2. Frontend lint (`npm run lint`, `--max-warnings 0`) failed with seven warnings in files this PR changes:
+   import order of `../utils/settingsMap` in `Layout.tsx`, `AppearanceSettings.tsx`, `ProxyHosts.tsx`,
+   `SystemSettings.tsx` and `utils/__tests__/settingsMap.test.ts` (`eslint --fix`), and an `import()` type
+   annotation in `components/__tests__/Layout.test.tsx` (uses `typeof settingsApi`).
+3. New `backend/internal/api/handlers/settings_security_key_save_test.go`: the `security.*` single-key save path
+   had no test for its success path with a Cerberus cache or for its store failures. Three tests cover the cache
+   drop and single apply on success, a failed setting write (500 `Failed to save setting`, no apply, nothing
+   stored) and a failed default-row allow-list write (500 `Failed to update security config`, both values kept).
+   This raises overall patch coverage from 89.2% to 92.3% (the strict local gate is 90%).
 
-4. `backend/internal/services/forward_scheme_migration.go`: renamed the two inner error variables (`countErr`,
-   `markerErr`) so they do not shadow the named return; no behavior change. The migration tests (including the
-   failure-step test from item 2) and the routes start-up test pass after the change.
+## Security review
 
-Note: `lefthook run pre-commit --all-files` staged items 1 and 2 in the git index; items 3 and 4 are not staged.
+- Saves the proxy refuses: every writer runs the write in a write-locked transaction, then `applyOrRestore`; the
+  restore is compare-and-restore, so a newer concurrent write is kept. Rule set, access list and header profile
+  answers use generic text (`Failed to reload configuration`, `proxy_apply_failed`).
+- `services/row_restore.go`: every query uses bound parameters. `DeleteRowAsSnapshot` takes the query text from
+  its caller; the only callers pass the constants `"id = ?"` and `"uuid = ?"`.
+- Header profile routes accept a `uuid` only; any other value answers 404 `profile not found`. The bulk request
+  resolves the profile through the same resolver as the single-host form; an unknown `uuid` answers 400.
+- Emergency reset stores an empty management set and keeps the row, so the start-up seed does not choose lists
+  again. The docs describe this.
+- No Gotify token appears in the changed code, tests, logs or docs.
 
-## Follow-ups and notes
+## Scanner notes (not introduced by this PR)
 
-- The CodeQL suppression for `go/cookie-secure-not-set` has `review_by: "2026-12-05"`. It must be re-reviewed and
-  extended (dated note in `reason`, per the file's convention) or it starts blocking local and CI CodeQL gates.
-- The plan's commit table lists a routes test for the restore fix-up registration. No accessor exposes registered
-  fix-ups from the routes package; G3 proves the registration at runtime and the start-up call is pinned by the new
-  routes test.
-- The self-upstream warning is logged per route per config generation: a host whose main route and a custom
-  location both point at Charon's own API with `https` logs it twice per generation.
-- Trivy: deferred to CI (`fix:` scope, no new feature surface).
+- Trivy repository scan: the only high findings are in files git does not track: stale checkouts under
+  `.claude/worktrees/` and a local, gitignored `backend/internal/api/routes/keys/hecate-ca.key`. The tracked
+  `go.mod` and `package-lock.json` have no high or critical findings.
+- Trivy image scan: `go-jose/v3` in the bundled Caddy (CVE-2026-116587, accepted in `.grype.yaml`, missing from
+  `.trivyignore`, tracked in #1979) and `pgproto3/v2` in the bundled CrowdSec binaries (CVE-2026-32286, accepted in
+  `.trivyignore`). This PR changes no dependency.
+- CodeQL: the one Go result (`go/cookie-secure-not-set`, `auth_handler.go`) is suppressed in
+  `codeql-suppressions.yml` with a review date of 2026-12-05.
+
+## Remaining uncovered changed lines (accepted)
+
+- `services/management_access.go:117-118,126` and `emergency_handler.go:319-320`: the error branch of
+  `json.Marshal` on a string slice, which cannot fail.
+- `settings_handler.go:521-523,525-526`: the invalid allow-list and permission branches of the save error
+  responder; the request is validated before the write, so these are defensive.
+- A few store-error branches in `security_service.go`, `access_list_service.go`, `row_restore.go` and
+  `security_module_writers.go`.
+
+## Blocking issues
+
+None.
