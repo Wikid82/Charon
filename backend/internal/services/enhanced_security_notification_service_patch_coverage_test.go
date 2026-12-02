@@ -84,23 +84,6 @@ func TestEnhancedService_GetProviderAggregatedConfig_GotifyNoTokenExposure(t *te
 	assert.Equal(t, "https://gotify.example.com", config.GotifyURL)
 }
 
-// TestEnhancedService_UpdateSettings_FeatureFlagError covers lines 173-174
-func TestEnhancedService_UpdateSettings_FeatureFlagError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	// Don't run migrations - will cause DB error
-
-	service := NewEnhancedSecurityNotificationService(db)
-
-	req := &models.NotificationConfig{
-		NotifyWAFBlocks: true,
-	}
-
-	// Lines 173-174: Should return error when feature flag check fails
-	err = service.UpdateSettings(req)
-	assert.Error(t, err)
-}
-
 // TestEnhancedService_SendViaProviders_NonDiscordFiltered covers lines 327-329
 func TestEnhancedService_SendViaProviders_NonDiscordFiltered(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -353,136 +336,6 @@ func TestEnhancedService_GetProviderAggregatedConfig_CrowdSecFlag(t *testing.T) 
 	assert.True(t, config.NotifyCrowdSecDecisions)
 }
 
-func TestEnhancedService_UpdateManagedProviders_SlackDestinationContributesToAmbiguity(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
-
-	service := NewEnhancedSecurityNotificationService(db)
-	err = service.updateManagedProviders(&models.NotificationConfig{
-		DiscordWebhookURL: "https://discord.com/api/webhooks/123/abc",
-		SlackWebhookURL:   "https://hooks.slack.com/services/T/B/X",
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "ambiguous destination")
-}
-
-func TestEnhancedService_UpdateManagedProviders_QueryManagedProvidersError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
-
-	service := NewEnhancedSecurityNotificationService(db)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
-
-	err = service.updateManagedProviders(&models.NotificationConfig{DiscordWebhookURL: "https://discord.com/api/webhooks/123/abc"})
-	require.Error(t, err)
-}
-
-func TestEnhancedService_UpdateManagedProviders_ChangesACLTypeKeepsStoredToken(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
-
-	provider := models.NotificationProvider{
-		ID:                          "managed-change",
-		Type:                        "webhook",
-		URL:                         "https://example.com/webhook",
-		LegacyToken:                 "old-token",
-		Enabled:                     true,
-		ManagedLegacySecurity:       true,
-		NotifySecurityWAFBlocks:     true,
-		NotifySecurityACLDenies:     false,
-		NotifySecurityRateLimitHits: false,
-	}
-	require.NoError(t, db.Create(&provider).Error)
-
-	service := NewEnhancedSecurityNotificationService(db)
-	err = service.updateManagedProviders(&models.NotificationConfig{
-		NotifyWAFBlocks:     true,
-		NotifyACLDenies:     true,
-		NotifyRateLimitHits: false,
-		WebhookURL:          "https://example.com/webhook",
-	})
-	require.NoError(t, err)
-
-	var updated models.NotificationProvider
-	require.NoError(t, db.First(&updated, "id = ?", "managed-change").Error)
-	assert.True(t, updated.NotifySecurityACLDenies)
-	assert.Equal(t, "webhook", updated.Type)
-	// The managed save writes no credential columns, so the stored value is unchanged.
-	assert.Equal(t, "old-token", updated.LegacyToken)
-}
-
-func TestEnhancedService_UpdateManagedProviders_SaveError(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "enhanced-save-error.db")
-
-	rwDB, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, rwDB.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
-	require.NoError(t, rwDB.Create(&models.NotificationProvider{
-		ID:                      "managed-readonly",
-		Type:                    "discord",
-		URL:                     "https://discord.com/api/webhooks/123/abc",
-		Enabled:                 true,
-		ManagedLegacySecurity:   true,
-		NotifySecurityWAFBlocks: false,
-	}).Error)
-
-	rwSQL, err := rwDB.DB()
-	require.NoError(t, err)
-	require.NoError(t, rwSQL.Close())
-
-	roDB, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=ro", dbPath)), &gorm.Config{})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if roSQLDB, sqlErr := roDB.DB(); sqlErr == nil {
-			_ = roSQLDB.Close()
-		}
-	})
-	service := NewEnhancedSecurityNotificationService(roDB)
-
-	err = service.updateManagedProviders(&models.NotificationConfig{
-		NotifyWAFBlocks:   true,
-		DiscordWebhookURL: "https://discord.com/api/webhooks/123/abc",
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "update provider")
-}
-
-func TestEnhancedService_UpdateLegacyConfig_DBErrorAndUpdatePath(t *testing.T) {
-	t.Run("db_error", func(t *testing.T) {
-		db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-		require.NoError(t, err)
-		require.NoError(t, db.AutoMigrate(&models.NotificationConfig{}))
-		service := NewEnhancedSecurityNotificationService(db)
-
-		sqlDB, err := db.DB()
-		require.NoError(t, err)
-		require.NoError(t, sqlDB.Close())
-
-		err = service.updateLegacyConfig(&models.NotificationConfig{NotifyWAFBlocks: true})
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "fetch existing config")
-	})
-
-	t.Run("update_existing_preserves_id", func(t *testing.T) {
-		db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-		require.NoError(t, err)
-		require.NoError(t, db.AutoMigrate(&models.NotificationConfig{}))
-		service := NewEnhancedSecurityNotificationService(db)
-
-		existing := models.NotificationConfig{ID: "legacy-id", NotifyWAFBlocks: false}
-		require.NoError(t, db.Create(&existing).Error)
-
-		req := &models.NotificationConfig{NotifyWAFBlocks: true}
-		require.NoError(t, service.updateLegacyConfig(req))
-		assert.Equal(t, "legacy-id", req.ID)
-	})
-}
-
 func TestEnhancedService_MigrateFromLegacyConfig_PreTransactionErrors(t *testing.T) {
 	t.Run("feature_flag_error", func(t *testing.T) {
 		db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -701,18 +554,6 @@ func TestEnhancedService_SendWebhook_MarshalAndExecuteErrorPaths(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "execute request")
 	})
-}
-
-func TestEnhancedService_UpdateManagedProviders_WrapsManagedQueryError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.NotificationConfig{}, &models.Setting{}))
-	// notification_providers table intentionally absent
-
-	service := NewEnhancedSecurityNotificationService(db)
-	err = service.updateManagedProviders(&models.NotificationConfig{DiscordWebhookURL: "https://discord.com/api/webhooks/123/abc"})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "query managed providers")
 }
 
 func TestEnhancedService_MigrateFromLegacyConfig_WrapsManagedProviderQueryError(t *testing.T) {

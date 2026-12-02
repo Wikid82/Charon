@@ -17,7 +17,6 @@ import (
 // SecurityNotificationServiceInterface defines the interface for security notification service.
 type SecurityNotificationServiceInterface interface {
 	GetSettings() (*models.NotificationConfig, error)
-	UpdateSettings(*models.NotificationConfig) error
 	SendViaProviders(ctx context.Context, event models.SecurityEvent) error
 }
 
