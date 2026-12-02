@@ -720,33 +720,30 @@ test.describe('Navigation', () => {
       await waitForLoadingComplete(page);
 
       await test.step('Verify aria-current on active link', async () => {
-        const navLinks = page.getByRole('navigation').getByRole('link');
-        const count = await navLinks.count();
-
-        let hasAriaCurrent = false;
-        let hasActiveClass = false;
-
-        for (let i = 0; i < count; i++) {
-          const link = navLinks.nth(i);
-          const ariaCurrent = await link.getAttribute('aria-current');
-          const className = await link.getAttribute('class');
-
-          if (ariaCurrent === 'page' || ariaCurrent === 'true') {
-            hasAriaCurrent = true;
-          }
-          if (className?.includes('active') || className?.includes('current')) {
-            hasActiveClass = true;
-          }
-
-          if (hasAriaCurrent || hasActiveClass) {
-            break;
-          }
-        }
-
         // The active nav item must signal its state via aria-current or an
         // active class - at least one is a real, deterministic requirement
         // (same convention as "should highlight active navigation item" above).
-        expect(hasAriaCurrent || hasActiveClass).toBe(true);
+        // Nav links and aria-current render a beat after load (slower on
+        // WebKit), so re-query and retry rather than sampling the DOM once.
+        await expect(async () => {
+          const navLinks = page.getByRole('navigation').getByRole('link');
+          const count = await navLinks.count();
+
+          let hasActiveState = false;
+          for (let i = 0; i < count && !hasActiveState; i++) {
+            const link = navLinks.nth(i);
+            const ariaCurrent = await link.getAttribute('aria-current');
+            const className = await link.getAttribute('class');
+
+            hasActiveState =
+              ariaCurrent === 'page' ||
+              ariaCurrent === 'true' ||
+              !!className?.includes('active') ||
+              !!className?.includes('current');
+          }
+
+          expect(hasActiveState).toBe(true);
+        }).toPass({ timeout: 10000 });
       });
     });
 
