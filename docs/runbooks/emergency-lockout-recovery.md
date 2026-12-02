@@ -195,12 +195,13 @@ You should now have full access to the Charon management interface.
 
 #### Step 6: Turn the Security Modules Back On
 
-The reset turns off the WAF, Rate Limiting, Access Lists and CrowdSec. It keeps the Cerberus security switch on, and it clears the admin allow list. Turn the modules back on one at a time:
+The reset turns off the WAF, Rate Limiting, Access Lists and CrowdSec. It keeps the Cerberus security switch on. It also clears the admin allow list and your Management access choice, so no list is ticked for Charon's own interface. Turn the modules back on one at a time:
 
 1. Open the **Security** page.
 2. Turn on each module you want. Turning a module on also turns on the security switch if it is off.
 3. For the WAF, open the **WAF** page and choose the rule set again.
 4. Enter your addresses again in the admin allow list on the Security page.
+5. Open the **Access Lists** page and tick the lists you want for Charon's own interface again on the **Management access** card.
 
 Advanced: each module also has an admin-only API switch. Send an authenticated `POST` to `/api/v1/security/waf/enable`, `/api/v1/security/rate-limit/enable`, `/api/v1/security/acl/enable` or `/api/v1/security/crowdsec/enable`.
 

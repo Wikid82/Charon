@@ -184,7 +184,7 @@ Some traffic is never checked against these lists:
 
 Charon carries the lists over only once. Change the choice later on the Access Lists page.
 
-If you still lock yourself out, the emergency reset turns access control off, so you can sign back in. See [Emergency Break Glass Protocol](../configuration/emergency-setup.md).
+If you still lock yourself out, the emergency reset turns access control off, so you can sign back in. It also clears your Management access choice. After you turn access control back on, tick the lists you want for Charon's own interface again on the Management access card. See [Emergency Break Glass Protocol](../configuration/emergency-setup.md).
 
 ## Rule Evaluation Order
 
