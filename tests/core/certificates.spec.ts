@@ -19,6 +19,7 @@ import {
   waitForDebounce,
 } from '../utils/wait-helpers';
 import { getCertificateViaAPI, getBackupsViaAPI } from '../utils/api-helpers';
+import { cleanupBackupsCreatedSince } from '../utils/backup-cleanup';
 import { generateUniqueId } from '../fixtures/test-data';
 import { STORAGE_STATE } from '../constants';
 
@@ -699,6 +700,16 @@ test.describe('SSL Certificates - CRUD Operations', () => {
   });
 
   test.describe('Delete Certificate', () => {
+    // Each certificate delete takes a safety backup. The tests run one at a
+    // time so a delete never races another delete's backup, and afterAll
+    // removes the backups this group created.
+    test.describe.configure({ mode: 'serial' });
+    let deleteGroupStartedAt = '';
+
+    test.beforeAll(() => {
+      deleteGroupStartedAt = new Date().toISOString();
+    });
+
     // -------------------------------------------------------------------
     // The delete UI does NOT use a native window.confirm() dialog — it's a
     // fully custom React modal (frontend/src/components/dialogs/
@@ -890,6 +901,7 @@ yRNV1UrzJGv5ZUVKq2kymBut
       for (const certUUID of createdCertUUIDs) {
         await deleteCertViaAPI(certUUID).catch(() => {});
       }
+      await cleanupBackupsCreatedSince(deleteGroupStartedAt);
     });
 
     test('should show delete button for custom certificates', async ({ page }) => {
@@ -1103,9 +1115,9 @@ yRNV1UrzJGv5ZUVKq2kymBut
         await expect(confirmButton).toBeEnabled();
 
         // backend/internal/api/handlers/certificate_handler.go's Delete handler
-        // calls backupService.CreateBackup() synchronously before deleting —
-        // wait for the DELETE response so the backup is guaranteed to exist by
-        // the time we re-poll GET /api/v1/backups below.
+        // calls backupService.CreateAutomaticBackup() synchronously before
+        // deleting — wait for the DELETE response so the backup is guaranteed to
+        // exist by the time we re-poll GET /api/v1/backups below.
         const [deleteResponse] = await Promise.all([
           page.waitForResponse(
             (resp) => resp.url().includes(`/api/v1/certificates/${certUUID}`) && resp.request().method() === 'DELETE',

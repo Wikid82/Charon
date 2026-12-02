@@ -967,11 +967,9 @@ test.describe('Backups Page - Remote Targets', () => {
     );
   });
 
-  // S3 destinations with "Use SSL" off (#2055). Commit 1 encodes the behaviour as
-  // test.fixme; the cases are enabled in the commits that add the opt-in field
-  // (backend 7a) and the form and list note (frontend 7b). The mocked API mirrors
-  // the server: an S3 target stored without TLS has no `use_ssl` key, and the
-  // opt-in is stored as `allow_unencrypted`.
+  // S3 destinations with "Use SSL" off (#2055). The mocked API mirrors the server:
+  // an S3 target stored without TLS has no `use_ssl` key, and the opt-in is stored
+  // as `allow_unencrypted`.
   test.describe('S3 destinations without TLS', () => {
     const unencryptedS3Target: RemoteTargetResponse = {
       uuid: 'r3',
@@ -998,7 +996,7 @@ test.describe('Backups Page - Remote Targets', () => {
     const serverMessage = 'Turn on "Use SSL", or turn on "Allow unencrypted connection" for this destination.';
     const unencryptedNote = 'backup-remote-target-unencrypted-note';
 
-    test.fixme(
+    test(
       'should show the unencrypted note on an S3 target whose config has no use_ssl',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);
@@ -1019,7 +1017,7 @@ test.describe('Backups Page - Remote Targets', () => {
       }
     );
 
-    test.fixme(
+    test(
       'should show the opt-in and the warning in the edit form for an S3 target stored without TLS',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);
@@ -1038,7 +1036,7 @@ test.describe('Backups Page - Remote Targets', () => {
       }
     );
 
-    test.fixme(
+    test(
       'should show the opt-in only while Use SSL is off, and hide it again when Use SSL is ticked',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);
@@ -1068,7 +1066,7 @@ test.describe('Backups Page - Remote Targets', () => {
       }
     );
 
-    test.fixme(
+    test(
       'should show the server message when an S3 target is saved with Use SSL off and the opt-in unticked',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);
@@ -1103,7 +1101,7 @@ test.describe('Backups Page - Remote Targets', () => {
       }
     );
 
-    test.fixme(
+    test(
       'should save an S3 target with Use SSL off when the opt-in is ticked and send allow_unencrypted',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);
