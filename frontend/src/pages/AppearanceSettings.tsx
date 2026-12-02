@@ -19,6 +19,7 @@ import { Label } from '../components/ui/Label'
 import { useAuth } from '../hooks/useAuth'
 import { useAckChangelog, useOptInChangelog } from '../hooks/useChangelog'
 import { useTheme } from '../hooks/useTheme'
+import { settingString } from '../utils/settingsMap'
 
 import type { CustomThemeColors, ThemeId } from '../context/ThemeContextValue'
 
@@ -65,8 +66,8 @@ export default function AppearanceSettings() {
     staleTime: 1000 * 60 * 5,
   })
 
-  const currentLogoUrl = settings?.['ui.logo_url'] ?? null
-  const currentBannerUrl = settings?.['ui.banner_url'] ?? null
+  const currentLogoUrl = settingString(settings, 'ui.logo_url') ?? null
+  const currentBannerUrl = settingString(settings, 'ui.banner_url') ?? null
 
   const uploadLogoMutation = useMutation({
     mutationFn: uploadLogo,

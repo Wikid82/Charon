@@ -52,6 +52,7 @@ import { useProxyHosts } from '../hooks/useProxyHosts'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import compareHosts from '../utils/compareHosts'
 import { formatSettingLabel, settingHelpText, applyBulkSettingsToHosts } from '../utils/proxyHostsHelpers'
+import { settingString } from '../utils/settingsMap'
 
 import type { AccessList } from '../api/accessLists'
 import type { ProxyGroup } from '../api/proxyGroups'
@@ -92,8 +93,8 @@ export default function ProxyHosts() {
   })
   const [bulkSecurityHeaderProfile, setBulkSecurityHeaderProfile] = useState<{
     apply: boolean;
-    profileId: number | null;
-  }>({ apply: false, profileId: null })
+    profileUuid: string | null;
+  }>({ apply: false, profileUuid: null })
   const [hostToDelete, setHostToDelete] = useState<ProxyHost | null>(null)
   const [showGroupForm, setShowGroupForm] = useState(false)
   const [editingGroup, setEditingGroup] = useState<ProxyGroup | undefined>()
@@ -133,7 +134,7 @@ export default function ProxyHosts() {
     queryFn: getSettings,
   })
 
-  const linkBehavior = settings?.['ui.domain_link_behavior'] || 'new_tab'
+  const linkBehavior = settingString(settings, 'ui.domain_link_behavior') || 'new_tab'
 
   // Determine if any mutation is in progress
   const isApplyingConfig = isCreating || isUpdating || isDeleting || isBulkUpdating
@@ -958,7 +959,7 @@ export default function ProxyHosts() {
         <Dialog open={showBulkApplyModal} onOpenChange={(open) => {
           setShowBulkApplyModal(open)
           if (!open) {
-            setBulkSecurityHeaderProfile({ apply: false, profileId: null })
+            setBulkSecurityHeaderProfile({ apply: false, profileUuid: null })
             setApplyProgress(null)
           }
         }}>
@@ -984,6 +985,7 @@ export default function ProxyHosts() {
                 <div key={key} className="flex items-center justify-between gap-3 p-3 bg-surface-subtle rounded-lg">
                   <div className="flex items-center gap-3">
                     <Checkbox
+                      id={`bulk-apply-${key}`}
                       checked={cfg.apply}
                       onCheckedChange={(checked) => setBulkApplySettings(prev => ({
                         ...prev,
@@ -991,7 +993,12 @@ export default function ProxyHosts() {
                       }))}
                     />
                     <div>
-                      <div className="text-sm font-medium text-content-primary">{formatSettingLabel(key)}</div>
+                      <label
+                        htmlFor={`bulk-apply-${key}`}
+                        className="block text-sm font-medium text-content-primary"
+                      >
+                        {formatSettingLabel(key)}
+                      </label>
                       <div className="text-xs text-content-muted">{settingHelpText(key)}</div>
                     </div>
                   </div>
@@ -1010,6 +1017,7 @@ export default function ProxyHosts() {
                 <div className="flex items-center justify-between gap-3 p-3 bg-surface-subtle rounded-lg">
                   <div className="flex items-center gap-3">
                     <Checkbox
+                      id="bulk-apply-security-header-profile"
                       checked={bulkSecurityHeaderProfile.apply}
                       onCheckedChange={(checked) => setBulkSecurityHeaderProfile(prev => ({
                         ...prev,
@@ -1017,9 +1025,12 @@ export default function ProxyHosts() {
                       }))}
                     />
                     <div>
-                      <div className="text-sm font-medium text-content-primary">
+                      <label
+                        htmlFor="bulk-apply-security-header-profile"
+                        className="block text-sm font-medium text-content-primary"
+                      >
                         {t('proxyHosts.bulkApplySecurityHeaders')}
-                      </div>
+                      </label>
                       <div className="text-xs text-content-muted">
                         {t('proxyHosts.bulkApplySecurityHeadersHelp')}
                       </div>
@@ -1030,21 +1041,21 @@ export default function ProxyHosts() {
                 {bulkSecurityHeaderProfile.apply && (
                   <div className="mt-3 p-3 bg-surface-subtle rounded-lg space-y-3">
                     <select
-                      value={bulkSecurityHeaderProfile.profileId ?? 0}
+                      value={bulkSecurityHeaderProfile.profileUuid ?? ''}
                       onChange={(e) => setBulkSecurityHeaderProfile(prev => ({
                         ...prev,
-                        profileId: e.target.value === "0" ? null : parseInt(e.target.value)
+                        profileUuid: e.target.value === '' ? null : e.target.value
                       }))}
                       className="w-full bg-surface-muted border border-border rounded-lg px-4 py-2 text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-500"
                     >
-                      <option value={0}>{t('proxyHosts.noSecurityProfile')}</option>
+                      <option value="">{t('proxyHosts.noSecurityProfile')}</option>
                       {securityProfiles && securityProfiles.some(p => p.is_preset) && (
                         <optgroup label={t('securityHeaders.systemProfiles')}>
                           {securityProfiles
                             .filter(p => p.is_preset)
                             .sort((a, b) => a.security_score - b.security_score)
                             .map(profile => (
-                              <option key={profile.id} value={profile.id}>
+                              <option key={profile.uuid} value={profile.uuid}>
                                 {profile.name} ({t('common.score')}: {profile.security_score}/100)
                               </option>
                             ))}
@@ -1055,7 +1066,7 @@ export default function ProxyHosts() {
                           {securityProfiles
                             .filter(p => !p.is_preset)
                             .map(profile => (
-                              <option key={profile.id} value={profile.id}>
+                              <option key={profile.uuid} value={profile.uuid}>
                                 {profile.name} ({t('common.score')}: {profile.security_score}/100)
                               </option>
                             ))}
@@ -1063,14 +1074,14 @@ export default function ProxyHosts() {
                       )}
                     </select>
 
-                    {bulkSecurityHeaderProfile.profileId === null && (
+                    {bulkSecurityHeaderProfile.profileUuid === null && (
                       <Alert variant="warning">
                         {t('proxyHosts.removeSecurityHeadersWarning')}
                       </Alert>
                     )}
 
-                    {bulkSecurityHeaderProfile.profileId && (() => {
-                      const selected = securityProfiles?.find(p => p.id === bulkSecurityHeaderProfile.profileId)
+                    {bulkSecurityHeaderProfile.profileUuid && (() => {
+                      const selected = securityProfiles?.find(p => p.uuid === bulkSecurityHeaderProfile.profileUuid)
                       if (!selected) return null
                       return (
                         <div className="text-xs text-content-muted">
@@ -1105,7 +1116,7 @@ export default function ProxyHosts() {
                 variant="ghost"
                 onClick={() => {
                   setShowBulkApplyModal(false)
-                  setBulkSecurityHeaderProfile({ apply: false, profileId: null })
+                  setBulkSecurityHeaderProfile({ apply: false, profileUuid: null })
                   setApplyProgress(null)
                 }}
                 disabled={applyProgress !== null}
@@ -1136,7 +1147,7 @@ export default function ProxyHosts() {
                     try {
                       const result = await bulkUpdateSecurityHeaders(
                         hostUUIDs,
-                        bulkSecurityHeaderProfile.profileId
+                        bulkSecurityHeaderProfile.profileUuid
                       )
                       totalErrors += result.errors.length
                     } catch {
@@ -1157,7 +1168,7 @@ export default function ProxyHosts() {
 
                   setSelectedHosts(new Set())
                   setShowBulkApplyModal(false)
-                  setBulkSecurityHeaderProfile({ apply: false, profileId: null })
+                  setBulkSecurityHeaderProfile({ apply: false, profileUuid: null })
                 }}
                 disabled={
                   applyProgress !== null ||

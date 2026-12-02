@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import client from '../../api/client'
 import * as featureFlagsApi from '../../api/featureFlags'
+import * as settingsApi from '../../api/settings'
 import { ThemeProvider } from '../../context/ThemeContext'
 import * as useMediaQueryModule from '../../hooks/useMediaQuery'
 import { toast } from '../../utils/toast'
@@ -30,6 +31,11 @@ vi.mock('../../hooks/useAuth', () => ({
 }))
 
 // Mock API
+vi.mock('../../api/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof settingsApi>()),
+  getSettings: vi.fn().mockResolvedValue({}),
+}))
+
 vi.mock('../../api/health', () => ({
   checkHealth: vi.fn().mockResolvedValue({
     version: '0.1.0',
@@ -116,6 +122,18 @@ describe('Layout', () => {
     const logos = screen.getAllByAltText('Charon')
     expect(logos.length).toBeGreaterThan(0)
     expect(logos[0]).toBeInTheDocument()
+  })
+
+  it('keeps the default logo when a settings value is a boolean flag rather than a URL', async () => {
+    vi.mocked(settingsApi.getSettings).mockResolvedValue({ 'ui.logo_url': true })
+    renderWithProviders(
+      <Layout>
+        <div>Test Content</div>
+      </Layout>
+    )
+
+    await waitFor(() => expect(settingsApi.getSettings).toHaveBeenCalled())
+    expect(screen.getAllByAltText('Charon')[0].getAttribute('src')).toBe('/logo.png')
   })
 
   it('shows the logo (not the banner) at the top of the sidebar when expanded', () => {

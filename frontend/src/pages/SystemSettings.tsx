@@ -25,6 +25,7 @@ import { useSeedOnChange } from '../hooks/useSeedOnChange'
 import { useSystemUpdates } from '../hooks/useSystemUpdates'
 import { useUptimeHealth } from '../hooks/useUptimeSummary'
 import { cn } from '../utils/cn'
+import { settingString } from '../utils/settingsMap'
 import { toast } from '../utils/toast'
 
 interface HealthResponse {
@@ -122,18 +123,20 @@ export default function SystemSettings() {
   // Update local state when settings load
   useSeedOnChange(settings, (loaded) => {
     // Default to 'auto' if empty or invalid value
-    if (loaded['caddy.ssl_provider']) {
+    const sslProvider = settingString(loaded, 'caddy.ssl_provider')
+    if (sslProvider) {
       const validProviders = ['auto', 'letsencrypt-staging', 'letsencrypt-prod', 'zerossl']
-      const provider = loaded['caddy.ssl_provider']
-      setSslProvider(validProviders.includes(provider) ? provider : 'auto')
+      setSslProvider(validProviders.includes(sslProvider) ? sslProvider : 'auto')
     }
-    setKeepaliveIdle(loaded['caddy.keepalive_idle'] ?? '')
-    setKeepaliveCount(loaded['caddy.keepalive_count'] ?? '')
-    if (loaded['ui.domain_link_behavior']) setDomainLinkBehavior(loaded['ui.domain_link_behavior'])
-    if (loaded['app.public_url']) setPublicURL(loaded['app.public_url'])
-    setUptimeInterval(loaded[UPTIME_SETTING_KEYS.interval] ?? '')
-    setUptimeWorkers(loaded[UPTIME_SETTING_KEYS.workers] ?? '')
-    setUptimeRetention(loaded[UPTIME_SETTING_KEYS.retention] ?? '')
+    setKeepaliveIdle(settingString(loaded, 'caddy.keepalive_idle') ?? '')
+    setKeepaliveCount(settingString(loaded, 'caddy.keepalive_count') ?? '')
+    const domainLinkBehavior = settingString(loaded, 'ui.domain_link_behavior')
+    if (domainLinkBehavior) setDomainLinkBehavior(domainLinkBehavior)
+    const publicURLSetting = settingString(loaded, 'app.public_url')
+    if (publicURLSetting) setPublicURL(publicURLSetting)
+    setUptimeInterval(settingString(loaded, UPTIME_SETTING_KEYS.interval) ?? '')
+    setUptimeWorkers(settingString(loaded, UPTIME_SETTING_KEYS.workers) ?? '')
+    setUptimeRetention(settingString(loaded, UPTIME_SETTING_KEYS.retention) ?? '')
   })
 
   // Validate Public URL with debouncing

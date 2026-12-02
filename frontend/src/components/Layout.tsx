@@ -10,6 +10,7 @@ import { getSettings } from '../api/settings'
 import { GITHUB_REPO_URL } from '../constants/links'
 import { useAuth } from '../hooks/useAuth'
 import { useMediaQuery } from '../hooks/useMediaQuery'
+import { settingString } from '../utils/settingsMap'
 import { toast } from '../utils/toast'
 import WhatsNewModal from './dialogs/WhatsNewModal'
 import FeedbackWidget from './FeedbackWidget'
@@ -114,7 +115,7 @@ export default function Layout({ children }: LayoutProps) {
     queryFn: getSettings,
     staleTime: 1000 * 60 * 5, // 5 minutes
   })
-  const customLogoUrl = settings?.['ui.logo_url'] ?? null
+  const customLogoUrl = settingString(settings, 'ui.logo_url') ?? null
   const logoSrc = customLogoUrl || '/logo.png'
 
   const navigation: NavItem[] = [
