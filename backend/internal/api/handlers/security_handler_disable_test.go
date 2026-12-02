@@ -76,7 +76,7 @@ func TestSecurityHandler_Disable_ReportsApplyFailure(t *testing.T) {
 
 	w := serveDisable(t, h, "127.0.0.1:5000", `{}`)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "saved, but applying the configuration failed")
+	assert.Contains(t, w.Body.String(), "Failed to reload configuration")
 }
 
 func TestSecurityHandler_Disable_TokenPathReportsApplyFailure(t *testing.T) {
@@ -91,7 +91,7 @@ func TestSecurityHandler_Disable_TokenPathReportsApplyFailure(t *testing.T) {
 
 	w := serveDisable(t, h, "198.51.100.7:5000", `{"break_glass_token":"`+token+`"}`)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "saved, but applying the configuration failed")
+	assert.Contains(t, w.Body.String(), "Failed to reload configuration")
 }
 
 // disableCallers are the two ways Disable accepts a request: from localhost with no token, or from a remote address
@@ -189,7 +189,7 @@ func TestSecurityHandler_Disable_RejectedApplyRestoresKeysAndRow(t *testing.T) {
 			remoteAddr, body := disableRequest(t, h, caller.token)
 			w := serveDisable(t, h, remoteAddr, body)
 			require.Equal(t, http.StatusInternalServerError, w.Code)
-			assert.Contains(t, w.Body.String(), "saved, but applying the configuration failed")
+			assert.Contains(t, w.Body.String(), "Failed to reload configuration")
 
 			assert.Equal(t, "true", settingValueOf(t, db, models.CerberusFeatureSettingKey))
 			assert.Equal(t, "true", settingValueOf(t, db, models.CerberusLegacySettingKey))

@@ -34,7 +34,6 @@ const createWrapper = () => {
 const createProfile = (
   overrides: Partial<SecurityHeaderProfile> = {}
 ): SecurityHeaderProfile => ({
-  id: 1,
   uuid: 'profile-uuid-1',
   name: 'Profile',
   hsts_enabled: false,
@@ -101,14 +100,14 @@ describe('SecurityHeaders', () => {
   it('should render list of profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Profile 1',
         is_preset: false,
         security_score: 85,
         updated_at: '2025-12-18T00:00:00Z',
       },
       {
-        id: 2,
+        uuid: 'profile-uuid-2',
         name: 'Profile 2',
         is_preset: false,
         security_score: 90,
@@ -130,7 +129,7 @@ describe('SecurityHeaders', () => {
   it('should render presets', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Basic Security',
         description: 'Essential headers',
         is_preset: true,
@@ -139,7 +138,7 @@ describe('SecurityHeaders', () => {
         updated_at: '2025-12-18T00:00:00Z',
       },
       {
-        id: 2,
+        uuid: 'profile-uuid-2',
         name: 'Strict Security',
         description: 'Strong security',
         is_preset: true,
@@ -181,7 +180,7 @@ describe('SecurityHeaders', () => {
   it('should open edit dialog', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         is_preset: false,
         security_score: 85,
@@ -215,7 +214,7 @@ describe('SecurityHeaders', () => {
   it('should clone profile', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Original Profile',
         description: 'Test description',
         is_preset: false,
@@ -228,7 +227,7 @@ describe('SecurityHeaders', () => {
     vi.mocked(securityHeadersApi.listProfiles).mockResolvedValue(mockProfiles as SecurityHeaderProfile[]);
     vi.mocked(securityHeadersApi.getPresets).mockResolvedValue([]);
     vi.mocked(securityHeadersApi.createProfile).mockResolvedValue({
-      id: 2,
+      uuid: 'profile-uuid-2',
       name: 'Original Profile (Copy)',
       security_score: 85,
     } as SecurityHeaderProfile);
@@ -256,7 +255,7 @@ describe('SecurityHeaders', () => {
   it('should delete profile with backup', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         is_preset: false,
         security_score: 85,
@@ -293,21 +292,21 @@ describe('SecurityHeaders', () => {
 
     await waitFor(() => {
       expect(createBackup).toHaveBeenCalled();
-      expect(securityHeadersApi.deleteProfile).toHaveBeenCalledWith(1);
+      expect(securityHeadersApi.deleteProfile).toHaveBeenCalledWith('profile-uuid-1');
     });
   });
 
   it('should separate quick presets from custom profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Custom Profile',
         is_preset: false,
         security_score: 85,
         updated_at: '2025-12-18T00:00:00Z',
       },
       {
-        id: 2,
+        uuid: 'profile-uuid-2',
         name: 'Basic Security',
         is_preset: true,
         preset_type: 'basic',
@@ -338,7 +337,7 @@ describe('SecurityHeaders', () => {
   it('should display security scores', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'High Score Profile',
         is_preset: false,
         security_score: 95,
@@ -361,7 +360,7 @@ describe('SecurityHeaders', () => {
   it('should display preset tooltip information', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Basic Security',
         is_preset: true,
         preset_type: 'basic',
@@ -394,7 +393,7 @@ describe('SecurityHeaders', () => {
   it('should show view button for preset profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Strict Security',
         is_preset: true,
         preset_type: 'strict',
@@ -438,7 +437,7 @@ describe('SecurityHeaders', () => {
   it('should sort preset profiles by security score', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Paranoid Security',
         is_preset: true,
         preset_type: 'paranoid',
@@ -446,7 +445,7 @@ describe('SecurityHeaders', () => {
         updated_at: '2025-12-18T00:00:00Z',
       },
       {
-        id: 2,
+        uuid: 'profile-uuid-2',
         name: 'Basic Security',
         is_preset: true,
         preset_type: 'basic',
@@ -454,7 +453,7 @@ describe('SecurityHeaders', () => {
         updated_at: '2025-12-18T00:00:00Z',
       },
       {
-        id: 3,
+        uuid: 'profile-uuid-3',
         name: 'API Friendly',
         is_preset: true,
         preset_type: 'api-friendly',
@@ -480,7 +479,7 @@ describe('SecurityHeaders', () => {
   it('should display updated date for profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         is_preset: false,
         security_score: 85,
@@ -501,7 +500,7 @@ describe('SecurityHeaders', () => {
   it('should handle clone button for custom profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Custom Profile',
         description: 'My custom config',
         is_preset: false,
@@ -515,7 +514,7 @@ describe('SecurityHeaders', () => {
     vi.mocked(securityHeadersApi.listProfiles).mockResolvedValue(mockProfiles as SecurityHeaderProfile[]);
     vi.mocked(securityHeadersApi.getPresets).mockResolvedValue([]);
     vi.mocked(securityHeadersApi.createProfile).mockResolvedValue({
-      id: 2,
+      uuid: 'profile-uuid-2',
       name: 'Custom Profile (Copy)',
       security_score: 80,
     } as SecurityHeaderProfile);
@@ -540,7 +539,7 @@ describe('SecurityHeaders', () => {
   it('should display profile descriptions', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         description: 'This is a test profile description',
         is_preset: false,
@@ -562,7 +561,7 @@ describe('SecurityHeaders', () => {
   it('should handle delete confirmation cancellation', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         is_preset: false,
         security_score: 85,
@@ -616,7 +615,7 @@ describe('SecurityHeaders', () => {
   it('should display all three action buttons for custom profiles', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Custom Profile',
         is_preset: false,
         security_score: 85,
@@ -649,7 +648,7 @@ describe('SecurityHeaders', () => {
   it('should handle profile update submission', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Test Profile',
         is_preset: false,
         security_score: 85,
@@ -661,7 +660,7 @@ describe('SecurityHeaders', () => {
     vi.mocked(securityHeadersApi.listProfiles).mockResolvedValue(mockProfiles as SecurityHeaderProfile[]);
     vi.mocked(securityHeadersApi.getPresets).mockResolvedValue([]);
     vi.mocked(securityHeadersApi.updateProfile).mockResolvedValue({
-      id: 1,
+      uuid: 'profile-uuid-1',
       name: 'Updated Profile',
       security_score: 90,
     } as SecurityHeaderProfile);
@@ -689,7 +688,7 @@ describe('SecurityHeaders', () => {
   it('should display system profiles section title', async () => {
     const mockProfiles = [
       {
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Basic Security',
         is_preset: true,
         preset_type: 'basic',
@@ -727,7 +726,7 @@ describe('SecurityHeaders', () => {
     vi.mocked(securityHeadersApi.getPresets).mockResolvedValue([]);
     vi.mocked(securityHeadersApi.createProfile).mockResolvedValue(
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'New Profile',
         security_score: 50,
         created_at: '',
@@ -761,7 +760,7 @@ describe('SecurityHeaders', () => {
   it('should close edit dialog on success', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Edit Me',
         is_preset: false,
         security_score: 50,
@@ -791,7 +790,7 @@ describe('SecurityHeaders', () => {
   it('should handle delete failure', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Delete Me',
         is_preset: false,
         security_score: 50,
@@ -823,7 +822,7 @@ describe('SecurityHeaders', () => {
   it('should handle backup failure during delete', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Delete Me',
         is_preset: false,
         security_score: 50,
@@ -854,7 +853,7 @@ describe('SecurityHeaders', () => {
   it('should handle unknown preset types', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Weird Preset',
         is_preset: true,
         preset_type: 'unknown_type',
@@ -873,7 +872,7 @@ describe('SecurityHeaders', () => {
   it('should handle cancel in edit dialog', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Edit Me',
         is_preset: false,
         security_score: 50,
@@ -904,7 +903,7 @@ describe('SecurityHeaders', () => {
   it('should handle delete from edit dialog', async () => {
     const mockProfiles = [
       createProfile({
-        id: 1,
+        uuid: 'profile-uuid-1',
         name: 'Delete Me from Edit',
         is_preset: false,
         security_score: 50,

@@ -86,6 +86,10 @@ Create reusable header configurations:
 4. Configure individual headers
 5. Save and apply to multiple hosts
 
+Edit or delete a profile from its card on that page.
+
+**Editing a profile updates every host that uses it.** Charon sends the change to the live proxy right away, so each of those hosts gets the new headers. If the proxy refuses the change, Charon shows an error and puts the profile back the way it was. Read the error, fix the cause, and save the edit again.
+
 ### Interactive CSP Builder
 
 The CSP Builder provides a visual interface for constructing Content-Security-Policy:

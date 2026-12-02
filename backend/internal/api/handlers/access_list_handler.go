@@ -45,20 +45,21 @@ func NewAccessListHandlerWithDeps(db *gorm.DB, caddyManager CaddyConfigManager) 
 	}
 }
 
-// applyIfInUse re-applies the proxy config after a change to a list. A list no host uses is not part of the proxy
-// config, so nothing is applied for it. It returns the apply error, if any.
-func (h *AccessListHandler) applyIfInUse(c *gin.Context, aclID uint) error {
-	if h.caddyManager == nil {
-		return nil
-	}
-	inUse, err := h.service.InUse(aclID)
-	if err != nil {
-		return err
-	}
+// applyListEdit re-applies the proxy config after an edit to a list that a configuration uses. A list no configuration
+// uses is not part of the proxy config, so nothing is applied for it. A refused apply restores the stored list and
+// answers 500; it reports whether the caller may continue.
+func (h *AccessListHandler) applyListEdit(c *gin.Context, inUse bool, before, written models.AccessList) bool {
 	if !inUse {
-		return nil
+		return true
 	}
-	return applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout)
+	err := applyOrRestore(c.Request.Context(), h.caddyManager, func() error {
+		return h.service.RestoreUpdated(before, written)
+	})
+	if err == nil {
+		return true
+	}
+	respondProxyApplyFailed(c, err, nil)
+	return false
 }
 
 // SetGeoIPService sets the GeoIP service for geo-based ACL lookups.
@@ -165,7 +166,14 @@ func (h *AccessListHandler) Update(c *gin.Context) {
 		return
 	}
 
-	err = h.service.Update(acl.ID, &updates)
+	// The use is read before the save, so a failed read leaves the list as it was.
+	inUse, err := h.service.InUse(acl.ID)
+	if err != nil {
+		middleware.GetRequestLogger(c).WithError(err).Warn("failed to read access list use before update")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	before, written, err := h.service.UpdateAsSnapshot(acl.ID, &updates)
 	if err != nil {
 		if err == services.ErrAccessListNotFound {
 			c.JSON(http.StatusNotFound, gin.H{"error": "access list not found"})
@@ -175,10 +183,8 @@ func (h *AccessListHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// The edit is saved at this point; an apply failure is reported, and the next apply picks the saved rules up.
-	if err = h.applyIfInUse(c, acl.ID); err != nil {
-		middleware.GetRequestLogger(c).WithError(err).Warn("failed to apply proxy config after access list update")
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "saved, but applying the configuration failed"})
+	// A save the proxy refuses is put back, so the stored list always matches the proxy's configuration.
+	if !h.applyListEdit(c, inUse, before, written) {
 		return
 	}
 

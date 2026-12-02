@@ -68,7 +68,7 @@ func TestRedirectionHostReinsertDeletedKeepsEveryStoredValue(t *testing.T) {
 
 	after, err := service.Snapshot(host.ID)
 	require.NoError(t, err)
-	assert.Equal(t, storedRedirectionState(removed), storedRedirectionState(after), "every stored value comes back as it was")
+	assert.Equal(t, storedRowState(removed), storedRowState(after), "every stored value comes back as it was")
 	assert.False(t, after.Enabled)
 	assert.False(t, after.HTTP2Support)
 	assert.False(t, after.SSLForced)

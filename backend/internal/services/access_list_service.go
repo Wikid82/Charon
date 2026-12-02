@@ -158,19 +158,36 @@ func applyAccessListUpdates(acl, updates *models.AccessList) {
 	acl.Enabled = updates.Enabled
 }
 
-// Update saves the editable fields of the list with the given ID after validation.
+// Update saves the editable fields of the list with the given ID after validation. See UpdateAsSnapshot.
 func (s *AccessListService) Update(id uint, updates *models.AccessList) error {
-	acl, err := s.ProposedUpdate(id, updates)
-	if err != nil {
-		return err
-	}
+	_, _, err := s.UpdateAsSnapshot(id, updates)
+	return err
+}
 
-	if err := s.validateAccessList(acl); err != nil {
-		return err
+// UpdateAsSnapshot saves the list with the given ID like Update and returns the stored row it replaced (before) and the
+// stored row it left (written), both read in the same write-locked transaction as the save.
+func (s *AccessListService) UpdateAsSnapshot(id uint, updates *models.AccessList) (before, written models.AccessList, err error) {
+	before, written, err = UpdateRowAsSnapshot[models.AccessList](s.db, id, func(tx *gorm.DB) error {
+		acl, proposeErr := NewAccessListService(tx).ProposedUpdate(id, updates)
+		if proposeErr != nil {
+			return proposeErr
+		}
+		if validateErr := NewAccessListService(tx).validateAccessList(acl); validateErr != nil {
+			return validateErr
+		}
+		acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+		return tx.Save(acl).Error
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AccessList{}, models.AccessList{}, ErrAccessListNotFound
 	}
-	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	return before, written, err
+}
 
-	return s.db.Save(acl).Error
+// RestoreUpdated puts a refused update back: before is written over the stored list while the list still holds written.
+// A list changed since is kept (ErrRestoreSuperseded).
+func (s *AccessListService) RestoreUpdated(before, written models.AccessList) error {
+	return RestoreRowIfUnchanged(s.db, before.ID, before, written)
 }
 
 // InUse reports whether the access list is part of a configuration: a proxy host uses it, or it protects Charon's own

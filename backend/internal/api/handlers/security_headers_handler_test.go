@@ -23,10 +23,10 @@ import (
 func registerSecurityHeadersRoutesForTest(rg *gin.RouterGroup, h *SecurityHeadersHandler) {
 	group := rg.Group("/security/headers")
 	group.GET("/profiles", h.ListProfiles)
-	group.GET("/profiles/:id", h.GetProfile)
+	group.GET("/profiles/:uuid", h.GetProfile)
 	group.POST("/profiles", h.CreateProfile)
-	group.PUT("/profiles/:id", h.UpdateProfile)
-	group.DELETE("/profiles/:id", h.DeleteProfile)
+	group.PUT("/profiles/:uuid", h.UpdateProfile)
+	group.DELETE("/profiles/:uuid", h.DeleteProfile)
 	group.GET("/presets", h.GetPresets)
 	group.POST("/presets/apply", h.ApplyPreset)
 	group.POST("/score", h.CalculateScore)
@@ -87,7 +87,7 @@ func TestGetProfile_ByID(t *testing.T) {
 	}
 	db.Create(&profile)
 
-	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -192,7 +192,7 @@ func TestUpdateProfile(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(updates)
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -222,7 +222,7 @@ func TestUpdateProfile_CannotModifyPreset(t *testing.T) {
 	}
 
 	body, _ := json.Marshal(updates)
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%d", preset.ID), bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%s", preset.UUID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -239,7 +239,7 @@ func TestDeleteProfile(t *testing.T) {
 	}
 	db.Create(&profile)
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -261,7 +261,7 @@ func TestDeleteProfile_CannotDeletePreset(t *testing.T) {
 	}
 	db.Create(&preset)
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", preset.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", preset.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -287,7 +287,7 @@ func TestDeleteProfile_InUse(t *testing.T) {
 	}
 	db.Create(&host)
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -526,20 +526,6 @@ func TestGetProfile_UUID_NotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
-func TestGetProfile_ID_DBError(t *testing.T) {
-	router, db := setupSecurityHeadersTestRouter(t)
-
-	// Close DB to force error
-	sqlDB, _ := db.DB()
-	_ = sqlDB.Close()
-
-	req := httptest.NewRequest(http.MethodGet, "/security/headers/profiles/1", http.NoBody)
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
-}
-
 func TestGetProfile_UUID_DBError(t *testing.T) {
 	router, db := setupSecurityHeadersTestRouter(t)
 
@@ -547,7 +533,7 @@ func TestGetProfile_UUID_DBError(t *testing.T) {
 	sqlDB, _ := db.DB()
 	_ = sqlDB.Close()
 
-	req := httptest.NewRequest(http.MethodGet, "/security/headers/profiles/some-uuid-format", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/security/headers/profiles/550e8400-e29b-41d4-a716-446655440000", http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -584,7 +570,7 @@ func TestCreateProfile_DBError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-func TestUpdateProfile_InvalidID(t *testing.T) {
+func TestUpdateProfile_NonUUIDIsNotFound(t *testing.T) {
 	router, _ := setupSecurityHeadersTestRouter(t)
 
 	req := httptest.NewRequest(http.MethodPut, "/security/headers/profiles/invalid", bytes.NewReader([]byte("{}")))
@@ -592,7 +578,7 @@ func TestUpdateProfile_InvalidID(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
 func TestUpdateProfile_NotFound(t *testing.T) {
@@ -617,7 +603,7 @@ func TestUpdateProfile_InvalidJSON(t *testing.T) {
 	}
 	db.Create(&profile)
 
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), bytes.NewReader([]byte("invalid json")))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), bytes.NewReader([]byte("invalid json")))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -640,7 +626,7 @@ func TestUpdateProfile_DBError(t *testing.T) {
 
 	payload := map[string]any{"name": "Updated"}
 	body, _ := json.Marshal(payload)
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -666,7 +652,7 @@ func TestUpdateProfile_LookupDBError(t *testing.T) {
 
 	payload := map[string]any{"name": "Updated"}
 	body, _ := json.Marshal(payload)
-	req := httptest.NewRequest(http.MethodPut, "/security/headers/profiles/1", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, "/security/headers/profiles/550e8400-e29b-41d4-a716-446655440000", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
@@ -674,14 +660,14 @@ func TestUpdateProfile_LookupDBError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-func TestDeleteProfile_InvalidID(t *testing.T) {
+func TestDeleteProfile_NonUUIDIsNotFound(t *testing.T) {
 	router, _ := setupSecurityHeadersTestRouter(t)
 
 	req := httptest.NewRequest(http.MethodDelete, "/security/headers/profiles/invalid", http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
 func TestDeleteProfile_NotFound(t *testing.T) {
@@ -710,7 +696,7 @@ func TestDeleteProfile_LookupDBError(t *testing.T) {
 	sqlDB, _ := db.DB()
 	_ = sqlDB.Close()
 
-	req := httptest.NewRequest(http.MethodDelete, "/security/headers/profiles/1", http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, "/security/headers/profiles/550e8400-e29b-41d4-a716-446655440000", http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -736,7 +722,7 @@ func TestDeleteProfile_CountDBError(t *testing.T) {
 	handler := NewSecurityHeadersHandler(db, nil)
 	registerSecurityHeadersRoutesForTest(router.Group("/"), handler)
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -765,7 +751,7 @@ func TestDeleteProfile_DeleteDBError(t *testing.T) {
 	sqlDB, _ := db.DB()
 	_ = sqlDB.Close()
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profile.ID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
@@ -912,7 +898,7 @@ func TestUpdateProfile_SaveError(t *testing.T) {
 		Name: "Original Profile",
 	}
 	db.Create(&profile)
-	profileID := profile.ID
+	profileUUID := profile.UUID
 
 	router := gin.New()
 
@@ -945,7 +931,7 @@ func TestUpdateProfile_SaveError(t *testing.T) {
 
 	updates := map[string]any{"name": "Updated Name"}
 	body, _ := json.Marshal(updates)
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%d", profileID), bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/security/headers/profiles/%s", profileUUID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,7 +14,7 @@ import (
 // a profile a preset, so the stored profile carries no preset marker.
 func TestSecurityHeadersCreate_IgnoresPresetMarkers(t *testing.T) {
 	db := OpenTestDB(t)
-	require.NoError(t, db.AutoMigrate(&models.SecurityHeaderProfile{}))
+	require.NoError(t, db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{}))
 	router := roleStampRouter("admin")
 	handler := NewSecurityHeadersHandler(db, nil)
 	router.POST("/api/v1/security/headers/profiles", handler.CreateProfile)
@@ -34,16 +33,16 @@ func TestSecurityHeadersCreate_IgnoresPresetMarkers(t *testing.T) {
 // creation time: the stored creation time and markers are kept, and the other fields are updated.
 func TestSecurityHeadersUpdate_KeepsCreatedAtAndPresetMarkers(t *testing.T) {
 	db := OpenTestDB(t)
-	require.NoError(t, db.AutoMigrate(&models.SecurityHeaderProfile{}))
-	require.NoError(t, db.Create(&models.SecurityHeaderProfile{UUID: "keep-markers", Name: "before", PresetType: "custom-marker"}).Error)
+	require.NoError(t, db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{}))
+	require.NoError(t, db.Create(&models.SecurityHeaderProfile{UUID: "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b", Name: "before", PresetType: "custom-marker"}).Error)
 	var original models.SecurityHeaderProfile
-	require.NoError(t, db.Where("uuid = ?", "keep-markers").First(&original).Error)
+	require.NoError(t, db.Where("uuid = ?", "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b").First(&original).Error)
 
 	router := roleStampRouter("admin")
 	handler := NewSecurityHeadersHandler(db, nil)
-	router.PUT("/api/v1/security/headers/profiles/:id", handler.UpdateProfile)
+	router.PUT("/api/v1/security/headers/profiles/:uuid", handler.UpdateProfile)
 
-	w := serveJSON(t, router, http.MethodPut, "/api/v1/security/headers/profiles/"+strconv.FormatUint(uint64(original.ID), 10),
+	w := serveJSON(t, router, http.MethodPut, "/api/v1/security/headers/profiles/"+original.UUID,
 		`{"name":"after","is_preset":true,"preset_type":"strict","created_at":"2001-01-01T00:00:00Z"}`)
 
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())

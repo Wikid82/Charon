@@ -111,7 +111,6 @@ describe('SecurityHeaderProfileForm', () => {
 
   it('should render with initial data', () => {
     const initialData: Partial<SecurityHeaderProfile> = {
-      id: 1,
       name: 'Test Profile',
       description: 'Test description',
       hsts_enabled: true,
@@ -170,7 +169,7 @@ describe('SecurityHeaderProfileForm', () => {
     render(
       <SecurityHeaderProfileForm
         {...defaultProps}
-        initialData={{ id: 1, name: 'Test', is_preset: false } as SecurityHeaderProfile}
+        initialData={{ uuid: 'profile-uuid-1', name: 'Test', is_preset: false } as SecurityHeaderProfile}
         onDelete={mockOnDelete}
       />,
       { wrapper: createWrapper() }
@@ -313,7 +312,6 @@ describe('SecurityHeaderProfileForm', () => {
 
   it('should disable form for presets', () => {
     const presetData: Partial<SecurityHeaderProfile> = {
-      id: 1,
       name: 'Basic Security',
       is_preset: true,
       preset_type: 'basic',

@@ -1115,8 +1115,9 @@ func (h *ProxyHostHandler) BulkUpdateGroup(c *gin.Context) {
 
 // BulkUpdateSecurityHeadersRequest represents the request body for bulk security header updates.
 type BulkUpdateSecurityHeadersRequest struct {
-	HostUUIDs               []string `json:"host_uuids" binding:"required"`
-	SecurityHeaderProfileID *uint    `json:"security_header_profile_id"` // nil means remove profile
+	HostUUIDs []string `json:"host_uuids" binding:"required"`
+	// SecurityHeaderProfileID is the profile uuid (the numeric id is accepted too); null removes the profile.
+	SecurityHeaderProfileID any `json:"security_header_profile_id"`
 }
 
 // BulkUpdateSecurityHeaders applies or removes a security header profile to multiple proxy hosts.
@@ -1132,10 +1133,16 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 		return
 	}
 
+	profileID, err := h.resolveSecurityHeaderProfileReference(req.SecurityHeaderProfileID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	// Validate profile exists if provided
-	if req.SecurityHeaderProfileID != nil {
+	if profileID != nil {
 		var profile models.SecurityHeaderProfile
-		if err := h.service.DB().First(&profile, *req.SecurityHeaderProfileID).Error; err != nil {
+		if err := h.service.DB().First(&profile, *profileID).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "security header profile not found"})
 				return
@@ -1169,7 +1176,7 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 
 		// Update security header profile ID
 		oldValue := host.SecurityHeaderProfileID
-		host.SecurityHeaderProfileID = req.SecurityHeaderProfileID
+		host.SecurityHeaderProfileID = profileID
 		if err := tx.Model(&host).Where("id = ?", host.ID).Select("SecurityHeaderProfileID", "UpdatedAt").Updates(&host).Error; err != nil {
 			failures = append(failures, map[string]string{
 				"uuid":  hostUUID,

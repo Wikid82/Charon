@@ -11,14 +11,6 @@ export function useSecurityHeaderProfiles() {
   });
 }
 
-export function useSecurityHeaderProfile(id: number | string | undefined) {
-  return useQuery({
-    queryKey: ['securityHeaderProfile', id],
-    queryFn: () => securityHeadersApi.getProfile(id!),
-    enabled: !!id,
-  });
-}
-
 export function useCreateSecurityHeaderProfile() {
   const queryClient = useQueryClient();
 
@@ -38,11 +30,10 @@ export function useUpdateSecurityHeaderProfile() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<CreateProfileRequest> }) =>
-      securityHeadersApi.updateProfile(id, data),
-    onSuccess: (_, variables) => {
+    mutationFn: ({ uuid, data }: { uuid: string; data: Partial<CreateProfileRequest> }) =>
+      securityHeadersApi.updateProfile(uuid, data),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['securityHeaderProfiles'] });
-      queryClient.invalidateQueries({ queryKey: ['securityHeaderProfile', variables.id] });
       toast.success('Security header profile updated successfully');
     },
     onError: (error: Error) => {
@@ -55,7 +46,7 @@ export function useDeleteSecurityHeaderProfile() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: number) => securityHeadersApi.deleteProfile(id),
+    mutationFn: (uuid: string) => securityHeadersApi.deleteProfile(uuid),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['securityHeaderProfiles'] });
       toast.success('Security header profile deleted successfully');

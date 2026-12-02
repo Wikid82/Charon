@@ -1783,10 +1783,8 @@ var userOKMutationAllowlist = map[string]string{
 // assertion still applies — only the admin-side "reached the handler"
 // assertion is skipped for these.
 var adminHandlerRejectsByDesign = map[string]string{
-	"POST /api/v1/system/permissions/repair":       "403 permissions_repair_disabled unless SingleContainer + root",
-	"POST /api/v1/security/disable":                "401 break-glass token required to disable Cerberus from non-localhost",
-	"PUT /api/v1/security/headers/profiles/:id":    "profile id 1 is a seeded read-only preset → 403 cannot modify preset",
-	"DELETE /api/v1/security/headers/profiles/:id": "profile id 1 is a seeded read-only preset → 403 cannot delete preset",
+	"POST /api/v1/system/permissions/repair": "403 permissions_repair_disabled unless SingleContainer + root",
+	"POST /api/v1/security/disable":          "401 break-glass token required to disable Cerberus from non-localhost",
 }
 
 // TestManagementGroup_MutationsAreAdminGuarded walks every registered mutating

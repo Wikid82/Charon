@@ -48,11 +48,11 @@ func applyOrRestore(ctx context.Context, mgr CaddyConfigManager, restore func() 
 		return nil
 	}
 	if restoreErr := restore(); restoreErr != nil {
-		logrus.WithError(restoreErr).WithField("operation", "host_restore").Error("Could not restore the previous host after a refused apply")
+		logrus.WithError(restoreErr).WithField("operation", "restore").Error("Could not restore the previous state after a refused apply")
 	}
 	if errors.Is(applyErr, caddy.ErrRollbackFailed) {
 		if reapplyErr := applyProxyConfigDetached(ctx, mgr, proxyApplyTimeout); reapplyErr != nil {
-			logrus.WithError(reapplyErr).WithField("operation", "host_restore_reapply").Error("Re-apply after a failed rollback was refused")
+			logrus.WithError(reapplyErr).WithField("operation", "restore_reapply").Error("Re-apply after a failed rollback was refused")
 		}
 	}
 	return applyErr

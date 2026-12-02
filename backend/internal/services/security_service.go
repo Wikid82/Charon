@@ -468,41 +468,98 @@ func (s *SecurityService) ListAuditLogsByProvider(providerID uint, page, limit i
 	return audits, total, nil
 }
 
-// UpsertRuleSet saves or updates a ruleset content
+// UpsertRuleSet saves or updates a ruleset content. See UpsertRuleSetAsSnapshot.
 func (s *SecurityService) UpsertRuleSet(r *models.SecurityRuleSet) error {
+	_, _, err := s.UpsertRuleSetAsSnapshot(r)
+	return err
+}
+
+// UpsertRuleSetAsSnapshot saves or updates the rule set named r.Name and returns the stored row it replaced (before, nil
+// on create) and the stored row it left (written). The name lookup and the write share one write-locked transaction.
+// An update stamps last_updated with the save time.
+func (s *SecurityService) UpsertRuleSetAsSnapshot(r *models.SecurityRuleSet) (before *models.SecurityRuleSet, written models.SecurityRuleSet, err error) {
 	if r == nil {
-		return nil
+		return nil, models.SecurityRuleSet{}, nil
 	}
 	// Basic validations
 	if r.Name == "" {
-		return fmt.Errorf("rule set name required")
+		return nil, models.SecurityRuleSet{}, fmt.Errorf("rule set name required")
 	}
 	// Prevent huge payloads from being stored in DB (e.g., limit 2MB)
 	if len(r.Content) > 2*1024*1024 {
-		return fmt.Errorf("ruleset content too large")
+		return nil, models.SecurityRuleSet{}, fmt.Errorf("ruleset content too large")
 	}
 	// A rule set without a rule line would load as a WAF that blocks nothing, so it is refused on create and update.
 	if !models.HasRuleLines(r.Content) {
-		return ErrRuleSetEmpty
+		return nil, models.SecurityRuleSet{}, ErrRuleSetEmpty
 	}
-	var existing models.SecurityRuleSet
-	if err := s.db.Where("name = ?", r.Name).First(&existing).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+	err = WithWriteLock(s.db, &models.SecurityRuleSet{}, func(tx *gorm.DB) error {
+		var id uint
+		var existing models.SecurityRuleSet
+		findErr := tx.Where("name = ?", r.Name).First(&existing).Error
+		switch {
+		case errors.Is(findErr, gorm.ErrRecordNotFound):
 			if r.UUID == "" {
 				r.UUID = uuid.NewString()
 			}
 			if r.LastUpdated.IsZero() {
 				r.LastUpdated = time.Now()
 			}
-			return s.db.Create(r).Error
+			if createErr := tx.Create(r).Error; createErr != nil {
+				return createErr
+			}
+			id = r.ID
+		case findErr != nil:
+			return findErr
+		default:
+			prior := existing
+			before = &prior
+			existing.SourceURL = r.SourceURL
+			existing.Content = r.Content
+			existing.Mode = r.Mode
+			existing.LastUpdated = time.Now()
+			if saveErr := tx.Save(&existing).Error; saveErr != nil {
+				return saveErr
+			}
+			id = existing.ID
 		}
-		return err
+		stored, readErr := readRow[models.SecurityRuleSet](tx, id)
+		if readErr != nil {
+			return readErr
+		}
+		written = stored
+		return nil
+	})
+	if err != nil {
+		return nil, models.SecurityRuleSet{}, err
 	}
-	existing.SourceURL = r.SourceURL
-	existing.Content = r.Content
-	existing.Mode = r.Mode
-	existing.LastUpdated = r.LastUpdated
-	return s.db.Save(&existing).Error
+	return before, written, nil
+}
+
+// RestoreRuleSet puts a refused save back: the replaced row is written back over the stored row (when before is set),
+// or the created row is removed. A row changed since is kept (ErrRestoreSuperseded).
+func (s *SecurityService) RestoreRuleSet(before *models.SecurityRuleSet, written models.SecurityRuleSet) error {
+	if before == nil {
+		return RemoveRowIfUnchanged(s.db, written.ID, written)
+	}
+	return RestoreRowIfUnchanged(s.db, before.ID, *before, written)
+}
+
+// ReinsertRuleSet puts a deleted rule set back with its original id. It is skipped, with ErrRestoreSuperseded, when a
+// rule set with the same id, uuid or name exists again.
+func (s *SecurityService) ReinsertRuleSet(before models.SecurityRuleSet) error {
+	return ReinsertRow(s.db, fmt.Sprintf("rule set %d", before.ID), before, func(tx *gorm.DB, row *models.SecurityRuleSet) error {
+		var taken int64
+		if err := tx.Model(&models.SecurityRuleSet{}).
+			Where("id = ? OR uuid = ? OR name = ?", row.ID, row.UUID, row.Name).
+			Count(&taken).Error; err != nil {
+			return fmt.Errorf("check rule set %d: %w", row.ID, err)
+		}
+		if taken > 0 {
+			return fmt.Errorf("%w: the rule set exists again", ErrRestoreSuperseded)
+		}
+		return nil
+	})
 }
 
 // ErrRuleSetInUse is returned when a rule set is the one the WAF uses: the default row's waf_rules_source names it.
@@ -511,25 +568,23 @@ var ErrRuleSetInUse = errors.New("rule set is the WAF rules source")
 // ErrRuleSetEmpty is returned when a rule set's content has no rule line (SecRule, SecAction or Include).
 var ErrRuleSetEmpty = errors.New("rule set has no rules")
 
-// DeleteRuleSet removes a ruleset by id. See deleteRuleSet.
+// DeleteRuleSet removes a ruleset by id. See DeleteRuleSetAsSnapshot.
 func (s *SecurityService) DeleteRuleSet(id uint) error {
-	return s.deleteRuleSet("id = ?", id)
+	_, err := s.DeleteRuleSetAsSnapshot("id = ?", id)
+	return err
 }
 
-// DeleteRuleSetByUUID removes a ruleset by its uuid. See deleteRuleSet.
+// DeleteRuleSetByUUID removes a ruleset by its uuid. See DeleteRuleSetAsSnapshot.
 func (s *SecurityService) DeleteRuleSetByUUID(ref string) error {
-	return s.deleteRuleSet("uuid = ?", ref)
+	_, err := s.DeleteRuleSetAsSnapshot("uuid = ?", ref)
+	return err
 }
 
-// deleteRuleSet deletes the ruleset matching query. The in-use check and the delete run in one write-locked
-// transaction, so a config save that selects the rule set cannot interleave between them. A missing rule set returns
-// gorm.ErrRecordNotFound unwrapped; a rule set in use returns ErrRuleSetInUse.
-func (s *SecurityService) deleteRuleSet(query string, arg any) error {
-	return WithWriteLock(s.db, &models.SecurityRuleSet{}, func(tx *gorm.DB) error {
-		var rs models.SecurityRuleSet
-		if err := tx.Where(query, arg).First(&rs).Error; err != nil {
-			return err
-		}
+// DeleteRuleSetAsSnapshot removes the ruleset matching query and returns the stored row it removed. The in-use check
+// and the delete run in one write-locked transaction, so a config save that selects the rule set cannot interleave
+// between them. A missing rule set returns gorm.ErrRecordNotFound (wrapped); a rule set in use returns ErrRuleSetInUse.
+func (s *SecurityService) DeleteRuleSetAsSnapshot(query string, arg any) (models.SecurityRuleSet, error) {
+	return DeleteRowAsSnapshot(s.db, query, arg, func(tx *gorm.DB, rs models.SecurityRuleSet) error {
 		var inUse int64
 		err := tx.Model(&models.SecurityConfig{}).
 			Where("name = ? AND waf_rules_source = ?", models.DefaultSecurityConfigName, rs.Name).
@@ -540,7 +595,7 @@ func (s *SecurityService) deleteRuleSet(query string, arg any) error {
 		if inUse > 0 {
 			return ErrRuleSetInUse
 		}
-		return tx.Delete(&rs).Error
+		return nil
 	})
 }
 

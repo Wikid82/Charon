@@ -55,7 +55,7 @@ export default function SecurityHeaders() {
   const handleUpdate = (data: CreateProfileRequest) => {
     if (!editingProfile) return;
     updateMutation.mutate(
-      { id: editingProfile.id, data },
+      { uuid: editingProfile.uuid, data },
       {
         onSuccess: () => setEditingProfile(null),
       }
@@ -69,7 +69,7 @@ export default function SecurityHeaders() {
       await createBackup();
       toast.success(t('securityHeaders.backupCreated'), { id: 'backup-toast' });
 
-      deleteMutation.mutate(profile.id, {
+      deleteMutation.mutate(profile.uuid, {
         onSuccess: () => {
           setShowDeleteConfirm(null);
           setEditingProfile(null);
@@ -168,7 +168,7 @@ export default function SecurityHeaders() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <TooltipProvider>
             {presetProfiles.map((profile: SecurityHeaderProfile) => (
-              <Card key={profile.id} className="p-4">
+              <Card key={profile.uuid} className="p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
                     <div className="flex items-center gap-1.5">
@@ -238,7 +238,7 @@ export default function SecurityHeaders() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {customProfiles.map((profile: SecurityHeaderProfile) => (
-              <Card key={profile.id} className="p-4">
+              <Card key={profile.uuid} className="p-4">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex-1">
                     <h3 className="font-semibold text-gray-900 dark:text-white">{profile.name}</h3>

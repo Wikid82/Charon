@@ -57,7 +57,7 @@ test.describe.serial('Admin Whitelist IP Blocking (RUN LAST)', () => {
 
     // Access control must be off before the choice is cleared: while it is on and the runner is outside the admin
     // allow-list, a chosen list refuses the runner's own requests, including the call that clears the choice.
-    // The reset does not clear the choice itself, so the choice is cleared next.
+    // The choice is cleared explicitly here, so cleanup does not depend on whether the reset also clears it.
     try {
       const response = await request.post('http://localhost:2020/emergency/security-reset', {
         headers: {
@@ -183,7 +183,7 @@ test.describe.serial('Admin Whitelist IP Blocking (RUN LAST)', () => {
 
   test('should allow emergency token to bypass the lock-out guard', async ({ request }) => {
     await test.step('Emergency reset turns access control off, then the admin whitelist excludes the runner', async () => {
-      // The chosen list from the first test is still stored; access control is off, so it does not refuse anything yet.
+      // The emergency reset clears the chosen list, so the list must be chosen again in the next step.
       await request.post('http://localhost:2020/emergency/security-reset', {
         headers: {
           'Authorization': 'Basic ' + Buffer.from(`${EMERGENCY_SERVER.username}:${EMERGENCY_SERVER.password}`).toString('base64'),
@@ -200,6 +200,11 @@ test.describe.serial('Admin Whitelist IP Blocking (RUN LAST)', () => {
         },
       });
       expect(response.ok()).toBeTruthy();
+    });
+
+    await test.step('Choose the enabled list again, since the reset cleared the choice', async () => {
+      const response = await putManagementAccess(apiContext, createdListUuids);
+      expect(response.ok()).toBe(true);
     });
 
     await test.step('Without the token the lock-out guard still refuses the enable', async () => {

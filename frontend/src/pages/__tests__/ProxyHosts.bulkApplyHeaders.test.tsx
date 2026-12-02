@@ -68,7 +68,6 @@ const mockProxyHosts = [
 
 const mockSecurityProfiles: SecurityHeaderProfile[] = [
   {
-    id: 1,
     uuid: 'profile-1',
     name: 'Strict Security',
     description: 'Maximum security headers',
@@ -96,7 +95,6 @@ const mockSecurityProfiles: SecurityHeaderProfile[] = [
     updated_at: new Date().toISOString(),
   },
   {
-    id: 2,
     uuid: 'profile-2',
     name: 'Moderate Security',
     description: 'Balanced security headers',
@@ -124,7 +122,6 @@ const mockSecurityProfiles: SecurityHeaderProfile[] = [
     updated_at: new Date().toISOString(),
   },
   {
-    id: 3,
     uuid: 'profile-3',
     name: 'Custom Profile',
     description: 'My custom headers',
@@ -286,7 +283,7 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
     // Select a profile
     expect(await screen.findByRole('combobox')).toBeTruthy();
     const dropdown = screen.getByRole('combobox') as HTMLSelectElement;
-    await userEvent.selectOptions(dropdown, '1'); // Select profile ID 1
+    await userEvent.selectOptions(dropdown, 'profile-1');
 
     // Click Apply
     const dialog = screen.getByRole('dialog');
@@ -295,7 +292,7 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
 
     // Verify bulk endpoint was called with correct parameters
     await waitFor(() => {
-      expect(bulkUpdateMock).toHaveBeenCalledWith(['host-1', 'host-2'], 1);
+      expect(bulkUpdateMock).toHaveBeenCalledWith(['host-1', 'host-2'], 'profile-1');
     });
   });
 
@@ -318,10 +315,10 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
     const securityHeaderCheckbox = within(securityHeaderRow).getByRole('checkbox');
     await userEvent.click(securityHeaderCheckbox);
 
-    // Select "None" (value 0)
+    // Select "None" (empty value)
     expect(await screen.findByRole('combobox')).toBeTruthy();
     const dropdown = screen.getByRole('combobox') as HTMLSelectElement;
-    await userEvent.selectOptions(dropdown, '0');
+    await userEvent.selectOptions(dropdown, '');
 
     // Verify warning is shown
     await waitFor(() => {
@@ -387,7 +384,7 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
 
     expect(await screen.findByRole('combobox')).toBeTruthy();
     const dropdown = screen.getByRole('combobox') as HTMLSelectElement;
-    await userEvent.selectOptions(dropdown, '1');
+    await userEvent.selectOptions(dropdown, 'profile-1');
 
     // Click Apply
     const dialog = screen.getByRole('dialog');
@@ -418,7 +415,7 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
 
     expect(await screen.findByRole('combobox')).toBeTruthy();
     const dropdown = screen.getByRole('combobox') as HTMLSelectElement;
-    await userEvent.selectOptions(dropdown, '1');
+    await userEvent.selectOptions(dropdown, 'profile-1');
 
     // Close modal
     const dialog = screen.getByRole('dialog');
@@ -457,7 +454,7 @@ describe('ProxyHosts - Bulk Apply Security Headers', () => {
     // Select a profile
     expect(await screen.findByRole('combobox')).toBeTruthy();
     const dropdown = screen.getByRole('combobox') as HTMLSelectElement;
-    await userEvent.selectOptions(dropdown, '1'); // Strict Security
+    await userEvent.selectOptions(dropdown, 'profile-1'); // Strict Security
 
     // Verify description is shown
     await waitFor(() => {

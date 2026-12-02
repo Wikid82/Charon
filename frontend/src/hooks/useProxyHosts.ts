@@ -53,8 +53,8 @@ export function useProxyHosts() {
   });
 
   const bulkUpdateSecurityHeadersMutation = useMutation({
-    mutationFn: ({ hostUUIDs, securityHeaderProfileId }: { hostUUIDs: string[]; securityHeaderProfileId: number | null }) =>
-      bulkUpdateSecurityHeaders(hostUUIDs, securityHeaderProfileId),
+    mutationFn: ({ hostUUIDs, securityHeaderProfileUuid }: { hostUUIDs: string[]; securityHeaderProfileUuid: string | null }) =>
+      bulkUpdateSecurityHeaders(hostUUIDs, securityHeaderProfileUuid),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
@@ -80,8 +80,8 @@ export function useProxyHosts() {
     deleteHost: (uuid: string, deleteUptime?: boolean) => deleteMutation.mutateAsync(deleteUptime !== undefined ? { uuid, deleteUptime } : uuid),
     bulkUpdateACL: (hostUUIDs: string[], accessListID: number | null) =>
       bulkUpdateACLMutation.mutateAsync({ hostUUIDs, accessListID }),
-    bulkUpdateSecurityHeaders: (hostUUIDs: string[], securityHeaderProfileId: number | null) =>
-      bulkUpdateSecurityHeadersMutation.mutateAsync({ hostUUIDs, securityHeaderProfileId }),
+    bulkUpdateSecurityHeaders: (hostUUIDs: string[], securityHeaderProfileUuid: string | null) =>
+      bulkUpdateSecurityHeadersMutation.mutateAsync({ hostUUIDs, securityHeaderProfileUuid }),
     bulkUpdateGroup: (hostUUIDs: string[], proxyGroupId: string | null) =>
       bulkGroupMutation.mutateAsync({ hostUUIDs, proxyGroupId }),
     isCreating: createMutation.isPending,

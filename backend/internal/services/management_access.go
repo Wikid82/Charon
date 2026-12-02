@@ -106,16 +106,25 @@ func ManagementListUUIDs(db *gorm.DB) ([]string, error) {
 	return ParseManagementListUUIDs(row.Value)
 }
 
-// WriteManagementLists stores the management set inside tx, as a JSON array. The list is stored sorted, so the same
-// set always has the same value.
-func WriteManagementLists(tx *gorm.DB, uuids []string) error {
+// ManagementListsSetting returns the setting that stores the management set: a JSON array, sorted, so the same set
+// always has the same value. An empty set is the value "[]". The row must be stored even when it is empty: the boot
+// seed (SeedManagementListsOnce) runs only while the row is absent.
+func ManagementListsSetting(uuids []string) (models.Setting, error) {
 	sorted := append([]string{}, uuids...)
 	sort.Strings(sorted)
 	raw, err := json.Marshal(sorted)
 	if err != nil {
-		return fmt.Errorf("encode %s: %w", security.ManagementListsSettingKey, err)
+		return models.Setting{}, fmt.Errorf("encode %s: %w", security.ManagementListsSettingKey, err)
 	}
-	setting := models.Setting{Key: security.ManagementListsSettingKey, Value: string(raw), Category: "security", Type: "json"}
+	return models.Setting{Key: security.ManagementListsSettingKey, Value: string(raw), Category: "security", Type: "json"}, nil
+}
+
+// WriteManagementLists stores the management set inside tx. See ManagementListsSetting.
+func WriteManagementLists(tx *gorm.DB, uuids []string) error {
+	setting, err := ManagementListsSetting(uuids)
+	if err != nil {
+		return err
+	}
 	err = tx.Where(models.Setting{Key: setting.Key}).Assign(setting).FirstOrCreate(&setting).Error
 	if err != nil {
 		return fmt.Errorf("write %s setting: %w", security.ManagementListsSettingKey, err)

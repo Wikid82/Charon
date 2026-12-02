@@ -289,3 +289,27 @@ func TestAccessListService_ProposedUpdateDoesNotSave(t *testing.T) {
 func TestSecurityConstantsAreUsed(t *testing.T) {
 	assert.Equal(t, "security.acl.management_lists", security.ManagementListsSettingKey)
 }
+
+func TestManagementListsSetting_SortsAndEncodesEmptySet(t *testing.T) {
+	setting, err := ManagementListsSetting([]string{"b-list", "a-list"})
+	require.NoError(t, err)
+	assert.Equal(t, `["a-list","b-list"]`, setting.Value)
+	assert.Equal(t, "json", setting.Type)
+
+	empty, err := ManagementListsSetting(nil)
+	require.NoError(t, err)
+	assert.Equal(t, "[]", empty.Value, "an empty set is stored as an array, never as an absent row")
+}
+
+// A stored empty set (written by the emergency reset) is kept: the boot seed runs only while the row is absent.
+func TestSeedManagementListsOnce_KeepsStoredEmptySet(t *testing.T) {
+	db := managementTestDB(t)
+	seedList(t, db, "wl-kept-out", "Whitelist", "whitelist", true, false)
+	require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return WriteManagementLists(tx, []string{}) }))
+
+	require.NoError(t, SeedManagementListsOnce(db, true))
+
+	got, err := ManagementListUUIDs(db)
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, got)
+}
