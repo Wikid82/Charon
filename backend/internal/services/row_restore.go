@@ -88,19 +88,20 @@ func CreateRowAsSnapshot[T any](db *gorm.DB, create func(tx *gorm.DB) (uint, err
 	return written, nil
 }
 
-// DeleteRowAsSnapshot deletes the row with id and returns the stored row it removed (before). check runs in the same
-// transaction before the delete and its error is returned unchanged.
-func DeleteRowAsSnapshot[T any](db *gorm.DB, id uint, check func(tx *gorm.DB, row T) error) (before T, err error) {
+// DeleteRowAsSnapshot deletes the row matching query (for example "id = ?" or "uuid = ?") and returns the stored row
+// it removed (before). The lookup, check and delete run in one write-locked transaction; check's error is returned
+// unchanged and keeps the row.
+func DeleteRowAsSnapshot[T any](db *gorm.DB, query string, arg any, check func(tx *gorm.DB, row T) error) (before T, err error) {
 	err = WithWriteLock(db, new(T), func(tx *gorm.DB) error {
-		stored, readErr := readRow[T](tx, id)
-		if readErr != nil {
-			return readErr
+		var stored T
+		if readErr := tx.Where(query, arg).First(&stored).Error; readErr != nil {
+			return fmt.Errorf("read row for delete: %w", readErr)
 		}
 		if checkErr := check(tx, stored); checkErr != nil {
 			return checkErr
 		}
 		before = stored
-		return tx.Delete(new(T), id).Error
+		return tx.Delete(&stored).Error
 	})
 	if err != nil {
 		var zero T

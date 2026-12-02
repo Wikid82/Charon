@@ -121,7 +121,7 @@ func TestDeleteRowAsSnapshotRemovesRowAfterCheck(t *testing.T) {
 	db := setupRowRestoreDB(t)
 	seeded := seedRuleSet(t, db, "removable", "SecRule one")
 
-	before, err := DeleteRowAsSnapshot(db, seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
+	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 	assert.Equal(t, "removable", before.Name)
 
@@ -136,7 +136,7 @@ func TestDeleteRowAsSnapshotKeepsRowWhenCheckRefuses(t *testing.T) {
 	seeded := seedRuleSet(t, db, "guarded", "SecRule one")
 	refused := errors.New("in use")
 
-	_, err := DeleteRowAsSnapshot(db, seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return refused })
+	_, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return refused })
 	assert.ErrorIs(t, err, refused)
 
 	var count int64
@@ -214,7 +214,7 @@ func TestReinsertRowRestoresDeletedRowWithSameID(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
 	seeded := seedRuleSet(t, db, "reinserted", "SecRule one")
-	before, err := DeleteRowAsSnapshot(db, seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
+	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
 	require.NoError(t, ReinsertRow(db, "row", before, func(_ *gorm.DB, _ *models.SecurityRuleSet) error { return nil }))
@@ -229,7 +229,7 @@ func TestReinsertRowRunsCheckBeforeInsert(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
 	seeded := seedRuleSet(t, db, "claimed", "SecRule one")
-	before, err := DeleteRowAsSnapshot(db, seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
+	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
 	err = ReinsertRow(db, "row", before, func(_ *gorm.DB, _ *models.SecurityRuleSet) error {
@@ -245,7 +245,7 @@ func TestReinsertRowAppliesCheckAdjustments(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
 	seeded := seedRuleSet(t, db, "adjusted", "SecRule one")
-	before, err := DeleteRowAsSnapshot(db, seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
+	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
 	err = ReinsertRow(db, "row", before, func(_ *gorm.DB, row *models.SecurityRuleSet) error {

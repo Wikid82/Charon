@@ -69,9 +69,7 @@ func TestEnableSecurityFramework_WithDB(t *testing.T) {
 
 func TestSettingsHandler_SyncAdminWhitelist(t *testing.T) {
 	db := OpenTestDBWithMigrations(t)
-	h := NewSettingsHandler(db)
-
-	require.NoError(t, h.syncAdminWhitelist("test-actor", "198.51.100.0/24"))
+	require.NoError(t, syncAdminWhitelistTx(db, "test-actor", "198.51.100.0/24"))
 
 	var cfg models.SecurityConfig
 	require.NoError(t, db.Where("name = ?", "default").First(&cfg).Error)
