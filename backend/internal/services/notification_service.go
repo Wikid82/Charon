@@ -731,87 +731,10 @@ func (s *NotificationService) DeleteProvider(id string) error {
 	return s.DB.Delete(&models.NotificationProvider{}, "id = ?", id).Error
 }
 
-// EnsureNotifyOnlyProviderMigration reconciles notification_providers rows to terminal state
-// for Discord-only rollout. This migration is:
-// - Idempotent: safe to run multiple times
-// - Transactional: all updates succeed or all fail
-// - Audited: logs all mutations with provider details
-//
-// Migration Policy:
-// - Discord providers: marked as "migrated" with engine "notify_v1"
-// - Non-Discord providers: marked as "deprecated" and disabled (non-dispatch, non-enable)
-//
-// Rollback Procedure:
-// To rollback this migration:
-// 1. Restore database from pre-migration backup (see data/backups/)
-// 2. OR manually update providers: UPDATE notification_providers SET migration_state='pending', enabled=true WHERE type != 'discord'
-// 3. Restart application with previous version
-//
-// This is invoked once at server boot.
+// EnsureNotifyOnlyProviderMigration runs the provider state reconciliation at start-up.
+// See ReconcileNotificationProviderStates.
 func (s *NotificationService) EnsureNotifyOnlyProviderMigration(ctx context.Context) error {
-	// Begin transaction for atomicity
-	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var providers []models.NotificationProvider
-		if err := tx.Find(&providers).Error; err != nil {
-			return fmt.Errorf("failed to fetch notification providers for migration: %w", err)
-		}
-
-		// Pre-migration audit log
-		logger.Log().WithField("provider_count", len(providers)).
-			Info("Starting Discord-only provider migration")
-
-		now := time.Now()
-		for _, provider := range providers {
-			// Skip if already in terminal state (idempotency)
-			if provider.MigrationState == "migrated" || provider.MigrationState == "deprecated" {
-				continue
-			}
-
-			var updates map[string]any
-
-			if provider.Type == "discord" {
-				// Discord provider: mark as migrated
-				updates = map[string]any{
-					"engine":           "notify_v1",
-					"migration_state":  "migrated",
-					"migration_error":  "",
-					"last_migrated_at": now,
-				}
-			} else {
-				// Non-Discord provider: mark as deprecated and disable
-				updates = map[string]any{
-					"migration_state":  "deprecated",
-					"migration_error":  "provider type not supported in discord-only rollout; delete and recreate as discord provider",
-					"enabled":          false,
-					"last_migrated_at": now,
-				}
-			}
-
-			// Preserve legacy_url if URL is being set but legacy_url is empty (audit field)
-			if provider.LegacyURL == "" && provider.URL != "" {
-				updates["legacy_url"] = provider.URL
-			}
-
-			if err := tx.Model(&models.NotificationProvider{}).
-				Where("id = ?", provider.ID).
-				Updates(updates).Error; err != nil {
-				return fmt.Errorf("failed to migrate notification provider (id=%s, name=%q, type=%q): %w",
-					provider.ID, util.SanitizeForLog(provider.Name), provider.Type, err)
-			}
-
-			// Audit log for each mutated row
-			logger.Log().WithField("provider_id", provider.ID).
-				WithField("provider_name", util.SanitizeForLog(provider.Name)).
-				WithField("provider_type", provider.Type).
-				WithField("migration_state", updates["migration_state"]).
-				WithField("enabled", updates["enabled"]).
-				WithField("migration_timestamp", now.Format(time.RFC3339)).
-				Info("Migrated notification provider")
-		}
-
-		logger.Log().Info("Discord-only provider migration completed successfully")
-		return nil
-	})
+	return ReconcileNotificationProviderStates(ctx, s.DB)
 }
 
 // Stored notification credentials. The registry entry supplies the columns a save that

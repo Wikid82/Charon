@@ -461,9 +461,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if _, err := backupRemoteService.MarkExistingUnencryptedTargets(ctx); err != nil {
 		logger.Log().WithError(err).Warn("Could not mark existing backup targets that send without encryption")
 	}
-	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                      // re-applies the same backfill after a live restore
-	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                      // a backup taken before the clean-up has its text cleared on restore
-	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup) // a backup taken before the reset holds https schemes that it resets
+	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                                // re-applies the same backfill after a live restore
+	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                                // a backup taken before the clean-up has its text cleared on restore
+	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
+	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}
