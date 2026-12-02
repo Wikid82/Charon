@@ -154,6 +154,12 @@ func isSupportedNotificationProviderType(providerType string) bool {
 	}
 }
 
+// IsSupportedNotificationProviderType reports whether Charon can send to the
+// provider type. It is the single allowlist shared by the provider endpoints.
+func IsSupportedNotificationProviderType(providerType string) bool {
+	return isSupportedNotificationProviderType(providerType)
+}
+
 func (s *NotificationService) isDispatchEnabled(providerType string) bool {
 	switch strings.ToLower(strings.TrimSpace(providerType)) {
 	case "discord":

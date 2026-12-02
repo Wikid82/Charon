@@ -700,3 +700,66 @@ func TestNotificationProviderHandler_Test_PushoverTokenRejected(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Contains(t, w.Body.String(), "TOKEN_WRITE_ONLY")
 }
+
+// TestNotificationProviderHandler_SupportedTypesShareOneList checks that the
+// provider endpoints accept exactly the types of the shared service list. Create
+// excludes Web Push because it is provisioned through its own endpoint; Update
+// accepts every supported type.
+func TestNotificationProviderHandler_SupportedTypesShareOneList(t *testing.T) {
+	r, db := setupNotificationProviderTest(t)
+
+	supportedTypes := []string{"discord", "email", "gotify", "webhook", "telegram", "slack", "pushover", "ntfy", "webpush"}
+	for _, providerType := range supportedTypes {
+		assert.True(t, services.IsSupportedNotificationProviderType(providerType), providerType)
+	}
+	assert.False(t, services.IsSupportedNotificationProviderType("legacy_sms"))
+
+	for _, providerType := range supportedTypes {
+		t.Run("create_"+providerType, func(t *testing.T) {
+			body, _ := json.Marshal(models.NotificationProvider{
+				Name: "shared-list-" + providerType,
+				Type: providerType,
+				URL:  "https://example.com/hook",
+			})
+			req, _ := http.NewRequest("POST", "/api/v1/notifications/providers", bytes.NewBuffer(body))
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if providerType == "webpush" {
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				assert.Contains(t, w.Body.String(), "UNSUPPORTED_PROVIDER_TYPE")
+				return
+			}
+			assert.NotContains(t, w.Body.String(), "UNSUPPORTED_PROVIDER_TYPE")
+		})
+	}
+
+	t.Run("create_unknown_type_rejected", func(t *testing.T) {
+		body, _ := json.Marshal(models.NotificationProvider{Name: "unknown", Type: "legacy_sms", URL: "https://example.com/hook"})
+		req, _ := http.NewRequest("POST", "/api/v1/notifications/providers", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), "UNSUPPORTED_PROVIDER_TYPE")
+	})
+
+	for _, providerType := range supportedTypes {
+		t.Run("update_"+providerType, func(t *testing.T) {
+			id := "shared-list-update-" + providerType
+			require.NoError(t, db.Create(&models.NotificationProvider{
+				ID:   id,
+				Name: id,
+				Type: providerType,
+				URL:  "https://example.com/hook",
+			}).Error)
+
+			body, _ := json.Marshal(models.NotificationProvider{Name: id, URL: "https://example.com/hook"})
+			req, _ := http.NewRequest("PUT", "/api/v1/notifications/providers/"+id, bytes.NewBuffer(body))
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.NotContains(t, w.Body.String(), "UNSUPPORTED_PROVIDER_TYPE")
+		})
+	}
+}
