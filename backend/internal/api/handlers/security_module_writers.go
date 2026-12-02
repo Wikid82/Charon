@@ -70,24 +70,14 @@ func (w switchWriter) write(ctx context.Context, key string, on bool, actor stri
 // in extraKeys are imaged with the switch, so a refused apply restores them as well. A refused apply restores the
 // pre-image and returns errSwitchApplyFailed.
 func (w switchWriter) writeBatch(ctx context.Context, actor, key string, on bool, extraKeys []string, extra func(tx *gorm.DB) error) error {
-	var snapshot models.ModuleStateSnapshot
-	err := services.WithWriteLock(w.db, &models.Setting{}, func(tx *gorm.DB) error {
-		row, err := models.ReadModuleRow(tx, models.DefaultSecurityConfigName)
-		if err != nil {
-			return err
-		}
-		if snapshot, err = models.CaptureModuleState(tx, models.DefaultSecurityConfigName, row, append([]string{key}, extraKeys...)...); err != nil {
-			return err
-		}
+	snapshot, err := writeModuleState(w.db, append([]string{key}, extraKeys...), func(tx *gorm.DB, _ *models.SecurityConfig) error {
 		if err := writeModuleToggle(tx, key, on, actor); err != nil {
 			return err
 		}
 		if extra != nil {
-			if err := extra(tx); err != nil {
-				return err
-			}
+			return extra(tx)
 		}
-		return snapshot.Seal(tx)
+		return nil
 	})
 	if err != nil {
 		return err
@@ -97,14 +87,43 @@ func (w switchWriter) writeBatch(ctx context.Context, actor, key string, on bool
 		w.cerberus.InvalidateCache()
 	}
 	if w.caddy != nil {
-		if err := applyProxyConfigDetached(ctx, w.caddy, proxyApplyTimeout); err != nil {
+		if err := applyOrRestoreModuleState(ctx, w.caddy, w.db, w.cerberus, snapshot); err != nil {
 			logger.Log().WithError(err).Warn("Failed to reload Caddy config after security setting change")
-			restoreModuleState(w.db, w.cerberus, snapshot)
 			return errSwitchApplyFailed
 		}
 		logger.Log().WithField("setting_key", sanitizeForLog(key)).Info("Caddy config reloaded after security setting change")
 	}
 	return nil
+}
+
+// writeModuleState runs one security module write as a unit: in a write-locked transaction it reads the default
+// security config row, captures the settings keys and the row columns the write may change, runs write, and seals the
+// snapshot. The returned snapshot is what applyOrRestoreModuleState puts back when the proxy refuses the change.
+func writeModuleState(db *gorm.DB, keys []string, write func(tx *gorm.DB, row *models.SecurityConfig) error) (models.ModuleStateSnapshot, error) {
+	var snapshot models.ModuleStateSnapshot
+	err := services.WithWriteLock(db, &models.Setting{}, func(tx *gorm.DB) error {
+		row, err := models.ReadModuleRow(tx, models.DefaultSecurityConfigName)
+		if err != nil {
+			return err
+		}
+		if snapshot, err = models.CaptureModuleState(tx, models.DefaultSecurityConfigName, row, keys...); err != nil {
+			return err
+		}
+		if err := write(tx, row); err != nil {
+			return err
+		}
+		return snapshot.Seal(tx)
+	})
+	return snapshot, err
+}
+
+// applyOrRestoreModuleState applies the proxy configuration. When the apply is refused it restores the module snapshot
+// (see restoreModuleState) and returns the apply error.
+func applyOrRestoreModuleState(ctx context.Context, mgr CaddyConfigManager, db *gorm.DB, cerberus CacheInvalidator, snap models.ModuleStateSnapshot) error {
+	return applyOrRestore(ctx, mgr, func() error {
+		restoreModuleState(db, cerberus, snap)
+		return nil
+	})
 }
 
 // restoreModuleState puts back the values a failed module write changed and drops the Cerberus cache so the restored
