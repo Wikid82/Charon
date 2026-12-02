@@ -1327,6 +1327,8 @@
     "remoteTargets": {
       "allowInsecureHttp": "Allow unencrypted HTTP",
       "allowInsecureHttpWarning": "Backups and the password for this destination are sent without encryption. Use this only on a network you trust.",
+      "allowUnencryptedConnection": "Allow unencrypted connection",
+      "allowUnencryptedConnectionWarning": "Backups and the access keys for this destination are sent without encryption. Use this only on a network you trust.",
       "unencryptedConnection": "Unencrypted connection",
       "title": "Remote Storage Targets",
       "add": "Add Remote Target",

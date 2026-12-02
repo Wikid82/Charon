@@ -81,7 +81,8 @@ export function RemoteTargetFormDialog({ open, target, onClose }: RemoteTargetFo
   const [region, setRegion] = useState(target?.config.region ?? '')
   const [bucket, setBucket] = useState(target?.config.bucket ?? '')
   const [pathPrefix, setPathPrefix] = useState(target?.config.path_prefix ?? '')
-  const [useSSL, setUseSSL] = useState(target?.config.use_ssl ?? true)
+  const [useSSL, setUseSSL] = useState(target ? target.config.use_ssl === true : true)
+  const [s3AllowUnencrypted, setS3AllowUnencrypted] = useState(target?.config.allow_unencrypted === true)
   const [forcePathStyle, setForcePathStyle] = useState(target?.config.force_path_style ?? false)
   const [accessKeyId, setAccessKeyId] = useState('')
   const [secretAccessKey, setSecretAccessKey] = useState('')
@@ -125,7 +126,8 @@ export function RemoteTargetFormDialog({ open, target, onClose }: RemoteTargetFo
       setRegion(target?.config.region ?? '')
       setBucket(target?.config.bucket ?? '')
       setPathPrefix(target?.config.path_prefix ?? '')
-      setUseSSL(target?.config.use_ssl ?? true)
+      setUseSSL(target ? target.config.use_ssl === true : true)
+      setS3AllowUnencrypted(target?.config.allow_unencrypted === true)
       setForcePathStyle(target?.config.force_path_style ?? false)
       setAccessKeyId('')
       setSecretAccessKey('')
@@ -160,6 +162,7 @@ export function RemoteTargetFormDialog({ open, target, onClose }: RemoteTargetFo
           bucket,
           path_prefix: pathPrefix,
           use_ssl: useSSL,
+          allow_unencrypted: !useSSL && s3AllowUnencrypted,
           force_path_style: forcePathStyle,
         }
       case 'webdav':
@@ -385,6 +388,25 @@ export function RemoteTargetFormDialog({ open, target, onClose }: RemoteTargetFo
                 />
                 <Label htmlFor="backup-remote-target-use-ssl">{t('backups.remoteTargets.useSsl')}</Label>
               </div>
+              {!useSSL && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="backup-remote-target-s3-allow-unencrypted"
+                      checked={s3AllowUnencrypted}
+                      onCheckedChange={(checked) => setS3AllowUnencrypted(checked === true)}
+                    />
+                    <Label htmlFor="backup-remote-target-s3-allow-unencrypted">
+                      {t('backups.remoteTargets.allowUnencryptedConnection')}
+                    </Label>
+                  </div>
+                  {s3AllowUnencrypted && (
+                    <p className="text-xs text-content-secondary">
+                      {t('backups.remoteTargets.allowUnencryptedConnectionWarning')}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <Checkbox
                   id="backup-remote-target-force-path-style"

@@ -41,9 +41,14 @@ const STATUS_VARIANT: Record<RemoteTarget['last_test_status'], 'success' | 'dest
 /** Provider types that carry an OAuth connection lifecycle (spec §3.3/§3.4). */
 const OAUTH_TYPES = new Set<RemoteTarget['type']>(['dropbox', 'google_drive'])
 
-/** True for a WebDAV target whose address is plain http://, so its traffic is not encrypted. */
-function isUnencryptedWebDAV(target: RemoteTarget): boolean {
-  return target.type === 'webdav' && (target.config.webdav?.url ?? '').toLowerCase().startsWith('http://')
+/**
+ * True when a target's traffic is not encrypted: a WebDAV target on a plain http:// address, or an S3 target
+ * without use_ssl (the backend omits the key when it is off, so absent means off).
+ */
+function isUnencryptedTarget(target: RemoteTarget): boolean {
+  if (target.type === 's3') return target.config.use_ssl !== true
+  if (target.type === 'webdav') return (target.config.webdav?.url ?? '').toLowerCase().startsWith('http://')
+  return false
 }
 
 const OAUTH_STATUS_VARIANT: Record<Exclude<RemoteTargetOAuthStatus, ''>, 'success' | 'destructive' | 'outline'> = {
@@ -180,7 +185,7 @@ export function RemoteTargetsCard() {
                 <div>
                   <p className="font-medium text-content-primary">{target.name}</p>
                   <p className="text-sm text-content-secondary">{target.type.toUpperCase()}</p>
-                  {isUnencryptedWebDAV(target) && (
+                  {isUnencryptedTarget(target) && (
                     <p data-testid="backup-remote-target-unencrypted-note" className="text-xs text-content-muted">
                       {t('backups.remoteTargets.unencryptedConnection')}
                     </p>

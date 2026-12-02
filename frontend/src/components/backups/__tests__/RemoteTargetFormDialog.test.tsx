@@ -623,3 +623,141 @@ describe('RemoteTargetFormDialog WebDAV unencrypted HTTP option', () => {
     ).toEqual([])
   })
 })
+
+describe('RemoteTargetFormDialog S3 unencrypted connection option', () => {
+  const S3_WARNING = 'Backups and the access keys for this destination are sent without encryption. Use this only on a network you trust.'
+  const SERVER_REFUSAL = 'Turn on "Use SSL", or turn on "Allow unencrypted connection" for this destination.'
+
+  const plainS3: RemoteTarget = {
+    uuid: 's9',
+    name: 'Plain S3',
+    type: 's3',
+    enabled: true,
+    config: { endpoint: 's3.lan', region: 'us', bucket: 'b', path_prefix: 'p', force_path_style: false },
+    secrets_set: true,
+    last_test_at: null,
+    last_test_status: 'never',
+    last_error: '',
+    oauth_status: '',
+    oauth_connected_at: null,
+    created_at: '2026-07-01T00:00:00Z',
+    updated_at: '2026-07-01T00:00:00Z',
+  }
+
+  const optedInS3: RemoteTarget = {
+    ...plainS3,
+    uuid: 's10',
+    config: { ...plainS3.config, allow_unencrypted: true },
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    createPending = false
+    updatePending = false
+  })
+
+  it('defaults Use SSL to ticked for a new target and hides the opt-in', async () => {
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={null} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    expect(within(dialog).getByLabelText(/use ssl/i)).toBeChecked()
+    expect(within(dialog).queryByLabelText(/allow unencrypted connection/i)).not.toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: /create/i }))
+    const [payload] = mockCreateMutate.mock.calls[0]
+    expect(payload.config).toMatchObject({ use_ssl: true, allow_unencrypted: false })
+  })
+
+  it('shows the opt-in only while Use SSL is unticked, and the warning only while it is ticked', async () => {
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={null} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    await user.click(within(dialog).getByLabelText(/use ssl/i))
+    const optIn = within(dialog).getByLabelText(/allow unencrypted connection/i)
+    expect(optIn).not.toBeChecked()
+    expect(within(dialog).queryByText(S3_WARNING)).not.toBeInTheDocument()
+
+    await user.click(optIn)
+    expect(within(dialog).getByText(S3_WARNING)).toBeInTheDocument()
+
+    await user.click(within(dialog).getByLabelText(/use ssl/i))
+    expect(within(dialog).queryByLabelText(/allow unencrypted connection/i)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(S3_WARNING)).not.toBeInTheDocument()
+  })
+
+  it('sends use_ssl false and allow_unencrypted true when the opt-in is ticked', async () => {
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={null} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    await user.click(within(dialog).getByLabelText(/use ssl/i))
+    await user.click(within(dialog).getByLabelText(/allow unencrypted connection/i))
+    await user.click(within(dialog).getByRole('button', { name: /create/i }))
+
+    const [payload] = mockCreateMutate.mock.calls[0]
+    expect(payload.config).toMatchObject({ use_ssl: false, allow_unencrypted: true })
+  })
+
+  it('clears the opt-in in the payload when Use SSL is ticked again', async () => {
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={null} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    await user.click(within(dialog).getByLabelText(/use ssl/i))
+    await user.click(within(dialog).getByLabelText(/allow unencrypted connection/i))
+    await user.click(within(dialog).getByLabelText(/use ssl/i))
+    await user.click(within(dialog).getByRole('button', { name: /create/i }))
+
+    const [payload] = mockCreateMutate.mock.calls[0]
+    expect(payload.config).toMatchObject({ use_ssl: true, allow_unencrypted: false })
+  })
+
+  it('treats an existing S3 target with use_ssl absent as unticked, not ticked (F1)', () => {
+    render(<RemoteTargetFormDialog open target={plainS3} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    expect(within(dialog).getByLabelText(/use ssl/i)).not.toBeChecked()
+    expect(within(dialog).getByLabelText(/allow unencrypted connection/i)).not.toBeChecked()
+  })
+
+  it('shows the saved opt-in and keeps both flags on save when editing an unencrypted S3 target', async () => {
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={optedInS3} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    expect(within(dialog).getByLabelText(/use ssl/i)).not.toBeChecked()
+    expect(within(dialog).getByLabelText(/allow unencrypted connection/i)).toBeChecked()
+    expect(within(dialog).getByText(S3_WARNING)).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: /save/i }))
+    const [{ uuid, payload }] = mockUpdateMutate.mock.calls[0]
+    expect(uuid).toBe('s10')
+    expect(payload.config).toMatchObject({ use_ssl: false, allow_unencrypted: true })
+  })
+
+  it('shows the server text when an S3 save is refused without TLS or the opt-in', async () => {
+    const { toast } = await import('../../../utils/toast')
+    const refusal = new AxiosError(
+      'Request failed with status code 400',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config: { headers: {} },
+        data: { error: SERVER_REFUSAL, error_code: 's3_tls_required' },
+      } as unknown as AxiosResponse
+    )
+    mockUpdateMutate.mockImplementationOnce((_payload, { onError }) => onError(refusal))
+    const user = userEvent.setup()
+    render(<RemoteTargetFormDialog open target={plainS3} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /save/i }))
+
+    expect(toast.error).toHaveBeenCalledWith(SERVER_REFUSAL)
+  })
+})
