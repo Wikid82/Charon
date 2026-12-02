@@ -17,6 +17,13 @@ import { clickSwitch } from '../utils/ui-helpers';
 import { generateProxyHost } from '../fixtures/proxy-hosts';
 import { getProxyHostsViaAPI, type ProxyHostResponse } from '../utils/api-helpers';
 import { execInContainer, findE2EContainer } from '../utils/container-exec';
+import {
+  createHeaderProfile,
+  createProxyHost,
+  deleteHeaderProfile,
+  deleteProxyHost,
+  type HeaderProfile,
+} from '../utils/proxy-refusal-helpers';
 import type { Page, Request } from '@playwright/test';
 
 /** Database file inside the E2E container (CHARON_DB_PATH in the compose files). */
@@ -1065,6 +1072,58 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
           await selectAllCheckbox.click();
         }
       });
+    });
+
+    // Fixme until bulk apply sends the chosen profile uuid and the header profile edits land (PR B8-02).
+    test.fixme('should assign the chosen header profile to the selected hosts', async ({ page }) => {
+      const hostName = `Bulk Profile Host ${Date.now()}`;
+      const domain = `bulk-profile-${Date.now()}.example.test`;
+      const profileName = `Bulk Profile ${Date.now()}`;
+      let profile: HeaderProfile | undefined;
+      let hostUuid: string | undefined;
+
+      try {
+        await test.step('Create a header profile and a proxy host through the API', async () => {
+          profile = await createHeaderProfile(page.request, profileName);
+          hostUuid = await createProxyHost(page.request, {
+            domain,
+            forwardPort: 3001,
+            name: hostName,
+          });
+        });
+
+        await test.step('Select the host and choose the profile in the bulk apply dialog', async () => {
+          await page.reload();
+          await waitForLoadingComplete(page);
+
+          await page.getByRole('row', { name: new RegExp(hostName) }).getByRole('checkbox').click();
+          await page.getByRole('button', { name: /bulk.*apply/i }).click();
+
+          const dialog = page.getByRole('dialog');
+          await dialog.getByRole('checkbox', { name: 'Security Header Profile' }).check();
+          await dialog.getByRole('combobox').selectOption({ label: profileName });
+        });
+
+        await test.step('Apply the bulk change and the host keeps the chosen profile', async () => {
+          const bulkUpdate = page.waitForResponse(
+            (response) =>
+              response.url().includes('/api/v1/proxy-hosts/bulk-update-security-headers') &&
+              response.request().method() === 'PUT',
+          );
+          await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+          expect((await bulkUpdate).status()).toBe(200);
+
+          const host = await (await page.request.get(`/api/v1/proxy-hosts/${hostUuid}`)).json();
+          expect(host.security_header_profile).toMatchObject({ uuid: profile?.uuid });
+        });
+      } finally {
+        if (hostUuid) {
+          await deleteProxyHost(page.request, hostUuid);
+        }
+        if (profile) {
+          await deleteHeaderProfile(page.request, profile);
+        }
+      }
     });
 
     test('should open bulk ACL modal', async ({ page }) => {

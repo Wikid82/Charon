@@ -14,6 +14,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { waitForLoadingComplete } from '../utils/wait-helpers';
+import { deleteHeaderProfile, type HeaderProfile } from '../utils/proxy-refusal-helpers';
 
 /**
  * The HSTS switch sits beside its card heading and has no label of its own. The switch renders as a checkbox,
@@ -221,8 +222,127 @@ test.describe('Security Headers Configuration @security', () => {
     // GitHub #1416: a header option switched off while creating a profile was stored as on.
     test('should keep HSTS and X-XSS-Protection off after a profile is saved with them off', async ({ page }) => {
       const profileName = `Headers Off ${Date.now()}`;
+      let createdProfile: HeaderProfile | undefined;
 
-      await test.step('Create a profile with HSTS and X-XSS-Protection switched off', async () => {
+      try {
+        await test.step('Create a profile with HSTS and X-XSS-Protection switched off', async () => {
+          await page
+            .getByRole('main')
+            .getByRole('button', { name: /(?:create|new|add)[\s\w]*profile/i })
+            .first()
+            .click();
+
+          const dialog = page.getByRole('dialog');
+          await dialog.getByLabel('Profile Name').fill(profileName);
+          await toggleSwitch(page, hstsSwitch(dialog));
+          await toggleSwitch(page, dialog.getByRole('checkbox', { name: 'X-XSS-Protection' }));
+
+          // The form returns without a request when the name is empty, so the name is confirmed before saving and the
+          // POST is awaited, which makes a save that never reaches the API fail here with a clear reason.
+          await expect(dialog.getByLabel('Profile Name')).toHaveValue(profileName);
+          const created = page.waitForResponse(
+            (response) => response.url().endsWith('/api/v1/security/headers/profiles') && response.request().method() === 'POST',
+          );
+          await dialog.getByRole('button', { name: 'Save Profile' }).click();
+          const createdResponse = await created;
+          expect(createdResponse.status()).toBe(201);
+          createdProfile = { uuid: ((await createdResponse.json()) as { profile: HeaderProfile }).profile.uuid };
+          await expect(dialog).toBeHidden();
+        });
+
+        await test.step('Reopen the saved profile after a reload', async () => {
+          const listLoaded = page.waitForResponse(
+            (response) => response.url().endsWith('/api/v1/security/headers/profiles') && response.request().method() === 'GET',
+          );
+          await page.reload();
+          await listLoaded;
+          await waitForLoadingComplete(page);
+
+          // The "Edit" button on a custom profile card opens the profile form; the card is the nearest ancestor of the name.
+          const card = page
+            .getByRole('main')
+            .getByRole('heading', { name: profileName })
+            .locator('xpath=ancestor::div[.//button[normalize-space()="Edit"]][1]');
+          await card.getByRole('button', { name: 'Edit', exact: true }).click();
+        });
+
+        await test.step('HSTS and X-XSS-Protection are shown as off', async () => {
+          const dialog = page.getByRole('dialog');
+          await expect(dialog.getByRole('checkbox', { name: 'X-XSS-Protection' })).not.toBeChecked();
+          await expect(hstsSwitch(dialog)).not.toBeChecked();
+        });
+      } finally {
+        // Removed through the API by uuid, also when an assertion above fails, so reruns leave no profile behind.
+        if (createdProfile) {
+          await deleteHeaderProfile(page.request, createdProfile);
+        }
+      }
+    });
+
+    // Cases below are fixme until the header profile edit, delete and uuid addressing fixes land (PR B8-02).
+    test.fixme('should save an edit to a custom profile from its card', async ({ page }) => {
+      const profileName = `Headers Edit ${Date.now()}`;
+      let createdProfile: HeaderProfile | undefined;
+
+      try {
+        await test.step('Create a custom profile', async () => {
+          await page
+            .getByRole('main')
+            .getByRole('button', { name: /(?:create|new|add)[\s\w]*profile/i })
+            .first()
+            .click();
+
+          const dialog = page.getByRole('dialog');
+          await dialog.getByLabel('Profile Name').fill(profileName);
+          const created = page.waitForResponse(
+            (response) => response.url().endsWith('/api/v1/security/headers/profiles') && response.request().method() === 'POST',
+          );
+          await dialog.getByRole('button', { name: 'Save Profile' }).click();
+          const createdResponse = await created;
+          expect(createdResponse.status()).toBe(201);
+          createdProfile = { uuid: ((await createdResponse.json()) as { profile: HeaderProfile }).profile.uuid };
+          await expect(dialog).toBeHidden();
+        });
+
+        await test.step('Edit the profile from its card and save', async () => {
+          const card = page
+            .getByRole('main')
+            .getByRole('heading', { name: profileName })
+            .locator('xpath=ancestor::div[.//button[normalize-space()="Edit"]][1]');
+          await card.getByRole('button', { name: 'Edit', exact: true }).click();
+
+          const dialog = page.getByRole('dialog');
+          await toggleSwitch(page, dialog.getByRole('checkbox', { name: 'X-XSS-Protection' }));
+          const updated = page.waitForResponse(
+            (response) =>
+              response.url().endsWith(`/api/v1/security/headers/profiles/${createdProfile?.uuid}`) &&
+              response.request().method() === 'PUT',
+          );
+          await dialog.getByRole('button', { name: 'Save Profile' }).click();
+          expect((await updated).status()).toBe(200);
+          await expect(dialog).toBeHidden();
+        });
+
+        await test.step('Reopening the profile shows the saved change', async () => {
+          const card = page
+            .getByRole('main')
+            .getByRole('heading', { name: profileName })
+            .locator('xpath=ancestor::div[.//button[normalize-space()="Edit"]][1]');
+          await card.getByRole('button', { name: 'Edit', exact: true }).click();
+
+          await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'X-XSS-Protection' })).toBeChecked();
+        });
+      } finally {
+        if (createdProfile) {
+          await deleteHeaderProfile(page.request, createdProfile);
+        }
+      }
+    });
+
+    test.fixme('should delete a custom profile from its card after the backup dialog', async ({ page }) => {
+      const profileName = `Headers Delete ${Date.now()}`;
+
+      await test.step('Create a custom profile', async () => {
         await page
           .getByRole('main')
           .getByRole('button', { name: /(?:create|new|add)[\s\w]*profile/i })
@@ -231,12 +351,6 @@ test.describe('Security Headers Configuration @security', () => {
 
         const dialog = page.getByRole('dialog');
         await dialog.getByLabel('Profile Name').fill(profileName);
-        await toggleSwitch(page, hstsSwitch(dialog));
-        await toggleSwitch(page, dialog.getByRole('checkbox', { name: 'X-XSS-Protection' }));
-
-        // The form returns without a request when the name is empty, so the name is confirmed before saving and the
-        // POST is awaited, which makes a save that never reaches the API fail here with a clear reason.
-        await expect(dialog.getByLabel('Profile Name')).toHaveValue(profileName);
         const created = page.waitForResponse(
           (response) => response.url().endsWith('/api/v1/security/headers/profiles') && response.request().method() === 'POST',
         );
@@ -245,26 +359,24 @@ test.describe('Security Headers Configuration @security', () => {
         await expect(dialog).toBeHidden();
       });
 
-      await test.step('Reopen the saved profile after a reload', async () => {
-        const listLoaded = page.waitForResponse(
-          (response) => response.url().endsWith('/api/v1/security/headers/profiles') && response.request().method() === 'GET',
-        );
-        await page.reload();
-        await listLoaded;
-        await waitForLoadingComplete(page);
-
-        // The "Edit" button on a custom profile card opens the profile form; the card is the nearest ancestor of the name.
+      await test.step('Confirm the delete and wait for the backup, then the card is gone', async () => {
         const card = page
           .getByRole('main')
           .getByRole('heading', { name: profileName })
           .locator('xpath=ancestor::div[.//button[normalize-space()="Edit"]][1]');
-        await card.getByRole('button', { name: 'Edit', exact: true }).click();
-      });
+        await card.getByRole('button', { name: 'Delete', exact: true }).click();
 
-      await test.step('HSTS and X-XSS-Protection are shown as off', async () => {
-        const dialog = page.getByRole('dialog');
-        await expect(dialog.getByRole('checkbox', { name: 'X-XSS-Protection' })).not.toBeChecked();
-        await expect(hstsSwitch(dialog)).not.toBeChecked();
+        const deleteDialog = page.getByRole('dialog');
+        await expect(deleteDialog).toContainText(profileName);
+        const deleted = page.waitForResponse(
+          (response) =>
+            /\/api\/v1\/security\/headers\/profiles\/[0-9a-f-]{36}$/i.test(response.url()) &&
+            response.request().method() === 'DELETE',
+        );
+        await deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+        expect((await deleted).status()).toBe(200);
+
+        await expect(page.getByRole('main').getByRole('heading', { name: profileName })).toHaveCount(0);
       });
     });
   });
