@@ -280,7 +280,6 @@ test.describe('Proxy + Certificate Integration', () => {
     test('should show ACME challenge status during certificate issuance', async ({
       page,
       adminUser,
-      testData,
     }) => {
       await loginUser(page, adminUser);
 

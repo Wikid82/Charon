@@ -39,6 +39,21 @@ test.describe('User Management', () => {
   });
 
   test.describe('User List', () => {
+    // Emails of invites created through the UI by cases in this group; afterEach deletes those users.
+    const invitedEmails: string[] = [];
+
+    test.afterEach(async ({ page }) => {
+      if (invitedEmails.length === 0) return;
+      const listResponse = await page.request.get('/api/v1/users');
+      expect(listResponse.ok(), `list users for cleanup: ${listResponse.status()}`).toBe(true);
+      const users = (await listResponse.json()) as Array<{ id: number; email: string }>;
+      for (const user of users.filter((item) => invitedEmails.includes(item.email))) {
+        const deleteResponse = await page.request.delete(`/api/v1/users/${user.id}`);
+        expect(deleteResponse.ok(), `delete invited user ${user.email}: ${deleteResponse.status()}`).toBe(true);
+      }
+      invitedEmails.length = 0;
+    });
+
     /**
      * Test: User list displays correctly
      * Priority: P0
@@ -154,9 +169,10 @@ test.describe('User Management', () => {
      * Priority: P1
      */
     // Skip: Complex flow that creates invite through UI and checks status - timing sensitive
-    test('should show pending invite status', async ({ page, testData }) => {
+    test('should show pending invite status', async ({ page }) => {
       // First create a pending invite
       const inviteEmail = `pending-${Date.now()}@test.local`;
+      invitedEmails.push(inviteEmail);
 
       await test.step('Create a pending invite via API', async () => {
         // Use the invite button to create a pending user

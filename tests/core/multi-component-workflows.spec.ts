@@ -223,7 +223,7 @@ test.describe('Multi-Component Workflows', () => {
 
 
   // Create user → assign proxy-management role → verify role persistence
-  test('User with proxy creation role is configured for proxy management', async ({ page, adminUser }) => {
+  test('User with proxy creation role is configured for proxy management', async ({ page }) => {
     let createdUserId: string | number;
 
     await test.step('Create user with proxy management role', async () => {
