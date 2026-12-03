@@ -205,6 +205,45 @@ func (s *NotificationService) isDispatchEnabled(providerType string) bool {
 	}
 }
 
+// providerBoxTicked reports whether the provider's notification box for eventType is ticked. Unknown event
+// types are never ticked.
+func providerBoxTicked(p models.NotificationProvider, eventType string) bool {
+	switch eventType {
+	case "proxy_host":
+		return p.NotifyProxyHosts
+	case "remote_server":
+		return p.NotifyRemoteServers
+	case "domain":
+		return p.NotifyDomains
+	case "cert", "cert_expiry":
+		return p.NotifyCerts
+	case "uptime":
+		return p.NotifyUptime
+	case NotificationEventSecurityWAF:
+		return p.NotifySecurityWAFBlocks
+	case NotificationEventSecurityACL:
+		return p.NotifySecurityACLDenies
+	case NotificationEventSecurityRateLimit:
+		return p.NotifySecurityRateLimitHits
+	case NotificationEventSecurityCrowdSec:
+		return p.NotifySecurityCrowdSecDecisions
+	case "test":
+		return true
+	default:
+		return false
+	}
+}
+
+// providerReceives reports whether a provider is sent a notification of eventType: its type is supported and
+// sending to that type is switched on, and its box for eventType is ticked. Callers select enabled providers.
+// SendExternal and SecurityEventSubscriptions both decide with this helper, so they cannot disagree.
+func (s *NotificationService) providerReceives(p models.NotificationProvider, eventType string) bool {
+	if !isSupportedNotificationProviderType(p.Type) || !providerBoxTicked(p, eventType) {
+		return false
+	}
+	return s.isDispatchEnabled(p.Type)
+}
+
 func (s *NotificationService) getFeatureFlagValue(key string, fallback bool) bool {
 	var setting models.Setting
 	err := s.DB.Where("key = ?", key).First(&setting).Error
@@ -309,41 +348,7 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 	}
 
 	for _, provider := range providers {
-		// Filter based on preferences
-		shouldSend := false
-		switch eventType {
-		case "proxy_host":
-			shouldSend = provider.NotifyProxyHosts
-		case "remote_server":
-			shouldSend = provider.NotifyRemoteServers
-		case "domain":
-			shouldSend = provider.NotifyDomains
-		case "cert", "cert_expiry":
-			shouldSend = provider.NotifyCerts
-		case "uptime":
-			shouldSend = provider.NotifyUptime
-		case NotificationEventSecurityWAF:
-			shouldSend = provider.NotifySecurityWAFBlocks
-		case NotificationEventSecurityACL:
-			shouldSend = provider.NotifySecurityACLDenies
-		case NotificationEventSecurityRateLimit:
-			shouldSend = provider.NotifySecurityRateLimitHits
-		case NotificationEventSecurityCrowdSec:
-			shouldSend = provider.NotifySecurityCrowdSecDecisions
-		case "test":
-			shouldSend = true
-		default:
-			// Unknown event types default to false for security
-			shouldSend = false
-		}
-
-		if !shouldSend {
-			continue
-		}
-		if !s.isDispatchEnabled(provider.Type) {
-			logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).
-				WithField("type", provider.Type).
-				Warn("Skipping dispatch because provider type is disabled for notify dispatch")
+		if !s.providerReceives(provider, eventType) {
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(provider.Type)) == "email" {

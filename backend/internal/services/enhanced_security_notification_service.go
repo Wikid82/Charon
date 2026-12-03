@@ -1,23 +1,17 @@
 package services
 
 import (
-	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/util"
 	"gorm.io/gorm"
 )
 
@@ -335,135 +329,6 @@ func (s *EnhancedSecurityNotificationService) isFeatureEnabled() (bool, error) {
 	}
 
 	return setting.Value == "true", nil
-}
-
-// SendViaProviders dispatches security events to active providers.
-// When feature flag is enabled, this is the authoritative dispatch path.
-// Blocker 3: Discord-only enforcement for rollout - only Discord providers receive security events.
-// Server-side guarantee holds for existing rows and all dispatch paths.
-func (s *EnhancedSecurityNotificationService) SendViaProviders(ctx context.Context, event models.SecurityEvent) error {
-	// Query active providers that have the relevant event type enabled
-	var providers []models.NotificationProvider
-	err := s.db.Where("enabled = ?", true).Find(&providers).Error
-	if err != nil {
-		return fmt.Errorf("query providers: %w", err)
-	}
-
-	// Blocker 3: Discord-only enforcement for rollout stage
-	// ONLY Discord providers are allowed to receive security events
-	// This is a server-side guarantee that prevents any non-Discord provider
-	// from receiving security notifications, even if flags are enabled in DB
-	supportedTypes := map[string]bool{
-		"discord": true,
-		// webhook, slack, gotify explicitly excluded for rollout
-	}
-
-	// Filter providers based on event type AND supported type
-	var targetProviders []models.NotificationProvider
-	for _, p := range providers {
-		if !supportedTypes[p.Type] {
-			continue
-		}
-		shouldNotify := false
-		// Normalize event type to handle variations
-		normalizedEventType := normalizeSecurityEventType(event.EventType)
-		switch normalizedEventType {
-		case "waf_block":
-			shouldNotify = p.NotifySecurityWAFBlocks
-		case "acl_deny":
-			shouldNotify = p.NotifySecurityACLDenies
-		case "rate_limit":
-			shouldNotify = p.NotifySecurityRateLimitHits
-		case "crowdsec_decision":
-			shouldNotify = p.NotifySecurityCrowdSecDecisions
-		}
-		if shouldNotify {
-			targetProviders = append(targetProviders, p)
-		}
-	}
-
-	if len(targetProviders) == 0 {
-		// No providers configured for this event type - fail closed (no notification)
-		logger.Log().WithField("event_type", util.SanitizeForLog(event.EventType)).Debug("No providers configured for security event")
-		return nil
-	}
-
-	// Dispatch to all target providers (best-effort, log failures but don't block)
-	for _, p := range targetProviders {
-		if err := s.dispatchToProvider(ctx, p, event); err != nil {
-			logger.Log().WithError(err).WithField("provider_id", p.ID).Error("Failed to dispatch to provider")
-			// Continue to next provider (best-effort)
-		}
-	}
-
-	return nil
-}
-
-// dispatchToProvider sends the event to a single provider.
-// Discord-only enforcement: rejects all non-Discord providers in this rollout.
-func (s *EnhancedSecurityNotificationService) dispatchToProvider(ctx context.Context, provider models.NotificationProvider, event models.SecurityEvent) error {
-	// Discord-only enforcement for rollout: reject non-Discord types explicitly
-	if provider.Type != "discord" {
-		return fmt.Errorf("discord-only rollout: provider type %q is not supported; only discord is enabled", provider.Type)
-	}
-	// Discord dispatch via webhook
-	return s.sendWebhook(ctx, provider.URL, event)
-}
-
-// sendWebhook sends a security event to a webhook URL (shared with legacy service).
-// Blocker 4: SSRF-safe URL validation before outbound requests.
-func (s *EnhancedSecurityNotificationService) sendWebhook(ctx context.Context, webhookURL string, event models.SecurityEvent) error {
-	// Blocker 4: Validate URL before making outbound request (SSRF protection)
-	validatedURL, err := security.ValidateExternalURL(webhookURL, senderURLOptions()...)
-	if err != nil {
-		return fmt.Errorf("ssrf validation failed: %w", err)
-	}
-
-	payload, err := json.Marshal(event)
-	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, "POST", validatedURL, bytes.NewBuffer(payload))
-	if err != nil {
-		return fmt.Errorf("create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Charon-Cerberus/1.0")
-
-	// Validated outbound client: dial-time address validation, no redirects, no proxy.
-	client := newSenderHTTPClient()
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("execute request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("webhook returned status %d", resp.StatusCode)
-	}
-
-	return nil
-}
-
-// normalizeSecurityEventType normalizes event type variations to canonical forms.
-func normalizeSecurityEventType(eventType string) string {
-	normalized := strings.ToLower(strings.TrimSpace(eventType))
-
-	// Map variations to canonical forms
-	switch {
-	case strings.Contains(normalized, "waf"):
-		return "waf_block"
-	case strings.Contains(normalized, "acl"):
-		return "acl_deny"
-	case strings.Contains(normalized, "rate") && strings.Contains(normalized, "limit"):
-		return "rate_limit"
-	case strings.Contains(normalized, "crowdsec"):
-		return "crowdsec_decision"
-	default:
-		return normalized
-	}
 }
 
 // getDefaultFeatureFlagValue returns default based on environment (Spec Section 6).

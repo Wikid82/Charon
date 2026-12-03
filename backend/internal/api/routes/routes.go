@@ -495,6 +495,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// Notification Service (needed for multiple handlers)
 	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets), services.WithLifetime(ctx))
+	// Security event notices for refused requests go through the same delivery path as other notifications.
+	cerb.SetSecurityEventNotifier(services.NewSecurityEventNotifier(notificationService, notificationService.SecurityEventSubscriptions))
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
@@ -504,12 +506,12 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Remote Server Service (needed for Docker handler)
 	remoteServerService := services.NewRemoteServerService(db)
 
-	// Security Notification Handler - created early for runtime security event intake
+	// Security Notification Handler
 	dataRoot := filepath.Dir(cfg.DatabasePath)
 	enhancedSecurityNotificationService := services.NewEnhancedSecurityNotificationService(db)
 	enhancedSecurityNotificationService.SetSecretCipher(secrets)
 
-	// Blocker 3: Invoke migration marker flow at boot with checksum rerun/no-op logic
+	// Migration of the legacy security notification settings runs at boot
 	if err := enhancedSecurityNotificationService.MigrateFromLegacyConfig(); err != nil {
 		logger.Log().WithError(err).Warn("Security notification migration: non-fatal error during boot-time reconciliation")
 		// Non-blocking: migration failures are logged but don't prevent startup
@@ -520,7 +522,6 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		securityService,
 		dataRoot,
 		notificationService,
-		cfg.Security.ManagementCIDRs,
 	)
 
 	// Always-on per-client sign-in throttle (issue #1317). It runs after the
@@ -561,12 +562,6 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.POST("/change-password", authHandler.ChangePassword)
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
 	authSession.GET("/check-host/:hostId", authHandler.CheckHostAccess)
-
-	// Runtime security event intake endpoint for Cerberus/Caddy bouncer
-	// This endpoint receives security events (WAF blocks, CrowdSec decisions, etc.) from Caddy middleware
-	// Accessible without user session auth (uses IP whitelist for Caddy/internal traffic)
-	// Auth mechanism: Handler validates request originates from localhost or management CIDRs
-	api.POST("/security/events", securityNotificationHandler.HandleSecurityEvent)
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)

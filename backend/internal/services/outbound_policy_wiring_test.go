@@ -78,9 +78,6 @@ func TestSecurityWebhooks_OverlayDestinations(t *testing.T) {
 		"legacy": func(ctx context.Context, url string) error {
 			return (&SecurityNotificationService{}).sendWebhook(ctx, url, event)
 		},
-		"enhanced": func(ctx context.Context, url string) error {
-			return (&EnhancedSecurityNotificationService{}).sendWebhook(ctx, url, event)
-		},
 	}
 	for name, send := range senders {
 		ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)

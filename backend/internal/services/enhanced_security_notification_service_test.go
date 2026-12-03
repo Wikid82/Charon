@@ -1,12 +1,7 @@
 package services
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"sync/atomic"
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -535,116 +530,6 @@ func TestIsFeatureEnabled_NotFound_CreatesDefault(t *testing.T) {
 	}
 }
 
-func TestSendWebhook_SSRFValidation(t *testing.T) {
-	db := setupEnhancedServiceDB(t)
-	service := NewEnhancedSecurityNotificationService(db)
-
-	testCases := []struct {
-		name        string
-		webhookURL  string
-		shouldFail  bool
-		description string
-	}{
-		{
-			name:        "valid_https",
-			webhookURL:  "https://example.com/webhook",
-			shouldFail:  false,
-			description: "HTTPS should be allowed",
-		},
-		{
-			name:        "valid_http",
-			webhookURL:  "http://example.com/webhook",
-			shouldFail:  false,
-			description: "HTTP should be allowed for backwards compatibility",
-		},
-		{
-			name:        "empty_url",
-			webhookURL:  "",
-			shouldFail:  true,
-			description: "Empty URL should fail validation",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			event := models.SecurityEvent{
-				EventType: "waf_block",
-				Severity:  "high",
-				Message:   "Test event",
-			}
-
-			err := service.sendWebhook(context.Background(), tc.webhookURL, event)
-			if tc.shouldFail {
-				assert.Error(t, err, tc.description)
-			} else if err != nil {
-				// May fail with network error but should pass SSRF validation
-				// We're testing the validation step, not the actual HTTP call
-				assert.NotContains(t, err.Error(), "ssrf validation failed", tc.description)
-			}
-		})
-	}
-}
-
-func TestSendWebhook_Success(t *testing.T) {
-	setSenderAllowLoopbackForTest(t)
-	db := setupEnhancedServiceDB(t)
-	service := NewEnhancedSecurityNotificationService(db)
-
-	// Create test server
-	callCount := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		callCount++
-		assert.Equal(t, "POST", r.Method)
-		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
-		assert.Equal(t, "Charon-Cerberus/1.0", r.Header.Get("User-Agent"))
-
-		// Verify payload
-		var event models.SecurityEvent
-		err := json.NewDecoder(r.Body).Decode(&event)
-		assert.NoError(t, err)
-		assert.Equal(t, "waf_block", event.EventType)
-
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-
-	event := models.SecurityEvent{
-		EventType: "waf_block",
-		Severity:  "high",
-		Message:   "Test event",
-	}
-
-	err := service.sendWebhook(context.Background(), server.URL, event)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, callCount)
-}
-
-func TestNormalizeSecurityEventType(t *testing.T) {
-	testCases := []struct {
-		input    string
-		expected string
-	}{
-		{"WAF Block", "waf_block"},
-		{"waf_block", "waf_block"},
-		{"ACL Deny", "acl_deny"},
-		{"acl_deny", "acl_deny"},
-		{"Rate Limit", "rate_limit"},
-		{"rate_limit", "rate_limit"},
-		{"CrowdSec Decision", "crowdsec_decision"},
-		{"crowdsec_decision", "crowdsec_decision"},
-		{"unknown_event", "unknown_event"},
-		{" WAF ", "waf_block"},
-		{" ACL ", "acl_deny"},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.input, func(t *testing.T) {
-			result := normalizeSecurityEventType(tc.input)
-			assert.Equal(t, tc.expected, result)
-		})
-	}
-}
-
 func TestGetDefaultFeatureFlagValue(t *testing.T) {
 	// Save and restore env vars
 	origCharonEnv := os.Getenv("CHARON_ENV")
@@ -695,48 +580,4 @@ func TestGetDefaultFeatureFlagValue_TestMode(t *testing.T) {
 
 	result := service.getDefaultFeatureFlagValue()
 	assert.Equal(t, "true", result, "Test mode should return true")
-}
-
-func TestSendWebhook_DoesNotFollowRedirects(t *testing.T) {
-	setSenderAllowLoopbackForTest(t)
-	db := setupEnhancedServiceDB(t)
-	service := NewEnhancedSecurityNotificationService(db)
-
-	var targetHits atomic.Int32
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		targetHits.Add(1)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer target.Close()
-
-	event := models.SecurityEvent{EventType: "waf_block", Severity: "high", Message: "Test event"}
-	for _, code := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
-		redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, target.URL, code)
-		}))
-
-		err := service.sendWebhook(context.Background(), redirector.URL, event)
-		redirector.Close()
-
-		require.Error(t, err, "redirect %d must surface as a non-2xx status", code)
-		assert.Contains(t, err.Error(), "webhook returned status")
-	}
-	assert.Zero(t, targetHits.Load(), "redirect target must never be contacted")
-}
-
-func TestSendWebhook_RejectsRestrictedLiteralAddresses(t *testing.T) {
-	db := setupEnhancedServiceDB(t)
-	service := NewEnhancedSecurityNotificationService(db)
-	event := models.SecurityEvent{EventType: "waf_block", Severity: "high", Message: "Test event"}
-
-	for _, raw := range []string{
-		"http://169.254.169.254/latest/meta-data",
-		"http://100.100.100.200/latest/meta-data",
-		"https://10.0.0.5/hook",
-		"https://user:pw@example.com/hook",
-	} {
-		err := service.sendWebhook(context.Background(), raw, event)
-		require.Error(t, err, raw)
-		assert.Contains(t, err.Error(), "ssrf validation failed", raw)
-	}
 }

@@ -57,8 +57,6 @@ func TestSendersRejectLoopbackDestinations(t *testing.T) {
 	event := models.SecurityEvent{EventType: "waf_block", Severity: "warn", Message: "x"}
 	err := (&SecurityNotificationService{}).sendWebhook(context.Background(), srv.URL, event)
 	assert.Error(t, err)
-	err = (&EnhancedSecurityNotificationService{}).sendWebhook(context.Background(), srv.URL, event)
-	assert.Error(t, err)
 }
 
 func TestSenderSeamPermitsLoopbackInTests(t *testing.T) {
@@ -73,9 +71,6 @@ func TestSenderSeamPermitsLoopbackInTests(t *testing.T) {
 	event := models.SecurityEvent{EventType: "waf_block", Severity: "warn", Message: "x"}
 	require.NoError(t, (&SecurityNotificationService{}).sendWebhook(context.Background(), srv.URL, event))
 	require.True(t, hit.Load())
-	hit.Store(false)
-	require.NoError(t, (&EnhancedSecurityNotificationService{}).sendWebhook(context.Background(), srv.URL, event))
-	assert.True(t, hit.Load())
 }
 
 func TestSenderHelpers_AllowCGNATRejectTransitionByDefault(t *testing.T) {
