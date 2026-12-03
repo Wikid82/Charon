@@ -1400,6 +1400,25 @@ jobs:
           scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
           echo "✅ Docker Hub image signed successfully"
 
+      # Check that the signatures just written verify against this workflow's identity.
+      - name: Verify image signatures (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ GHCR image signature verified"
+
+      - name: Verify image signatures (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ Docker Hub image signature verified"
+
       # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
       - name: Attest SBOM to Docker Hub
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'

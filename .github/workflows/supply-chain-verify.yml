@@ -2,6 +2,12 @@ name: Supply Chain Verification
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to verify. Required unless the branch is main, development or nightly."
+        type: string
+        required: false
+        default: ""
   schedule:
     - cron: '0 0 * * 1' # Mondays 00:00 UTC
   workflow_run:
@@ -9,10 +15,6 @@ on:
       - Docker Build, Publish & Test
     types:
       - completed
-  release:
-    types:
-      - published
-      - prereleased
 
 env:
   SYFT_VERSION: 'v1.57.2'
@@ -20,8 +22,6 @@ env:
 permissions:
   contents: read
   packages: read
-  id-token: write        # OIDC token for keyless verification
-  attestations: write    # Create/verify attestations
   security-events: write
   pull-requests: write   # Comment on PRs
 
@@ -30,6 +30,7 @@ jobs:
     name: Verify SBOM
     runs-on: ubuntu-latest
     outputs:
+      tag: ${{ steps.tag.outputs.tag }}
       image_exists: ${{ steps.image-check.outputs.exists }}
     # Only run on scheduled scans for main branch, or if workflow_run completed successfully
     # Critical Fix #5: Exclude PR builds to prevent duplicate verification (now handled inline in docker-build.yml)
@@ -72,16 +73,14 @@ jobs:
         id: tag
         env:
           EVENT_NAME: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
           WR_EVENT: ${{ github.event.workflow_run.event }}
           WR_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_PULL_REQUESTS: ${{ toJson(github.event.workflow_run.pull_requests) }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          if [[ "${EVENT_NAME}" == "release" ]]; then
-            TAG="${RELEASE_TAG}"
-          elif [[ "${EVENT_NAME}" == "workflow_run" ]]; then
+          if [[ "${EVENT_NAME}" == "workflow_run" ]]; then
             BRANCH="${WR_HEAD_BRANCH}"
             # Extract tag from the workflow that triggered us
             if [[ "${BRANCH}" == "main" ]]; then
@@ -106,15 +105,24 @@ jobs:
               TAG=$(echo "${BRANCH}" | tr '/' '-')
             fi
           elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # An explicit tag input always wins. Without one, only the three channel branches
+            # have a known tag; any other branch must name its image.
             BRANCH="${REF_NAME}"
-            if [[ "${BRANCH}" == "main" ]]; then
+            if [[ -n "${INPUT_TAG}" ]]; then
+              TAG="${INPUT_TAG}"
+            elif [[ "${BRANCH}" == "main" ]]; then
               TAG="latest"
             elif [[ "${BRANCH}" == "development" ]]; then
               TAG="dev"
             elif [[ "${BRANCH}" == "nightly" ]]; then
               TAG="nightly"
             else
-              TAG=$(echo "${BRANCH}" | tr '/' '-')
+              echo "::error::Dispatch from '${BRANCH}' needs the tag input (only main, development and nightly have a default tag)"
+              exit 1
+            fi
+            if [[ ! "${TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+              echo "::error::Invalid image tag: ${TAG}"
+              exit 1
             fi
           else
             TAG="latest"
@@ -127,15 +135,21 @@ jobs:
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           echo "Checking if image exists: ${IMAGE}"
 
           # Authenticate with GHCR using GitHub token
-          echo "${GH_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "${ACTOR}" --password-stdin
 
           if docker manifest inspect "${IMAGE}" >/dev/null 2>&1; then
             echo "✅ Image exists and is accessible"
             echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            # A manual request names an image that should exist; a missing one is a failure, not a skip.
+            echo "::error::Image ${IMAGE} does not exist"
+            exit 1
           else
             echo "⚠️ Image not found - likely not built yet"
             echo "This is normal for PR workflows before docker-build completes"
@@ -694,11 +708,22 @@ jobs:
           edit-mode: replace
           comment-id: ${{ steps.find-comment.outputs.comment-id }}
 
-  verify-docker-image:
-    name: Verify Docker Image Supply Chain
-    runs-on: ubuntu-latest
-    if: github.event_name == 'release'
+  # Checks what the build claims: the signature and the SBOM attestation must verify
+  # against the identity the tag is signed under, on both registries, for the same digest.
+  verify-signatures:
+    name: Verify Signatures and Attestations
     needs: verify-sbom
+    # Feature-branch images are built without signing (docker-build), so they are not checked.
+    if: needs.verify-sbom.outputs.image_exists == 'true' && !(github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'feature/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      TAG: ${{ needs.verify-sbom.outputs.tag }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      REF: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -715,89 +740,91 @@ jobs:
         with:
           cosign-release: 'v3.1.6'
 
-      - name: Determine Image Tag
-        id: tag
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+      - name: Resolve the signer identity for the tag
+        id: identity
         run: |
-          TAG="${RELEASE_TAG}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          LINE="$(scripts/ci/cosign-ci.sh identity-for-tag --tag "$TAG" --ref "$REF" --repo "$REPO")"
+          case "$LINE" in
+            identity_regexp=*) echo "flag=--identity-regexp" >> "$GITHUB_OUTPUT"; echo "value=${LINE#identity_regexp=}" >> "$GITHUB_OUTPUT" ;;
+            identity=*)        echo "flag=--identity" >> "$GITHUB_OUTPUT"; echo "value=${LINE#identity=}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::Unexpected identity output: ${LINE}"; exit 1 ;;
+          esac
+          echo "Expected signer for ${TAG}: ${LINE}"
 
-      - name: Verify Cosign Signature with Rekor Fallback
-        env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
+      # Resolve the digest once, so both registries and both checks use the same image.
+      - name: Resolve the image digest
+        id: digest
         run: |
-          echo "Verifying Cosign signature for ${IMAGE}..."
-
-          # Try with Rekor
-          if cosign verify "${IMAGE}" \
-            --certificate-identity-regexp="https://github.com/${{ github.repository }}" \
-            --certificate-oidc-issuer="https://token.actions.githubusercontent.com" 2>&1; then
-            echo "✅ Cosign signature verified (with Rekor)"
-          else
-            echo "⚠️ Rekor verification failed, trying offline verification..."
-
-            # Fallback: verify without Rekor
-            if cosign verify "${IMAGE}" \
-              --certificate-identity-regexp="https://github.com/${{ github.repository }}" \
-              --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-              --insecure-ignore-tlog 2>&1; then
-              echo "✅ Cosign signature verified (offline mode)"
-              echo "::warning::Verified without Rekor - transparency log unavailable"
-            else
-              echo "❌ Signature verification failed"
-              exit 1
-            fi
+          set -euo pipefail
+          DIGEST="$(docker buildx imagetools inspect "ghcr.io/${OWNER}/charon:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not resolve a digest for ghcr.io/${OWNER}/charon:${TAG}"
+            exit 1
           fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Docker Hub Image Signature
-        if: needs.verify-sbom.outputs.image_exists == 'true'
-        continue-on-error: true
-        run: |
-          echo "Verifying Docker Hub image signature..."
-          cosign verify "docker.io/wikid82/charon:${{ steps.tag.outputs.tag }}" \
-            --certificate-identity-regexp="https://github.com/Wikid82/Charon" \
-            --certificate-oidc-issuer="https://token.actions.githubusercontent.com" && \
-          echo "✅ Docker Hub signature verified" || \
-          echo "⚠️ Docker Hub signature verification failed (image may not exist or not signed)"
-
-      - name: Verify SLSA Provenance
+      - name: Verify signature (GHCR)
+        id: sig_ghcr
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
+          IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
         run: |
-          echo "Verifying SLSA provenance for ${IMAGE}..."
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" "$IDENTITY_FLAG" "$IDENTITY_VALUE"
 
-          # This will be enabled once provenance generation is added
-          echo "⚠️ SLSA provenance verification not yet implemented"
-          echo "Will be enabled after Phase 3 workflow updates"
+      - name: Verify signature (Docker Hub)
+        id: sig_dockerhub
+        env:
+          IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
+          IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" "$IDENTITY_FLAG" "$IDENTITY_VALUE"
 
-      - name: Create Verification Report
+      - name: Verify SBOM attestation (GHCR)
+        id: att_ghcr
+        env:
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
+          IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" "$IDENTITY_FLAG" "$IDENTITY_VALUE" \
+            --type cyclonedx --predicate-type https://cyclonedx.org/bom
+
+      - name: Verify SBOM attestation (Docker Hub)
+        id: att_dockerhub
+        env:
+          IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
+          IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" "$IDENTITY_FLAG" "$IDENTITY_VALUE" \
+            --type cyclonedx --predicate-type https://cyclonedx.org/bom
+
+      - name: Write the verification summary
         if: always()
+        env:
+          SIG_GHCR: ${{ steps.sig_ghcr.outcome }}
+          SIG_DOCKERHUB: ${{ steps.sig_dockerhub.outcome }}
+          ATT_GHCR: ${{ steps.att_ghcr.outcome }}
+          ATT_DOCKERHUB: ${{ steps.att_dockerhub.outcome }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
         run: |
-          cat << EOF > verification-report.md
-          # Supply Chain Verification Report
-
-          **Image**: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
-          **Date**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
-          **Workflow**: ${{ github.workflow }}
-          **Run**: ${{ github.run_id }}
-
-          ## Results
-
-          - **SBOM Verification**: ${{ needs.verify-sbom.result }}
-          - **Cosign Signature**: ${{ job.status }}
-          - **SLSA Provenance**: Not yet implemented (Phase 3)
-
-          ## Verification Failure Recovery
-
-          If verification failed:
-          1. Check workflow logs for detailed error messages
-          2. Verify signing steps ran successfully in build workflow
-          3. Confirm attestations were pushed to registry
-          4. Check Rekor status: https://status.sigstore.dev
-          5. For Rekor outages, manual verification may be required
-          6. Re-run build if signatures/provenance are missing
-          EOF
-
-          cat verification-report.md >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Signature and attestation verification"
+            echo ""
+            echo "- **Tag**: \`${TAG}\`"
+            echo "- **Digest**: \`${DIGEST:-unresolved}\`"
+            echo ""
+            echo "| Check | Result |"
+            echo "| --- | --- |"
+            echo "| Signature, GHCR | ${SIG_GHCR} |"
+            echo "| Signature, Docker Hub | ${SIG_DOCKERHUB} |"
+            echo "| SBOM attestation, GHCR | ${ATT_GHCR} |"
+            echo "| SBOM attestation, Docker Hub | ${ATT_DOCKERHUB} |"
+          } >> "$GITHUB_STEP_SUMMARY"
