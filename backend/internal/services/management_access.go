@@ -233,13 +233,18 @@ func parseClientAddress(raw string) (netip.Addr, error) {
 	return addr.Unmap(), nil
 }
 
-// isAllowType reports whether a list admits by an allow-rule: an allow-list, or a local-network list. A failure to use
-// one of these refuses the caller; a failure to use a block-list only stops that block-list.
+// isAllowType reports whether a list admits by an allow-rule: an allow-list, or an IP list with the local-network
+// option. Country lists are decided by Type alone, since Evaluate ignores the legacy local-network flag for them. A
+// failure to use an allow-type list refuses the caller; a failure to use a block-type list only stops that list.
 func isAllowType(acl *models.AccessList) bool {
-	if strings.HasPrefix(acl.Type, "geo_") {
-		return acl.LocalNetworkOnly
+	switch {
+	case acl.Type == "geo_whitelist":
+		return true
+	case strings.HasPrefix(acl.Type, "geo_"):
+		return false
+	default:
+		return acl.Type == "whitelist" || acl.LocalNetworkOnly
 	}
-	return acl.Type == "whitelist" || acl.LocalNetworkOnly
 }
 
 // EvaluateManagement judges the caller address against every listed, enabled access list, with the same decisions the

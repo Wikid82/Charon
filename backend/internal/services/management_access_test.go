@@ -485,3 +485,37 @@ func TestSeedManagementListsOnce_NoLogWhenNothingCarriedOver(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluateManagement_CountryListsDecidedByTypeOnly(t *testing.T) {
+	tests := []struct {
+		name        string
+		typ         string
+		legacyLocal bool
+		wantRefused bool
+	}{
+		{name: "allow type refuses with the legacy flag set", typ: "geo_whitelist", legacyLocal: true, wantRefused: true},
+		{name: "allow type refuses with the legacy flag clear", typ: "geo_whitelist", legacyLocal: false, wantRefused: true},
+		{name: "block type skipped with the legacy flag set", typ: "geo_blacklist", legacyLocal: true},
+		{name: "block type skipped with the legacy flag clear", typ: "geo_blacklist", legacyLocal: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := managementTestDB(t)
+			seedList(t, db, "geo", "geo", tt.typ, true, tt.legacyLocal)
+			svc := NewAccessListService(db)
+
+			// A malformed admin whitelist entry makes Evaluate fail for any enabled list.
+			verdict, err := svc.EvaluateManagement([]string{"geo"}, "8.8.8.8", []string{"not-an-address"}, nil)
+			if tt.wantRefused {
+				var listErr *ManagementListError
+				require.True(t, errors.As(err, &listErr))
+				assert.False(t, verdict.Allowed)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, verdict.Allowed)
+			assert.Equal(t, []string{"geo"}, verdict.Skipped)
+		})
+	}
+}
