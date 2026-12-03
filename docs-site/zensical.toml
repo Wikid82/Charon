@@ -28,6 +28,7 @@ nav = [
     { "Backup and Recovery" = ["features/backup-restore.md", "features/backup-remote-oauth-setup.md", "features/disaster-recovery.md"] },
   ] },
   { "Guides" = [
+    "guides/performance-and-sizing.md",
     "guides/remote-docker-setup.md",
     "guides/podman-usage.md",
     "guides/crowdsec-setup.md",
