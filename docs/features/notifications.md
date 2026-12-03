@@ -6,7 +6,7 @@ Charon's notification system keeps you informed about important events in your i
 
 Notifications can be triggered by various events:
 
-- **SSL Certificate Events**: Issued, renewed, or failed
+- **SSL Certificate Events**: Issued, renewed, failed, or expiring soon
 - **Uptime Monitoring**: Host status changes (up/down)
 - **Security Events**: WAF blocks, CrowdSec alerts, ACL violations
 - **System Events**: Configuration changes, backup completions
@@ -26,6 +26,14 @@ Notifications can be triggered by various events:
 | **Email** | ❌ No | ✅ SMTP | ✅ HTML Branded Templates |
 
 Additional providers are planned for later staged releases.
+
+### How Notifications Are Sent
+
+- **Your settings stay put.** Each provider keeps the On or Off setting you choose, across restarts and after you restore a backup. At start-up Charon turns off only providers of a type it cannot send to.
+- **Sends run in the background.** A notification triggered by a proxy host, domain, certificate or remote server change still goes out if you close the page or move to another page before it finishes.
+- **Each send has a time limit.** A send stops after 60 seconds if the destination does not answer. For Web Push, all browsers of one provider share a total limit of 3 minutes.
+- **Sends stop at shutdown.** When Charon shuts down, any send still in progress stops.
+- **Certificate expiry messages repeat daily.** Expiry and expiring-soon messages go to providers with **Certificates** ticked. Charon sends one for each certificate that is expiring or expired, once a day, for as long as that stays true. An expired certificate that is never replaced keeps sending.
 
 ### Email Notifications
 
@@ -68,6 +76,8 @@ After going back to an older version of Charon, enter notification provider toke
 4. Enter the webhook URL
 5. Configure notification triggers
 6. Save your provider
+
+Every provider type is set up on this same page, including Gotify and its token. Charon accepts the token here and stores it locked with your encryption key when one is set.
 
 > **Receivers on the same host:** Notification webhooks cannot target loopback addresses (`localhost`, `127.0.0.1`, `::1`). If your receiver runs on the same machine as Charon, use the host's non-loopback address instead (for example its LAN IP or a Docker network hostname).
 
@@ -203,7 +213,7 @@ Slack notifications send messages to a channel using an Incoming Webhook URL.
 8. Optionally enter a channel display name (e.g., `#alerts`) for easy identification
 9. Configure notification triggers and save
 
-> **Security:** Your Webhook URL is stored securely and is never exposed in API responses. The settings page only shows a `has_token: true` indicator, so your URL stays private even if someone gains read-only access to the API.
+> **Security:** Your Webhook URL is stored securely and is never shown in API responses. The settings page only shows a `has_token: true` indicator, so your URL stays private even if someone gains read-only access to the API.
 
 #### Basic Message
 
@@ -243,7 +253,7 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 7. Enter your **User Key** in the User Key field
 8. Configure notification triggers and save
 
-> **Security:** Your Application API Token is stored securely and is never exposed in API responses.
+> **Security:** Your Application API Token is stored securely and is never shown in API responses.
 
 #### Basic Message
 
@@ -286,7 +296,7 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 5. (Optional) Add an access token if your topic requires authentication
 6. Configure notification triggers and save
 
-> **Security:** Your access token is stored securely and is never exposed in API responses.
+> **Security:** Your access token is stored securely and is never shown in API responses.
 
 #### Basic Message
 
@@ -425,13 +435,18 @@ Template: detailed (or custom)
 4. Test the notification
 5. Save changes
 
-Gotify and Custom Webhook providers are active runtime paths in the current
-rollout and can be used in production.
+Every provider type listed in the table above can send notifications, including Gotify and Custom Webhook.
+
+### After Updating Charon
+
+1. Open **Settings** → **Notifications** and check which providers are on.
+2. At start-up Charon turns on providers that its start-up check had marked off and that were not edited afterwards. This can include a provider you turned off yourself before a restart. Turn it off again if you want it off.
+3. Each provider turned on this way is listed as a warning in the log.
 
 ## Validation Coverage
 
-The current rollout includes payload-focused notification tests to catch
-formatting and delivery regressions across provider types before release.
+Charon's test suite includes payload-focused notification tests to catch
+formatting and delivery problems across provider types before release.
 
 ### Testing Your Template
 
