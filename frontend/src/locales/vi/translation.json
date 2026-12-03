@@ -660,7 +660,8 @@
       "unenforcedLists": "{{count}} danh sách quốc gia chưa được áp dụng",
       "formNote": {
         "unavailable": "Danh sách này sẽ không được áp dụng cho đến khi cơ sở dữ liệu GeoIP khả dụng.",
-        "wouldRefuseYou": "Dựa trên địa chỉ bạn đang dùng, danh sách này sẽ chặn bạn. Vẫn có thể lưu."
+        "wouldRefuseYou": "Dựa trên địa chỉ bạn đang dùng, danh sách này sẽ chặn bạn. Vẫn có thể lưu.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Tải lại",
@@ -773,6 +774,12 @@
       "saved": "Đã lưu quyền truy cập quản trị.",
       "saveFailed": "Không thể lưu lựa chọn quyền truy cập quản trị.",
       "loadError": "Không thể tải quyền truy cập quản trị."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

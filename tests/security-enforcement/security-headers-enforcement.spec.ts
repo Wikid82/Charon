@@ -207,7 +207,10 @@ test.describe('Security Headers Enforcement', () => {
       profile = await createHeaderProfile(requestContext, `Refusal Headers ${Date.now()}`);
       // Country list that admits only US; the loopback client has no country, so the ACL refuses it. The runner is
       // admin-whitelisted and is admitted.
-      aclUuid = await createCountryAllowList(requestContext, `Refusal Headers Allow List ${Date.now()}`);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, `Refusal Headers Allow List ${Date.now()}`, 'US', {
+        excludeLocalNetwork: true,
+      });
       proxyUuid = await createProxyHost(requestContext, {
         domain,
         forwardPort: DEAD_UPSTREAM_PORT,

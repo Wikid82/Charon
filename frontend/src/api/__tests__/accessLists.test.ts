@@ -30,6 +30,7 @@ describe('accessListsApi', () => {
           ip_rules: '[{"cidr":"192.168.1.0/24"}]',
           country_codes: '',
           local_network_only: false,
+          exclude_local_network: false,
           enabled: true,
           created_at: '2024-01-01T00:00:00Z',
           updated_at: '2024-01-01T00:00:00Z',
@@ -55,6 +56,7 @@ describe('accessListsApi', () => {
         ip_rules: '[{"cidr":"192.168.1.0/24"}]',
         country_codes: '',
         local_network_only: false,
+        exclude_local_network: false,
         enabled: true,
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
@@ -84,6 +86,7 @@ describe('accessListsApi', () => {
         ...newList,
         country_codes: '',
         local_network_only: false,
+        exclude_local_network: false,
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
       };
@@ -112,6 +115,7 @@ describe('accessListsApi', () => {
         ip_rules: '[{"cidr":"192.168.1.0/24"}]',
         country_codes: '',
         local_network_only: false,
+        exclude_local_network: false,
         enabled: false,
         created_at: '2024-01-01T00:00:00Z',
         updated_at: '2024-01-01T00:00:00Z',
@@ -186,6 +190,7 @@ describe('selfCheckAccessList', () => {
       country_codes: 'RU,CN',
       ip_rules: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
     };
     const decision = {
@@ -204,11 +209,29 @@ describe('selfCheckAccessList', () => {
     expect(result).toEqual(decision);
   });
 
+  it('sends exclude_local_network unchanged so the self-check uses the unsaved choice', async () => {
+    const draft: AccessListSelfCheckDraft = {
+      type: 'geo_whitelist',
+      country_codes: 'US',
+      ip_rules: '',
+      local_network_only: false,
+      exclude_local_network: true,
+      enabled: true,
+    };
+    vi.mocked(client.post).mockResolvedValueOnce({
+      data: { ip_address: '127.0.0.1', country_code: '', allowed: false, admin_exempt: false, geoip_available: true, reason: 'no_country' },
+    });
+
+    await selfCheckAccessList(draft);
+
+    expect(client.post).toHaveBeenCalledWith('/access-lists/self-check', expect.objectContaining({ exclude_local_network: true }));
+  });
+
   it('propagates a refused request', async () => {
     vi.mocked(client.post).mockRejectedValueOnce(new Error('forbidden'));
 
     await expect(
-      selfCheckAccessList({ type: 'geo_whitelist', country_codes: 'DE', ip_rules: '', local_network_only: false, enabled: true })
+      selfCheckAccessList({ type: 'geo_whitelist', country_codes: 'DE', ip_rules: '', local_network_only: false, exclude_local_network: false, enabled: true })
     ).rejects.toThrow('forbidden');
   });
 });

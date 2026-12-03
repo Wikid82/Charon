@@ -58,15 +58,22 @@ export async function fetchThroughProxy(
   });
 }
 
-/** Creates an allow-list that admits only the given countries. Returns its uuid. */
+/**
+ * Creates an allow-list that admits only the given countries. Returns its uuid.
+ *
+ * `exclude_local_network` is sent only when `excludeLocalNetwork` is given, so the server default applies otherwise.
+ */
 export async function createCountryAllowList(
   request: APIRequestContext,
   name: string,
-  countryCodes = 'US'
+  countryCodes = 'US',
+  options: { excludeLocalNetwork?: boolean } = {}
 ): Promise<string> {
+  const excludeField =
+    options.excludeLocalNetwork === undefined ? {} : { exclude_local_network: options.excludeLocalNetwork };
   const response = await withRateLimitRetry(() =>
     request.post(ACCESS_LISTS_PATH, {
-      data: { name, type: 'geo_whitelist', country_codes: countryCodes, enabled: true },
+      data: { name, type: 'geo_whitelist', country_codes: countryCodes, enabled: true, ...excludeField },
     }),
   );
   expect(response.ok(), `create country allow list: ${response.status()}`).toBe(true);

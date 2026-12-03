@@ -685,7 +685,8 @@
       "unenforcedLists": "{{count}} lista(s) de países no se aplican",
       "formNote": {
         "unavailable": "Esta lista no se aplicará hasta que la base de datos de GeoIP esté disponible.",
-        "wouldRefuseYou": "Según la dirección que usa ahora, esta lista le bloquearía el acceso. Aun así se permite guardar."
+        "wouldRefuseYou": "Según la dirección que usa ahora, esta lista le bloquearía el acceso. Aun así se permite guardar.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Recargar",
@@ -798,6 +799,12 @@
       "saved": "Acceso de administración guardado.",
       "saveFailed": "No se pudo guardar la elección de acceso de administración.",
       "loadError": "No se pudo cargar el acceso de administración."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

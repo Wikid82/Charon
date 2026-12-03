@@ -6,6 +6,8 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import * as systemApi from '../../api/system';
 import { AccessListForm } from '../AccessListForm';
 
+import type { AccessList } from '../../api/accessLists';
+
 vi.mock('../../api/system', () => ({
   getMyIP: vi.fn(),
 }));
@@ -76,6 +78,7 @@ describe('AccessListForm', () => {
       ip_rules: JSON.stringify([{ cidr: '10.0.0.1', description: 'Test IP' }]),
       country_codes: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: false,
       created_at: '',
       updated_at: ''
@@ -147,7 +150,7 @@ describe('AccessListForm', () => {
         onSubmit={mockSubmit}
         onCancel={mockCancel}
         onDelete={mockDelete}
-        initialData={{ id: 1, uuid: 'del-uuid', name: 'Del', description: '', type: 'whitelist', ip_rules: '[]', country_codes: '', local_network_only: false, enabled: true, created_at: '', updated_at: '' }}
+        initialData={{ id: 1, uuid: 'del-uuid', name: 'Del', description: '', type: 'whitelist', ip_rules: '[]', country_codes: '', local_network_only: false, exclude_local_network: false, enabled: true, created_at: '', updated_at: '' }}
       />
     );
 
@@ -246,6 +249,7 @@ describe('AccessListForm', () => {
     expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Local Network',
       local_network_only: true,
+      exclude_local_network: false,
       ip_rules: '',
     }));
   });
@@ -273,7 +277,7 @@ describe('AccessListForm', () => {
         onCancel={mockCancel}
         onDelete={mockDelete}
         isDeleting={true}
-        initialData={{ id: 1, uuid: 'test-uuid', name: 'Test', description: '', type: 'whitelist', ip_rules: '[]', country_codes: '', local_network_only: false, enabled: true, created_at: '', updated_at: '' }}
+        initialData={{ id: 1, uuid: 'test-uuid', name: 'Test', description: '', type: 'whitelist', ip_rules: '[]', country_codes: '', local_network_only: false, exclude_local_network: false, enabled: true, created_at: '', updated_at: '' }}
       />
     );
 
@@ -323,6 +327,7 @@ describe('AccessListForm', () => {
       ip_rules: '[]',
       country_codes: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
       created_at: '2025-01-01T00:00:00Z',
       updated_at: '2025-01-01T00:00:00Z'
@@ -359,6 +364,7 @@ describe('AccessListForm', () => {
       ip_rules: '[]',
       country_codes: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
       created_at: '',
       updated_at: ''
@@ -386,6 +392,7 @@ describe('AccessListForm', () => {
       ip_rules: '[]',
       country_codes: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
       created_at: '',
       updated_at: ''
@@ -519,6 +526,7 @@ describe('AccessListForm', () => {
       ip_rules: ipRulesJson,
       country_codes: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
       created_at: '',
       updated_at: ''
@@ -568,5 +576,110 @@ describe('AccessListForm', () => {
     const link = screen.getByRole('link', { name: /Best Practices/i });
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+
+  describe('local network visitors switch (geo allow-lists)', () => {
+    const SWITCH_NAME = /Allow local network visitors/i;
+
+    const storedGeoWhitelist = (overrides: Partial<AccessList> = {}): AccessList => ({
+      id: 7,
+      uuid: 'geo-uuid',
+      name: 'Stored Geo',
+      description: '',
+      type: 'geo_whitelist',
+      ip_rules: '',
+      country_codes: 'US',
+      local_network_only: false,
+      exclude_local_network: false,
+      enabled: true,
+      created_at: '',
+      updated_at: '',
+      ...overrides,
+    });
+
+    it('is hidden for IP whitelist, IP blacklist and geo blacklist types', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      const typeSelect = screen.getByLabelText(/Type/i);
+      for (const type of ['whitelist', 'blacklist', 'geo_blacklist']) {
+        await user.selectOptions(typeSelect, type);
+        expect(screen.queryByRole('checkbox', { name: SWITCH_NAME })).not.toBeInTheDocument();
+      }
+    });
+
+    it('is shown on for a new geo whitelist', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      await user.selectOptions(screen.getByLabelText(/Type/i), 'geo_whitelist');
+
+      expect(screen.getByRole('checkbox', { name: SWITCH_NAME })).toBeChecked();
+    });
+
+    it('sends exclude_local_network false while the switch is on', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      await user.type(screen.getByLabelText(/Name/i), 'Admit Local');
+      await user.selectOptions(screen.getByLabelText(/Type/i), 'geo_whitelist');
+      await user.selectOptions(screen.getByLabelText(/Select Countries/i), 'US');
+      await user.click(screen.getByRole('button', { name: /Create/i }));
+
+      expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ exclude_local_network: false }));
+    });
+
+    it('sends exclude_local_network true when the switch is turned off on create', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      await user.type(screen.getByLabelText(/Name/i), 'Exclude Local');
+      await user.selectOptions(screen.getByLabelText(/Type/i), 'geo_whitelist');
+      await user.selectOptions(screen.getByLabelText(/Select Countries/i), 'US');
+      await user.click(screen.getByRole('checkbox', { name: SWITCH_NAME }));
+      expect(screen.getByRole('checkbox', { name: SWITCH_NAME })).not.toBeChecked();
+      await user.click(screen.getByRole('button', { name: /Create/i }));
+
+      expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ exclude_local_network: true }));
+    });
+
+    it('shows a stored exclusion as off and resends true on save', async () => {
+      render(
+        <AccessListForm
+          onSubmit={mockSubmit}
+          onCancel={mockCancel}
+          initialData={storedGeoWhitelist({ exclude_local_network: true })}
+        />
+      );
+
+      expect(screen.getByRole('checkbox', { name: SWITCH_NAME })).not.toBeChecked();
+      await user.click(screen.getByRole('button', { name: /Update/i }));
+
+      expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ exclude_local_network: true }));
+    });
+
+    it('keeps the chosen value when the type is changed and changed back before saving', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      const typeSelect = screen.getByLabelText(/Type/i);
+      await user.selectOptions(typeSelect, 'geo_whitelist');
+      await user.click(screen.getByRole('checkbox', { name: SWITCH_NAME }));
+      await user.selectOptions(typeSelect, 'blacklist');
+      await user.selectOptions(typeSelect, 'geo_whitelist');
+
+      expect(screen.getByRole('checkbox', { name: SWITCH_NAME })).not.toBeChecked();
+    });
+
+    it('sends exclude_local_network false for non-geo types even when a stored exclusion exists', async () => {
+      render(
+        <AccessListForm
+          onSubmit={mockSubmit}
+          onCancel={mockCancel}
+          initialData={storedGeoWhitelist({ exclude_local_network: true })}
+        />
+      );
+
+      await user.selectOptions(screen.getByLabelText(/Type/i), 'geo_blacklist');
+      await user.click(screen.getByRole('button', { name: /Update/i }));
+
+      expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'geo_blacklist', exclude_local_network: false }));
+    });
   });
 });

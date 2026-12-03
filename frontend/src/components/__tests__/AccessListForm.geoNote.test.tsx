@@ -50,6 +50,7 @@ describe('AccessListForm country note', () => {
       country_codes: '',
       ip_rules: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
     })
 
@@ -69,6 +70,7 @@ describe('AccessListForm country note', () => {
           ip_rules: '',
           country_codes: 'DE',
           local_network_only: false,
+          exclude_local_network: false,
           enabled: true,
           created_at: '',
           updated_at: '',

@@ -660,7 +660,8 @@
       "unenforcedLists": "Не застосовуються списки країн: {{count}}",
       "formNote": {
         "unavailable": "Цей список не застосовуватиметься, доки база даних GeoIP не буде доступна.",
-        "wouldRefuseYou": "За адресою, яку ви використовуєте зараз, цей список заблокував би вас. Збереження все ж дозволено."
+        "wouldRefuseYou": "За адресою, яку ви використовуєте зараз, цей список заблокував би вас. Збереження все ж дозволено.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Перезавантажити",
@@ -773,6 +774,12 @@
       "saved": "Доступ до керування збережено.",
       "saveFailed": "Не вдалося зберегти вибір доступу до керування.",
       "loadError": "Не вдалося завантажити доступ до керування."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

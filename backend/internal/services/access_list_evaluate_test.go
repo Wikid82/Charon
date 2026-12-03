@@ -193,6 +193,71 @@ func TestEvaluate(t *testing.T) {
 			wantCountry: "US",
 		},
 		{
+			name:    "country allow-list admits a private address without a country",
+			acl:     models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true},
+			lookup:  dbUsable("", ErrCountryNotFound),
+			addr:    testPrivate,
+			allowed: true,
+			reason:  ReasonLocalNetwork,
+		},
+		{
+			name:    "country allow-list admits loopback without a country",
+			acl:     models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true},
+			lookup:  dbUsable("", ErrCountryNotFound),
+			addr:    "127.0.0.1",
+			allowed: true,
+			reason:  ReasonLocalNetwork,
+		},
+		{
+			name:    "country allow-list admits an IPv4-mapped private address",
+			acl:     models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true},
+			lookup:  dbUsable("", ErrCountryNotFound),
+			addr:    "::ffff:192.168.1.5",
+			allowed: true,
+			reason:  ReasonLocalNetwork,
+		},
+		{
+			name:   "country allow-list with local network excluded refuses a private address without a country",
+			acl:    models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true},
+			lookup: dbUsable("", ErrCountryNotFound),
+			addr:   testPrivate,
+			reason: ReasonNoCountry,
+		},
+		{
+			name:        "country allow-list with local network excluded still decides a private address by a found country",
+			acl:         models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true},
+			lookup:      dbUsable("DE", nil),
+			addr:        testPrivate,
+			allowed:     true,
+			reason:      ReasonAllowed,
+			wantCountry: "DE",
+		},
+		{
+			name:    "country allow-list admits a private address when the database is missing, switch on or off",
+			acl:     models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true},
+			lookup:  dbMissing,
+			addr:    testPrivate,
+			allowed: true,
+			reason:  ReasonGeoIPUnavailable,
+		},
+		{
+			name:    "admin whitelist exempts a private address before the local network rule",
+			acl:     models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true},
+			lookup:  dbUsable("", ErrCountryNotFound),
+			addr:    testPrivate,
+			admin:   []string{"192.168.1.0/24"},
+			allowed: true,
+			reason:  ReasonAdminWhitelisted,
+		},
+		{
+			name:    "country block-list never refuses a local network address",
+			acl:     models.AccessList{Type: "geo_blacklist", CountryCodes: "RU", Enabled: true},
+			lookup:  dbUsable("", ErrCountryNotFound),
+			addr:    testPrivate,
+			allowed: true,
+			reason:  ReasonNoCountry,
+		},
+		{
 			name:    "local network only admits a private address",
 			acl:     models.AccessList{Type: "whitelist", LocalNetworkOnly: true, Enabled: true},
 			addr:    testPrivate,
@@ -360,6 +425,7 @@ func TestEvaluateMatchesProxyConfig(t *testing.T) {
 		{name: "IP block-list", acl: models.AccessList{Type: "blacklist", IPRules: `[{"cidr":"203.0.113.9/32"},{"cidr":"198.51.100.7/32"}]`}, listed: "DE"},
 		{name: "local network only", acl: models.AccessList{Type: "whitelist", LocalNetworkOnly: true}, listed: "DE"},
 		{name: "country allow-list", acl: models.AccessList{Type: "geo_whitelist", CountryCodes: "DE"}, listed: "DE"},
+		{name: "country allow-list, local network excluded", acl: models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true}, listed: "DE"},
 		{name: "country block-list", acl: models.AccessList{Type: "geo_blacklist", CountryCodes: "RU"}, listed: "RU"},
 	}
 
@@ -373,7 +439,7 @@ func TestEvaluateMatchesProxyConfig(t *testing.T) {
 		for _, admin := range []string{"", testAdminRange} {
 			for _, available := range []bool{true, false} {
 				for _, outcome := range outcomes {
-					for _, addr := range []string{testAdminAddr, testVisitor, testPrivate} {
+					for _, addr := range []string{testAdminAddr, testVisitor, testPrivate, "127.0.0.1"} {
 						name := fmt.Sprintf("%s/admin=%q/db=%t/%s/%s", list.name, admin, available, outcome.name, addr)
 						t.Run(name, func(t *testing.T) {
 							acl := list.acl

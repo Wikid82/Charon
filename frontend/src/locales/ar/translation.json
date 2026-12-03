@@ -660,7 +660,8 @@
       "unenforcedLists": "لم يتم تطبيق {{count}} قائمة دول",
       "formNote": {
         "unavailable": "لن تُطبَّق هذه القائمة حتى تصبح قاعدة بيانات GeoIP متاحة.",
-        "wouldRefuseYou": "استنادًا إلى العنوان الذي تستخدمه الآن، ستمنعك هذه القائمة. الحفظ ما زال مسموحًا."
+        "wouldRefuseYou": "استنادًا إلى العنوان الذي تستخدمه الآن، ستمنعك هذه القائمة. الحفظ ما زال مسموحًا.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "إعادة التحميل",
@@ -773,6 +774,12 @@
       "saved": "تم حفظ وصول الإدارة.",
       "saveFailed": "تعذّر حفظ اختيار وصول الإدارة.",
       "loadError": "تعذّر تحميل وصول الإدارة."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

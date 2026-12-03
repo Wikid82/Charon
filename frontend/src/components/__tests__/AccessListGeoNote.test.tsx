@@ -19,6 +19,7 @@ const draft: AccessListSelfCheckDraft = {
   country_codes: 'RU,CN',
   ip_rules: '',
   local_network_only: false,
+  exclude_local_network: false,
   enabled: true,
 }
 
@@ -198,6 +199,51 @@ describe('<AccessListGeoNote />', () => {
 
       await waitFor(() => expect(securityApi.getGeoIPStatus).toHaveBeenCalled())
       await settle()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('admitted as a local network address (priority c, admin only)', () => {
+    it('shows the admitted-as-local line with the viewer address', async () => {
+      vi.mocked(accessListsApi.selfCheckAccessList).mockResolvedValue(
+        selfCheckResult({ ip_address: '192.168.1.20', allowed: true, reason: 'local_network' })
+      )
+      renderWithQueryClient(<AccessListGeoNote draft={draft} />)
+
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Your address (192.168.1.20) is on a local network, so this list lets you in through the local network switch.'
+      )
+    })
+
+    it('is a plain status line and not an alert, so it never reads as a block', async () => {
+      vi.mocked(accessListsApi.selfCheckAccessList).mockResolvedValue(
+        selfCheckResult({ ip_address: '127.0.0.1', allowed: true, reason: 'local_network' })
+      )
+      renderWithQueryClient(<AccessListGeoNote draft={draft} />)
+
+      const note = await screen.findByRole('status')
+      expect(note.tagName).toBe('P')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('shows the not-enforced line instead when the database is unavailable', async () => {
+      vi.mocked(securityApi.getGeoIPStatus).mockResolvedValue(unavailableStatus)
+      vi.mocked(accessListsApi.selfCheckAccessList).mockResolvedValue(
+        selfCheckResult({ allowed: true, reason: 'local_network' })
+      )
+      renderWithQueryClient(<AccessListGeoNote draft={draft} />)
+
+      expect(await screen.findByRole('status')).toHaveTextContent('will not be enforced')
+      await waitFor(() => expect(accessListsApi.selfCheckAccessList).toHaveBeenCalled())
+      expect(screen.getByRole('status')).not.toHaveTextContent('local network')
+    })
+
+    it('shows nothing for a non-admin, whose self-check does not run', async () => {
+      vi.mocked(useAuth).mockReturnValue(asAuth('user'))
+      renderWithQueryClient(<AccessListGeoNote draft={draft} />)
+
+      await settle()
+      expect(accessListsApi.selfCheckAccessList).not.toHaveBeenCalled()
       expect(screen.queryByRole('status')).not.toBeInTheDocument()
     })
   })

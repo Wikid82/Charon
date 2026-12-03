@@ -26,6 +26,8 @@ const (
 	ReasonNotLocalNetwork   = "not_local_network"
 	ReasonIPNotAllowed      = "ip_not_allowed"
 	ReasonIPBlocked         = "ip_blocked"
+	// ReasonLocalNetwork means a country allow-list admitted a local network address, which has no country.
+	ReasonLocalNetwork = "local_network"
 )
 
 // Decision is the outcome of Evaluate for one address.
@@ -49,7 +51,8 @@ type countryLookup interface {
 // Evaluate returns the decision the proxy makes for a request from ip under the access list acl, given the admin
 // whitelist entries. It mirrors the proxy configuration built for the list: the admin whitelist is checked first for
 // every list type, country lists are decided before local-network-only (which they ignore), and an unusable GeoIP
-// database leaves country lists unenforced, so they allow the address with reason ReasonGeoIPUnavailable.
+// database leaves country lists unenforced, so they allow the address with reason ReasonGeoIPUnavailable. Country
+// allow-lists admit local network addresses unless the list excludes them (ReasonLocalNetwork).
 //
 // An error means the stored list or admin whitelist holds an entry the proxy configuration cannot use.
 func (s *AccessListService) Evaluate(acl *models.AccessList, ip netip.Addr, adminRanges []string) (Decision, error) {
@@ -112,6 +115,12 @@ func (s *AccessListService) evaluateCountry(acl *models.AccessList, ip netip.Add
 	if !d.GeoIPAvailable {
 		// Fail open: with no usable database the proxy builds no country matcher for the list, so the address is allowed.
 		d.Allowed, d.Reason = true, ReasonGeoIPUnavailable
+		return d
+	}
+
+	// A local network address has no country. The proxy admits it unless the list excludes local network addresses.
+	if acl.Type == "geo_whitelist" && !acl.ExcludeLocalNetwork && localNetworkContains(ip) {
+		d.Allowed, d.Reason = true, ReasonLocalNetwork
 		return d
 	}
 
@@ -199,7 +208,8 @@ func countryInList(codes, country string) bool {
 	return false
 }
 
-// localNetworkContains reports whether addr is in one of the RFC1918 local networks.
+// localNetworkContains reports whether addr is in one of the local network ranges (private, loopback, link-local; see
+// network.LocalNetworkCIDRs).
 func localNetworkContains(addr netip.Addr) bool {
 	for _, cidr := range network.LocalNetworkCIDRs() {
 		if addrInEntry(cidr, addr) {

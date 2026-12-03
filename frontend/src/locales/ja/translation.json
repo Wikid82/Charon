@@ -660,7 +660,8 @@
       "unenforcedLists": "適用されていない国のリスト: {{count}} 件",
       "formNote": {
         "unavailable": "GeoIP データベースが利用可能になるまで、このリストは適用されません。",
-        "wouldRefuseYou": "現在お使いのアドレスに基づくと、このリストではアクセスがブロックされます。保存は引き続き可能です。"
+        "wouldRefuseYou": "現在お使いのアドレスに基づくと、このリストではアクセスがブロックされます。保存は引き続き可能です。",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "再読み込み",
@@ -773,6 +774,12 @@
       "saved": "管理アクセスを保存しました。",
       "saveFailed": "管理アクセスの選択を保存できませんでした。",
       "loadError": "管理アクセスを読み込めませんでした。"
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

@@ -93,9 +93,19 @@ func (s *AccessListService) Create(acl *models.AccessList) error {
 		return err
 	}
 
-	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	NormalizeAccessList(acl)
 	acl.UUID = uuid.New().String()
 	return s.db.Create(acl).Error
+}
+
+// NormalizeAccessList puts the stored form of acl's fields in place: canonical country codes, and no local network
+// exclusion on lists other than country allow-lists. Every save path and the management guards' proposed state go
+// through it, so they judge the same form that gets stored.
+func NormalizeAccessList(acl *models.AccessList) {
+	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	if acl.Type != "geo_whitelist" {
+		acl.ExcludeLocalNetwork = false
+	}
 }
 
 // GetByID retrieves an access list by ID
@@ -155,7 +165,9 @@ func applyAccessListUpdates(acl, updates *models.AccessList) {
 	acl.IPRules = updates.IPRules
 	acl.CountryCodes = updates.CountryCodes
 	acl.LocalNetworkOnly = updates.LocalNetworkOnly
+	acl.ExcludeLocalNetwork = updates.ExcludeLocalNetwork
 	acl.Enabled = updates.Enabled
+	NormalizeAccessList(acl)
 }
 
 // Update saves the editable fields of the list with the given ID after validation. See UpdateAsSnapshot.
@@ -175,7 +187,6 @@ func (s *AccessListService) UpdateAsSnapshot(id uint, updates *models.AccessList
 		if validateErr := NewAccessListService(tx).validateAccessList(acl); validateErr != nil {
 			return validateErr
 		}
-		acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
 		return tx.Save(acl).Error
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {

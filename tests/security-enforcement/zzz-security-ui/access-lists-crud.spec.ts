@@ -1258,4 +1258,102 @@ test.describe('Access Lists - CRUD Operations', () => {
       });
     });
   });
+
+  test.describe('Local network visitors on country allow-lists', () => {
+    const ADMIT_LOCAL_SWITCH_NAME = 'Allow local network visitors';
+
+    // The switch is a shared Switch (a native checkbox with no role="switch"), so it is located by checkbox role.
+    const getAdmitLocalSwitch = (page: Page) => page.getByRole('checkbox', { name: ADMIT_LOCAL_SWITCH_NAME });
+
+    test('shows the local network switch only for country allow-lists, on by default', async ({ page }) => {
+      await test.step('Default whitelist type does not show the switch', async () => {
+        await getCreateButton(page).click();
+        await waitForModal(page, /create|access.*list/i);
+
+        await expect(page.locator('#type')).toHaveValue('whitelist');
+        await expect(getAdmitLocalSwitch(page)).toBeHidden();
+      });
+
+      await test.step('Geo Whitelist shows the switch, checked', async () => {
+        await page.locator('#type').selectOption('geo_whitelist');
+
+        await expect(getAdmitLocalSwitch(page)).toBeVisible();
+        await expect(getAdmitLocalSwitch(page)).toBeChecked();
+      });
+
+      await test.step('Close form', async () => {
+        await getCancelButton(page).click();
+      });
+    });
+
+    test('sends exclude_local_network true when the switch is turned off on create', async ({ page }) => {
+      const createBodies: Array<Record<string, unknown>> = [];
+      await page.route('**/api/v1/access-lists', async (route) => {
+        if (route.request().method() === 'POST') {
+          createBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+        }
+        await route.continue();
+      });
+
+      await test.step('Open create form, choose Geo Whitelist and one country', async () => {
+        await getCreateButton(page).click();
+        await waitForModal(page, /create|access.*list/i);
+
+        await page.locator('#name').fill(`Local Switch ACL ${generateUniqueId()}`);
+        await page.locator('#type').selectOption('geo_whitelist');
+        await page.getByLabel('Select Countries').selectOption('US');
+      });
+
+      await test.step('Turn the local network switch off and save', async () => {
+        await clickSwitch(getAdmitLocalSwitch(page));
+        await expect(getAdmitLocalSwitch(page)).not.toBeChecked();
+
+        await getSaveButton(page).click();
+        await waitForLoadingComplete(page);
+      });
+
+      await test.step('The create request carries exclude_local_network true', async () => {
+        await expect.poll(() => createBodies.length).toBe(1);
+        expect(createBodies[0]).toMatchObject({ type: 'geo_whitelist', exclude_local_network: true });
+      });
+    });
+
+    test('shows a stored exclusion as off and resends true on save', async ({ page }) => {
+      const name = `Stored Exclusion ACL ${generateUniqueId()}`;
+      const seeded = await page.request.post('/api/v1/access-lists', {
+        data: { name, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: true },
+      });
+      expect(seeded.ok()).toBe(true);
+
+      const updateBodies: Array<Record<string, unknown>> = [];
+      await page.route(/\/api\/v1\/access-lists\/[^/]+$/, async (route) => {
+        if (route.request().method() === 'PUT') {
+          updateBodies.push(route.request().postDataJSON() as Record<string, unknown>);
+        }
+        await route.continue();
+      });
+
+      await test.step('Open the seeded list in the edit form', async () => {
+        await page.reload();
+        await waitForLoadingComplete(page);
+
+        const row = page.locator('tbody tr').filter({ hasText: name });
+        await expect(row).toBeVisible();
+        await row.getByRole('button', { name: /edit/i }).click();
+        await waitForModal(page, /edit|access.*list/i);
+      });
+
+      await test.step('The switch shows off', async () => {
+        await expect(getAdmitLocalSwitch(page)).not.toBeChecked();
+      });
+
+      await test.step('Saving without changes resends exclude_local_network true', async () => {
+        await getSaveButton(page).click();
+        await waitForLoadingComplete(page);
+
+        await expect.poll(() => updateBodies.length).toBe(1);
+        expect(updateBodies[0]).toMatchObject({ exclude_local_network: true });
+      });
+    });
+  });
 });

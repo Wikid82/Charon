@@ -74,11 +74,12 @@ const clientAddr = "203.0.113.9:44321"
 
 // selfCheckDraft mirrors the request fields the self-check accepts.
 type selfCheckDraft struct {
-	Type             string `json:"type"`
-	CountryCodes     string `json:"country_codes"`
-	IPRules          string `json:"ip_rules"`
-	LocalNetworkOnly bool   `json:"local_network_only"`
-	Enabled          bool   `json:"enabled"`
+	Type                string `json:"type"`
+	CountryCodes        string `json:"country_codes"`
+	IPRules             string `json:"ip_rules"`
+	LocalNetworkOnly    bool   `json:"local_network_only"`
+	ExcludeLocalNetwork bool   `json:"exclude_local_network"`
+	Enabled             bool   `json:"enabled"`
 }
 
 // useCountryDatabase loads a country database that resolves every address to code and wires it into the handler.
@@ -259,4 +260,37 @@ func TestAccessListSelfCheck_NothingPersisted(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, status)
 	assert.Equal(t, int64(0), f.accessListCount())
+}
+
+func TestAccessListSelfCheck_LocalNetworkAdmittedAsLocal(t *testing.T) {
+	f := newSelfCheckFixture(t, string(models.RoleAdmin))
+	f.useCountryDatabase("US")
+
+	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}, "192.168.1.20:44321")
+
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, true, body["allowed"])
+	assert.Equal(t, services.ReasonLocalNetwork, body["reason"])
+}
+
+func TestAccessListSelfCheck_LocalNetworkExcludedIsRefused(t *testing.T) {
+	f := newSelfCheckFixture(t, string(models.RoleAdmin))
+	f.useCountryDatabase("US")
+
+	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true}, "192.168.1.20:44321")
+
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, false, body["allowed"])
+	assert.Equal(t, services.ReasonCountryNotAllowed, body["reason"])
+}
+
+func TestAccessListSelfCheck_ExclusionIgnoredForNonCountryType(t *testing.T) {
+	f := newSelfCheckFixture(t, string(models.RoleAdmin))
+	f.useCountryDatabase("US")
+
+	status, body := f.post(selfCheckDraft{Type: "geo_blacklist", CountryCodes: "RU", ExcludeLocalNetwork: true, Enabled: true}, "192.168.1.20:44321")
+
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, true, body["allowed"])
+	assert.NotEqual(t, services.ReasonLocalNetwork, body["reason"])
 }

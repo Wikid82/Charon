@@ -300,6 +300,8 @@ func (h *AccessListHandler) SelfCheck(c *gin.Context) {
 		respondAccessListSaveError(c, err)
 		return
 	}
+	// Judge the same stored form the save path would write.
+	services.NormalizeAccessList(&draft)
 
 	ip, err := netip.ParseAddr(util.CanonicalizeIPForSecurity(c.ClientIP()))
 	if err != nil {
@@ -339,6 +341,8 @@ func accessListDecisionText(reason string) string {
 		return "Blocked by geo blacklist: country is in the blocked countries"
 	case services.ReasonNoCountry:
 		return "No country found for IP"
+	case services.ReasonLocalNetwork:
+		return "Local network address - allowed by the country allow-list"
 	case services.ReasonNotLocalNetwork:
 		return "Not a private network IP (RFC1918)"
 	case services.ReasonIPNotAllowed:

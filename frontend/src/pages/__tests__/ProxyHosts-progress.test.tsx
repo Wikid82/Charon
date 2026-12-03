@@ -81,8 +81,8 @@ describe('ProxyHosts progress apply', () => {
     const host1 = baseHost({ uuid: 'h1', name: 'H1' })
     const host2 = baseHost({ uuid: 'h2', name: 'H2' })
     const acls = [
-      { id: 1, uuid: 'acl-1', name: 'ACL1', description: 'Test ACL1', enabled: true, type: 'whitelist' as const, ip_rules: '[]', country_codes: '', local_network_only: false, created_at: '2025-01-01', updated_at: '2025-01-01' },
-      { id: 2, uuid: 'acl-2', name: 'ACL2', description: 'Test ACL2', enabled: true, type: 'blacklist' as const, ip_rules: '[]', country_codes: '', local_network_only: false, created_at: '2025-01-01', updated_at: '2025-01-01' },
+      { id: 1, uuid: 'acl-1', name: 'ACL1', description: 'Test ACL1', enabled: true, type: 'whitelist' as const, ip_rules: '[]', country_codes: '', local_network_only: false, exclude_local_network: false, created_at: '2025-01-01', updated_at: '2025-01-01' },
+      { id: 2, uuid: 'acl-2', name: 'ACL2', description: 'Test ACL2', enabled: true, type: 'blacklist' as const, ip_rules: '[]', country_codes: '', local_network_only: false, exclude_local_network: false, created_at: '2025-01-01', updated_at: '2025-01-01' },
     ]
 
     vi.mocked(proxyHostsApi.getProxyHosts).mockResolvedValue([host1, host2])

@@ -660,7 +660,8 @@
       "unenforcedLists": "적용되지 않은 국가 목록 {{count}}개",
       "formNote": {
         "unavailable": "GeoIP 데이터베이스를 사용할 수 있게 될 때까지 이 목록은 적용되지 않습니다.",
-        "wouldRefuseYou": "현재 사용 중인 주소를 기준으로 이 목록은 접속을 차단합니다. 저장은 계속 가능합니다."
+        "wouldRefuseYou": "현재 사용 중인 주소를 기준으로 이 목록은 접속을 차단합니다. 저장은 계속 가능합니다.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "다시 로드",
@@ -773,6 +774,12 @@
       "saved": "관리 접근을 저장했습니다.",
       "saveFailed": "관리 접근 선택을 저장할 수 없습니다.",
       "loadError": "관리 접근을 불러올 수 없습니다."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {
