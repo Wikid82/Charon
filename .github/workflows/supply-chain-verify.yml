@@ -713,7 +713,7 @@ jobs:
       - name: Install Cosign
         uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
         with:
-          cosign-release: 'v3.1.4'
+          cosign-release: 'v3.1.6'
 
       - name: Determine Image Tag
         id: tag
@@ -820,7 +820,7 @@ jobs:
       - name: Install Cosign
         uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
         with:
-          cosign-release: 'v3.1.4'
+          cosign-release: 'v3.1.6'
 
       - name: Download Release Assets
         env:

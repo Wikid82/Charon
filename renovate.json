@@ -287,6 +287,25 @@
     },
     {
       "customType": "regex",
+      "description": "Track the pinned Cosign release (sigstore/cosign) in the sign script's COSIGN_VERSION default, the SKILL.md install snippet, the cosign-installer cosign-release input in the release workflows, and the local key management guide. One grouped PR updates all of them.",
+      "managerFilePatterns": [
+        "/^\\.claude/skills/security-sign-cosign-scripts/run\\.sh$/",
+        "/^\\.claude/skills/security-sign-cosign\\.SKILL\\.md$/",
+        "/^\\.github/workflows/(?:docker-build|nightly-build|supply-chain-verify)\\.yml$/",
+        "/^docs/guides/local-key-management\\.md$/"
+      ],
+      "matchStrings": [
+        "set_default_env \\\"COSIGN_VERSION\\\" \\\"(?<currentValue>v[^\\\"]+)\\\"",
+        "COSIGN_VERSION=(?<currentValue>v[^\\s\"']+)",
+        "cosign-release: ['\"]?(?<currentValue>v[^'\"\\s]+)['\"]?"
+      ],
+      "depNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
       "description": "Track NODE_VERSION in Actions workflows",
       "managerFilePatterns": [
         "/^\\.github/workflows/.*\\.yml$/"
@@ -2327,6 +2346,18 @@
         "js-yaml"
       ],
       "enabled": false
+    },
+    {
+      "description": "Group every Cosign pin into one PR. Cosign is CI and docs tooling (not shipped in the container), so the bump stays chore: even for the docs file, which the path-based chore rule above does not cover.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "sigstore/cosign"
+      ],
+      "groupName": "cosign",
+      "semanticCommitType": "chore",
+      "semanticCommitScope": null
     },
     {
       "description": "Disable @types/eslint-plugin-jsx-a11y updates — exact-pinned to 6.10.0 in package.json; 6.10.1+ regressed to a real eslint@^9 dependency, reintroducing GHSA-mh99-v99m-4gvg (brace-expansion DoS). Re-enable once upstream ships a fixed release.",

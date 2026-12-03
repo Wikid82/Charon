@@ -1371,6 +1371,8 @@ jobs:
       - name: Install Cosign
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
         uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
 
       # Sign GHCR image with keyless signing (Sigstore/Fulcio)
       # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)

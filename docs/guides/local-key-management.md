@@ -23,7 +23,7 @@ This guide provides comprehensive procedures for managing Cosign signing keys in
 
 ### Prerequisites
 
-- Cosign 2.4.0 or higher installed
+- Cosign v3.1.6 installed (Cosign v3 or newer; `sign-blob` writes a single `.sigstore.json` bundle)
 - Strong password (20+ characters, mixed case, numbers, special characters)
 - Secure environment (trusted machine, no malware)
 
@@ -163,12 +163,12 @@ unset COSIGN_PASSWORD
 # Sign a binary
 cosign sign-blob --yes \
   --key ~/.cosign/cosign-prod.key \
-  --output-signature ./dist/charon-linux-amd64.sig \
+  --bundle ./dist/charon-linux-amd64.sigstore.json \
   ./dist/charon-linux-amd64
 
 # Verify signature
 cosign verify-blob ./dist/charon-linux-amd64 \
-  --signature ./dist/charon-linux-amd64.sig \
+  --bundle ./dist/charon-linux-amd64.sigstore.json \
   --key ~/.cosign/cosign-prod.pub
 ```
 
@@ -177,11 +177,11 @@ cosign verify-blob ./dist/charon-linux-amd64 \
 ```bash
 # Sign all artifacts in a directory
 for artifact in ./dist/charon-*; do
-  if [[ -f "$artifact" && ! "$artifact" == *.sig ]]; then
+  if [[ -f "$artifact" && ! "$artifact" == *.sigstore.json ]]; then
     echo "Signing: $(basename $artifact)"
     cosign sign-blob --yes \
       --key ~/.cosign/cosign-prod.key \
-      --output-signature "${artifact}.sig" \
+      --bundle "${artifact}.sigstore.json" \
       "$artifact"
   fi
 done
@@ -214,16 +214,16 @@ done
    # Sign test artifact
    cosign sign-blob --yes \
      --key cosign-prod-v2.key \
-     --output-signature test.sig \
+     --bundle test.sigstore.json \
      test-file
 
    # Verify
    cosign verify-blob test-file \
-     --signature test.sig \
+     --bundle test.sigstore.json \
      --key cosign-prod-v2.pub
 
    # Cleanup test files
-   rm test-file test.sig
+   rm test-file test.sigstore.json
    ```
 
 3. **Update documentation**:
@@ -290,12 +290,12 @@ chmod 644 cosign*.pub
 # Verify keys work
 cosign sign-blob --yes \
   --key cosign-dev.key \
-  --output-signature test.sig \
+  --bundle test.sigstore.json \
   <(echo "test")
 
 # Cleanup
 rm cosign-keys-backup.tar.gz
-shred -u test.sig
+shred -u test.sigstore.json
 ```
 
 ### Disaster Recovery
@@ -320,9 +320,12 @@ For environments without internet access:
 1. **On internet-connected machine**:
 
    ```bash
-   # Download Cosign binary
-   curl -O -L https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
-   sha256sum cosign-linux-amd64
+   # Download the pinned Cosign v3 release and verify it against the release checksums
+   COSIGN_VERSION=v3.1.6
+   BASE="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
+   curl -sSfLO "${BASE}/cosign-linux-amd64"
+   curl -sSfLO "${BASE}/cosign_checksums.txt"
+   grep " cosign-linux-amd64\$" cosign_checksums.txt | sha256sum -c -
 
    # Transfer to air-gapped machine via USB
    ```
@@ -340,13 +343,19 @@ For environments without internet access:
 ### Signing Without Rekor
 
 ```bash
-# Sign without transparency log
-COSIGN_EXPERIMENTAL=0 \
-COSIGN_PRIVATE_KEY="$(cat ~/.cosign/cosign-airgap.key)" \
-COSIGN_PASSWORD="your-password" \
-cosign sign --yes --key ~/.cosign/cosign-airgap.key charon:local
+# Offline signing config: no Rekor transparency log and no TSA service.
+# Without it, Cosign v3 fetches its signing config from the public Sigstore TUF repository.
+cat > signing-config-offline.json <<'EOF'
+{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json","caUrls":[],"oidcUrls":[],"rekorTlogUrls":[],"tsaUrls":[]}
+EOF
 
-# Note: This disables Rekor transparency log
+# Sign without transparency log
+COSIGN_PASSWORD="your-password" \
+cosign sign --yes --key ~/.cosign/cosign-airgap.key \
+  --signing-config signing-config-offline.json \
+  charon:local
+
+# Note: This config omits the Rekor transparency log
 # Suitable only for internal use or air-gapped environments
 ```
 
