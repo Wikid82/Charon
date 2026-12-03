@@ -43,20 +43,18 @@ var defaultFlags = []string{
 	"feature.notifications.service.gotify.enabled",
 	"feature.notifications.service.webhook.enabled",
 	"feature.notifications.service.telegram.enabled",
-	"feature.notifications.security_provider_events.enabled", // Blocker 3: Add security_provider_events gate
 }
 
 var defaultFlagValues = map[string]bool{
-	"feature.cerberus.enabled":                               false, // Cerberus OFF by default (per diagnostic fix)
-	"feature.uptime.enabled":                                 true,  // Uptime enabled by default
-	"feature.crowdsec.console_enrollment":                    false,
-	"feature.notifications.engine.notify_v1.enabled":         false,
-	"feature.notifications.service.discord.enabled":          false,
-	"feature.notifications.service.email.enabled":            false,
-	"feature.notifications.service.gotify.enabled":           false,
-	"feature.notifications.service.webhook.enabled":          false,
-	"feature.notifications.service.telegram.enabled":         false,
-	"feature.notifications.security_provider_events.enabled": false, // Blocker 3: Default disabled for this stage
+	"feature.cerberus.enabled":                       false, // Cerberus OFF by default (per diagnostic fix)
+	"feature.uptime.enabled":                         true,  // Uptime enabled by default
+	"feature.crowdsec.console_enrollment":            false,
+	"feature.notifications.engine.notify_v1.enabled": false,
+	"feature.notifications.service.discord.enabled":  false,
+	"feature.notifications.service.email.enabled":    false,
+	"feature.notifications.service.gotify.enabled":   false,
+	"feature.notifications.service.webhook.enabled":  false,
+	"feature.notifications.service.telegram.enabled": false,
 }
 
 // GetFlags returns a map of feature flag -> bool. DB setting takes precedence

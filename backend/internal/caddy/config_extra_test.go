@@ -70,7 +70,7 @@ func TestGenerateConfig_AdvancedArrayHandler(t *testing.T) {
 	require.NotNil(t, server)
 	route := server.Routes[0] // Main route is at index 0 (no emergency route for a non-Charon upstream)
 	// First handler should be our headers handler
-	first := route.Handle[0]
+	first := functionalHandlers(route.Handle)[0]
 	require.Equal(t, "headers", first["handler"])
 }
 
@@ -98,7 +98,7 @@ func TestGenerateConfig_AdvancedObjectHandler(t *testing.T) {
 	require.NoError(t, err)
 	route := cfg.Apps.HTTP.Servers["charon_server"].Routes[0]
 	// First handler should be headers
-	first := route.Handle[0]
+	first := functionalHandlers(route.Handle)[0]
 	require.Equal(t, "headers", first["handler"])
 }
 
@@ -115,7 +115,7 @@ func TestGenerateConfig_AdvancedHeadersStringToArray(t *testing.T) {
 	require.NoError(t, err)
 	route := cfg.Apps.HTTP.Servers["charon_server"].Routes[0]
 	// Debug prints removed
-	first := route.Handle[0]
+	first := functionalHandlers(route.Handle)[0]
 	require.Equal(t, "headers", first["handler"])
 
 	// request.set.Upgrade should be an array
@@ -176,7 +176,7 @@ func TestGenerateConfig_ACLWhitelistIncluded(t *testing.T) {
 	require.NoError(t, err)
 	route := cfg.Apps.HTTP.Servers["charon_server"].Routes[0]
 	// Accept either a subroute (ACL) or reverse_proxy as first handler
-	first := route.Handle[0]
+	first := functionalHandlers(route.Handle)[0]
 	if first["handler"] != "subroute" {
 		require.Equal(t, "reverse_proxy", first["handler"])
 	}
@@ -236,7 +236,7 @@ func TestGenerateConfig_SecurityPipeline_Order(t *testing.T) {
 
 	// Extract handler names
 	names := []string{}
-	for _, h := range route.Handle {
+	for _, h := range functionalHandlers(route.Handle) {
 		if hn, ok := h["handler"].(string); ok {
 			names = append(names, hn)
 		}

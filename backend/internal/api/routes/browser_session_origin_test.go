@@ -194,7 +194,7 @@ func TestRegister_AuthSessionRoutesCheckCookieOriginButPublicRoutesDoNot(t *test
 	bearer := f.sendBearer(http.MethodPost, "/api/v1/auth/refresh", crossSite)
 	assert.NotContains(t, bearer.Body.String(), "cross_origin_refused")
 
-	for _, path := range []string{"/api/v1/auth/login", "/api/v1/setup", "/api/v1/invite/accept", "/api/v1/emergency/token/generate", "/api/v1/security/events"} {
+	for _, path := range []string{"/api/v1/auth/login", "/api/v1/setup", "/api/v1/invite/accept", "/api/v1/emergency/token/generate"} {
 		t.Run(path+" is not origin-checked", func(t *testing.T) {
 			w := f.send(http.MethodPost, path, false, crossSite)
 			assert.NotContains(t, w.Body.String(), "cross_origin_refused")

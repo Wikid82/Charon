@@ -243,7 +243,6 @@ func TestRegister_StateChangingRoutesDenyByDefaultWithExplicitAllowlist(t *testi
 		http.MethodPost + " /api/v1/auth/login":               true,
 		http.MethodPost + " /api/v1/setup":                    true,
 		http.MethodPost + " /api/v1/invite/accept":            true,
-		http.MethodPost + " /api/v1/security/events":          true,
 		http.MethodPost + " /api/v1/emergency/security-reset": true,
 	}
 
@@ -1716,7 +1715,6 @@ var publicMutationAllowlistEnforcement = map[string]string{
 	"POST /api/v1/auth/login":                  "unauthenticated credential exchange",
 	"POST /api/v1/setup":                       "first-admin bootstrap on an empty DB; closes itself after first use",
 	"POST /api/v1/invite/accept":               "invited user completes their own account before they have a session",
-	"POST /api/v1/security/events":             "internal security-event intake (Cerberus); not a user-facing route",
 	"POST /api/v1/emergency/security-reset":    "emergency recovery, guarded by ManagementCIDR + X-Emergency-Token, not by role",
 	"POST /api/v1/emergency/token/generate":    "emergency-token lifecycle, guarded by ManagementCIDR + X-Emergency-Token, not by role",
 	"DELETE /api/v1/emergency/token":           "emergency-token lifecycle, guarded by ManagementCIDR + X-Emergency-Token, not by role",

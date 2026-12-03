@@ -19,8 +19,8 @@ import (
 // for a Gotify destination body: every administrator request gets 410 with the fixed error body,
 // and no provider row is written. Gotify destinations are managed on the provider page.
 func TestSecurityNotificationsPUT_GotifyURLBodyAnswersGone(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-	handler := NewSecurityNotificationHandler(services.NewEnhancedSecurityNotificationService(db))
+	db := setupSecurityNotificationTestDB(t)
+	handler := NewSecurityNotificationHandler(services.NewNotificationService(db, nil))
 
 	body := []byte(`{"gotify_url":"https://gotify.example.com","gotify_token":"token-value"}`)
 

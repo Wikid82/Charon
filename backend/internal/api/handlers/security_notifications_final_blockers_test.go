@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -14,123 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFinalBlocker1_DestinationAmbiguous_ZeroManagedProviders tests that destination_ambiguous=true when no managed providers exist.
-func TestFinalBlocker1_DestinationAmbiguous_ZeroManagedProviders(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Create a non-managed provider
-	provider := &models.NotificationProvider{
-		Name:                    "Regular Provider",
-		Type:                    "webhook",
-		Enabled:                 true,
-		ManagedLegacySecurity:   false,
-		NotifySecurityWAFBlocks: true,
-	}
-	require.NoError(t, db.Create(provider).Error)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-	handler := NewSecurityNotificationHandler(service)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/v1/notifications/settings/security", http.NoBody)
-
-	handler.GetSettings(c)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var response models.NotificationConfig
-	err := json.Unmarshal(w.Body.Bytes(), &response)
-	require.NoError(t, err)
-
-	// Zero managed providers should result in ambiguous=true
-	assert.True(t, response.DestinationAmbiguous, "destination_ambiguous should be true when zero managed providers exist")
-	assert.Empty(t, response.WebhookURL, "No destination should be reported")
-}
-
-// TestFinalBlocker1_DestinationAmbiguous_OneManagedProvider tests that destination_ambiguous=false when exactly one managed provider exists.
-func TestFinalBlocker1_DestinationAmbiguous_OneManagedProvider(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Create one managed provider
-	provider := &models.NotificationProvider{
-		Name:                    "Managed Provider",
-		Type:                    "webhook",
-		URL:                     "https://example.com/webhook",
-		Enabled:                 true,
-		ManagedLegacySecurity:   true,
-		NotifySecurityWAFBlocks: true,
-	}
-	require.NoError(t, db.Create(provider).Error)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-	handler := NewSecurityNotificationHandler(service)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/v1/notifications/settings/security", http.NoBody)
-
-	handler.GetSettings(c)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var response models.NotificationConfig
-	err := json.Unmarshal(w.Body.Bytes(), &response)
-	require.NoError(t, err)
-
-	// Exactly one managed provider should result in ambiguous=false
-	assert.False(t, response.DestinationAmbiguous, "destination_ambiguous should be false when exactly one managed provider exists")
-	assert.Equal(t, "https://example.com/webhook", response.WebhookURL, "Destination should be reported")
-}
-
-// TestFinalBlocker1_DestinationAmbiguous_MultipleManagedProviders tests that destination_ambiguous=true when multiple managed providers exist.
-func TestFinalBlocker1_DestinationAmbiguous_MultipleManagedProviders(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Create two managed providers
-	provider1 := &models.NotificationProvider{
-		Name:                    "Managed Provider 1",
-		Type:                    "webhook",
-		URL:                     "https://example.com/webhook1",
-		Enabled:                 true,
-		ManagedLegacySecurity:   true,
-		NotifySecurityWAFBlocks: true,
-	}
-	provider2 := &models.NotificationProvider{
-		Name:                    "Managed Provider 2",
-		Type:                    "discord",
-		URL:                     "https://discord.com/webhook",
-		Enabled:                 true,
-		ManagedLegacySecurity:   true,
-		NotifySecurityACLDenies: true,
-	}
-	require.NoError(t, db.Create(provider1).Error)
-	require.NoError(t, db.Create(provider2).Error)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-	handler := NewSecurityNotificationHandler(service)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/v1/notifications/settings/security", http.NoBody)
-
-	handler.GetSettings(c)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var response models.NotificationConfig
-	err := json.Unmarshal(w.Body.Bytes(), &response)
-	require.NoError(t, err)
-
-	// Multiple managed providers should result in ambiguous=true
-	assert.True(t, response.DestinationAmbiguous, "destination_ambiguous should be true when multiple managed providers exist")
-	assert.Empty(t, response.WebhookURL, "No single destination should be reported")
-	assert.Empty(t, response.DiscordWebhookURL, "No single destination should be reported")
-}
-
 // TestFinalBlocker2_TokenNotExposed tests that provider tokens are not exposed in API responses.
 func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create a gotify provider with token
 	provider := &models.NotificationProvider{
@@ -167,7 +52,7 @@ func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
 
 // TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly tests that only supported types are processed.
 func TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create providers of various types
 	supportedTypes := []string{"webhook", "discord", "slack", "gotify"}
@@ -195,7 +80,7 @@ func TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly(t *t
 		require.NoError(t, db.Create(provider).Error)
 	}
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -217,7 +102,7 @@ func TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly(t *t
 
 // TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored tests that unsupported types are completely filtered out.
 func TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create ONLY unsupported providers
 	unsupportedTypes := []string{"sms", "generic"}
@@ -233,7 +118,7 @@ func TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored(t *testing
 		require.NoError(t, db.Create(provider).Error)
 	}
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -257,7 +142,7 @@ func TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored(t *testing
 // TestBlocker2_GETReturnsSecurityFields tests GET returns security_* fields per spec.
 // Blocker 2: Compatibility endpoint contract must use explicit security_* payload fields per spec.
 func TestBlocker2_GETReturnsSecurityFields(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	provider := &models.NotificationProvider{
 		Name:                        "Test Provider",
@@ -269,7 +154,7 @@ func TestBlocker2_GETReturnsSecurityFields(t *testing.T) {
 	}
 	require.NoError(t, db.Create(provider).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -293,117 +178,4 @@ func TestBlocker2_GETReturnsSecurityFields(t *testing.T) {
 	// Verify notify_* fields are NOT present (spec drift check)
 	_, hasNotifyWAF := rawResponse["notify_waf_blocks"]
 	assert.False(t, hasNotifyWAF, "API should NOT expose notify_waf_blocks (use security_waf_enabled)")
-}
-
-// TestBlocker2_GotifyTokenNeverExposed_Legacy tests that gotify token is never exposed in GET responses.
-func TestBlocker2_GotifyTokenNeverExposed_Legacy(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Create gotify provider with token
-	provider := &models.NotificationProvider{
-		Name:                    "Gotify Provider",
-		Type:                    "gotify",
-		URL:                     "https://gotify.example.com",
-		LegacyToken:             "secret_gotify_token_xyz",
-		Enabled:                 true,
-		ManagedLegacySecurity:   true,
-		NotifySecurityWAFBlocks: true,
-	}
-	require.NoError(t, db.Create(provider).Error)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-	handler := NewSecurityNotificationHandler(service)
-
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/v1/notifications/settings/security", http.NoBody)
-
-	handler.GetSettings(c)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var response models.NotificationConfig
-	err := json.Unmarshal(w.Body.Bytes(), &response)
-	require.NoError(t, err)
-
-	// Blocker 2: Gotify token must NEVER be exposed in GET responses
-	assert.Equal(t, "https://gotify.example.com", response.GotifyURL, "Gotify URL should be returned")
-}
-
-// TestBlocker1_FeatureFlagDefaultProduction tests that prod environment defaults to false.
-func TestBlocker1_FeatureFlagDefaultProduction(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Clear the auto-created feature flag
-	db.Where("key = ?", "feature.notifications.security_provider_events.enabled").Delete(&models.Setting{})
-
-	// Set CHARON_ENV=production
-	require.NoError(t, os.Setenv("CHARON_ENV", "production"))
-	defer func() { _ = os.Unsetenv("CHARON_ENV") }()
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-
-	// Trigger flag initialization
-	_, err := service.GetSettings()
-	require.NoError(t, err)
-
-	// Verify flag was created with false default
-	var setting models.Setting
-	err = db.Where("key = ?", "feature.notifications.security_provider_events.enabled").First(&setting).Error
-	require.NoError(t, err)
-
-	assert.Equal(t, "false", setting.Value, "Production must default to false")
-}
-
-// TestBlocker1_FeatureFlagDefaultProductionUnsetEnv tests prod default when no env vars set.
-func TestBlocker1_FeatureFlagDefaultProductionUnsetEnv(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Clear the auto-created feature flag
-	db.Where("key = ?", "feature.notifications.security_provider_events.enabled").Delete(&models.Setting{})
-
-	// Clear both CHARON_ENV and GIN_MODE to simulate production without explicit env vars
-	_ = os.Unsetenv("CHARON_ENV")
-	_ = os.Unsetenv("GIN_MODE")
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-
-	// Trigger flag initialization
-	_, err := service.GetSettings()
-	require.NoError(t, err)
-
-	// Blocker 1 Fix: When no env vars set, must default to false (production)
-	var setting models.Setting
-	err = db.Where("key = ?", "feature.notifications.security_provider_events.enabled").First(&setting).Error
-	require.NoError(t, err)
-
-	assert.Equal(t, "false", setting.Value, "Unset env vars must default to false (production)")
-}
-
-// TestBlocker1_FeatureFlagDefaultDev tests that dev/test environment defaults to true.
-func TestBlocker1_FeatureFlagDefaultDev(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Clear the auto-created feature flag
-	db.Where("key = ?", "feature.notifications.security_provider_events.enabled").Delete(&models.Setting{})
-
-	// Set GIN_MODE=test to simulate test environment
-	require.NoError(t, os.Setenv("GIN_MODE", "test"))
-	defer func() { _ = os.Unsetenv("GIN_MODE") }()
-
-	// Ensure CHARON_ENV is not set to production
-	_ = os.Unsetenv("CHARON_ENV")
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-
-	// Trigger flag initialization
-	_, err := service.GetSettings()
-	require.NoError(t, err)
-
-	// Verify flag was created with true default (test mode)
-	var setting models.Setting
-	err = db.Where("key = ?", "feature.notifications.security_provider_events.enabled").First(&setting).Error
-	require.NoError(t, err)
-
-	assert.Equal(t, "true", setting.Value, "Dev/test must default to true")
 }

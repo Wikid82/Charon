@@ -150,10 +150,9 @@ see the revised §3.1 for the function-level split.**
 
 Both operate on `models.SecurityEvent` / `models.NotificationConfig` (GORM), and encode
 Charon-specific security taxonomy (WAF blocks, ACL denies, rate-limit hits, CrowdSec decisions —
-i.e. Charon's own proxy/WAF feature surface). `enhanced_security_notification_service.go` additionally
-implements a legacy-config migration path (`MigrateFromLegacyConfig`, `computeConfigChecksum`)
-that is pure Charon schema-evolution logic. Neither belongs in a generic notifications module —
-they are consumers of it, not part of it.
+i.e. Charon's own proxy/WAF feature surface). The security event notification code is in
+`security_event_notifier.go` and `notification_security_summary.go`. Neither belongs in a generic
+notifications module — they are consumers of it, not part of it.
 
 ### 2.5 `backend/internal/models/notification*.go`
 

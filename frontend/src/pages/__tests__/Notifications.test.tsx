@@ -64,6 +64,7 @@ const baseProvider: NotificationProvider = {
   notify_security_waf_blocks: false,
   notify_security_acl_denies: false,
   notify_security_rate_limit_hits: false,
+  notify_security_crowdsec_decisions: false,
   created_at: '2024-01-01T00:00:00Z',
 }
 
@@ -344,6 +345,34 @@ describe('Notifications', () => {
     expect(screen.getByTestId('notify-security-waf-blocks')).toBeInTheDocument()
     expect(screen.getByTestId('notify-security-acl-denies')).toBeInTheDocument()
     expect(screen.getByTestId('notify-security-rate-limit-hits')).toBeInTheDocument()
+  })
+
+  it('offers a CrowdSec decisions box that is off by default', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderWithQueryClient(<Notifications />)
+    await user.click(await screen.findByTestId('add-provider-btn'))
+
+    const crowdsecBox = screen.getByRole('checkbox', { name: 'notificationProviders.crowdsecDecisions' })
+    expect(crowdsecBox).toBe(screen.getByTestId('notify-security-crowdsec-decisions'))
+    expect(crowdsecBox).not.toBeChecked()
+  })
+
+  it('sends the CrowdSec flag when the box is ticked on create', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderWithQueryClient(<Notifications />)
+    await user.click(await screen.findByTestId('add-provider-btn'))
+
+    await user.type(screen.getByTestId('provider-name'), 'CrowdSec Alerts')
+    await user.type(screen.getByTestId('provider-url'), 'https://discord.com/api/webhooks/123/abc')
+    await user.click(screen.getByTestId('notify-security-crowdsec-decisions'))
+    await user.click(screen.getByTestId('provider-save-btn'))
+
+    await waitFor(() => {
+      expect(notificationsApi.createProvider).toHaveBeenCalled()
+    })
+    expect(vi.mocked(notificationsApi.createProvider).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ notify_security_crowdsec_decisions: true }),
+    )
   })
 
   it('keeps add-provider guidance aligned with Discord webhook UX', async () => {

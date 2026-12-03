@@ -1,74 +1,93 @@
-# QA Report: Keep Notification Providers Enabled Across Restarts and Finish Sends After the Request
+# QA Report: Send Security Event Notifications to Every Provider Type
 
-- Branch: `fix/notification-delivery` (7 commits on `380466aaa`, head `b3dbe48ea`)
+- Branch: `fix/security-event-notifications` (10 commits on `a572a35c4`, head `782988aa4`)
 - Date: 2026-12-03
-- Scope: one shared list of supported provider types, start-up and post-restore reconciliation that keeps supported
-  providers' `enabled` setting (and repairs rows the earlier start-up disable switched off), sends detached from the
-  request context but stopped at shutdown, Web Push not counting a cancelled send as a failure plus a 3-minute fan-out
-  limit, `cert_expiry` events dispatched to providers with certificate events, removal of the dead security
-  notification settings write path (backend and frontend), docs
-- Closes: #2103, #2104, #2101
-- Verdict: **PASS**. Every gate is green. QA made no code changes.
+- Scope: security event notifications through the shared provider delivery path (every provider type), the
+  `charon_stage` access log field that records which part of a proxy host route answered a request, blocked-request
+  classification by that field (notifications, Security dashboard, counters), per-kind grouping, the security
+  notification settings summary, the CrowdSec box on the provider form, removal of the legacy security notification
+  code, docs
+- Closes: #2132
+- Verdict: **PASS** after one QA fix. QA changed the return type of one internal helper to clear a gosec finding
+  (QA-1) and added three unit test cases; every gate is green.
 
 ## Commits reviewed
 
 | Commit | Subject |
 | --- | --- |
-| `6f40c3df8` | `refactor: share one list of notification provider types` |
-| `2473ac766` | `fix: keep notification providers enabled across restarts` |
-| `90f56c114` | `fix: finish notification sends after the request that started them` |
-| `be1922159` | `fix: send certificate expiry notifications to providers with certificate events` |
-| `28e9e94fe` | `refactor: remove the unused security notification settings write path` |
-| `a08bc154b` | `refactor: remove unused security notification settings hooks` |
-| `b3dbe48ea` | `docs: describe notification delivery across restarts and page actions` |
-
-No subject carries a `(security)` scope, a `!` marker or a `BREAKING CHANGE` footer.
+| `d9391a37c` | `test: cover the CrowdSec event box on the notification provider form` |
+| `ac7c071ad` | `refactor: name the security notification event kinds in one place` |
+| `f19a17455` | `fix: send security event notifications to every provider type` |
+| `08b353aee` | `fix: record which part of a proxy host route answered each request in the access log` |
+| `3b4cd1c53` | `fix: count only Charon's own blocks as blocked requests` |
+| `b2d6431ec` | `fix: send WAF, rate limit, CrowdSec and access list notifications for proxied requests` |
+| `0b8a9deb6` | `fix: report security notification settings for every provider type` |
+| `58c098f3e` | `fix: remove the legacy security notification code and its settings migration` |
+| `56e415cba` | `fix: offer CrowdSec events on the notification provider form` |
+| `782988aa4` | `docs: describe security event notifications` |
 
 ## Gates
 
 | # | Gate | Result |
 | --- | --- | --- |
-| 0 | E2E image rebuild (`docker-rebuild-e2e`) | Done. The running image predated the commits, so it was rebuilt from `b3dbe48ea` first |
-| 1 | Playwright, firefox: `tests/settings/notifications.spec.ts`, `tests/settings/notifications-payload.spec.ts` | PASS, 38/38, 0 flaky (matches the pre-change baseline) |
-| 1.5 | GORM scan `./scripts/scan-gorm-security.sh --check` | PASS, 0 critical, 0 high, 0 medium, 2 info (missing FK index suggestions in `models/user.go`, not in this PR) |
-| 2 | Local patch report (`origin/development...HEAD`) | PASS, overall/backend 96.4% (132/137), frontend 0 changed lines. Uncovered: `notification_service.go` 180-181 (exported wrapper, covered from the handlers package), 359 (defensive branch); `notification_provider_states.go` 125-126 (negative branch of `absDuration`) |
-| 3a | CodeQL Go + JS (`lefthook run codeql`, CLI 2.27.5) | PASS. Go: 1 pre-existing suppressed result (`auth_handler.go`, not in this PR). JS: 0 results |
-| 3b | Trivy filesystem (CRITICAL,HIGH) | PASS for tracked files: `backend/go.mod`, `frontend/package-lock.json` and the rest of the tree 0. Hits only in untracked, gitignored paths (see findings) |
-| 3c | Trivy image `charon:local` (CRITICAL,HIGH) | PASS under repo policy: `app/charon` 0; 1 HIGH in the bundled `caddy` binary (go-jose CVE-2026-116587, no fixed version), already in `.trivyignore`, not introduced here |
-| 4 | `lefthook run pre-commit` over every file the PR adds or modifies | PASS, 11/11 hooks ran (semgrep 0 findings, golangci-lint-fast, go vet, tsc, eslint, markdownlint) |
-| 5 | `make lint-backend` (full config, gosec on all files), run last | PASS, 0 issues. The three `unparam` findings tracked in #2134 do not reproduce (`unparam` is not enabled in `backend/.golangci.yml`). `agent/` not changed |
-| 6 | Coverage | PASS. Backend 94.3% statements / 93.3% lines (gate 87% lines). Frontend 92.9% lines, 92.04% statements, 86.89% branches |
-| 7 | `npm run type-check` | PASS |
-| 8 | `go build ./...`, `npm run build` | PASS |
-| 9 | Full suites | PASS. All backend packages under `-race` (coverage script, 30m timeout; `internal/services` 855s, `internal/api/handlers` 962s, no data races). Frontend 380 files, 4738 tests, 0 failures. New send-lifecycle, reconciliation and `cert_expiry` tests re-run `-race -count=10 -shuffle=on`; new handler and route tests `-race -count=5`: all pass |
-| 10 | Clean-up scan of the PR diff (debug prints, `console.log`, commented code, TODOs) | PASS, none found |
+| 1 | E2E rebuild (`docker-rebuild-e2e`) from the branch tree | PASS |
+| 1 | `tests/settings/notifications.spec.ts` + `notifications-payload.spec.ts`, Firefox | PASS: 41 passed, 0 skipped, 0 failed |
+| 1 | Security specs, `security-tests` project (Firefox): WAF, rate limit, ACL, ACL + WAF layering, WAF + rate limit, CrowdSec enforcement, management access, Security dashboard, feature toggles, real-time logs | PASS: 79 passed, 1 skipped (existing conditional skip in `system-settings-feature-toggles.spec.ts`) |
+| 1 | Access log in the E2E container after the runs | `charon_stage` present on every proxy host entry: 403 `access_list` (18), 429 `rate_limit` (1), `upstream` on 200/401/502 (16); no `charon_stage` in any response header |
+| 2 | `./scripts/scan-gorm-security.sh --check` | PASS: 0 critical, 0 high, 0 medium (2 informational) |
+| 3 | `bash scripts/local-patch-report.sh` (fresh coverage inputs) | PASS: backend patch 98.3 % (283/288) before QA tests; the 5 uncovered lines in `security_event_notifier.go` are covered by the QA cases below (file 100 % per function) |
+| 4 | CodeQL Go + JS (`lefthook run codeql`, CLI 2.27.5) | PASS: Go 1 suppressed (existing `go/cookie-secure-not-set` entry), 0 blocking; JS 0 results; parity check passed |
+| 4 | Trivy image scan, `charon:local` rebuilt from the branch, CRITICAL/HIGH, repo `.trivyignore` | PASS: 0 in Alpine, `charon`, `caddy`, `crowdsec`, `cscli`, `gosu` |
+| 5 | `lefthook run pre-commit` on every file the PR adds or modifies | PASS: all 13 hooks |
+| 6 | `make lint-backend` (full config, gosec), run last | First run: 1 finding in this PR (QA-1, below), fixed by QA. Rerun after every QA edit: PASS, 0 issues |
+| 7 | Backend coverage `scripts/go-test-coverage.sh` | PASS: line 93.3 %, statement 94.3 % (gate 87 %); 51 packages ok, 0 failures |
+| 7 | Frontend coverage (`test-frontend-coverage`) | PASS: lines 92.9 %; 380 files, 4 740 tests passed, 2 todo, 0 failed |
+| 8 | `npm run type-check` | PASS |
+| 9 | `go build ./...`, `go vet ./...`, `npm run build` | PASS |
+| 10 | `go test -race -timeout 60m ./internal/services/... ./internal/cerberus/...` | PASS: services 760 s, remotestorage, cerberus; no data race |
+| 11 | Cleanup scan on added lines (`fmt.Print`, `console.log`, TODO/FIXME, `.only`, skips, commented-out code) | PASS: none |
+| 12 | `markdownlint-cli2` on the 5 touched docs | PASS: 0 issues |
+| 12 | `docs-site/scripts/sync-docs.sh` | PASS (80 pages synced); `zensical build --strict` not run locally (Zensical not installed); CI must confirm |
 
-Gotify token review: PASS. New fixtures use placeholder values only (`token-value`, `...-token` webhook paths), no
-token appears in a URL query string, log field or docs example, and the 410 endpoint test sends the token only in a
-request body.
+The default 10-minute `go test` timeout is too short for `./internal/services/...` under `-race` (about 13 minutes on
+this host); the first run stopped at the timeout with no failing test or data race, and the rerun with `-timeout 60m`
+passed.
 
-## Review notes
+## Tests added by QA
 
-- Shutdown: `WithLifetime(ctx)` receives `appCtx` from `cmd/api/main.go`, which `appCancel()` ends at shutdown, so
-  detached sends stop with the server. `context.AfterFunc` registration is released once every send of a
-  `SendExternal` call has finished, so no registration outlives its sends.
-- Each send has its own 60 s limit; Web Push sends share a 3-minute limit per provider, and subscriptions not reached
-  are skipped without a failure count. `context.Canceled` no longer counts toward pruning; a deadline still does.
-- Reconciliation runs in one transaction, matches the earlier start-up disable only by its exact `migration_error`
-  text plus `updated_at`/`last_migrated_at` within 2 s, and logs each re-enabled provider at Warn. The trade-off that an
-  admin disable at the same moment cannot be told apart is pinned by a test and disclosed in
-  `docs/features/notifications.md` ("After Updating Charon").
-- The removed security notification settings endpoint still answers 410 Gone (new
-  `security_notifications_gone_test.go`).
-- Docs claim that certificate expiry messages repeat daily matches the 24 h ticker in
-  `CertificateService` and both expired and expiring-soon paths.
-
-## Findings outside this PR
-
-| Severity | Finding | Suggested action |
+| File | Case | Covers |
 | --- | --- | --- |
-| Low | Stale worktree checkouts under `.claude/worktrees/` (`fix-banner-image`, `fix-renovate-gin-lookup`) still hold old lockfiles (7 + 17 HIGH each) and a copy of the local Hecate CA key, which add noise to Trivy filesystem scans. Untracked; not in git. Also flagged in the previous QA report. | Remove them locally, or add `.claude/worktrees` to the Trivy skill's skip list. |
-| Low | The Trivy filesystem skill reports `backend/internal/api/routes/keys/hecate-ca.key` (untracked, gitignored local dev key) even though the path is listed in `.trivyignore`, so the skill exits non-zero on a clean tree. | Make the skill honour `.trivyignore` for secret paths, or skip the path explicitly. |
-| Low | `scripts/pre-commit-hooks/codeql-js-scan.sh` deletes `test-results/` and `frontend/coverage/`, which removes the patch report artifacts and frontend coverage when run after them. | Have the scan exclude those paths through the CodeQL config instead of deleting them, or document the run order. |
-| Info | Plain `go test -race ./internal/services/... ./internal/api/handlers/...` hits the stock 10 m timeout locally (no hang: tests running at the deadline had run 0 s). The coverage script already uses 30 m. | Use `-timeout=30m` for manual race runs, or add it to `make test-race`. |
-| Info | `codeql-suppressions.yml` entry for `go/cookie-secure-not-set` has a review date of 2026-12-05. | Re-review on schedule. |
+| `backend/internal/services/security_event_notifier_test.go` | `IPv4 host with port` (in `TestSecurityEventNotifier_NoticeTextFollowsFieldRules`) | IPv4 host literal keeps its canonical form without the port |
+| `backend/internal/services/security_event_notifier_test.go` | `access list name is capped` | access list names are cut at `securityListNameMaxLen` |
+| `backend/internal/services/log_watcher_security_notifier_test.go` | `TestSecurityEventNotifier_NotifyLogEntryUnblockedEntrySendsNothing` | an entry not counted as blocked is never notified, whatever its stage |
+
+## Security review
+
+- Security notices go through `NotificationService.SendExternal`, which applies the provider's box, the provider's
+  enabled flag and the per-type dispatch switch. Sends run in the background with the service lifetime; the refused
+  request does not wait.
+- The notice text is built from fixed wording plus checked fields (client address parsed as an IP, host and list name
+  filtered to an allowed character set and capped); path, query and user agent never reach a notification.
+- Events of a kind no provider receives are dropped before grouping; the subscription set is cached for 5 seconds.
+- `GET /api/v1/notifications/settings/security` returns `enabled` and four booleans, the same body for every role.
+- The unauthenticated `POST /api/v1/security/events` intake route is removed.
+- The `charon_stage` value is set by Caddy `vars` handlers and written by `log_append`; it appears only in the access
+  log, never in a response header (checked live above).
+- No dependency, `SECURITY.md`, `.trivyignore`, `.grype.yaml` or `audit-ci.json` change, so no suppression audit was
+  triggered.
+
+## Findings
+
+- **QA-1 (low, CI-blocking, fixed by QA):** `make lint-backend` reported gosec G115 (integer conversion `uint64` to
+  `int`) at `backend/internal/services/security_event_notifier.go:273`, in `takeBucket`, which converted the
+  `ratelimit.WarnBudget.Take` grouped count to `int`. The pre-commit fast config does not run this rule, so the dev
+  gates passed and CI would have failed. Fix: `takeBucket` returns the count as `uint64` unchanged; the message text
+  is identical (`%d`). Re-verified with `go build`, `go vet`, the notifier and log watcher tests under `-race`, and a
+  clean `make lint-backend`.
+
+No other new findings. Already tracked: #2140 (form label linkage on the other three security boxes, low), #2141 (existing
+notification doc wording, low), #2134 (existing `unparam` lint sites, outside this PR), #2137, #2138 (low, after this
+PR).
+
+Note for the orchestrator: the `go/cookie-secure-not-set` entry in `codeql-suppressions.yml` has a review date of
+2026-12-05. It is outside this PR, but the CodeQL gate will start failing once it lapses.

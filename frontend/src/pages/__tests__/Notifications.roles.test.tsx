@@ -60,6 +60,7 @@ const redactedProvider: NotificationProvider = {
   notify_security_waf_blocks: false,
   notify_security_acl_denies: false,
   notify_security_rate_limit_hits: false,
+  notify_security_crowdsec_decisions: false,
   created_at: '2024-01-01T00:00:00Z',
 }
 

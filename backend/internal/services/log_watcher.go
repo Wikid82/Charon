@@ -28,6 +28,12 @@ type LogWatcher struct {
 	cancel      context.CancelFunc
 	started     bool
 	ingester    *StatsIngester // optional fan-out to StatsIngester; nil when not registered
+	notifier    securityLogNotifier
+}
+
+// securityLogNotifier is told about each blocked proxied-host entry. *SecurityEventNotifier satisfies it.
+type securityLogNotifier interface {
+	NotifyLogEntry(entry models.SecurityLogEntry)
 }
 
 // NewLogWatcher creates a new LogWatcher instance for the given log file path.
@@ -80,6 +86,14 @@ func (w *LogWatcher) RegisterIngester(ing *StatsIngester) {
 	logger.Log().Debug("StatsIngester registered with LogWatcher")
 }
 
+// RegisterSecurityNotifier wires a notifier for blocked proxied-host entries.
+// This must be called before Start for the notifier to receive all entries.
+func (w *LogWatcher) RegisterSecurityNotifier(n securityLogNotifier) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.notifier = n
+}
+
 // Subscribe adds a new subscriber and returns a channel for receiving log entries.
 // The caller is responsible for calling Unsubscribe when done.
 func (w *LogWatcher) Subscribe() <-chan models.SecurityLogEntry {
@@ -111,12 +125,22 @@ func (w *LogWatcher) Unsubscribe(ch <-chan models.SecurityLogEntry) {
 	}
 }
 
-// broadcast counts a blocked entry, then sends the entry to all subscribers and, if registered, to the StatsIngester.
+// broadcast counts a blocked entry, notifies the security notifier about a blocked proxied-host entry, then sends
+// the entry to all subscribers and, if registered, to the StatsIngester.
 // Non-blocking: if a subscriber's channel is full, the entry is dropped for that subscriber.
 func (w *LogWatcher) broadcast(entry models.SecurityLogEntry) {
 	// Counted once per entry, before the fan-out, so a full subscriber channel does not drop the count.
 	if entry.Blocked {
 		metrics.RecordBlockedEntry(entry.Source)
+	}
+
+	w.mu.RLock()
+	notifier := w.notifier
+	w.mu.RUnlock()
+
+	// Called outside the lock: a notification may read the database.
+	if notifier != nil && entry.Blocked && entry.Stage != "" {
+		notifier.NotifyLogEntry(entry)
 	}
 
 	w.mu.RLock()
@@ -254,84 +278,34 @@ func (w *LogWatcher) ParseLogEntry(line string) *models.SecurityLogEntry {
 	return entry
 }
 
-// detectSecurityEvent analyzes the log entry and sets security-related fields.
+// blockKindForStage maps a charon_stage mark written by a blocking handler of the generated config to the block
+// source and reason recorded on the entry. Any other value, including an empty one, is not a block.
+func blockKindForStage(stage string) (source, reason string, ok bool) {
+	switch stage {
+	case "address_block", "access_list":
+		return "acl", "Access list denied", true
+	case "crowdsec":
+		return "crowdsec", "CrowdSec decision", true
+	case "waf":
+		return "waf", "WAF rule triggered", true
+	case "rate_limit":
+		return "ratelimit", "Rate limit exceeded", true
+	default:
+		return "", "", false
+	}
+}
+
+// detectSecurityEvent classifies the entry by the charon_stage mark only. A request is blocked when a blocking
+// handler of Charon's own config answered it with 403 or 429; the status code alone never makes it a block, so an
+// upstream's own refusal is ordinary traffic.
 func (w *LogWatcher) detectSecurityEvent(entry *models.SecurityLogEntry, caddyLog *models.CaddyAccessLog) {
-	loggerLower := strings.ToLower(caddyLog.Logger)
+	entry.Stage = caddyLog.CharonStage
 
-	// Check for WAF/Coraza indicators (highest priority for 403s)
-	if strings.Contains(loggerLower, "waf") ||
-		strings.Contains(loggerLower, "coraza") ||
-		hasHeader(caddyLog.RespHeaders, "X-Coraza-Id") ||
-		hasHeader(caddyLog.RespHeaders, "X-Coraza-Rule-Id") {
+	if source, reason, ok := blockKindForStage(caddyLog.CharonStage); ok && (caddyLog.Status == 403 || caddyLog.Status == 429) {
 		entry.Blocked = true
-		entry.Source = "waf"
+		entry.Source = source
 		entry.Level = "warn"
-		entry.BlockReason = "WAF rule triggered"
-
-		// Try to extract rule ID from headers
-		if ruleID, ok := caddyLog.RespHeaders["X-Coraza-Id"]; ok && len(ruleID) > 0 {
-			entry.Details["rule_id"] = ruleID[0]
-		}
-		if ruleID, ok := caddyLog.RespHeaders["X-Coraza-Rule-Id"]; ok && len(ruleID) > 0 {
-			entry.Details["rule_id"] = ruleID[0]
-		}
-		return
-	}
-
-	// Check for CrowdSec indicators
-	if strings.Contains(loggerLower, "crowdsec") ||
-		strings.Contains(loggerLower, "bouncer") ||
-		hasHeader(caddyLog.RespHeaders, "X-Crowdsec-Decision") ||
-		hasHeader(caddyLog.RespHeaders, "X-Crowdsec-Origin") {
-		entry.Blocked = true
-		entry.Source = "crowdsec"
-		entry.Level = "warn"
-		entry.BlockReason = "CrowdSec decision"
-
-		// Extract CrowdSec-specific headers
-		if origin, ok := caddyLog.RespHeaders["X-Crowdsec-Origin"]; ok && len(origin) > 0 {
-			entry.Details["crowdsec_origin"] = origin[0]
-		}
-		return
-	}
-
-	// Check for ACL blocks
-	if strings.Contains(loggerLower, "acl") ||
-		hasHeader(caddyLog.RespHeaders, "X-Acl-Denied") ||
-		hasHeader(caddyLog.RespHeaders, "X-Blocked-By-Acl") {
-		entry.Blocked = true
-		entry.Source = "acl"
-		entry.Level = "warn"
-		entry.BlockReason = "Access list denied"
-		return
-	}
-
-	// Check for rate limiting (429 Too Many Requests)
-	if caddyLog.Status == 429 {
-		entry.Blocked = true
-		entry.Source = "ratelimit"
-		entry.Level = "warn"
-		entry.BlockReason = "Rate limit exceeded"
-
-		// Extract rate limit headers if present
-		if remaining, ok := caddyLog.RespHeaders["X-Ratelimit-Remaining"]; ok && len(remaining) > 0 {
-			entry.Details["ratelimit_remaining"] = remaining[0]
-		}
-		if reset, ok := caddyLog.RespHeaders["X-Ratelimit-Reset"]; ok && len(reset) > 0 {
-			entry.Details["ratelimit_reset"] = reset[0]
-		}
-		if limit, ok := caddyLog.RespHeaders["X-Ratelimit-Limit"]; ok && len(limit) > 0 {
-			entry.Details["ratelimit_limit"] = limit[0]
-		}
-		return
-	}
-
-	// Check for other 403s (generic security block)
-	if caddyLog.Status == 403 {
-		entry.Blocked = true
-		entry.Source = "cerberus"
-		entry.Level = "warn"
-		entry.BlockReason = "Access denied"
+		entry.BlockReason = reason
 		return
 	}
 
@@ -357,24 +331,6 @@ func (w *LogWatcher) detectSecurityEvent(entry *models.SecurityLogEntry, caddyLo
 	} else {
 		entry.Level = "info"
 	}
-}
-
-// hasHeader checks if a header map contains a specific key (case-insensitive).
-func hasHeader(headers map[string][]string, key string) bool {
-	if headers == nil {
-		return false
-	}
-	// Direct lookup first
-	if _, ok := headers[key]; ok {
-		return true
-	}
-	// Case-insensitive fallback
-	for k := range headers {
-		if strings.EqualFold(k, key) {
-			return true
-		}
-	}
-	return false
 }
 
 // minInt returns the minimum of two integers.

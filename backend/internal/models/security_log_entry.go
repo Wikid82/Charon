@@ -20,5 +20,6 @@ type SecurityLogEntry struct {
 	Source      string         `json:"source"`                 // "waf", "crowdsec", "ratelimit", "acl", "normal"
 	Blocked     bool           `json:"blocked"`                // True if request was blocked
 	BlockReason string         `json:"block_reason,omitempty"` // Reason for blocking
+	Stage       string         `json:"stage,omitempty"`        // charon_stage mark: which part of the route answered
 	Details     map[string]any `json:"details,omitempty"`      // Additional metadata
 }

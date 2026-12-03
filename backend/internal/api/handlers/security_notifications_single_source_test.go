@@ -28,15 +28,6 @@ func setupSingleSourceTestDB(t *testing.T) *gorm.DB {
 	)
 	require.NoError(t, err)
 
-	// Enable feature flag for provider-event model
-	setting := &models.Setting{
-		Key:      "feature.notifications.security_provider_events.enabled",
-		Value:    "true",
-		Type:     "bool",
-		Category: "feature",
-	}
-	require.NoError(t, db.Create(setting).Error)
-
 	return db
 }
 
@@ -57,7 +48,7 @@ func TestR2_ProviderSecurityEventsCrowdSecDecisions(t *testing.T) {
 	}
 	require.NoError(t, db.Create(provider).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -99,7 +90,7 @@ func TestR2_ProviderSecurityEventsCrowdSecDecisionsORSemantics(t *testing.T) {
 	require.NoError(t, db.Create(provider1).Error)
 	require.NoError(t, db.Create(provider2).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -122,7 +113,7 @@ func TestR2_ProviderSecurityEventsCrowdSecDecisionsORSemantics(t *testing.T) {
 func TestR6_LegacySecuritySettingsWrite410Gone(t *testing.T) {
 	db := setupSingleSourceTestDB(t)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	// Test canonical endpoint: PUT /api/v1/notifications/settings/security
@@ -199,7 +190,7 @@ func TestR6_LegacyWrite410GoneNoMutation(t *testing.T) {
 	}
 	require.NoError(t, db.Create(provider).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	// Attempt PUT to canonical endpoint
@@ -318,7 +309,7 @@ func TestR2_CompatibilityGETIncludesCrowdSec(t *testing.T) {
 	}
 	require.NoError(t, db.Create(provider).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
