@@ -11,7 +11,6 @@ setup() {
   export KEEP_DAYS=30 BUILD_KEEP_DAYS=7 KEEP_LAST_N=2 DRY_RUN=false
   export PROTECTED_REGEX='["^v?[0-9]+\\.[0-9]+\\.[0-9]+$","^latest$","^main$","^develop$"]'
   pf_route POST '*/users/login/' 200 '{"token":"jwt"}'
-  pf_route GET '*/tags?page_size=100&page=2' 200 '{"results":[]}'
 }
 teardown() { pf_teardown; }
 
@@ -189,7 +188,7 @@ T
 @test "an incomplete tag listing fails closed for attached tags" {
   : > "$PF_DIR/routes"
   pf_route POST '*/users/login/' 200 '{"token":"jwt"}'
-  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_digest_tags_json <<T
+  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_digest_tags_json more <<T
 v1.2.3 40 $(pf_dg 1)
 $(hub_attached_tag 99) 40 $(pf_dg 99)
 T
@@ -199,5 +198,63 @@ T
   run_prune
   [ "$status" -eq 1 ]
   [[ "$output" == *"skipping attached tags"* ]]
+  [ "$(pf_deleted_tag "$(hub_attached_tag 99)")" -eq 0 ]
+}
+
+@test "pagination follows next and stops on the last page without requesting past it" {
+  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_digest_tags_json more 3 <<T
+v1.2.3 40 $(pf_dg 1)
+$(hub_attached_tag 99) 40 $(pf_dg 99)
+T
+)"
+  pf_route GET '*/tags?page_size=100&page=2' 200 "$(pf_dockerhub_digest_tags_json <<T
+build-abc1234-amd64 10 $(pf_dg 2)
+T
+)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'page=3' "$PF_DIR/calls")" -eq 0 ]
+  [ "$(pf_deleted_tag "$(hub_attached_tag 99)")" -eq 1 ]
+  [[ "$output" != *"listing failed"* ]]
+}
+
+@test "a non-results error body on a middle page fails the listing even when next is absent" {
+  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_digest_tags_json more <<T
+v1.2.3 40 $(pf_dg 1)
+T
+)"
+  pf_route GET '*/tags?page_size=100&page=2' 403 '{"message":"pagination offset too large for anonymous requests"}'
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"listing failed on page 2"* ]]
+}
+
+@test "the failure summary names listing and delete problems accurately" {
+  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_tags_json <<< 'build-abc1234-amd64 10')"
+  pf_route DELETE '*/tags/build-abc1234-amd64/' 403 '{"detail":"no"}'
+  run_prune
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"DOCKERHUB_TOKEN lacks Delete permission"* ]]
+  [[ "$output" == *"tag listing"* ]]
+}
+
+@test "a listing that collects fewer tags than the first page's count is incomplete" {
+  : > "$PF_DIR/routes"
+  pf_route POST '*/users/login/' 200 '{"token":"jwt"}'
+  pf_route GET '*/tags?page_size=100&page=1' 200 "$(pf_dockerhub_digest_tags_json more 5 <<T
+v1.2.3 40 $(pf_dg 1)
+$(hub_attached_tag 99) 40 $(pf_dg 99)
+T
+)"
+  pf_route GET '*/tags?page_size=100&page=2' 200 "$(pf_dockerhub_digest_tags_json <<T
+build-abc1234-amd64 10 $(pf_dg 2)
+T
+)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"returned 3 of 5 tags"* ]]
   [ "$(pf_deleted_tag "$(hub_attached_tag 99)")" -eq 0 ]
 }

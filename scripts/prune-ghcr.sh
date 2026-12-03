@@ -59,6 +59,12 @@ MANIFEST_ACCEPT='application/vnd.oci.image.index.v1+json,application/vnd.docker.
 # Digests that must never be deleted, filled by ghcr_close_over. Only trusted when
 # ghcr_close_over returns 0.
 declare -A REFERENCED=()
+# Every digest in the versions listing. A child that is listed must exist in the registry, so
+# a MANIFEST_UNKNOWN for a listed child is an inconsistency and fails closed.
+declare -A LISTED_DIGESTS=()
+# Every digest in the versions listing. A child that is listed must exist in the registry, so
+# a MANIFEST_UNKNOWN for a listed child is an inconsistency and fails closed.
+declare -A LISTED_DIGESTS=()
 REG_TOKEN=""
 
 # Request tuning. Tests set GHCR_BACKOFF_BASE=0 so retries never sleep for real.
@@ -66,8 +72,15 @@ GHCR_MAX_ATTEMPTS=${GHCR_MAX_ATTEMPTS:-4}
 GHCR_BACKOFF_BASE=${GHCR_BACKOFF_BASE:-2}
 GHCR_TIMEOUT=${GHCR_TIMEOUT:-30}
 # Every HTTP request appends one line here, so the run can report how many it made.
+# Dangling references (children the registry reports as gone) append one line each.
 GHCR_REQUEST_LOG=$(mktemp)
-trap 'rm -f "$GHCR_REQUEST_LOG"' EXIT
+GHCR_DANGLING_LOG=$(mktemp)
+trap 'rm -f "$GHCR_REQUEST_LOG" "$GHCR_DANGLING_LOG"' EXIT
+# Status of the last ghcr_get or ghcr_fetch_manifest call. Set globally rather than printed:
+# a command substitution would run in a subshell and lose a token refreshed inside it.
+HTTP_CODE=""
+# Output of the last ghcr_references call: the digests the walked manifest references.
+REF_OUT=()
 
 ghcr_github_auth() { echo "Authorization: Bearer $GITHUB_TOKEN"; }
 ghcr_registry_auth() { echo "Authorization: Bearer $REG_TOKEN"; }
@@ -75,7 +88,7 @@ ghcr_registry_auth() { echo "Authorization: Bearer $REG_TOKEN"; }
 # ghcr_get <auth_fn> <reauth_fn|""> <outfile> <url> [curl args...]
 # Authenticated GET with bounded retries: transport failures (000), 429 and 5xx back off
 # exponentially for up to GHCR_MAX_ATTEMPTS requests. A 401 runs <reauth_fn> once and retries.
-# Prints the final HTTP status; the body is written to outfile.
+# Sets HTTP_CODE to the final status; the body is written to outfile.
 ghcr_get() {
   local auth_fn="$1" reauth_fn="$2" out="$3" url="$4" code attempt refreshed=false
   shift 4
@@ -99,8 +112,11 @@ ghcr_get() {
     esac
     break
   done
-  printf '%s' "$code"
+  HTTP_CODE="$code"
 }
+
+# ghcr_request_count: how many HTTP requests this run has issued so far.
+ghcr_request_count() { wc -l < "$GHCR_REQUEST_LOG"; }
 
 # ghcr_list_all_versions_json <orgs|users>
 # Prints every version as one JSON array. Returns 3 when the namespace does not exist (a
@@ -112,8 +128,9 @@ ghcr_list_all_versions_json() {
   body=$(mktemp)
   while :; do
     url="https://api.github.com/${namespace_type}/${OWNER}/packages/container/${IMAGE_NAME}/versions?per_page=100&page=$page"
-    code=$(ghcr_get ghcr_github_auth "" "$body" "$url" \
-      -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+    ghcr_get ghcr_github_auth "" "$body" "$url" \
+      -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28"
+    code="$HTTP_CODE"
 
     if [[ "$code" == "404" ]] && jq -e '.message == "Not Found"' "$body" >/dev/null 2>&1; then
       rm -f "$body"
@@ -158,11 +175,16 @@ ghcr_registry_token() {
 }
 
 # ghcr_fetch_manifest <reference> <outfile>
-# GETs /v2/<owner>/<image>/manifests/<reference> (a digest or a tag) with retries. Prints
-# the HTTP status; the body goes to outfile.
+# GETs /v2/<owner>/<image>/manifests/<reference> (a digest or a tag) with retries. Sets
+# HTTP_CODE; the body goes to outfile.
 ghcr_fetch_manifest() {
   ghcr_get ghcr_registry_auth ghcr_registry_token "$2" \
     "https://ghcr.io/v2/${OWNER,,}/${IMAGE_NAME}/manifests/$1" -H "Accept: $MANIFEST_ACCEPT"
+}
+
+# ghcr_is_manifest_unknown <json-file>: true only for the registry's MANIFEST_UNKNOWN error.
+ghcr_is_manifest_unknown() {
+  jq -e '(.errors // []) | any(.code == "MANIFEST_UNKNOWN")' "$1" >/dev/null 2>&1
 }
 
 # ghcr_child_digests <json-file>
@@ -176,26 +198,37 @@ ghcr_child_digests() {
   jq -r '(.manifests // [])[].digest' "$1"
 }
 
-# ghcr_references <digest>
-# Prints the digests that <digest> references directly: its index children (platform and
+# ghcr_references <digest> <parent>
+# Sets REF_OUT to the digests <digest> references directly: its index children (platform and
 # attestation manifests), its referrers listed by the sha256-<hex> fallback tag, and the
-# referrer index's own digest (computed from its bytes), which is a manifest in the registry
-# too. A missing fallback tag (404) means no referrers. Returns 1 on any failure.
+# referrer index's own digest (computed from its bytes). <parent> is the digest of the index
+# that listed <digest>, or "" for a root. Returns 1 on any failure.
+#
+# Only a definitive MANIFEST_UNKNOWN 404 on a child is accepted as a dangling reference: the
+# child is recorded and kept in the referenced set, and the walk goes on, since its referrer
+# tag may still exist. A 404 on a root, any other 404 body, and every other failure fail closed.
 ghcr_references() {
-  local digest="$1" code manifest referrers children status=0
+  local digest="$1" parent="$2" manifest referrers children status=0
   manifest=$(mktemp)
   referrers=$(mktemp)
   children=$(mktemp)
+  REF_OUT=()
 
-  code=$(ghcr_fetch_manifest "$digest" "$manifest")
-  if [[ "$code" != "200" ]] || ! ghcr_child_digests "$manifest" > "$children" 2>/dev/null; then
-    echo "$LOG_PREFIX GHCR manifest $digest unavailable or unparseable (http=$code)" >&2
+  ghcr_fetch_manifest "$digest" "$manifest"
+  if [[ "$HTTP_CODE" == "404" && -n "$parent" && -n "${LISTED_DIGESTS[$digest]:-}" ]]; then
+    echo "$LOG_PREFIX GHCR manifest $digest is in the versions listing but answers MANIFEST_UNKNOWN; failing closed" >&2
+    status=1
+  elif [[ "$HTTP_CODE" == "404" && -n "$parent" ]] && ghcr_is_manifest_unknown "$manifest"; then
+    echo "$LOG_PREFIX WARNING: dangling reference: $digest is listed by $parent but GHCR has no such manifest (MANIFEST_UNKNOWN); keeping it in the referenced set" >&2
+    echo "$digest $parent" >> "$GHCR_DANGLING_LOG"
+  elif [[ "$HTTP_CODE" != "200" ]] || ! ghcr_child_digests "$manifest" > "$children" 2>/dev/null; then
+    echo "$LOG_PREFIX GHCR manifest $digest unavailable or unparseable (http=$HTTP_CODE)" >&2
     status=1
   fi
 
   if (( status == 0 )); then
-    code=$(ghcr_fetch_manifest "${digest/:/-}" "$referrers")
-    case "$code" in
+    ghcr_fetch_manifest "${digest/:/-}" "$referrers"
+    case "$HTTP_CODE" in
       200)
         if ! ghcr_child_digests "$referrers" >> "$children" 2>/dev/null; then
           echo "$LOG_PREFIX GHCR referrer list for $digest is unparseable" >&2
@@ -204,30 +237,42 @@ ghcr_references() {
           echo "sha256:$(sha256sum "$referrers" | cut -d' ' -f1)" >> "$children"
         fi
         ;;
-      404) ;;
+      404)
+        if ! ghcr_is_manifest_unknown "$referrers"; then
+          echo "$LOG_PREFIX GHCR referrer lookup for $digest returned 404 without MANIFEST_UNKNOWN" >&2
+          status=1
+        fi
+        ;;
       *)
-        echo "$LOG_PREFIX GHCR referrer lookup for $digest failed (http=$code)" >&2
+        echo "$LOG_PREFIX GHCR referrer lookup for $digest failed (http=$HTTP_CODE)" >&2
         status=1
         ;;
     esac
   fi
 
   if (( status == 0 )); then
-    cat "$children"
+    mapfile -t REF_OUT < <(grep -v '^$' "$children" || true)
   fi
   rm -f "$manifest" "$referrers" "$children"
   return $status
 }
 
 # ghcr_close_over <digest>...
-# Adds every digest reachable from the given digests to REFERENCED, walking references
-# recursively with an index into the queue. Returns 1 on the first failure; REFERENCED is
-# then incomplete and must not be used.
+# Adds every digest reachable from the given roots to REFERENCED, walking references
+# breadth-first. Each queue entry carries the digest of the index that listed it, so a
+# dangling child can be named. Returns 1 on the first failure; REFERENCED is then incomplete
+# and must not be used.
 ghcr_close_over() {
-  local -a queue=("$@")
-  local i=0 digest refs child
-  while (( i < ${#queue[@]} )); do
-    digest="${queue[i]}"
+  local -a queue_digest=() queue_parent=()
+  local i=0 digest parent child
+  for digest in "$@"; do
+    queue_digest+=("$digest")
+    queue_parent+=("")
+  done
+  echo "$LOG_PREFIX GHCR walk: ${#queue_digest[@]} root digests, starting" >&2
+  while (( i < ${#queue_digest[@]} )); do
+    digest="${queue_digest[i]}"
+    parent="${queue_parent[i]}"
     i=$((i + 1))
     if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
       echo "$LOG_PREFIX GHCR referenced set holds a malformed digest: '$digest'" >&2
@@ -235,11 +280,16 @@ ghcr_close_over() {
     fi
     [[ -n "${REFERENCED[$digest]:-}" ]] && continue
     REFERENCED[$digest]=1
-    refs=$(ghcr_references "$digest") || return 1
-    while IFS= read -r child; do
-      [[ -n "$child" ]] && queue+=("$child")
-    done <<< "$refs"
+    if (( ${#REFERENCED[@]} % 50 == 0 )); then
+      echo "$LOG_PREFIX GHCR walk progress: ${#REFERENCED[@]} digests resolved, $(ghcr_request_count) requests so far" >&2
+    fi
+    ghcr_references "$digest" "$parent" || return 1
+    for child in "${REF_OUT[@]}"; do
+      queue_digest+=("$child")
+      queue_parent+=("$digest")
+    done
   done
+  echo "$LOG_PREFIX GHCR walk done: ${#REFERENCED[@]} digests protected, $(ghcr_request_count) requests so far" >&2
   return 0
 }
 
@@ -310,6 +360,9 @@ action_delete_ghcr() {
   local -a tags
   for row in "${rows[@]}"; do
     IFS=$'\t' read -r id created created_ts digest tags_csv <<< "$row"
+    if [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      LISTED_DIGESTS[$digest]=1
+    fi
     tags=()
     [[ -n "$tags_csv" ]] && IFS=',' read -ra tags <<< "$tags_csv"
     class=$(classify_tags "${tags[@]}")
@@ -317,7 +370,7 @@ action_delete_ghcr() {
 
     case "$class" in
       protected)
-        echo "$LOG_PREFIX keep (protected): id=$id tags=$display_tags created=$created"
+        echo "$LOG_PREFIX keep (protected): id=$id digest=$digest tags=$display_tags created=$created"
         roots+=("$digest")
         continue
         ;;
@@ -327,19 +380,19 @@ action_delete_ghcr() {
         ;;
       build)
         if (( created_ts >= build_cutoff_ts )); then
-          echo "$LOG_PREFIX keep (recent build): id=$id tags=$display_tags created=$created"
+          echo "$LOG_PREFIX keep (recent build): id=$id digest=$digest tags=$display_tags created=$created"
           roots+=("$digest")
           continue
         fi
         ;;
       untagged)
         if [[ "${PRUNE_UNTAGGED,,}" != "true" ]]; then
-          echo "$LOG_PREFIX keep (untagged disabled): id=$id created=$created"
+          echo "$LOG_PREFIX keep (untagged disabled): id=$id digest=$digest created=$created"
           roots+=("$digest")
           continue
         fi
         if (( created_ts >= cutoff_ts )); then
-          echo "$LOG_PREFIX keep (recent): id=$id tags=$display_tags created=$created"
+          echo "$LOG_PREFIX keep (recent): id=$id digest=$digest tags=$display_tags created=$created"
           roots+=("$digest")
           continue
         fi
@@ -347,12 +400,12 @@ action_delete_ghcr() {
       *)
         if (( kept_aged < KEEP_LAST_N )); then
           kept_aged=$((kept_aged + 1))
-          echo "$LOG_PREFIX keep (last_n): id=$id tags=$display_tags created=$created"
+          echo "$LOG_PREFIX keep (last_n): id=$id digest=$digest tags=$display_tags created=$created"
           roots+=("$digest")
           continue
         fi
         if (( created_ts >= cutoff_ts )); then
-          echo "$LOG_PREFIX keep (recent): id=$id tags=$display_tags created=$created"
+          echo "$LOG_PREFIX keep (recent): id=$id digest=$digest tags=$display_tags created=$created"
           roots+=("$digest")
           continue
         fi
@@ -380,9 +433,9 @@ action_delete_ghcr() {
     IFS=$'\t' read -r id created created_ts digest tags_csv <<< "$row"
     IFS=',' read -ra tags <<< "$tags_csv"
     if ghcr_subject_retained "${tags[@]}"; then
-      echo "$LOG_PREFIX keep (attached to retained subject): id=$id tags=$tags_csv created=$created"
+      echo "$LOG_PREFIX keep (attached to retained subject): id=$id digest=$digest tags=$tags_csv created=$created"
     elif (( created_ts >= build_cutoff_ts )); then
-      echo "$LOG_PREFIX keep (recent build): id=$id tags=$tags_csv created=$created"
+      echo "$LOG_PREFIX keep (recent build): id=$id digest=$digest tags=$tags_csv created=$created"
     else
       candidates+=("attached"$'\t'"$row")
     fi
@@ -395,15 +448,15 @@ action_delete_ghcr() {
     display_tags="${tags_csv:-<none>}"
     # A version without a valid digest cannot be checked against the referenced set, so it stays.
     if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-      echo "$LOG_PREFIX keep (unverified digest): id=$id tags=$display_tags created=$created"
+      echo "$LOG_PREFIX keep (unverified digest): id=$id digest=$digest tags=$display_tags created=$created"
       continue
     fi
     if [[ -n "${REFERENCED[$digest]:-}" ]]; then
-      echo "$LOG_PREFIX keep (referenced): id=$id tags=$display_tags created=$created"
+      echo "$LOG_PREFIX keep (referenced): id=$id digest=$digest tags=$display_tags created=$created"
       continue
     fi
 
-    echo "$LOG_PREFIX candidate ($class): id=$id tags=$display_tags created=$created"
+    echo "$LOG_PREFIX candidate ($class): id=$id digest=$digest tags=$display_tags created=$created"
     TOTAL_CANDIDATES=$((TOTAL_CANDIDATES + 1))
 
     if $dry_run; then
@@ -421,7 +474,8 @@ action_delete_ghcr() {
 
 # Main
 action_delete_ghcr
-echo "$LOG_PREFIX GHCR requests issued: $(wc -l < "$GHCR_REQUEST_LOG")"
+echo "$LOG_PREFIX GHCR requests issued: $(ghcr_request_count)"
+echo "$LOG_PREFIX GHCR dangling references: $(wc -l < "$GHCR_DANGLING_LOG")"
 
 echo "$LOG_PREFIX SUMMARY: total_candidates=${TOTAL_CANDIDATES} total_deleted=${TOTAL_DELETED} total_failed=${TOTAL_FAILED}"
 echo "$LOG_PREFIX SUMMARY_HUMAN: candidates=${TOTAL_CANDIDATES} deleted=${TOTAL_DELETED} failed=${TOTAL_FAILED}"
@@ -433,7 +487,7 @@ echo "$LOG_PREFIX SUMMARY_HUMAN: candidates=${TOTAL_CANDIDATES} deleted=${TOTAL_
 } > prune-summary-ghcr.env
 
 if (( TOTAL_FAILED > 0 )); then
-  echo "$LOG_PREFIX ERROR: ${TOTAL_FAILED} delete(s) failed or the referenced set was incomplete; check the token has packages: write on this package and that the registry is reachable" >&2
+  echo "$LOG_PREFIX ERROR: ${TOTAL_FAILED} failure(s): a refused delete (a 401 or 403 on a delete means GITHUB_TOKEN lacks packages: write on this package), a versions listing failure, a token failure, or an incomplete referenced set. The FAILED, listing failed and referenced set lines above name the cause." >&2
   exit 1
 fi
 

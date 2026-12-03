@@ -71,7 +71,7 @@ action_delete_dockerhub() {
     return
   fi
 
-  local page page_size all resp total list_incomplete=false
+  local page page_size all resp total expected_total="" collected list_incomplete=false
   local row tag_name last_updated bytes digests_csv last_ts class subject digest
   local kept_aged=0
   local -a digests_list=()
@@ -98,13 +98,27 @@ action_delete_dockerhub() {
       list_incomplete=true
       break
     fi
+    if (( page == 1 )); then
+      expected_total=$(echo "$resp" | jq -r '.count // empty')
+    fi
     if [[ "$(echo "$resp" | jq -r '.results | length')" == "0" ]]; then
       break
     fi
 
     all=$(jq -s '.[0] + .[1].results' <(echo "$all") <(echo "$resp"))
+    # The API sets "next" to null on the last page; requesting past it returns an error body.
+    if [[ -z "$(echo "$resp" | jq -r '.next // empty')" ]]; then
+      break
+    fi
     page=$((page + 1))
   done
+  # The first page reports the listing's total. Collecting fewer tags than that means pages
+  # were lost, so the listing is incomplete.
+  collected=$(echo "$all" | jq -r 'length')
+  if [[ "$expected_total" =~ ^[0-9]+$ ]] && (( collected < expected_total )); then
+    echo "$LOG_PREFIX Docker Hub tag listing returned $collected of $expected_total tags" >&2
+    list_incomplete=true
+  fi
   if [[ "$list_incomplete" == true ]]; then
     TOTAL_FAILED=$((TOTAL_FAILED + 1))
   fi
@@ -222,7 +236,7 @@ echo "$LOG_PREFIX SUMMARY_HUMAN: candidates=${TOTAL_CANDIDATES} candidates_size=
 } > prune-summary-dockerhub.env
 
 if (( TOTAL_FAILED > 0 )); then
-  echo "$LOG_PREFIX ERROR: ${TOTAL_FAILED} operation(s) failed; check that DOCKERHUB_TOKEN has delete permission (Read, Write, Delete); a 401 that persists after re-login means the token is invalid or revoked" >&2
+  echo "$LOG_PREFIX ERROR: ${TOTAL_FAILED} failure(s): a refused delete (a 401 or 403 on a delete means DOCKERHUB_TOKEN lacks Delete permission or was revoked), a login failure, an incomplete tag listing, or attached tags skipped. The FAILED, listing failed and skipping lines above name the cause." >&2
   exit 1
 fi
 

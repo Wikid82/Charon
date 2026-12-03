@@ -14,20 +14,24 @@ pf_setup() {
   mkdir -p "$PF_DIR/bin" "$PF_DIR/work"
   : > "$PF_DIR/routes"
   : > "$PF_DIR/calls"
+  : > "$PF_DIR/auth"
   cat > "$PF_DIR/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-method=GET out="" write="" url=""
+method=GET out="" write="" url="" bearer=""
 while (( $# )); do
   case "$1" in
     -X) method="$2"; shift 2 ;;
     -o) out="$2"; shift 2 ;;
     -w) write="$2"; shift 2 ;;
-    -H|--data-binary|-d) shift 2 ;;
+    -H) [[ "$2" == "Authorization: Bearer "* ]] && bearer="${2#Authorization: Bearer }"; shift 2 ;;
+    --data-binary|-d) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
 done
 echo "$method $url" >> "$PF_DIR/calls"
+# Bearer tokens are recorded per request so tests can check which credential was used.
+[[ -n "$bearer" ]] && echo "$url $bearer" >> "$PF_DIR/auth"
 code=404 body='{"message":"no route"}'
 n=0
 while IFS='|' read -r m glob c f; do
@@ -74,15 +78,22 @@ pf_route() {
 
 pf_iso_days_ago() { date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ; }
 
-# Docker Hub tags page from lines "name days_ago digest" (digest "-" omits it).
+# Docker Hub tags page from lines "name days_ago digest" (digest "-" omits it). Arguments:
+# "more" TOTAL marks a page followed by another (next is a URL, count is the whole listing's
+# TOTAL); the default is the last page (next is null, count is this page's length).
 pf_dockerhub_digest_tags_json() {
-  local name days digest
+  local name days digest next='null' total=""
+  if [[ "${1:-}" == more ]]; then
+    next='"https://hub.docker.com/v2/repositories/u/charon/tags?page=2&page_size=100"'
+    total="${2:-}"
+  fi
   while read -r name days digest; do
     [[ -z "$name" ]] && continue
     jq -n --arg n "$name" --arg d "$(pf_iso_days_ago "$days")" --arg g "$digest" \
       '($g != "-") as $has | {name:$n,last_updated:$d,digest:(if $has then $g else null end),
         images:[{size:1000,digest:(if $has then $g else null end)}]}'
-  done | jq -s '{results: .}'
+  done | jq -s --argjson next "$next" --arg total "$total" \
+    '{count: (if $total == "" then length else ($total | tonumber) end), next: $next, previous: null, results: .}'
 }
 
 # Docker Hub tags page from lines "name days_ago".
@@ -92,7 +103,7 @@ pf_dockerhub_tags_json() {
     [[ -z "$name" ]] && continue
     jq -n --arg n "$name" --arg d "$(pf_iso_days_ago "$days")" \
       '{name:$n,last_updated:$d,images:[{size:1000}]}'
-  done | jq -s '{results: .}'
+  done | jq -s '{count: length, next: null, previous: null, results: .}'
 }
 
 # pf_dg N: the manifest digest of GHCR version N in fixtures (sha256:<64 hex>).

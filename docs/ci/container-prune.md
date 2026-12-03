@@ -21,10 +21,31 @@ Before deleting anything, the GHCR prune builds the set of digests that retained
 depend on: platform manifests, BuildKit attestation manifests, and referrers (signatures and
 attestations) listed by the `sha256-<digest>` fallback tag, walked recursively. Any version
 whose digest is in that set is kept, whatever its tags. If any registry lookup fails or returns
-something unparseable, the set is incomplete, so the run deletes nothing and exits 1. Docker Hub
-prune only deletes tags, never manifests, so there the only rule is that an attached tag stays while its subject
-digest belongs to a retained tag; if the tag listing is incomplete or carries no digests, attached
-tags are left alone and the run exits 1.
+something unparseable, the set is incomplete, so the run deletes nothing and exits 1.
+
+Registry requests use a 30 second timeout and retry transport errors, 429 and 5xx with backoff
+(4 attempts). A 401 refreshes the registry token once. The log prints walk progress every 50
+digests and the total request count at the end, for dry runs too.
+
+**Dangling references.** A retained index can list a child that GHCR no longer has (a 404 with
+`MANIFEST_UNKNOWN`). Such a child is logged as a warning naming the index it came from, kept in the
+referenced set, and counted in `GHCR dangling references: N` in the summary. Only a child of an
+index the walk fetched successfully qualifies, and the child must not be in the versions listing: a
+listed digest that answers `MANIFEST_UNKNOWN` is an inconsistency and fails closed. A 404 on a
+retained root, a 404 with any other body, and every other failure still fail closed.
+
+**Log lines** for GHCR keep and candidate decisions include `digest=sha256:...`, so a dry run can be
+checked against the children of a release.
+
+Docker Hub prune only deletes tags, never manifests. An attached tag stays while its subject digest
+belongs to a retained tag. Pagination follows the `next` field and stops on the last page, which
+has `next: null`. The first page's `count` is the listing's total; collecting fewer tags than that
+makes the listing incomplete. A page that is not a results list (for example an error body) makes the listing
+incomplete: attached tags are then left alone and the run exits 1. Docker Hub's public tag objects
+carry a top-level `digest` and `images[].digest`.
+
+Job timeouts: GHCR 60 minutes (the charon walk took about 20 minutes in run 47207334764), Docker Hub
+30 minutes.
 
 `workflow_dispatch` inputs: `keep_days`, `build_keep_days`, `keep_last_n`, `dry_run`.
 
