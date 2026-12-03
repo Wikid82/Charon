@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,12 +37,13 @@ func TestValidateAdminWhitelist(t *testing.T) {
 		{name: "single valid cidr", whitelist: "192.0.2.0/24", wantErr: false},
 		{name: "multiple with spaces", whitelist: "192.0.2.0/24, 203.0.113.1/32", wantErr: false},
 		{name: "blank entries ignored", whitelist: "192.0.2.0/24, ,", wantErr: false},
-		{name: "invalid no slash", whitelist: "192.0.2.1", wantErr: true},
+		{name: "single ip accepted", whitelist: "192.0.2.1", wantErr: false},
+		{name: "invalid prefix refused", whitelist: "foo/24", wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateAdminWhitelist(tt.whitelist)
+			err := services.ValidateAdminWhitelist(tt.whitelist)
 			if tt.wantErr {
 				require.Error(t, err)
 				return

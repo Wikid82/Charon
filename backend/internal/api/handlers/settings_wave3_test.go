@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -58,7 +59,8 @@ func TestFlattenConfig_MixedTypes(t *testing.T) {
 }
 
 func TestValidateAdminWhitelist_Strictness(t *testing.T) {
-	require.NoError(t, validateAdminWhitelist(""))
-	require.NoError(t, validateAdminWhitelist("192.0.2.0/24, 198.51.100.10/32"))
-	require.Error(t, validateAdminWhitelist("192.0.2.1"))
+	require.NoError(t, services.ValidateAdminWhitelist(""))
+	require.NoError(t, services.ValidateAdminWhitelist("192.0.2.0/24, 198.51.100.10/32"))
+	require.NoError(t, services.ValidateAdminWhitelist("192.0.2.1"))
+	require.Error(t, services.ValidateAdminWhitelist("foo/24"))
 }

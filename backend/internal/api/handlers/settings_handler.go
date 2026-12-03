@@ -391,7 +391,7 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 	}
 
 	if req.Key == "security.admin_whitelist" {
-		if err := validateAdminWhitelist(req.Value); err != nil {
+		if err := services.ValidateAdminWhitelist(req.Value); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid admin_whitelist: %v", err)})
 			return
 		}
@@ -659,7 +659,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	snapshot, err := writeModuleState(h.DB, updateKeys(updates), func(tx *gorm.DB, _ *models.SecurityConfig) error {
 		for key, value := range updates {
 			if key == "security.admin_whitelist" {
-				if err := validateAdminWhitelist(value); err != nil {
+				if err := services.ValidateAdminWhitelist(value); err != nil {
 					return fmt.Errorf("invalid admin_whitelist: %w", err)
 				}
 			}
@@ -823,28 +823,6 @@ func validateAPIRateLimitUpdates(updates map[string]string) error {
 			return err
 		}
 	}
-	return nil
-}
-
-// validateAdminWhitelist validates IP CIDR format
-func validateAdminWhitelist(whitelist string) error {
-	if whitelist == "" {
-		return nil // Empty is valid (no whitelist)
-	}
-
-	cidrs := strings.Split(whitelist, ",")
-	for _, cidr := range cidrs {
-		cidr = strings.TrimSpace(cidr)
-		if cidr == "" {
-			continue
-		}
-
-		// Basic CIDR validation (simple check, more thorough validation happens in security middleware)
-		if !strings.Contains(cidr, "/") {
-			return fmt.Errorf("invalid CIDR format: %s (must include /prefix)", cidr)
-		}
-	}
-
 	return nil
 }
 
