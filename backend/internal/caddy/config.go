@@ -1017,8 +1017,13 @@ func buildACLHandler(acl *models.AccessList, adminWhitelist string) (Handler, er
 
 		expression := fmt.Sprintf("{geoip2.country_code} in [%s]", strings.Join(trimmedCodes, ", "))
 		if acl.Type == "geo_whitelist" {
-			// Allow only these countries: refuse when the country is not listed and the address is not an admin address.
-			return denyRoute(denyMatcherSet(nil, []map[string]any{{"expression": expression}}, adminRanges), geoAccessDeniedBody), nil
+			// Allow only these countries. Local network addresses have no country; they are admitted unless the list
+			// excludes them. Admin addresses are always admitted.
+			negated := []map[string]any{{"expression": expression}}
+			if !acl.ExcludeLocalNetwork {
+				negated = append(negated, map[string]any{"client_ip": map[string]any{"ranges": network.LocalNetworkCIDRs()}})
+			}
+			return denyRoute(denyMatcherSet(nil, negated, adminRanges), geoAccessDeniedBody), nil
 		}
 		// geo_blacklist: refuse these countries, except admin addresses.
 		return denyRoute(denyMatcherSet(map[string]any{"expression": expression}, nil, adminRanges), geoAccessDeniedBody), nil

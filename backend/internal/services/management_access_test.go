@@ -313,3 +313,103 @@ func TestSeedManagementListsOnce_KeepsStoredEmptySet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{}, got)
 }
+
+func TestKeepManagementCountryListsExcludingLocal(t *testing.T) {
+	t.Run("sets the exclusion on management country lists only and names them", func(t *testing.T) {
+		db := managementTestDB(t)
+		require.NoError(t, db.Create(&models.AccessList{UUID: "geo-a", Name: "Office country", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+		require.NoError(t, db.Create(&models.AccessList{UUID: "geo-b", Name: "Other country", Type: "geo_whitelist", CountryCodes: "US", Enabled: true}).Error)
+		require.NoError(t, db.Create(&models.AccessList{UUID: "ip-c", Name: "Office IPs", Type: "whitelist", IPRules: `[{"cidr":"192.0.2.0/24"}]`, Enabled: true}).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
+			return WriteManagementLists(tx, []string{"geo-a", "ip-c"})
+		}))
+
+		names, err := KeepManagementCountryListsExcludingLocal(db)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"Office country"}, names)
+
+		var rows []models.AccessList
+		require.NoError(t, db.Order("uuid").Find(&rows).Error)
+		excluded := map[string]bool{}
+		for _, row := range rows {
+			excluded[row.UUID] = row.ExcludeLocalNetwork
+		}
+		assert.True(t, excluded["geo-a"])
+		assert.False(t, excluded["geo-b"], "a country list outside the management set keeps the default")
+		assert.False(t, excluded["ip-c"], "IP lists are never changed")
+	})
+
+	t.Run("no management set means no change and no names", func(t *testing.T) {
+		db := managementTestDB(t)
+		require.NoError(t, db.Create(&models.AccessList{UUID: "geo-a", Name: "Country", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+
+		names, err := KeepManagementCountryListsExcludingLocal(db)
+		require.NoError(t, err)
+		assert.Equal(t, []string{}, names)
+
+		var row models.AccessList
+		require.NoError(t, db.Where("uuid = ?", "geo-a").First(&row).Error)
+		assert.False(t, row.ExcludeLocalNetwork)
+	})
+
+	t.Run("management set with no country list names nothing", func(t *testing.T) {
+		db := managementTestDB(t)
+		require.NoError(t, db.Create(&models.AccessList{UUID: "ip-c", Name: "Office IPs", Type: "whitelist", IPRules: `[{"cidr":"192.0.2.0/24"}]`, Enabled: true}).Error)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return WriteManagementLists(tx, []string{"ip-c"}) }))
+
+		names, err := KeepManagementCountryListsExcludingLocal(db)
+		require.NoError(t, err)
+		assert.Empty(t, names)
+	})
+
+	t.Run("read error is wrapped and returned", func(t *testing.T) {
+		db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/no-settings.db"), &gorm.Config{})
+		require.NoError(t, err)
+
+		_, err = KeepManagementCountryListsExcludingLocal(db)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "keep management country lists excluding local network")
+	})
+
+	t.Run("update error is wrapped and returned", func(t *testing.T) {
+		db := managementTestDB(t)
+		require.NoError(t, db.Transaction(func(tx *gorm.DB) error { return WriteManagementLists(tx, []string{"geo-a"}) }))
+		require.NoError(t, db.Create(&models.AccessList{UUID: "geo-a", Name: "Country", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+		require.NoError(t, db.Callback().Update().Before("gorm:update").Register("test:fail_update", func(tx *gorm.DB) {
+			_ = tx.AddError(errors.New("update refused"))
+		}))
+
+		_, err := KeepManagementCountryListsExcludingLocal(db)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "keep management country lists excluding local network")
+	})
+}
+
+// A country allow-list chosen for Charon's own interface judges a local network caller by its switch: admitted by
+// default, refused when the list excludes local network addresses, and the admin whitelist still exempts the caller.
+func TestEvaluateManagement_CountryListLocalNetworkSwitch(t *testing.T) {
+	db := managementTestDB(t)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-m", Name: "geo-m", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	svc := NewAccessListService(db)
+	svc.lookup = &fakeCountryLookup{available: true, err: ErrCountryNotFound}
+
+	t.Run("default admits the local caller", func(t *testing.T) {
+		verdict, err := svc.EvaluateManagement([]string{"geo-m"}, "192.168.1.20", nil, nil)
+		require.NoError(t, err)
+		assert.True(t, verdict.Allowed)
+	})
+
+	t.Run("excluding local network refuses the local caller", func(t *testing.T) {
+		excluding := &models.AccessList{UUID: "geo-m", Name: "geo-m", Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true}
+		verdict, err := svc.EvaluateManagement([]string{"geo-m"}, "192.168.1.20", nil, excluding)
+		require.NoError(t, err)
+		assert.False(t, verdict.Allowed)
+	})
+
+	t.Run("admin whitelist still exempts the local caller when excluding", func(t *testing.T) {
+		excluding := &models.AccessList{UUID: "geo-m", Name: "geo-m", Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true}
+		verdict, err := svc.EvaluateManagement([]string{"geo-m"}, "192.168.1.20", []string{"192.168.1.0/24"}, excluding)
+		require.NoError(t, err)
+		assert.True(t, verdict.Allowed)
+	})
+}

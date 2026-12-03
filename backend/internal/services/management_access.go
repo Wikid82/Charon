@@ -132,6 +132,41 @@ func WriteManagementLists(tx *gorm.DB, uuids []string) error {
 	return nil
 }
 
+// KeepManagementCountryListsExcludingLocal sets ExcludeLocalNetwork on every country allow-list in the management set,
+// so a list that protects Charon's own interface keeps refusing local network addresses until the admin turns its
+// switch on. It returns the names of the lists it changed. It must use only conn.
+func KeepManagementCountryListsExcludingLocal(conn *gorm.DB) ([]string, error) {
+	// Each query starts from a fresh statement: conn is a pinned connection whose chained conditions would otherwise
+	// carry from one query to the next.
+	db := conn.Session(&gorm.Session{NewDB: true})
+	uuids, err := ManagementListUUIDs(db)
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	if len(uuids) == 0 {
+		return []string{}, nil
+	}
+
+	var names []string
+	err = db.Model(&models.AccessList{}).
+		Where("type = ? AND uuid IN ?", "geo_whitelist", uuids).
+		Order("id").
+		Pluck("name", &names).Error
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	if len(names) == 0 {
+		return []string{}, nil
+	}
+	err = db.Model(&models.AccessList{}).
+		Where("type = ? AND uuid IN ?", "geo_whitelist", uuids).
+		Update("exclude_local_network", true).Error
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	return names, nil
+}
+
 // SeedManagementListsOnce chooses the management set for an upgrade, once: when the row is absent, the enabled lists
 // that took effect on Charon's own interface under the previous check are stored. Those are the whitelists, the
 // blacklists and every list with the local-network option, except geo lists with that option, whose meaning changed

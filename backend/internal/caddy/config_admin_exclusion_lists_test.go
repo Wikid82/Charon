@@ -12,6 +12,16 @@ import (
 
 // notSetsOfFirstMatch returns the "not" entries of the single matcher set in the first route of a deny handler, as
 // Caddy receives them. It fails when the route has no match or the set has no "not".
+// jsonRoundTripMap returns v as a decoded JSON object, the shape notSetsOfFirstMatch reads back from a handler.
+func jsonRoundTripMap(t *testing.T, v map[string]any) map[string]any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	require.NoError(t, err)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(b, &out))
+	return out
+}
+
 func notSetsOfFirstMatch(t *testing.T, h Handler) []map[string]any {
 	t.Helper()
 	b, err := json.Marshal(h)
@@ -55,6 +65,7 @@ func TestCountryListAdminExclusionSemantics(t *testing.T) {
 		listType string
 		codes    string
 		admin    string
+		exclude  bool
 		cases    []refusalCase
 	}{
 		{
@@ -82,6 +93,19 @@ func TestCountryListAdminExclusionSemantics(t *testing.T) {
 			},
 		},
 		{
+			name:     "allow-list excluding local network: local visitors refused, admin addresses allowed",
+			listType: "geo_whitelist",
+			codes:    "DE",
+			admin:    admin,
+			exclude:  true,
+			cases: []refusalCase{
+				{addr: "198.51.100.7", country: "DE"},
+				{addr: "192.168.1.20", country: "US", refused: true},
+				{addr: "127.0.0.1", country: "", refused: true},
+				{addr: "10.0.0.5", country: ""},
+			},
+		},
+		{
 			name:     "allow-list without admin: only listed country passes",
 			listType: "geo_whitelist",
 			codes:    "DE",
@@ -89,7 +113,8 @@ func TestCountryListAdminExclusionSemantics(t *testing.T) {
 			cases: []refusalCase{
 				{addr: "198.51.100.7", country: "DE"},
 				{addr: "198.51.100.7", country: "US", refused: true},
-				{addr: "10.1.1.1", country: "US", refused: true},
+				{addr: "10.1.1.1", country: "US"},
+				{addr: "127.0.0.1", country: ""},
 			},
 		},
 		{
@@ -105,13 +130,13 @@ func TestCountryListAdminExclusionSemantics(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			acl := &models.AccessList{Type: tt.listType, CountryCodes: tt.codes, Enabled: true}
+			acl := &models.AccessList{Type: tt.listType, CountryCodes: tt.codes, ExcludeLocalNetwork: tt.exclude, Enabled: true}
 			handler, err := buildACLHandler(acl, tt.admin)
 			require.NoError(t, err)
 			assertHandlerRefusals(t, handler, tt.cases)
 
 			// The same list attached to a host, with the database available, through the full configuration.
-			hostACL := models.AccessList{ID: 11, Name: "countries", Type: tt.listType, CountryCodes: tt.codes, Enabled: true}
+			hostACL := models.AccessList{ID: 11, Name: "countries", Type: tt.listType, CountryCodes: tt.codes, ExcludeLocalNetwork: tt.exclude, Enabled: true}
 			host := models.ProxyHost{
 				UUID:         "geo-admin-host",
 				DomainNames:  "geo-admin.example.com",
@@ -132,20 +157,38 @@ func TestCountryListMatcherSetShape(t *testing.T) {
 	const expr = `{geoip2.country_code} in ["DE"]`
 	const adminCIDR = "10.0.0.0/8"
 
-	t.Run("allow-list puts the admin set first in not", func(t *testing.T) {
+	localSet := jsonRoundTripMap(t, map[string]any{"client_ip": map[string]any{"ranges": network.LocalNetworkCIDRs()}})
+
+	t.Run("allow-list puts the admin set first and the local set last in not", func(t *testing.T) {
 		h, err := buildACLHandler(&models.AccessList{Type: "geo_whitelist", CountryCodes: "DE"}, adminCIDR)
 		require.NoError(t, err)
 		sets := notSetsOfFirstMatch(t, h)
-		require.Len(t, sets, 2)
+		require.Len(t, sets, 3)
 		requireAdminSetFirst(t, sets, []string{adminCIDR})
 		require.Equal(t, map[string]any{"expression": expr}, sets[1])
+		require.Equal(t, localSet, sets[2])
 	})
 
-	t.Run("allow-list without admin drops the admin set", func(t *testing.T) {
+	t.Run("allow-list without admin drops the admin set and keeps the local set", func(t *testing.T) {
 		h, err := buildACLHandler(&models.AccessList{Type: "geo_whitelist", CountryCodes: "DE"}, "")
 		require.NoError(t, err)
 		sets := notSetsOfFirstMatch(t, h)
+		require.Equal(t, []map[string]any{{"expression": expr}, localSet}, sets)
+	})
+
+	t.Run("allow-list excluding local network drops the local set", func(t *testing.T) {
+		h, err := buildACLHandler(&models.AccessList{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true}, "")
+		require.NoError(t, err)
+		sets := notSetsOfFirstMatch(t, h)
 		require.Equal(t, []map[string]any{{"expression": expr}}, sets)
+	})
+
+	t.Run("block-list never gets the local set", func(t *testing.T) {
+		h, err := buildACLHandler(&models.AccessList{Type: "geo_blacklist", CountryCodes: "DE"}, "")
+		require.NoError(t, err)
+		b, err := json.Marshal(h)
+		require.NoError(t, err)
+		require.NotContains(t, string(b), "127.0.0.0/8")
 	})
 
 	t.Run("block-list keeps the expression and negates the admin set", func(t *testing.T) {
