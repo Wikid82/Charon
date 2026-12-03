@@ -3,6 +3,7 @@ package routes
 import (
 	"testing"
 
+	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,21 +47,32 @@ func TestMigrateSchema_UpgradeKeepsManagementCountryListsExcludingLocalNetwork(t
 	require.NoError(t, MigrateSchema(db))
 	assert.Equal(t, map[string]bool{"geo-a": true, "geo-b": false, "ip-c": false}, excludedLocalNetworkByUUID(t, db))
 
-	var named bool
-	for _, entry := range hook.AllEntries() {
-		if entry.Message == "Country allow-lists protecting Charon's own interface refuse local network visitors; turn on Allow local network visitors to change this" {
-			named = true
-			assert.Equal(t, []string{"Office country"}, entry.Data["lists"])
-		}
-	}
-	assert.True(t, named, "one passive line names the lists it changed")
+	entries := upgradeStepEntries(hook)
+	require.Len(t, entries, 1, "one passive line names the lists it changed")
+	assert.Equal(t, []string{"Office country"}, entries[0].Data["lists"])
 
 	// Run-once marker: with the column present, a later start does not run the step again.
 	require.NoError(t, db.Exec(`UPDATE access_lists SET exclude_local_network = ? WHERE uuid = ?`, false, "geo-a").Error)
 	hook.Reset()
 	require.NoError(t, MigrateSchema(db))
 	assert.False(t, excludedLocalNetworkByUUID(t, db)["geo-a"], "a second start does not change the stored switch")
-	assert.Empty(t, hook.AllEntries(), "a second start logs nothing for the upgrade step")
+	assert.Empty(t, upgradeStepEntries(hook), "a second start logs nothing for the upgrade step")
+}
+
+// upgradeStepLogMessage is the passive Info line the one-time upgrade step writes when it changed lists.
+const upgradeStepLogMessage = "Country allow-lists protecting Charon's own interface refuse local network visitors; turn on Allow local network visitors to change this"
+
+// upgradeStepEntries returns only the upgrade step's own log entries. The hook sees the process-wide logger, which
+// background services started by other tests in this package (via Register) may write to at any time, so asserting on
+// every captured entry would be timing-dependent.
+func upgradeStepEntries(hook *logtest.Hook) []*logrus.Entry {
+	var out []*logrus.Entry
+	for _, entry := range hook.AllEntries() {
+		if entry.Message == upgradeStepLogMessage {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // TestMigrateSchema_FreshDatabaseNeedsNoLocalNetworkBackfill pins that a fresh install, which has no access list table
@@ -72,5 +84,5 @@ func TestMigrateSchema_FreshDatabaseNeedsNoLocalNetworkBackfill(t *testing.T) {
 
 	require.NoError(t, MigrateSchema(db))
 	assert.True(t, db.Migrator().HasColumn("access_lists", "exclude_local_network"))
-	assert.Empty(t, hook.AllEntries())
+	assert.Empty(t, upgradeStepEntries(hook))
 }
