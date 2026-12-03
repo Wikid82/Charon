@@ -411,7 +411,7 @@ test.describe('ACL Enforcement', () => {
       ]);
     });
 
-    test.fixme('admits the loopback client on a default list (local network switch on)', async () => {
+    test('admits the loopback client on a default list (local network switch on)', async () => {
       skipWithoutGeoip();
 
       const response = await fromLoopback(container, domain);
@@ -420,7 +420,7 @@ test.describe('ACL Enforcement', () => {
       expect(response.body).not.toContain(GEO_REFUSAL_BODY);
     });
 
-    test.fixme('refuses the loopback client with the geographic body once the switch is off', async () => {
+    test('refuses the loopback client with the geographic body once the switch is off', async () => {
       skipWithoutGeoip();
       const listUuid = aclUuid as string;
 
@@ -452,7 +452,7 @@ test.describe('ACL Enforcement', () => {
       }
     });
 
-    test.fixme('the tester admits 127.0.0.1 on a country list and reports the local network reason', async () => {
+    test('the tester admits 127.0.0.1 on a country list and reports the local network reason', async () => {
       skipWithoutGeoip();
 
       const response = await requestContext.post(`/api/v1/access-lists/${aclUuid as string}/test`, {

@@ -70,6 +70,7 @@ const defaultAccessList: AccessList = {
   ip_rules: '[{"cidr":"10.0.0.0/8"}]',
   country_codes: '',
   local_network_only: false,
+  exclude_local_network: false,
   enabled: true,
   created_at: '2026-02-01T10:00:00Z',
   updated_at: '2026-02-01T10:00:00Z',
@@ -182,6 +183,7 @@ vi.mock('../../components/AccessListForm', () => ({
             ip_rules: '',
             country_codes: '',
             local_network_only: false,
+            exclude_local_network: false,
             enabled: true,
           })
         }
@@ -273,6 +275,38 @@ describe('AccessLists', () => {
 
     expect(await screen.findByText('common.allow')).toBeInTheDocument()
     expect(screen.getByText('common.deny')).toBeInTheDocument()
+  })
+
+  it('shows the country badges for a geo allow-list even when its legacy local network flag is set', async () => {
+    vi.mocked(useAccessLists).mockReturnValue(
+      createQueryResult([
+        createAccessList({
+          uuid: 'geo-legacy',
+          name: 'Legacy Countries',
+          type: 'geo_whitelist',
+          country_codes: 'US,DE',
+          local_network_only: true,
+        }),
+      ])
+    )
+
+    renderWithQueryClient(<AccessLists />)
+
+    expect(await screen.findByText('US')).toBeInTheDocument()
+    expect(screen.getByText('DE')).toBeInTheDocument()
+    expect(screen.queryByText(/rfc1918Only/)).not.toBeInTheDocument()
+  })
+
+  it('shows the RFC1918 badge for an IP allow-list with the local network flag set', async () => {
+    vi.mocked(useAccessLists).mockReturnValue(
+      createQueryResult([
+        createAccessList({ uuid: 'ip-local', name: 'LAN Only', type: 'whitelist', local_network_only: true }),
+      ])
+    )
+
+    renderWithQueryClient(<AccessLists />)
+
+    expect(await screen.findByText(/rfc1918Only/)).toBeInTheDocument()
   })
 
   it('deletes access list with backup', async () => {

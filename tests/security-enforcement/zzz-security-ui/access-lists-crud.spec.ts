@@ -1267,7 +1267,7 @@ test.describe('Access Lists - CRUD Operations', () => {
     // The switch is a shared Switch (a native checkbox with no role="switch"), so it is located by checkbox role.
     const getAdmitLocalSwitch = (page: Page) => page.getByRole('checkbox', { name: ADMIT_LOCAL_SWITCH_NAME });
 
-    test.fixme('shows the local network switch only for country allow-lists, on by default', async ({ page }) => {
+    test('shows the local network switch only for country allow-lists, on by default', async ({ page }) => {
       await test.step('Default whitelist type does not show the switch', async () => {
         await getCreateButton(page).click();
         await waitForModal(page, /create|access.*list/i);
@@ -1288,7 +1288,7 @@ test.describe('Access Lists - CRUD Operations', () => {
       });
     });
 
-    test.fixme('sends exclude_local_network true when the switch is turned off on create', async ({ page }) => {
+    test('sends exclude_local_network true when the switch is turned off on create', async ({ page }) => {
       const createBodies: Array<Record<string, unknown>> = [];
       await page.route('**/api/v1/access-lists', async (route) => {
         if (route.request().method() === 'POST') {
@@ -1320,7 +1320,7 @@ test.describe('Access Lists - CRUD Operations', () => {
       });
     });
 
-    test.fixme('shows a stored exclusion as off and resends true on save', async ({ page }) => {
+    test('shows a stored exclusion as off and resends true on save', async ({ page }) => {
       const name = `Stored Exclusion ACL ${generateUniqueId()}`;
       const seeded = await page.request.post('/api/v1/access-lists', {
         data: { name, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: true },

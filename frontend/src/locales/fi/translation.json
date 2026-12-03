@@ -660,7 +660,8 @@
       "unenforcedLists": "{{count}} maalistaa ei noudateta",
       "formNote": {
         "unavailable": "Tätä listaa ei noudateta, ennen kuin GeoIP-tietokanta on saatavilla.",
-        "wouldRefuseYou": "Nykyisen osoitteesi perusteella tämä lista estäisi sinut. Tallentaminen on silti sallittua."
+        "wouldRefuseYou": "Nykyisen osoitteesi perusteella tämä lista estäisi sinut. Tallentaminen on silti sallittua.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Lataa uudelleen",
@@ -773,6 +774,12 @@
       "saved": "Hallinnan käyttöoikeus tallennettu.",
       "saveFailed": "Hallinnan käyttöoikeusvalintaa ei voitu tallentaa.",
       "loadError": "Hallinnan käyttöoikeutta ei voitu ladata."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

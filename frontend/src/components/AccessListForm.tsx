@@ -1,6 +1,7 @@
 import { X, Plus, ExternalLink, Shield, AlertTriangle, Info, Download, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { useTranslation } from 'react-i18next';
 
 import { getMyIP } from '../api/system';
 import { SECURITY_PRESETS, calculateTotalIPs, formatIPCount, type SecurityPreset } from '../data/securityPresets';
@@ -31,6 +32,8 @@ export interface AccessListFormData {
   ip_rules: string;
   country_codes: string;
   local_network_only: boolean;
+  /** Geo allow-lists only: true refuses local network visitors. Stored as false for every other type. */
+  exclude_local_network: boolean;
   enabled: boolean;
 }
 
@@ -86,6 +89,7 @@ export function AccessListForm({
   isDeleting,
   saveErrorMessage,
 }: AccessListFormProps) {
+  const { t } = useTranslation();
   const [formData, setFormData] = useState<AccessListFormData>({
     name: initialData?.name || '',
     description: initialData?.description || '',
@@ -93,6 +97,7 @@ export function AccessListForm({
     ip_rules: initialData?.ip_rules || '',
     country_codes: initialData?.country_codes || '',
     local_network_only: initialData?.local_network_only || false,
+    exclude_local_network: initialData?.exclude_local_network ?? false,
     enabled: initialData?.enabled ?? true,
   });
 
@@ -188,6 +193,7 @@ export function AccessListForm({
       ...formData,
       ip_rules: isIPType && !formData.local_network_only ? JSON.stringify(ipRules) : '',
       country_codes: isGeoType ? selectedCountries.join(',') : '',
+      exclude_local_network: formData.type === 'geo_whitelist' ? formData.exclude_local_network : false,
     };
 
     onSubmit(data);
@@ -245,7 +251,7 @@ export function AccessListForm({
             className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="whitelist">🛡️ IP Whitelist (Allow Only)</option>
-            <option value="blacklist">� IP Blacklist (Block Only) - Recommended</option>
+            <option value="blacklist">🚫 IP Blacklist (Block Only) - Recommended</option>
             <option value="geo_whitelist">🌍 Geo Whitelist (Allow Countries)</option>
             <option value="geo_blacklist">🌍 Geo Blacklist (Block Countries) - Recommended</option>
           </select>
@@ -498,6 +504,22 @@ export function AccessListForm({
       {/* Geo-blocking Rules */}
       {isGeoType && (
         <div className="bg-gray-800 border border-gray-700 rounded-lg p-6 space-y-4">
+          {formData.type === 'geo_whitelist' && (
+            <div className="flex items-center justify-between">
+              <div>
+                <span id="access-list-admit-local-label" className="block text-sm font-medium text-gray-300">
+                  {t('accessLists.form.admitLocalNetwork.label')}
+                </span>
+                <p className="text-xs text-gray-500">{t('accessLists.form.admitLocalNetwork.help')}</p>
+              </div>
+              <Switch
+                aria-labelledby="access-list-admit-local-label"
+                checked={!formData.exclude_local_network}
+                onCheckedChange={(on) => setFormData({ ...formData, exclude_local_network: !on })}
+                data-testid="access-list-admit-local-network"
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="country-select" className="block text-sm font-medium text-gray-300 mb-2">Select Countries</label>
             <select
@@ -545,6 +567,7 @@ export function AccessListForm({
               country_codes: selectedCountries.join(','),
               ip_rules: '',
               local_network_only: formData.local_network_only,
+              exclude_local_network: formData.exclude_local_network,
               enabled: formData.enabled,
             }}
           />

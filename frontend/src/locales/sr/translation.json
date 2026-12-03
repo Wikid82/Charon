@@ -660,7 +660,8 @@
       "unenforcedLists": "Liste država koje se ne primenjuju: {{count}}",
       "formNote": {
         "unavailable": "Ova lista se neće primenjivati dok GeoIP baza podataka nije dostupna.",
-        "wouldRefuseYou": "Na osnovu adrese koju trenutno koristite, ova lista bi vas blokirala. Čuvanje je i dalje dozvoljeno."
+        "wouldRefuseYou": "Na osnovu adrese koju trenutno koristite, ova lista bi vas blokirala. Čuvanje je i dalje dozvoljeno.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Ponovo učitaj",
@@ -773,6 +774,12 @@
       "saved": "Pristup upravljanju je sačuvan.",
       "saveFailed": "Izbor pristupa upravljanju nije mogao da se sačuva.",
       "loadError": "Pristup upravljanju nije mogao da se učita."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {

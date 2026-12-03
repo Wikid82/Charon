@@ -660,7 +660,8 @@
       "unenforcedLists": "{{count}} landeliste(r) håndhæves ikke",
       "formNote": {
         "unavailable": "Denne liste håndhæves ikke, før GeoIP-databasen er tilgængelig.",
-        "wouldRefuseYou": "Ud fra den adresse, du bruger nu, ville denne liste blokere dig. Du kan stadig gemme."
+        "wouldRefuseYou": "Ud fra den adresse, du bruger nu, ville denne liste blokere dig. Du kan stadig gemme.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Genindlæs",
@@ -773,6 +774,12 @@
       "saved": "Adgang til administration er gemt.",
       "saveFailed": "Valget af adgang til administration kunne ikke gemmes.",
       "loadError": "Adgang til administration kunne ikke indlæses."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {
