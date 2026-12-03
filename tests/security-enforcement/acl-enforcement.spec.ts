@@ -179,66 +179,51 @@ test.describe('ACL Enforcement', () => {
     }
   });
 
-  test('should show correct error response format for blocked requests', async () => {
-    // Create a temporary blacklist with test IP, make blocked request, then cleanup
-    // For now, verify the error message format from the blocked response
+  test('should refuse a block-listed client through the proxy with the blacklist refusal body', async () => {
+    // The runner is admin-whitelisted and would never be refused, so the refused client is the in-container loopback
+    // client. The runner itself must still be admitted through the same host, which proves the refusal is the list's.
+    const container = findE2EContainer();
+    const domain = `acl-refusal-${Date.now()}.example.test`;
+    const proxyContext = await request.newContext();
+    let snapshot: SecurityStateSnapshot | undefined;
+    let listUuid: string | undefined;
+    let proxyUuid: string | undefined;
 
-    // This test verifies the error handling structure exists
-    // The actual blocking test would require:
-    // 1. Create blacklist entry with test IP
-    // 2. Make request from that IP (requires proxy setup)
-    // 3. Verify 403 with "Blocked by access control list" message
-    // 4. Delete blacklist entry
+    try {
+      snapshot = await captureSecurityState(requestContext);
+      await narrowAdminWhitelistForLoopbackClient(requestContext);
+      listUuid = await createIpBlockList(requestContext, `Refusal block-list ${Date.now()}`, '127.0.0.1/32');
+      proxyUuid = await createProxyHost(requestContext, {
+        domain,
+        forwardPort: DEAD_UPSTREAM_PORT,
+        name: 'Refusal host',
+        accessListUuid: listUuid,
+      });
 
-    // Instead, we verify the API structure for ACL CRUD
-    const createResponse = await requestContext.post('/api/v1/access-lists', {
-      data: {
-        name: 'Test Enforcement ACL',
-        type: 'blacklist',
-        // 10.255.255.255 is listed too, but sits inside the admin whitelist (10.0.0.0/8), so the tester must admit it.
-        ip_rules: JSON.stringify([
-          { cidr: '203.0.113.77/32', description: 'Test blocked IP' },
-          { cidr: '10.255.255.255/32', description: 'Test listed admin address' },
-        ]),
-        enabled: true,
-      },
-    });
+      await test.step('Loopback client is refused with the blacklist refusal body', async () => {
+        await expect
+          .poll(async () => (await fromLoopback(container, domain)).status, {
+            timeout: 30_000,
+            message: 'block-listed loopback client should be refused by the list',
+          })
+          .toBe(403);
 
-    if (createResponse.ok()) {
-      const createdList = await createResponse.json();
-      expect(createdList.uuid).toBeDefined();
+        const refused = await fromLoopback(container, domain);
+        expect(refused.body).toContain('Access denied: IP blacklisted');
+      });
 
-      try {
-        // Verify the list was created with correct structure
-        expect(createdList.name).toBe('Test Enforcement ACL');
-
-        // Test a listed, non-admin address using POST: the tester reports the proxy's refusal
-        const testResponse = await requestContext.post(
-          `/api/v1/access-lists/${createdList.uuid}/test`,
-          { data: { ip_address: '203.0.113.77' } }
-        );
-        expect(testResponse.ok()).toBe(true);
-        const testResult = await testResponse.json();
-        expect(testResult.allowed).toBe(false);
-        expect(testResult.reason).toBe('Blocked by blacklist rule');
-
-        // Test a listed address inside the admin whitelist: the proxy exempts it, so the tester must admit it
-        const adminResponse = await requestContext.post(
-          `/api/v1/access-lists/${createdList.uuid}/test`,
-          { data: { ip_address: '10.255.255.255' } }
-        );
-        expect(adminResponse.ok()).toBe(true);
-        const adminResult = await adminResponse.json();
-        expect(adminResult.allowed).toBe(true);
-        expect(adminResult.reason).toBe('Address is in the admin whitelist');
-      } finally {
-        // Removed even when an assertion above fails, so the enabled blacklist cannot outlive this test
-        await deleteAccessList(requestContext, createdList.uuid);
-      }
-    } else {
-      // May fail if ACL already exists or other issue
-      const errorBody = await createResponse.text();
-      console.log(`Note: Could not create test ACL: ${errorBody}`);
+      await test.step('Runner is admitted by the same host and never sees the refusal body', async () => {
+        const response = await fetchThroughProxy(proxyContext, domain, '/');
+        expect(response.status()).toBe(502);
+        expect(await response.text()).not.toContain('Access denied');
+      });
+    } finally {
+      await runCleanupSteps([
+        ...(proxyUuid ? [() => deleteProxyHost(requestContext, proxyUuid as string)] : []),
+        ...(listUuid ? [() => deleteAccessList(requestContext, listUuid as string)] : []),
+        ...(snapshot ? [() => restoreSecurityState(requestContext, snapshot as SecurityStateSnapshot)] : []),
+        () => proxyContext.dispose(),
+      ]);
     }
   });
 
