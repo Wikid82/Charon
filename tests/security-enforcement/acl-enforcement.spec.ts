@@ -273,7 +273,8 @@ test.describe('ACL Enforcement', () => {
       snapshot = await captureSecurityState(requestContext);
       await narrowAdminWhitelistForLoopbackClient(requestContext);
 
-      aclUuid = await createCountryAllowList(requestContext, listName);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, listName, 'US', { excludeLocalNetwork: true });
       proxyUuid = await createProxyHost(requestContext, {
         domain,
         forwardPort: DEAD_UPSTREAM_PORT,
@@ -355,6 +356,117 @@ test.describe('ACL Enforcement', () => {
     });
   });
 
+  test.describe('Country allow-lists and local network visitors', () => {
+    test.describe.configure({ mode: 'serial' });
+
+    const domain = `country-local-${Date.now()}.example.test`;
+    const listName = `Local Network Allow List ${Date.now()}`;
+    let snapshot: SecurityStateSnapshot | undefined;
+    let container: string;
+    let proxyContext: APIRequestContext | undefined;
+    let aclUuid: string | undefined;
+    let proxyUuid: string | undefined;
+    let geoipEnforced = false;
+
+    /** Skips a case when the running config does not enforce country lists (database missing). */
+    function skipWithoutGeoip() {
+      test.skip(!geoipEnforced, 'GeoIP database missing: country lists are not enforced');
+    }
+
+    test.beforeAll(async () => {
+      container = findE2EContainer();
+      proxyContext = await request.newContext();
+      snapshot = await captureSecurityState(requestContext);
+      await narrowAdminWhitelistForLoopbackClient(requestContext);
+
+      // Created without the switch field, so the server default (local network visitors admitted) applies.
+      aclUuid = await createCountryAllowList(requestContext, listName);
+      proxyUuid = await createProxyHost(requestContext, {
+        domain,
+        forwardPort: DEAD_UPSTREAM_PORT,
+        name: 'Local network country list host',
+        accessListUuid: aclUuid,
+      });
+
+      // Wait for the route to be loaded: a refusal or the dead-upstream 502 both mean the route is present.
+      await expect
+        .poll(async () => (await fromLoopback(container, domain)).status, {
+          timeout: 30_000,
+          message: 'country list route should be loaded (refusal or dead-upstream 502, not the catch-all page)',
+        })
+        .toBeGreaterThanOrEqual(400);
+
+      const statusResponse = await requestContext.get('/api/v1/security/status');
+      expect(statusResponse.ok()).toBe(true);
+      const status = (await statusResponse.json()) as { acl: { reason?: string } };
+      geoipEnforced = status.acl.reason !== 'geoip_unavailable';
+    });
+
+    test.afterAll(async () => {
+      await runCleanupSteps([
+        ...(proxyUuid ? [() => deleteProxyHost(requestContext, proxyUuid as string)] : []),
+        ...(aclUuid ? [() => deleteAccessList(requestContext, aclUuid as string)] : []),
+        ...(snapshot ? [() => restoreSecurityState(requestContext, snapshot as SecurityStateSnapshot)] : []),
+        ...(proxyContext ? [() => (proxyContext as APIRequestContext).dispose()] : []),
+      ]);
+    });
+
+    test.fixme('admits the loopback client on a default list (local network switch on)', async () => {
+      skipWithoutGeoip();
+
+      const response = await fromLoopback(container, domain);
+
+      expect(response.status).toBe(502);
+      expect(response.body).not.toContain(GEO_REFUSAL_BODY);
+    });
+
+    test.fixme('refuses the loopback client with the geographic body once the switch is off', async () => {
+      skipWithoutGeoip();
+      const listUuid = aclUuid as string;
+
+      try {
+        await test.step('Save the list with local network visitors excluded', async () => {
+          const response = await requestContext.put(`/api/v1/access-lists/${listUuid}`, {
+            data: { name: listName, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: true },
+          });
+
+          expect(response.ok()).toBe(true);
+        });
+
+        await test.step('Loopback client is refused with the geographic body', async () => {
+          await expect
+            .poll(async () => (await fromLoopback(container, domain)).status, {
+              timeout: 30_000,
+              message: 'loopback client should be refused once local network visitors are excluded',
+            })
+            .toBe(403);
+
+          const response = await fromLoopback(container, domain);
+          expect(response.body).toContain(GEO_REFUSAL_BODY);
+        });
+      } finally {
+        // Restore the default so the cases after this one start from the same list.
+        await requestContext.put(`/api/v1/access-lists/${listUuid}`, {
+          data: { name: listName, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: false },
+        });
+      }
+    });
+
+    test.fixme('the tester admits 127.0.0.1 on a country list and reports the local network reason', async () => {
+      skipWithoutGeoip();
+
+      const response = await requestContext.post(`/api/v1/access-lists/${aclUuid as string}/test`, {
+        data: { ip_address: '127.0.0.1' },
+      });
+
+      expect(response.ok()).toBe(true);
+      expect(await response.json()).toEqual({
+        allowed: true,
+        reason: expect.stringMatching(/local network/i),
+      });
+    });
+  });
+
   test.describe('Route handling on proxy hosts', () => {
     // An IP allow-list cannot express a non-listed runner here: the runner is
     // admin-whitelisted, and the proxy ACL merges the admin whitelist into every
@@ -397,7 +509,10 @@ test.describe('ACL Enforcement', () => {
 
       // Allow-list that only admits one country; the loopback client has no country, so it is refused. Attached to
       // both hosts.
-      aclUuid = await createCountryAllowList(requestContext, `Route Handling Allow List ${Date.now()}`);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, `Route Handling Allow List ${Date.now()}`, 'US', {
+        excludeLocalNetwork: true,
+      });
 
       // Plain allow-listed host: upstream is a port nothing listens on, so any
       // request that gets past the ACL would fail upstream with 502.
