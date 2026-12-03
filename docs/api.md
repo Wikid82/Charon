@@ -204,7 +204,7 @@ Coded errors include a readable message and a machine-readable `error_code`:
 
 **Security Considerations**:
 
-Webhook URLs configured in security settings are validated to prevent Server-Side Request Forgery (SSRF) attacks. The following destinations are blocked:
+Charon checks webhook URLs in security settings before saving them. These destinations are not accepted:
 
 - Private IP ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
 - Cloud metadata endpoints (169.254.169.254)
@@ -737,7 +737,7 @@ Authorization: Bearer <token>
 
 #### Test URL Connectivity
 
-Test if a URL is reachable from the server with comprehensive SSRF (Server-Side Request Forgery) protection.
+Test if a public URL is reachable from the server. Private and reserved addresses are not accepted.
 
 ```http
 POST /settings/test-url
@@ -762,9 +762,7 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "reachable": true,
-  "latency": 145,
-  "message": "URL is reachable",
-  "error": ""
+  "latency": 145
 }
 ```
 
@@ -773,9 +771,17 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "reachable": false,
-  "latency": 0,
-  "message": "",
   "error": "connection timeout after 5s"
+}
+```
+
+**Response 200 (Address Not Accepted):**
+
+```json
+{
+  "reachable": false,
+  "latency": 0,
+  "error": "connection to private ip addresses is blocked for security (detected: 192.168.x.x)"
 }
 ```
 
@@ -784,15 +790,6 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "error": "invalid URL format"
-}
-```
-
-**Response 403 (Security Block):**
-
-```json
-{
-  "error": "URL resolves to a private IP address (blocked for security)",
-  "details": "SSRF protection: private IP ranges are not allowed"
 }
 ```
 
@@ -807,25 +804,21 @@ Authorization: Bearer <admin-token>
 **Field Descriptions:**
 
 - `reachable` - Boolean indicating if the URL is accessible
-- `latency` - Response time in milliseconds (0 if unreachable)
-- `message` - Success message describing the result
-- `error` - Error message if the test failed (empty on success)
+- `latency` - Response time in milliseconds
+- `error` - Why the URL could not be reached (only present on failure)
 
-**Security Features:**
+**Address Checks:**
 
-This endpoint implements comprehensive SSRF protection:
-
-1. **DNS Resolution Validation** - Resolves hostname with 3-second timeout
-2. **Private IP Blocking** - Blocks 13+ CIDR ranges:
+1. **DNS resolution** - The hostname is resolved with a 3-second timeout
+2. **Private and reserved ranges** are not accepted:
    - RFC 1918 private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)
    - Loopback addresses (`127.0.0.0/8`, `::1/128`)
    - Link-local addresses (`169.254.0.0/16`, `fe80::/10`)
    - IPv6 Unique Local Addresses (`fc00::/7`)
    - Multicast and other reserved ranges
-3. **Cloud Metadata Protection** - Blocks AWS (`169.254.169.254`) and GCP (`metadata.google.internal`) metadata endpoints
-4. **Controlled HTTP Request** - HEAD request with 5-second timeout
-5. **Limited Redirects** - Maximum 2 redirects allowed
-6. **Admin-Only Access** - Requires authenticated admin user
+3. **Cloud metadata endpoints** such as `169.254.169.254` are not accepted
+4. **Connection-time check** - Addresses are checked again when the request is made
+5. **Admin only** - Requires an authenticated admin user
 
 **Use Cases:**
 
@@ -846,12 +839,10 @@ curl -X POST http://localhost:8080/api/v1/settings/test-url \
 # Response:
 {
   "reachable": true,
-  "latency": 152,
-  "message": "URL is reachable",
-  "error": ""
+  "latency": 152
 }
 
-# Attempt to test a private IP (blocked)
+# A private address is not accepted
 curl -X POST http://localhost:8080/api/v1/settings/test-url \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <admin-token>" \
@@ -859,8 +850,9 @@ curl -X POST http://localhost:8080/api/v1/settings/test-url \
 
 # Response:
 {
-  "error": "URL resolves to a private IP address (blocked for security)",
-  "details": "SSRF protection: private IP ranges are not allowed"
+  "reachable": false,
+  "latency": 0,
+  "error": "connection to private ip addresses is blocked for security (detected: 192.168.x.x)"
 }
 ```
 
@@ -909,7 +901,7 @@ def test_url(url, api_base='http://localhost:8080/api/v1'):
     data = response.json()
 
     if response.status_code == 403:
-        print(f"Security block: {data.get('error')}")
+        print('Admin access required')
     elif data.get('reachable'):
         print(f"✓ {url} is reachable ({data['latency']}ms)")
     else:
@@ -923,11 +915,9 @@ test_url('https://api.github.com')
 **Security Considerations:**
 
 - Only admin users can access this endpoint
-- Private IPs and cloud metadata endpoints are always blocked
-- DNS rebinding attacks are prevented by resolving before the HTTP request
-- Request timeouts prevent slowloris-style attacks
-- Limited redirects prevent redirect loops and excessive resource consumption
-- Consider rate limiting this endpoint in production environments
+- Private addresses and cloud metadata endpoints are never accepted
+- The address is resolved and checked before the request, and again when connecting
+- Requests have a short timeout and a small redirect limit
 
 ---
 

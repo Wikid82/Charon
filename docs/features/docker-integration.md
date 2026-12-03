@@ -46,7 +46,7 @@ Charon needs a way to ask Docker "what is running?". There are three ways to giv
 
 ### Recommended: Orthrus
 
-Orthrus is a tiny helper that sits next to Docker and answers Charon's questions. Because the helper holds the Docker socket, **Charon itself never touches it**. If someone ever broke into Charon, they would still not have a direct line to your whole Docker setup.
+Orthrus is a tiny helper that sits next to Docker and answers Charon's questions. The helper holds the Docker socket and passes Charon the answers, so **Charon itself never touches the socket** and has no direct line to your whole Docker setup.
 
 Orthrus works on a different machine and on the same machine as Charon.
 
