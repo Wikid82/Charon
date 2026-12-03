@@ -295,9 +295,9 @@
         "/^docs/guides/local-key-management\\.md$/"
       ],
       "matchStrings": [
-        "set_default_env \\\"COSIGN_VERSION\\\" \\\"(?<currentValue>v[^\\\"]+)\\\"",
-        "COSIGN_VERSION=(?<currentValue>v[^\\s\"']+)",
-        "cosign-release: ['\"]?(?<currentValue>v[^'\"\\s]+)['\"]?"
+        "set_default_env \\\"COSIGN_VERSION\\\" \\\"v(?<currentValue>[^\\\"]+)\\\"",
+        "COSIGN_VERSION=v(?<currentValue>[^\\s\"']+)",
+        "cosign-release: ['\"]?v(?<currentValue>[^'\"\\s]+)['\"]?"
       ],
       "depNameTemplate": "sigstore/cosign",
       "datasourceTemplate": "github-releases",
