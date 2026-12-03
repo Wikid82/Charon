@@ -6,7 +6,9 @@ set -euo pipefail
 #
 # Retention classes (see scripts/lib/prune-common.sh):
 #   protected - PROTECTED_REGEX tags (semver, latest, main, develop): never deleted
-#   build     - BUILD_TAG_REGEX tags (build-*, sha256-*, <branch>-<sha>, bare sha):
+#   attached  - sha256-<digest>[.sig|.att|.sbom]: kept while the digest belongs to a
+#               retained tag, otherwise deleted after BUILD_KEEP_DAYS
+#   build     - BUILD_TAG_REGEX tags (build-*, <branch>-<sha>, bare sha, other sha256-*):
 #               deleted after BUILD_KEEP_DAYS; exempt from the KEEP_LAST_N shield
 #   aged      - everything else (nightly-*, pr-*, ...): deleted after KEEP_DAYS,
 #               except the KEEP_LAST_N newest
@@ -69,8 +71,12 @@ action_delete_dockerhub() {
     return
   fi
 
-  local page page_size all resp results_count total
-  local kept_aged tag_name last_updated bytes last_ts class
+  local page page_size all resp total list_incomplete=false
+  local row tag_name last_updated bytes digests_csv last_ts class subject digest
+  local kept_aged=0
+  local -a digests_list=()
+  local -a rows=() attached=() candidates=()
+  local -A retained_digests=()
 
   if ! dockerhub_login; then
     echo "$LOG_PREFIX Failed to obtain Docker Hub token; aborting Docker Hub cleanup" >&2
@@ -85,14 +91,23 @@ action_delete_dockerhub() {
     resp=$(curl -sS -H "Authorization: JWT $hub_token" \
       "https://hub.docker.com/v2/repositories/${DOCKERHUB_USERNAME}/${IMAGE_NAME}/tags?page_size=$page_size&page=$page" || true)
 
-    results_count=$(echo "$resp" | jq -r '(.results // []) | length' 2>/dev/null || echo 0)
-    if [[ -z "$results_count" || "$results_count" == "0" ]]; then
+    # Only a page that parses and carries a results array can end the listing. Anything else
+    # (transport error, error body) leaves the listing incomplete.
+    if ! echo "$resp" | jq -e '(.results | type) == "array"' >/dev/null 2>&1; then
+      echo "$LOG_PREFIX Docker Hub tag listing failed on page $page" >&2
+      list_incomplete=true
+      break
+    fi
+    if [[ "$(echo "$resp" | jq -r '.results | length')" == "0" ]]; then
       break
     fi
 
     all=$(jq -s '.[0] + .[1].results' <(echo "$all") <(echo "$resp"))
     page=$((page + 1))
   done
+  if [[ "$list_incomplete" == true ]]; then
+    TOTAL_FAILED=$((TOTAL_FAILED + 1))
+  fi
 
   total=$(echo "$all" | jq -r 'length')
   if [[ -z "$total" || "$total" == "0" ]]; then
@@ -102,20 +117,34 @@ action_delete_dockerhub() {
 
   echo "$LOG_PREFIX Docker Hub: fetched $total tags total"
 
-  # Newest first, so the first KEEP_LAST_N "aged" tags are the shielded ones.
-  kept_aged=0
-  while IFS=$'\t' read -r tag_name last_updated bytes; do
+  # Rows are TSV: name, last_updated, bytes, digests (comma list, may be empty). Only the
+  # last field may be empty: read collapses repeated tabs.
+  mapfile -t rows < <(echo "$all" | jq -r 'sort_by(.last_updated) | reverse | .[]
+    | [.name, .last_updated, ((.images // []) | map(.size // 0) | add // 0),
+       ([.digest] + [(.images // [])[].digest] | map(select(. != null and . != "")) | join(","))]
+    | @tsv')
+
+  # Pass 1: apply the retention policy, newest first so the KEEP_LAST_N shield covers the
+  # newest aged tags. Digests of retained tags form the set that attached tags are checked
+  # against. Attached tags are deferred to pass 2.
+  for row in "${rows[@]}"; do
+    IFS=$'\t' read -r tag_name last_updated bytes digests_csv <<< "$row"
     last_ts=$(date -d "$last_updated" +%s 2>/dev/null || echo 0)
     class=$(classify_tags "$tag_name")
 
     case "$class" in
+      attached)
+        attached+=("$row")
+        continue
+        ;;
       protected)
         echo "$LOG_PREFIX keep (protected): tag=$tag_name last_updated=$last_updated"
-        continue
         ;;
       build)
         if (( last_ts >= build_cutoff_ts )); then
           echo "$LOG_PREFIX keep (recent build): tag=$tag_name last_updated=$last_updated"
+        else
+          candidates+=("$class"$'\t'"$row")
           continue
         fi
         ;;
@@ -123,15 +152,47 @@ action_delete_dockerhub() {
         if (( kept_aged < KEEP_LAST_N )); then
           kept_aged=$((kept_aged + 1))
           echo "$LOG_PREFIX keep (last_n): tag=$tag_name last_updated=$last_updated"
-          continue
-        fi
-        if (( last_ts >= cutoff_ts )); then
+        elif (( last_ts >= cutoff_ts )); then
           echo "$LOG_PREFIX keep (recent): tag=$tag_name last_updated=$last_updated"
+        else
+          candidates+=("$class"$'\t'"$row")
           continue
         fi
         ;;
     esac
+    IFS=',' read -ra digests_list <<< "$digests_csv"
+    for digest in "${digests_list[@]}"; do
+      [[ -n "$digest" ]] && retained_digests["$digest"]=1
+    done
+  done
 
+  # Pass 2: an attached tag is kept while its subject digest belongs to a retained tag, and
+  # is otherwise pruned after BUILD_KEEP_DAYS. The retained set is only trusted when the
+  # listing is complete and carries digests. Otherwise attached tags are left alone.
+  if (( ${#attached[@]} > 0 )); then
+    if [[ "$list_incomplete" == true || ${#retained_digests[@]} -eq 0 ]]; then
+      echo "$LOG_PREFIX ERROR: cannot tell which attached tags are still referenced (listing incomplete or no digests); skipping attached tags" >&2
+      TOTAL_FAILED=$((TOTAL_FAILED + 1))
+    else
+      for row in "${attached[@]}"; do
+        IFS=$'\t' read -r tag_name last_updated bytes digests_csv <<< "$row"
+        last_ts=$(date -d "$last_updated" +%s 2>/dev/null || echo 0)
+        subject=$(attached_subject "$tag_name")
+        if [[ -n "$subject" && -n "${retained_digests[$subject]:-}" ]]; then
+          echo "$LOG_PREFIX keep (attached to retained subject): tag=$tag_name last_updated=$last_updated"
+        elif (( last_ts >= build_cutoff_ts )); then
+          echo "$LOG_PREFIX keep (recent build): tag=$tag_name last_updated=$last_updated"
+        else
+          candidates+=("attached"$'\t'"$row")
+        fi
+      done
+    fi
+  fi
+
+  # Pass 3: delete candidates.
+  local candidate
+  for candidate in "${candidates[@]}"; do
+    IFS=$'\t' read -r class tag_name last_updated bytes digests_csv <<< "$candidate"
     echo "$LOG_PREFIX candidate ($class): tag=$tag_name last_updated=$last_updated"
     TOTAL_CANDIDATES=$((TOTAL_CANDIDATES + 1))
     TOTAL_CANDIDATES_BYTES=$((TOTAL_CANDIDATES_BYTES + bytes))
@@ -143,8 +204,7 @@ action_delete_dockerhub() {
       registry_delete "Docker Hub tag=$tag_name" "$bytes" \
         "https://hub.docker.com/v2/repositories/${DOCKERHUB_USERNAME}/${IMAGE_NAME}/tags/${tag_name}/"
     fi
-  done < <(echo "$all" | jq -r 'sort_by(.last_updated) | reverse | .[]
-    | [.name, .last_updated, ((.images // []) | map(.size // 0) | add // 0)] | @tsv')
+  done
 }
 
 # Main

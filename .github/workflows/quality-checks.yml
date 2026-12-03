@@ -186,7 +186,7 @@ jobs:
             scripts/lib/prune-common.sh
 
       - name: bats
-        run: bats scripts/tests/prune-ghcr.bats scripts/tests/prune-dockerhub.bats
+        run: bats scripts/tests/prune-*.bats
 
   cscli-hub-mirror-tests:
     name: CrowdSec hub mirror helper (shell)
