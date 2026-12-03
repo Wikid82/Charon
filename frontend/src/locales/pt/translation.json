@@ -1017,6 +1017,7 @@
     "aclDenialsHelp": "When an IP is denied by Access Control Lists.",
     "rateLimitHits": "Rate Limit Hits",
     "rateLimitHitsHelp": "When a client exceeds rate limiting thresholds.",
+    "crowdsecDecisions": "CrowdSec Decisions",
     "webhookUrl": "Webhook URL (Optional)",
     "webhookUrlHelp": "POST requests will be sent to this URL when security events occur.",
     "emailRecipients": "Email Recipients (Optional)",

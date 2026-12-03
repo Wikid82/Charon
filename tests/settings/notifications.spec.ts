@@ -1586,9 +1586,8 @@ test.describe('Notification Providers', () => {
     /**
      * Test: CrowdSec events box is offered on the provider form
      * Priority: P1
-     * Pending implementation: the CrowdSec event checkbox is added to the form in a later commit of this PR.
      */
-    test.fixme('should offer a CrowdSec events box that is off by default', async ({ page }) => {
+    test('should offer a CrowdSec events box that is off by default', async ({ page }) => {
       await test.step('Click Add Provider button', async () => {
         const addButton = page.getByRole('button', { name: /add.*provider/i });
         await addButton.click();
@@ -1609,9 +1608,8 @@ test.describe('Notification Providers', () => {
     /**
      * Test: Ticking the CrowdSec events box sends the flag in the create request
      * Priority: P1
-     * Pending implementation: the CrowdSec event checkbox is added to the form in a later commit of this PR.
      */
-    test.fixme('should send the CrowdSec events flag when the box is ticked', async ({ page }) => {
+    test('should send the CrowdSec events flag when the box is ticked', async ({ page }) => {
       const providerName = generateProviderName('crowdsec-events');
       const capturedCreatePayloads: Array<Record<string, unknown>> = [];
 
@@ -1657,9 +1655,8 @@ test.describe('Notification Providers', () => {
     /**
      * Test: A stored CrowdSec events flag survives an edit
      * Priority: P1
-     * Pending implementation: the CrowdSec event checkbox is added to the form in a later commit of this PR.
      */
-    test.fixme('should keep a stored CrowdSec events flag when the provider is edited', async ({ page }) => {
+    test('should keep a stored CrowdSec events flag when the provider is edited', async ({ page }) => {
       const providers = [
         {
           id: 'crowdsec-edit-id',

@@ -44,6 +44,7 @@ export interface NotificationProvider {
   notify_security_waf_blocks: boolean;
   notify_security_acl_denies: boolean;
   notify_security_rate_limit_hits: boolean;
+  notify_security_crowdsec_decisions: boolean;
   managed_legacy_security?: boolean;
   created_at: string;
 }

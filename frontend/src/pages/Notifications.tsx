@@ -72,6 +72,7 @@ const defaultProviderValues: Partial<NotificationProvider> = {
   notify_security_waf_blocks: false,
   notify_security_acl_denies: false,
   notify_security_rate_limit_hits: false,
+  notify_security_crowdsec_decisions: false,
 };
 
 const ProviderForm: FC<{
@@ -385,6 +386,10 @@ const ProviderForm: FC<{
           <div className="flex items-center">
             <input type="checkbox" {...register('notify_security_rate_limit_hits')} data-testid="notify-security-rate-limit-hits" className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" />
             <label className="ml-2 block text-sm text-gray-700 dark:text-gray-300">{t('notificationProviders.rateLimitHits')}</label>
+          </div>
+          <div className="flex items-center">
+            <input id="notify-security-crowdsec-decisions" type="checkbox" {...register('notify_security_crowdsec_decisions')} data-testid="notify-security-crowdsec-decisions" className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" />
+            <label htmlFor="notify-security-crowdsec-decisions" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">{t('notificationProviders.crowdsecDecisions')}</label>
           </div>
         </div>
       </div>
