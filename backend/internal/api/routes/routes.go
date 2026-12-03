@@ -509,21 +509,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// Security Notification Handler
 	dataRoot := filepath.Dir(cfg.DatabasePath)
-	enhancedSecurityNotificationService := services.NewEnhancedSecurityNotificationService(db)
-	enhancedSecurityNotificationService.SetSecretCipher(secrets)
-
-	// Migration of the legacy security notification settings runs at boot
-	if err := enhancedSecurityNotificationService.MigrateFromLegacyConfig(); err != nil {
-		logger.Log().WithError(err).Warn("Security notification migration: non-fatal error during boot-time reconciliation")
-		// Non-blocking: migration failures are logged but don't prevent startup
-	}
-
-	securityNotificationHandler := handlers.NewSecurityNotificationHandlerWithDeps(
-		notificationService,
-		securityService,
-		dataRoot,
-		notificationService,
-	)
+	securityNotificationHandler := handlers.NewSecurityNotificationHandler(notificationService)
 
 	// Always-on per-client sign-in throttle (issue #1317). It runs after the
 	// Cerberus ACL (an ACL deny consumes no budget) and before AuthMiddleware, so

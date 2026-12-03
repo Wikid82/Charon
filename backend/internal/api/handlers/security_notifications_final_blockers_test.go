@@ -15,7 +15,7 @@ import (
 
 // TestFinalBlocker2_TokenNotExposed tests that provider tokens are not exposed in API responses.
 func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create a gotify provider with token
 	provider := &models.NotificationProvider{
@@ -52,7 +52,7 @@ func TestFinalBlocker2_TokenNotExposed(t *testing.T) {
 
 // TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly tests that only supported types are processed.
 func TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create providers of various types
 	supportedTypes := []string{"webhook", "discord", "slack", "gotify"}
@@ -102,7 +102,7 @@ func TestFinalBlocker3_SupportedProviderTypes_WebhookDiscordSlackGotifyOnly(t *t
 
 // TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored tests that unsupported types are completely filtered out.
 func TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	// Create ONLY unsupported providers
 	unsupportedTypes := []string{"sms", "generic"}
@@ -142,7 +142,7 @@ func TestFinalBlocker3_SupportedProviderTypes_UnsupportedTypesIgnored(t *testing
 // TestBlocker2_GETReturnsSecurityFields tests GET returns security_* fields per spec.
 // Blocker 2: Compatibility endpoint contract must use explicit security_* payload fields per spec.
 func TestBlocker2_GETReturnsSecurityFields(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 
 	provider := &models.NotificationProvider{
 		Name:                        "Test Provider",

@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
@@ -21,12 +23,12 @@ func setContextForRole(c *gin.Context, role string) {
 }
 
 // serveSecuritySummary runs GET /notifications/settings/security as the given role and returns the status and body.
-func serveSecuritySummary(t *testing.T, handler *SecurityNotificationHandler, role string) (int, string) {
+func serveSecuritySummary(t *testing.T, handler *SecurityNotificationHandler, role string) (status int, body string) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	setContextForRole(c, role)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/notifications/settings/security", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/notifications/settings/security", http.NoBody)
 
 	handler.GetSettings(c)
 	return w.Code, w.Body.String()
@@ -35,7 +37,7 @@ func serveSecuritySummary(t *testing.T, handler *SecurityNotificationHandler, ro
 // TestSecurityNotificationSettings_UserAndAdminGetIdenticalBodies pins that the summary body does not depend on the
 // caller's role and carries no destination fields, even when a managed webhook provider with a secret URL exists.
 func TestSecurityNotificationSettings_UserAndAdminGetIdenticalBodies(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
+	db := setupSecurityNotificationTestDB(t)
 	require.NoError(t, db.Create(&models.NotificationProvider{
 		Name: "managed-webhook", Type: "webhook", URL: "https://hooks.example.com/services/SECRET-TOKEN",
 		Enabled: true, Template: "minimal", NotifySecurityACLDenies: true,
@@ -54,4 +56,17 @@ func TestSecurityNotificationSettings_UserAndAdminGetIdenticalBodies(t *testing.
 		adminBody)
 	assert.False(t, strings.Contains(adminBody, "hooks.example.com"), "destination URLs must not be returned")
 	assert.False(t, strings.Contains(adminBody, "SECRET-TOKEN"), "destination secrets must not be returned")
+}
+
+// setupSecurityNotificationTestDB creates an in-memory database with the notification tables for handler tests.
+func setupSecurityNotificationTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(
+		&models.NotificationProvider{},
+		&models.NotificationConfig{},
+		&models.Setting{},
+	))
+	return db
 }

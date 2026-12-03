@@ -807,10 +807,6 @@ func (s *NotificationService) EnsureNotifyOnlyProviderMigration(ctx context.Cont
 	return ReconcileNotificationProviderStates(ctx, s.DB)
 }
 
-// Stored notification credentials. The registry entry supplies the columns a save that
-// does not seal a token must leave alone (see providerTokenColumns).
-var notificationTokenStore = crypto.StoreNamed("notification_provider_tokens")
-
 // ErrProviderCredentialUnreadable is returned when a stored provider credential cannot be
 // opened with the configured encryption keys. The handler answers it with a named code.
 var ErrProviderCredentialUnreadable = errors.New("stored provider credential could not be opened")
@@ -824,12 +820,6 @@ func ProviderTypeHasToken(providerType string) bool {
 	default:
 		return false
 	}
-}
-
-// providerTokenColumns lists the provider columns a save that does not seal a credential
-// must not write: the ciphertext, its key version and the legacy column.
-func providerTokenColumns() []string {
-	return append(notificationTokenStore.Columns(), "token")
 }
 
 // sealProviderToken moves p.Token into the stored columns: the ciphertext when a key is

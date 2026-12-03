@@ -41,7 +41,7 @@ func TestRetiredSecurityEventSettingIsNotListedOrStored(t *testing.T) {
 	// GET does not list the key, even with a stored row.
 	getWriter := httptest.NewRecorder()
 	getCtx, _ := gin.CreateTestContext(getWriter)
-	getCtx.Request = httptest.NewRequest(http.MethodGet, "/feature-flags", nil)
+	getCtx.Request = httptest.NewRequest(http.MethodGet, "/feature-flags", http.NoBody)
 	handler.GetFlags(getCtx)
 	require.Equal(t, http.StatusOK, getWriter.Code)
 

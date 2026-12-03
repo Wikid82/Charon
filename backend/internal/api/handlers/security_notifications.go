@@ -15,29 +15,12 @@ type SecurityNotificationServiceInterface interface {
 
 // SecurityNotificationHandler handles notification settings endpoints.
 type SecurityNotificationHandler struct {
-	service             SecurityNotificationServiceInterface
-	securityService     *services.SecurityService
-	dataRoot            string
-	notificationService *services.NotificationService
+	service SecurityNotificationServiceInterface
 }
 
 // NewSecurityNotificationHandler creates a new handler instance.
 func NewSecurityNotificationHandler(service SecurityNotificationServiceInterface) *SecurityNotificationHandler {
-	return NewSecurityNotificationHandlerWithDeps(service, nil, "", nil)
-}
-
-func NewSecurityNotificationHandlerWithDeps(
-	service SecurityNotificationServiceInterface,
-	securityService *services.SecurityService,
-	dataRoot string,
-	notificationService *services.NotificationService,
-) *SecurityNotificationHandler {
-	return &SecurityNotificationHandler{
-		service:             service,
-		securityService:     securityService,
-		dataRoot:            dataRoot,
-		notificationService: notificationService,
-	}
+	return &SecurityNotificationHandler{service: service}
 }
 
 // GetSettings reports which security event kinds are sent. The body is the same for every role that may call it.

@@ -108,9 +108,4 @@ func TestSecretCipherOptions_StoreTheCipher(t *testing.T) {
 	mail := NewMailService(nil, WithMailSecretCipher(cipher))
 	assert.Equal(t, cipher, mail.secrets)
 	assert.Nil(t, NewMailService(nil).secrets, "no option keeps no cipher")
-
-	enhanced := NewEnhancedSecurityNotificationService(nil)
-	assert.Nil(t, enhanced.secrets)
-	enhanced.SetSecretCipher(cipher)
-	assert.Equal(t, cipher, enhanced.secrets)
 }

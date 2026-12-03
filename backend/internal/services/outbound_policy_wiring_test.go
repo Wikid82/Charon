@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/network"
 )
 
@@ -69,28 +68,5 @@ func TestNotifyURLValidator_OverlayDestinations(t *testing.T) {
 	}
 	if _, err := notifyURLValidator("http://198.18.0.1/hook", true); err == nil {
 		t.Error("benchmark-range address accepted")
-	}
-}
-
-func TestSecurityWebhooks_OverlayDestinations(t *testing.T) {
-	event := models.SecurityEvent{EventType: "waf_block", Severity: "high", Message: "probe"}
-	senders := map[string]func(ctx context.Context, url string) error{
-		"legacy": func(ctx context.Context, url string) error {
-			return (&SecurityNotificationService{}).sendWebhook(ctx, url, event)
-		},
-	}
-	for name, send := range senders {
-		ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
-		err := send(ctx, "http://100.64.0.1:9/hook")
-		cancel()
-		if err != nil && errors.Is(err, network.ErrBlockedAddress) {
-			t.Errorf("%s: overlay address refused: %v", name, err)
-		}
-		if err := send(context.Background(), "http://100.100.100.200:9/hook"); err == nil {
-			t.Errorf("%s: metadata alias accepted", name)
-		}
-		if err := send(context.Background(), "http://198.18.0.1:9/hook"); err == nil {
-			t.Errorf("%s: benchmark-range address accepted", name)
-		}
 	}
 }
