@@ -167,11 +167,10 @@ func KeepManagementCountryListsExcludingLocal(conn *gorm.DB) ([]string, error) {
 	return names, nil
 }
 
-// SeedManagementListsOnce chooses the management set for an upgrade, once: when the row is absent, the enabled lists
-// that took effect on Charon's own interface under the previous check are stored. Those are the whitelists, the
-// blacklists and every list with the local-network option, except geo lists with that option, whose meaning changed
-// (they would now be country lists). Country lists without the option never took effect on the interface. With access
-// control off the set is empty. Each geo list with the option is named in a warning and not carried over.
+// SeedManagementListsOnce chooses the management set once, when the row is absent: with access control on, the enabled
+// whitelists, blacklists and lists with the local-network option are stored, except country lists. Country lists are
+// never chosen; each country list with the local-network option is named in a warning. With access control off the set
+// is empty. The Info line naming the chosen lists is written only when the set is not empty.
 func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	var existing models.Setting
 	err := db.Where("key = ?", security.ManagementListsSettingKey).First(&existing).Error
@@ -183,6 +182,7 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	}
 
 	chosen := []string{}
+	var chosenNames []string
 	if aclOn {
 		var lists []models.AccessList
 		if err := db.Where("enabled = ?", true).Order("id").Find(&lists).Error; err != nil {
@@ -196,6 +196,7 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 				// A country list without the option never took effect on the interface.
 			case list.Type == "whitelist" || list.Type == "blacklist" || list.LocalNetworkOnly:
 				chosen = append(chosen, list.UUID)
+				chosenNames = append(chosenNames, list.Name)
 				if list.LocalNetworkOnly {
 					logger.Log().WithField("list", list.Name).Warn("Charon's own interface accepts only local addresses; behind a tunnel or proxy on this host, the visitor's address is checked")
 				}
@@ -206,7 +207,9 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	if err := db.Transaction(func(tx *gorm.DB) error { return WriteManagementLists(tx, chosen) }); err != nil {
 		return err
 	}
-	logger.Log().WithField("lists", chosen).Info("Access lists protecting Charon's own interface chosen from the previous settings")
+	if len(chosen) > 0 {
+		logger.Log().WithField("lists", chosenNames).Info("Access lists carried over to protect Charon's own interface; review them under Management access")
+	}
 	return nil
 }
 

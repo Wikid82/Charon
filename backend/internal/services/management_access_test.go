@@ -2,14 +2,18 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/security"
 )
@@ -412,4 +416,72 @@ func TestEvaluateManagement_CountryListLocalNetworkSwitch(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, verdict.Allowed)
 	})
+}
+
+// seedLogEntries returns the Info entries that carry the lists field, which only the seed step writes.
+func seedLogEntries(hook *logtest.Hook) []*logrus.Entry {
+	var entries []*logrus.Entry
+	for _, entry := range hook.AllEntries() {
+		if _, ok := entry.Data["lists"]; ok && entry.Level == logrus.InfoLevel {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// TestSeedManagementListsOnce_LogNamesCarriedOverLists must not run in parallel: logtest.NewLocal hooks the global logger.
+func TestSeedManagementListsOnce_LogNamesCarriedOverLists(t *testing.T) {
+	const whiteUUID = "7c1e4a52-0b6d-4f0e-9a3c-1d2e3f4a5b6c"
+	const blackUUID = "a9d8c7b6-5e4f-4321-8fed-0c1b2a3d4e5f"
+	db := managementTestDB(t)
+	seedList(t, db, whiteUUID, "Office Whitelist", "whitelist", true, false)
+	seedList(t, db, blackUUID, "Scanner Blocklist", "blacklist", true, false)
+	hook := logtest.NewLocal(logger.Log().Logger)
+	defer hook.Reset()
+
+	require.NoError(t, SeedManagementListsOnce(db, true))
+
+	entries := seedLogEntries(hook)
+	require.Len(t, entries, 1, "exactly one start-up line names the carried-over lists")
+	assert.Equal(t, logrus.InfoLevel, entries[0].Level)
+	assert.Equal(t, []string{"Office Whitelist", "Scanner Blocklist"}, entries[0].Data["lists"],
+		"the line names the lists by name, in the order they are stored")
+	for _, entry := range hook.AllEntries() {
+		assert.NotContains(t, entry.Message, whiteUUID)
+		assert.NotContains(t, entry.Message, blackUUID)
+		for key, value := range entry.Data {
+			assert.NotContains(t, fmt.Sprint(value), whiteUUID, "field %s", key)
+			assert.NotContains(t, fmt.Sprint(value), blackUUID, "field %s", key)
+		}
+	}
+}
+
+// TestSeedManagementListsOnce_NoLogWhenNothingCarriedOver must not run in parallel: logtest.NewLocal hooks the global logger.
+func TestSeedManagementListsOnce_NoLogWhenNothingCarriedOver(t *testing.T) {
+	cases := []struct {
+		name  string
+		aclOn bool
+		setup func(t *testing.T, db *gorm.DB)
+	}{
+		{name: "fresh install", aclOn: true, setup: func(*testing.T, *gorm.DB) {}},
+		{name: "access control off", aclOn: false, setup: func(t *testing.T, db *gorm.DB) {
+			seedList(t, db, "off-white", "Office Whitelist", "whitelist", true, false)
+		}},
+		{name: "only country lists", aclOn: true, setup: func(t *testing.T, db *gorm.DB) {
+			seedList(t, db, "geo-white", "Country Allow", "geo_whitelist", true, false)
+			seedList(t, db, "geo-local", "Country Local", "geo_whitelist", true, true)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := managementTestDB(t)
+			tc.setup(t, db)
+			hook := logtest.NewLocal(logger.Log().Logger)
+			defer hook.Reset()
+
+			require.NoError(t, SeedManagementListsOnce(db, tc.aclOn))
+
+			assert.Empty(t, seedLogEntries(hook), "no start-up line when nothing was carried over")
+		})
+	}
 }
