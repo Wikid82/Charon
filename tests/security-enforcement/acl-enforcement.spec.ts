@@ -13,7 +13,7 @@
  * client is refused by the lists, after the admin whitelist is narrowed to exclude 127.0.0.1 (see
  * utils/loopback-client-case.ts).
  *
- * @see /projects/Charon/docs/plans/current_spec.md - ACL Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - ACL Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';

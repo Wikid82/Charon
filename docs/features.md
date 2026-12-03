@@ -316,6 +316,8 @@ Know immediately when something goes wrong. Charon continuously monitors your ap
 
 → [Learn More](features/uptime-monitoring.md)
 
+Planning disk space for many monitors? See [Performance and Sizing](guides/performance-and-sizing.md).
+
 For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/Wikid82/Charon/blob/main/docs/performance/database.md).
 
 ### 🗄️ Automatic Database Maintenance

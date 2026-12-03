@@ -52,7 +52,7 @@ async function createBackupAndTrack(
 ): Promise<void> {
   // POST /api/v1/backups now returns 202 + {job_id, type, status: "pending"}
   // immediately and builds the archive in a tracked background job
-  // (docs/plans/current_spec.md §3.2.1) rather than blocking until the
+  // (PR #1136) rather than blocking until the
   // archive is written — 202 is still a canonical 2xx success response, but
   // the resulting filename only becomes known once the job completes.
   const backupBeforeCommit = await page.request.post('/api/v1/backups', {

@@ -19,7 +19,7 @@ import (
 
 // webpushMaxConsecutiveFailures bounds how many consecutive non-404/410
 // send failures a WebPushSubscription row tolerates before being pruned as
-// presumed-dead (docs/plans/current_spec.md §3.5 step 4 / §3.8). A
+// presumed-dead (PR #1340). A
 // subscription survives up to webpushMaxConsecutiveFailures-1 consecutive
 // failures; on reaching this count it is deleted, bounding the table from
 // accumulating rows that fail forever for non-404/410 reasons (e.g. a push
@@ -46,7 +46,7 @@ var providerStatusPattern = regexp.MustCompile(`provider returned status (\d+)`)
 // extractHTTPStatusFromNotifyError parses the numeric HTTP status code out
 // of a notify.Sender.Send error's message, if one is present.
 //
-// This exists because, per docs/plans/current_spec.md §2.1/§7 risk 1,
+// This exists because, per the design review in PR #1340,
 // Hermes's transport.Wrapper.Send returns non-2xx failures as a
 // plain formatted string (fmt.Errorf("provider returned status %d[: %s]",
 // ...)) with no typed/sentinel error anywhere in transport/ or webpush/ —
@@ -79,7 +79,7 @@ func extractHTTPStatusFromNotifyError(err error) (status int, ok bool) {
 
 // dispatchWebPushViaNotify fans a single logical notification out to every
 // WebPushSubscription row under provider — one webpush.Client per row, all
-// sharing provider's VAPID identity (docs/plans/current_spec.md §3.5).
+// sharing provider's VAPID identity (PR #1340).
 //
 // Sends run sequentially within this already-backgrounded goroutine
 // (SendExternal already calls this via `go s.dispatchWebPushViaNotify(...)`
@@ -163,7 +163,7 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 }
 
 // recordWebPushSendResult applies the partial-failure handling policy for
-// one subscription's send outcome (docs/plans/current_spec.md §3.5 step 4):
+// one subscription's send outcome (PR #1340):
 //   - success: refresh LastSeenAt, reset FailureCount.
 //   - 404/410 (subscription is gone, per the standard Web Push convention):
 //     delete the row immediately.

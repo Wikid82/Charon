@@ -153,7 +153,7 @@ func isLocalRequest(c *gin.Context, trustedProxies security.TrustedProxyMatcher)
 //     only when scheme != "https" AND isLocalRequest(c) is true (loopback,
 //     RFC 1918, IPv6 ULA, or Tailscale/CGNAT 100.64.0.0/10) — this is what
 //     lets the cookie-fallback auth path (used by navigation-triggered
-//     downloads, §9 of docs/plans/current_spec.md) work for Charon's
+//     downloads, see PR #1136) work for Charon's
 //     documented self-hosted LAN/VPN-mesh deployment mode without TLS
 //     termination.
 //   - SameSite: Lax for any local/private-network request (regardless of scheme),

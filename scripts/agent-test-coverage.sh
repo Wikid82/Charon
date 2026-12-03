@@ -15,7 +15,7 @@ COVERAGE_FILE="$AGENT_DIR/coverage.txt"
 # the gate must be enforced from a passing baseline, not an arbitrary target
 # that would require an unrelated test-writing effort to first go green.
 # agent/leash sits at ~44% (pre-existing, out of scope for this PR — see
-# docs/plans/current_spec.md Section 3.5) and pulls the aggregate down;
+# PR #1166) and pulls the aggregate down;
 # raising it is a separate, future effort.
 MIN_COVERAGE="${CHARON_AGENT_MIN_COVERAGE:-65}"
 

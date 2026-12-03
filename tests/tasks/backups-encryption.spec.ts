@@ -2,7 +2,7 @@
  * Backups Page - Encryption E2E Tests (Issue #32)
  *
  * Verifies `BackupEncryptionCard.tsx` and the encryption surface of the
- * backup API described in docs/plans/current_spec.md §3.6 (Encryption
+ * backup API described in docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.6 (Encryption
  * Design) and §3.8 (Frontend Design): age/scrypt passphrase encryption,
  * `.zip.age` archives, encrypted-lock badges, and the passphrase prompt in
  * `RestoreDialog.tsx`.
@@ -10,7 +10,7 @@
  * Written as `test.fixme` in Commit 1, then flipped to live tests in
  * Commit 5 once Commit 3 (backend) and Commit 4 (frontend) landed.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
+ * See docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

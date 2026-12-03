@@ -12,7 +12,7 @@ import (
 )
 
 // WebPushHandler exposes the Web Push provisioning and subscription
-// lifecycle endpoints (docs/plans/current_spec.md §3.4). All routes are
+// lifecycle endpoints (PR #1340). All routes are
 // mounted on the existing authenticated `management` route group; the
 // Provision route is additionally gated admin-only at the route
 // registration layer (routes.go), mirroring the Test/Preview precedent —
@@ -131,7 +131,7 @@ func (h *WebPushHandler) Subscribe(c *gin.Context) {
 		case errors.Is(err, services.ErrWebPushNotProvisioned):
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		case errors.Is(err, services.ErrWebPushProviderDisabled):
-			// Exact text pinned by docs/plans/current_spec.md §3.4.3, kept
+			// Exact text pinned by PR #1340, kept
 			// independent of the sentinel error's own (lowercase, Go-idiom)
 			// message.
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Web Push provider is disabled"})

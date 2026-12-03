@@ -3,8 +3,6 @@
  *
  * Tests the UI behavior while the CrowdSec startup mutation is pending.
  * Uses route interception to simulate the slow startup without a real CrowdSec install.
- *
- * @see /projects/Charon/docs/plans/current_spec.md PR-4
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

@@ -9,8 +9,6 @@
  * - Delete access lists with confirmation and backup
  * - Test IP functionality
  * - Integration with Proxy Hosts
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from '../../fixtures/auth-fixtures';

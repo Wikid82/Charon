@@ -5,7 +5,7 @@
 # Shared CodeQL SARIF blocking-logic gate. Single source of truth consumed
 # by both scripts/pre-commit-hooks/codeql-check-findings.sh (local) and
 # .github/workflows/codeql.yml (CI) so the two never drift again (see
-# docs/plans/current_spec.md §4.1/§5.4 for the "two independent
+# PR #1218 for the "two independent
 # hand-maintained implementations silently drifted" background).
 #
 # Policy: EVERY CodeQL result blocks by default, regardless of severity
@@ -222,7 +222,7 @@ while IFS= read -r result; do
     fi
 
     # All ignore-list entries sharing this exact rule_id + path, regardless
-    # of line. Per docs/plans/current_spec.md §9.2's reviewer clarification:
+    # of line. Per PR #1218's reviewer clarification:
     # when multiple entries exist for the same rule+path at different
     # lines, "partial match" (LIKELY-STALE) means none of them cover this
     # line — not just checking the first entry found.

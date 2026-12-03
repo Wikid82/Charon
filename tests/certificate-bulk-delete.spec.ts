@@ -9,8 +9,6 @@
  * - Bulk delete dialog shows correct count
  * - Cancel preserves all selected certs
  * - Confirming bulk delete removes all selected certs from the table
- *
- * @see /projects/Charon/docs/plans/current_spec.md §4 Phase 5
  */
 
 import { test, expect, loginUser } from './fixtures/auth-fixtures';

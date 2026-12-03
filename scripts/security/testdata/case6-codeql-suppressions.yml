@@ -3,7 +3,7 @@
 # line/line_range covers the result's actual startLine (99) — simulates a
 # later, unrelated code edit shifting line numbers out from under the
 # entries. Deliberately has TWO entries for the same rule_id+path (at
-# different lines) to exercise docs/plans/current_spec.md §9.2's reviewer
+# different lines) to exercise PR #1218's reviewer
 # clarification: "partial match" (LIKELY-STALE) must mean no entry among
 # ALL same-rule+path entries covers the line — not just the first one
 # found.

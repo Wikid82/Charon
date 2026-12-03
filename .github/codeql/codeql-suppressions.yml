@@ -20,8 +20,8 @@
 # This mechanism intentionally goes one step further than the existing
 # .trivyignore/.grype.yaml pattern: it is the *first* ignore-list in this
 # repo whose expiry is actually machine-enforced (see
-# scripts/security/codeql-findings-gate.sh). See docs/plans/current_spec.md
-# [dated 2026-08-04] for why — not retrofitted onto Trivy/Grype in the
+# scripts/security/codeql-findings-gate.sh). See PR #1218
+# (2026-08-04) for why — not retrofitted onto Trivy/Grype in the
 # same change.
 suppressions:
   - rule_id: go/cookie-secure-not-set
@@ -76,7 +76,7 @@ suppressions:
       finding appears twice for the same location. The identical
       `.WithField("host_id", host.ID)` uint logging in
       proxy_host_handler.go is not flagged. Introduced by the per-monitor
-      uptime scheduler work — see docs/plans/current_spec.md. The
+      uptime scheduler work — see PR #1290. The
       in-source `// codeql[go/log-injection]` comment (standalone line,
       exactly startLine-1, no preceding code) is the primary annotation;
       this entry is the documented fallback for when a local SARIF scan
@@ -110,7 +110,7 @@ suppressions:
       log forgery is possible. CodeQL flags it only because
       `RemoteServerHandler.Create` calls `c.ShouldBindJSON`, marking the
       `server` struct request-derived. Introduced by the per-monitor
-      uptime scheduler work — see docs/plans/current_spec.md. The
+      uptime scheduler work — see PR #1290. The
       in-source `// codeql[go/log-injection]` comment (standalone line,
       exactly startLine-1, no preceding code) is the primary annotation;
       this entry is the documented fallback for when a local SARIF scan

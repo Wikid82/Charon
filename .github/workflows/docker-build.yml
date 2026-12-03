@@ -19,7 +19,7 @@ name: Docker Build, Publish & Test
 # - Artifact upload retained as fallback during migration period
 # - Reduced build timeout from 30min to 25min for faster feedback (with retry buffer)
 #
-# See: docs/plans/current_spec.md (Section 4.1 - docker-build.yml changes)
+# See: docs/plans/archive/current_spec.docker-cicd-backup.md (Section 4.1 - docker-build.yml changes)
 
 on:
   pull_request:
@@ -32,7 +32,7 @@ on:
     # (see the `-${{ github.event_name }}` suffix below) — this `if:` skip
     # is what stops the `pull_request` side from doing a redundant real
     # build now that group-based cancellation can no longer do it for us.
-    # See GH #1235 / docs/plans/current_spec.md for the full rationale.
+    # See GH #1235 for the full rationale.
     branches: [main, development]
   workflow_dispatch:
   # Reviewed as part of a default-branch/workflow_run reliability pass. This
@@ -526,15 +526,14 @@ jobs:
   # digests into one multi-platform manifest list, so each per-arch leg gets its own
   # right-sized timeout instead of sharing one budget. The custom Caddy/CrowdSec
   # compile no longer runs on either leg — both COPY --from the digest-pinned
-  # toolchain image (see docs/plans/current_spec.md §3.1); the builder stages were
+  # toolchain image (see PR #1300); the builder stages were
   # always $BUILDPLATFORM cross-compiled (never QEMU-emulated) regardless. QEMU on
   # build-arm64 still runs only the final arm64 stage's RUN lines (apk, setcap,
   # GeoIP fetch, verification).
   #
   # NOTE on retry mechanism: docker/build-push-action cannot be nested inside
   # nick-fields/retry (retry's `command:` only accepts a shell string, not a `uses:`
-  # step — verified against the action's own inputs). Per docs/plans/current_spec.md
-  # §3.2 point 2, the digest is still captured via the same --iidfile mechanism used
+  # step — verified against the action's own inputs). The digest is still captured via the same --iidfile mechanism used
   # today, which requires the raw `docker buildx build` CLI rather than the JS action.
   # Retry is therefore implemented the same way as today: raw buildx CLI wrapped in
   # nick-fields/retry at the step level (same action pin, same 3-attempts/10s-wait
@@ -783,7 +782,7 @@ jobs:
             echo "✅ arm64 build complete. Digest: ${DIGEST}"
 
   # Smoke-tests the amd64 image that build-amd64 already pushed, pinned by digest, BEFORE
-  # merge-and-publish moves any user-facing tag (docs/plans/current_spec.md §4.7). A failed
+  # merge-and-publish moves any user-facing tag (see PR #1873). A failed
   # check blocks the publish, so a broken What's New changelog cannot reach users.
   # ACCEPTED RISK: arm64 is not smoke-tested. It is built from the same source and embeds
   # the same changelog data, and a QEMU start would add several minutes per run.
@@ -1038,7 +1037,7 @@ jobs:
           echo "✅ GHCR/Docker Hub digest parity confirmed"
 
       # Collapses the previously-duplicated (3x) IMAGE_REF-resolution if/else block
-      # (see docs/plans/current_spec.md §2.3) into a single computed step output,
+      # into a single computed step output,
       # consumed by the Caddy/CrowdSec verification steps below.
       - name: Resolve merged image reference for verification
         id: image-ref
@@ -1222,7 +1221,7 @@ jobs:
           echo ""
           echo "==> CrowdSec verification complete"
 
-      # Trivy `.cache/`-path empirical sanity check (docs/plans/current_spec.md §3.4):
+      # Trivy `.cache/`-path empirical sanity check (see PR #1232):
       # this is the first commit re-enabling GHA layer caching for these builders since
       # commit dd9d3433 disabled it to avoid a `.cache/go/pkg/mod/`-style false-positive.
       # As of commit f6361dc89, the relevant builder stages use BuildKit

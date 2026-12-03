@@ -939,7 +939,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		management.POST("/notifications/providers/preview", middleware.RequireRole(models.RoleAdmin), notificationProviderHandler.Preview)
 		management.GET("/notifications/templates", notificationProviderHandler.Templates)
 
-		// Web Push provisioning + subscription lifecycle (docs/plans/current_spec.md §3.4).
+		// Web Push provisioning + subscription lifecycle (PR #1340).
 		// Provisioning creates the shared VAPID identity, so it is admin-only,
 		// mirroring Test/Preview above; the VAPID public key read and the
 		// subscribe/list/unsubscribe routes are self-service for any

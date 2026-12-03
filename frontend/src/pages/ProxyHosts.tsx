@@ -391,7 +391,7 @@ export default function ProxyHosts() {
     try {
       // Start an automatic backup before deletion. POST /backups now returns
       // 202 + {job_id,type,status} immediately and builds the archive in the
-      // background (docs/plans/current_spec.md §3.2.1) rather than blocking
+      // background (PR #1136) rather than blocking
       // until the archive is written, so the filename isn't known yet here.
       toast.loading('Creating backup before deletion...')
       const backup = await createBackup()

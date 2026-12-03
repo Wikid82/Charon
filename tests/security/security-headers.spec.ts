@@ -7,8 +7,6 @@
  * - Preset selection
  * - Header score display
  * - Individual header configuration
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import type { Locator, Page } from '@playwright/test';

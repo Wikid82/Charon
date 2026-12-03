@@ -7,8 +7,6 @@
  * - Certificate details (domain, expiry, issuer, status)
  * - Delete certificate with confirmation and backup
  * - Certificate status indicators and sorting
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

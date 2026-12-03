@@ -2,12 +2,12 @@
  * Backups Page - Remote Storage Targets E2E Tests (Issue #32, Phases 1 & 2)
  *
  * Verifies `RemoteTargetsCard.tsx` + `RemoteTargetFormDialog.tsx` and the
- * remote-target API described in docs/plans/current_spec.md §3.3.2 (New
+ * remote-target API described in docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3.2 (New
  * routes — remote targets) and §3.7 (Remote Storage Design): S3/SFTP
  * targets, credentials, test-connection, SFTP host-key discovery (Phase 1,
  * live).
  *
- * Phase 2 (docs/plans/current_spec.md, this feature) extends coverage to
+ * Phase 2 extends coverage to
  * three more provider types on the same `RemoteTarget` abstraction:
  *   - WebDAV: single-step create/edit/test, same lifecycle as S3/SFTP today
  *     (no OAuth) — spec §3.3, §3.6.
@@ -26,7 +26,7 @@
  * have landed. The pre-existing Phase 1 (S3/SFTP) specs above them are
  * unmodified in behavior.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
+ * See docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
@@ -343,7 +343,7 @@ test.describe('Backups Page - Remote Targets', () => {
   // ==========================================================================
   // Issue #32 Phase 2 — WebDAV / Dropbox / Google Drive (Commit 1: test.fixme)
   //
-  // Encodes target behavior from docs/plans/current_spec.md §3.3 (API
+  // Encodes target behavior from docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3 (API
   // Contracts) and §3.6 (Frontend Component Design) before any backend/
   // frontend code exists. Flipped to live tests in Commit 5.
   // ==========================================================================

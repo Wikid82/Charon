@@ -4,7 +4,7 @@
 # both use), while case8-module-relative-path.sarif's result carries a bare
 # module-relative path (the convention a local `--source-root=backend` scan
 # produces). This is a regression test for a real bug found while
-# implementing docs/plans/current_spec.md Commit 4: without path
+# implementing PR #1218: without path
 # normalization in codeql-findings-gate.sh, this exact, valid, non-expired
 # entry would never match a local scan of the identical finding, even
 # though it correctly matches CI.

@@ -1738,8 +1738,8 @@ var userOKMutationAllowlist = map[string]string{
 	"PUT /api/v1/users/:id":                                            "UpdateUser has a deliberate self-service branch (own name/password); admin-only fields are rejected in-handler",
 	"POST /api/v1/notifications/:id/read":                              "per-user inbox: mark one of the caller's notifications read",
 	"POST /api/v1/notifications/read-all":                              "per-user inbox: mark all of the caller's notifications read",
-	"POST /api/v1/notifications/providers/webpush/subscriptions":       "self-service: any management-access user's own browser may subscribe to receive alerts (docs/plans/current_spec.md §3.4.0); provisioning the shared VAPID identity is the separate admin-only /provision route",
-	"DELETE /api/v1/notifications/providers/webpush/subscriptions/:id": "self-service: caller may unsubscribe their own device; ownership is enforced in-handler (404 for a foreign ID, docs/plans/current_spec.md §3.4.0/§3.4.5)",
+	"POST /api/v1/notifications/providers/webpush/subscriptions":       "self-service: any management-access user's own browser may subscribe to receive alerts (PR #1340); provisioning the shared VAPID identity is the separate admin-only /provision route",
+	"DELETE /api/v1/notifications/providers/webpush/subscriptions/:id": "self-service: caller may unsubscribe their own device; ownership is enforced in-handler (404 for a foreign ID, PR #1340)",
 
 	// Core role=user capability — object-level authz (PermittedHosts / forward-auth), not role.
 	"POST /api/v1/proxy-hosts":                             "core role=user capability (per-host authz)",
@@ -1792,7 +1792,7 @@ var adminHandlerRejectsByDesign = map[string]string{
 //
 // Scope: this test only walks state-changing methods (POST/PUT/PATCH/DELETE).
 // Privileged GET/read routes are NOT exercised here — their placement is
-// governed by the §3.2.2 read-route audit in docs/plans/current_spec.md, not
+// governed by the read-route audit in PR #1316, not
 // by this walk. A future privileged read mistakenly mounted on the management
 // group (rather than a role-scoped read group) will therefore not be caught
 // automatically here; the audit is the backstop for that class.

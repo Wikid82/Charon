@@ -2,7 +2,7 @@
  * Redirection Hosts E2E Tests (Issue #1367, part 2)
  *
  * Covers the new "Redirection Host" feature described in
- * docs/plans/current_spec.md: a dedicated, discoverable way to configure a
+ * docs/plans/archive/2026-09-23_redirection-hosts-1367_spec.md: a dedicated, discoverable way to configure a
  * domain to issue an HTTP redirect (301/302/307/308) to a target URL,
  * without touching Caddy JSON. This is a *separate* resource/page from
  * Proxy Hosts (§3 Scope Decision — a peer model, not a mode flag on
@@ -53,7 +53,7 @@
  *      `POST /api/v1/redirection-hosts`, `PUT /api/v1/redirection-hosts/:uuid`,
  *      `DELETE /api/v1/redirection-hosts/:uuid`.
  *
- * See docs/plans/current_spec.md §4 (Technical Specifications), §5 (Status
+ * See docs/plans/archive/2026-09-23_redirection-hosts-1367_spec.md §4 (Technical Specifications), §5 (Status
  * Code Selection), §8 Phase 1, §9 Commit 1.
  */
 

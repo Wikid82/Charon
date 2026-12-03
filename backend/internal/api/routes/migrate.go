@@ -75,7 +75,7 @@ func migrateModels(conn *gorm.DB) error {
 	}
 
 	// Enforce the Web Push provider singleton invariant at the database level — a service-layer COUNT-then-INSERT
-	// check alone is not atomic under concurrent requests (see docs/plans/current_spec.md §3.1).
+	// check alone is not atomic under concurrent requests.
 	// IF NOT EXISTS makes this idempotent across restarts.
 	if err := conn.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_webpush_singleton
 		ON notification_providers(type) WHERE type = 'webpush'`).Error; err != nil {

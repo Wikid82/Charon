@@ -64,7 +64,7 @@ grep -Fq 'codeql/javascript-queries:codeql-suites/javascript-security-and-qualit
 # (scripts/security/codeql-findings-gate.sh), referenced by both the local
 # pre-commit script and the CI workflow — not hand-duplicated inline jq in
 # either. This is the structural guard against the drift class described in
-# docs/plans/current_spec.md §4.1/§5.5 (the cookie-suppression finding rode
+# PR #1218 (the cookie-suppression finding rode
 # through PR #1216 unnoticed because local and CI each had their own
 # independently-maintained blocking-logic copy that silently agreed on the
 # wrong answer).

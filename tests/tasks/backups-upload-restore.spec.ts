@@ -3,13 +3,13 @@
  *
  * Verifies `UploadBackupButton.tsx` + `POST /api/v1/backups/upload` (spec
  * §3.3.2) and the v0/v1/v2 format detection described in
- * docs/plans/current_spec.md §3.2 (Backup Archive Format v2 — backward
+ * docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.2 (Backup Archive Format v2 — backward
  * compatibility table), plus the extracted `RestoreDialog.tsx`.
  *
  * Written as `test.fixme` in Commit 1, then flipped to live tests in
  * Commit 5 once Commit 3 (backend) and Commit 4 (frontend) landed.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
+ * See docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
@@ -276,7 +276,7 @@ test.describe('Backups Page - Upload & Restore', () => {
         // POST /api/v1/backups/:filename/restore now returns 202 +
         // {job_id, type, status: "pending"} immediately, with the frontend
         // polling GET /api/v1/backups/jobs/:job_id until the job completes
-        // (docs/plans/current_spec.md §3.2.2).
+        // (PR #1136).
         const jobId = 'job-upload-restore-success';
         await page.route(`**/api/v1/backups/${uploadedEncrypted.filename}/restore`, async (route) => {
           await route.fulfill({

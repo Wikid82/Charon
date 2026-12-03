@@ -2,7 +2,7 @@
  * Uptime Monitoring at Scale — E2E specs
  *
  * Headline behaviors from the "Uptime Monitoring at Scale" feature
- * (docs/plans/current_spec.md §4 Phase 1, §3.5 / §3.6, §7 Acceptance Criteria):
+ * (PR #1290):
  *
  *   1. Per-monitor check-interval floor (30s) enforced by the create form.
  *   2. Single-request dashboard load — 100 cards from ONE summary request,

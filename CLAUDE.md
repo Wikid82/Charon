@@ -142,6 +142,7 @@ never affected by this.
 - **Migrations**: When adding models, update `internal/models` AND `internal/api/routes/routes.go` (AutoMigrate).
 - **Testing**: All new code MUST include accompanying unit tests.
 - **Ignore Files**: Always check `.gitignore`, `.dockerignore`, and `.codecov.yml` when adding new files or folders.
+- **Citing Plans and Specs**: Never cite `docs/plans/current_spec.md` from code, tests, scripts, or CI. It is rewritten for every feature, so the citation silently goes stale; `scripts/ci/check-no-current-spec-refs.sh` enforces this. Cite a PR or issue number (`PR #1340`, `GitHub #1361`) or an archived spec under `docs/plans/archive/`. If neither exists, drop the citation. Workflow docs that create or consume the file are exempt.
 
 ## Documentation
 

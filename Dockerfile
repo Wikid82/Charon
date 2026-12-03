@@ -136,13 +136,12 @@ ARG CADDY_RATELIMIT_VERSION=0.1.0
 # "dns.providers.<name>") actually resolves at Caddy admin-API /load time.
 # Fixes GitHub #1361. 10 have full Charon backend/UI support (existing
 # built-in providers); 17 are Caddy-module-only, tracked for backend/UI in
-# GitHub #1374. See docs/plans/current_spec.md §4.1 for the full table,
-# including an upstream import-path gotcha (hetzner /v2 path) and five
+# GitHub #1374. Notes below cover an upstream import-path gotcha (hetzner /v2 path) and five
 # modules pinned to pseudo-versions (no upstream tags). Three modules from
 # the original 30-module curated set — civo, exoscale, transip — are
 # excluded here: verified via the Docker build validation gate to be
 # currently un-buildable alongside this set (see the "blocked upstream" note
-# further down and docs/plans/current_spec.md §4.1) because MVS forces the
+# further down) because MVS forces the
 # shared github.com/libdns/libdns module to v1.1.1 project-wide and none of
 # the three has an upstream release compatible with that floor.
 # renovate: datasource=go depName=github.com/caddy-dns/cloudflare
@@ -200,8 +199,7 @@ ARG CADDY_DNS_BUNNY_VERSION=1.2.0
 # renovate: datasource=go depName=github.com/caddy-dns/vercel
 ARG CADDY_DNS_VERCEL_VERSION=0.0.2
 # NOTE: transip, exoscale, and civo were dropped from this module set (build
-# gate discovery, GitHub #1361 Commit 2) — see docs/plans/current_spec.md
-# §4.1 "blocked upstream" category. All three are currently un-buildable
+# gate discovery, GitHub #1361) — the "blocked upstream" category explains why. All three are currently un-buildable
 # alongside the rest of this set: MVS resolves the shared
 # github.com/libdns/libdns module to v1.1.1 project-wide (the floor required
 # by caddy-dns/route53, linode, netlify, desec, scaleway, dnsmadeeasy,

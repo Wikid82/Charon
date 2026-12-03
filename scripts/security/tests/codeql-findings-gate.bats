@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # Fixture-driven functional tests for scripts/security/codeql-findings-gate.sh
-# (docs/plans/current_spec.md §9.2, Commit 1). This script is new shared
+# (PR #1218). This script is new shared
 # blocking logic, not yet wired into scripts/pre-commit-hooks/codeql-check-
 # findings.sh or .github/workflows/codeql.yml (that's Commit 4) — these
 # tests exercise it standalone against fixture SARIF/ignore-list files
@@ -115,7 +115,7 @@ setup() {
 
 @test "case 8: module-relative SARIF path (local --source-root=backend convention) matches a repo-root-relative ignore-list entry (CI convention) after normalization" {
   # Regression test for a real bug found while wiring the stricter gate
-  # (docs/plans/current_spec.md Commit 4): scripts/pre-commit-hooks/
+  # (PR #1218): scripts/pre-commit-hooks/
   # codeql-go-scan.sh's --source-root=backend produces SARIF paths like
   # "internal/api/handlers/foo.go", while CI's checkout-rooted scan (and
   # .github/codeql/codeql-suppressions.yml's own convention) produces/

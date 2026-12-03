@@ -6,9 +6,9 @@ name: Toolchain Image — Build & Publish
 # multi-arch prebuilt image carrying the custom Caddy + CrowdSec binaries that
 # the app Dockerfile's caddy-inline / crowdsec-inline stages produce. The app
 # build COPY --from's this image instead of recompiling xcaddy / CrowdSec on
-# every run (spec docs/plans/current_spec.md §3.1).
+# every run (see PR #1300).
 #
-# Entry points (spec §3.4.1):
+# Entry points:
 #   workflow_dispatch           -> manual rebuild (default --no-cache --pull)
 #   pull_request (paths)        -> validate the recipe still compiles; same-repo
 #                                  PRs also publish :<key>; forks build cacheonly

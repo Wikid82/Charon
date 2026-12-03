@@ -191,7 +191,7 @@ func (h *SystemPermissionsHandler) repairPath(rawPath string, groupMode bool, al
 	// through) -- re-derived and re-verified against every edge case
 	// (root == "/", relative/malformed roots, empty roots, trailing
 	// separators) while closing this coverage gap; see
-	// docs/plans/current_spec.md §1.4/§5.5 for the full proof. It exists
+	// PR #1216 for the full proof. It exists
 	// purely to give CodeQL's go/path-injection query a recognizable,
 	// in-function sanitizer directly on the value passed to the sinks
 	// below (§1.4). The shared outsideAllowlistResult call keeps this
