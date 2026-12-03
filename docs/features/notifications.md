@@ -123,11 +123,14 @@ For JSON-based services (Discord, Slack, Gotify, and Custom Webhook), you can ch
 
 #### 1. Minimal Template (Default)
 
-Simple, clean notifications with essential information:
+The essentials: message, title, time and event type.
 
 ```json
 {
-  "content": "{{.Title}}: {{.Message}}"
+  "message": {{toJSON .Message}},
+  "title": {{toJSON .Title}},
+  "time": {{toJSON .Time}},
+  "event": {{toJSON .EventType}}
 }
 ```
 
@@ -139,20 +142,19 @@ Simple, clean notifications with essential information:
 
 #### 2. Detailed Template
 
-Comprehensive notifications with all available context:
+Everything in the minimal template, plus host and service details when the event has them:
 
 ```json
 {
-  "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}",
-    "fields": [
-      {"name": "Event Type", "value": "{{.EventType}}", "inline": true},
-      {"name": "Host", "value": "{{.HostName}}", "inline": true}
-    ]
-  }]
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
+  "time": {{toJSON .Time}},
+  "event": {{toJSON .EventType}},
+  "host": {{toJSON (index .Data "HostName")}},
+  "host_ip": {{toJSON (index .Data "HostIP")}},
+  "service_count": {{toJSON (index .Data "ServiceCount")}},
+  "services": {{toJSON (index .Data "Services")}},
+  "data": {{toJSON .Data}}
 }
 ```
 
@@ -183,10 +185,10 @@ Discord supports rich embeds with colors, fields, and timestamps.
 ```json
 {
   "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}"
+    "title": {{toJSON .Title}},
+    "description": {{toJSON .Message}},
+    "color": 2326507,
+    "timestamp": {{toJSON .Time}}
   }]
 }
 ```
@@ -198,25 +200,15 @@ Discord supports rich embeds with colors, fields, and timestamps.
   "username": "Charon Alerts",
   "avatar_url": "https://example.com/charon-icon.png",
   "embeds": [{
-    "title": "🚨 {{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}",
+    "title": {{toJSON (printf "🚨 %s" .Title)}},
+    "description": {{toJSON .Message}},
+    "color": 2326507,
+    "timestamp": {{toJSON .Time}},
     "fields": [
       {
         "name": "Event Type",
-        "value": "{{.EventType}}",
+        "value": {{toJSON .EventType}},
         "inline": true
-      },
-      {
-        "name": "Severity",
-        "value": "{{.Severity}}",
-        "inline": true
-      },
-      {
-        "name": "Host",
-        "value": "{{.HostName}}",
-        "inline": false
       }
     ],
     "footer": {
@@ -255,7 +247,7 @@ Slack notifications send messages to a channel using an Incoming Webhook URL.
 
 ```json
 {
-  "text": "{{.Title}}: {{.Message}}"
+  "text": {{toJSON (printf "%s: %s" .Title .Message)}}
 }
 ```
 
@@ -263,7 +255,7 @@ Slack notifications send messages to a channel using an Incoming Webhook URL.
 
 ```json
 {
-  "text": "*{{.Title}}*\n{{.Message}}\n\n• *Event:* {{.EventType}}\n• *Host:* {{.HostName}}\n• *Severity:* {{.Severity}}\n• *Time:* {{.Timestamp}}"
+  "text": {{toJSON (printf "*%s*\n%s\n\n• Event: %s\n• Time: %s" .Title .Message .EventType .Time)}}
 }
 ```
 
@@ -295,8 +287,8 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 
 ```json
 {
-  "title": "{{.Title}}",
-  "message": "{{.Message}}"
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}}
 }
 ```
 
@@ -304,8 +296,8 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 
 ```json
 {
-  "title": "{{.Title}}",
-  "message": "{{.Message}}",
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
   "priority": 1
 }
 ```
@@ -315,7 +307,7 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 - `-2` - Lowest (no sound or vibration)
 - `-1` - Low (quiet)
 - `0` - Normal (default)
-- `1` - High (bypass quiet hours)
+- `1` - High (delivered even during quiet hours)
 
 > **Note:** Emergency priority (`2`) is not supported and will be rejected with a clear error.
 
@@ -339,8 +331,8 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 ```json
 {
   "topic": "charon-alerts",
-  "title": "{{.Title}}",
-  "message": "{{.Message}}"
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}}
 }
 ```
 
@@ -349,8 +341,8 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 ```json
 {
   "topic": "charon-alerts",
-  "title": "{{.Title}}",
-  "message": "{{.Message}}",
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
   "priority": 4,
   "tags": ["rotating_light"]
 }
@@ -406,76 +398,60 @@ releases. This page will be expanded as each provider is validated and released.
 
 ## Template Variables
 
-All services support these variables in JSON templates:
+JSON templates can use these variables:
 
 | Variable | Description | Example |
 | ---------- | ------------- | --------- |
-| `{{.Title}}` | Event title | "SSL Certificate Renewed" |
-| `{{.Message}}` | Event message/details | "Certificate for example.com renewed" |
-| `{{.EventType}}` | Type of event | "ssl_renewal", "uptime_down" |
-| `{{.Severity}}` | Event severity level | "info", "warning", "error" |
-| `{{.HostName}}` | Affected proxy host | "example.com" |
-| `{{.Timestamp}}` | ISO 8601 timestamp | "2025-12-24T10:30:00Z" |
-| `{{.Color}}` | Color code (integer) | 2326507 (blue) |
-| `{{.Priority}}` | Numeric priority (1-10) | 5 |
+| `{{.Title}}` | Event title | "Proxy Host Created" |
+| `{{.Message}}` | Event message and details | "A new proxy host was successfully created." |
+| `{{.EventType}}` | Type of event | `proxy_host`, `remote_server`, `domain`, `cert`, `cert_expiry`, `uptime` |
+| `{{.Time}}` | When the notification was sent | "2025-12-24T10:30:00Z" |
 
-### Event-Specific Variables
+Wrap a value in `toJSON`, as in `{{toJSON .Message}}`, and leave out the surrounding quotes. `toJSON` adds them and keeps the result valid when a message contains quotes or several lines.
 
-Some events include additional variables:
+A variable that is not listed here shows up as `<no value>`.
 
-**SSL Certificate Events:**
+### Uptime "Down" Details
 
-- `{{.Domain}}` - Certificate domain
-- `{{.ExpiryDate}}` - Expiration date
-- `{{.DaysRemaining}}` - Days until expiry
+Uptime alerts about services going down also carry these details. Other events leave them empty (`null`).
 
-**Uptime Events:**
+| Variable | Description |
+| ---------- | ------------- |
+| `{{toJSON (index .Data "HostName")}}` | Name of the affected host |
+| `{{toJSON (index .Data "HostIP")}}` | Address of the affected host (not included in every alert) |
+| `{{toJSON (index .Data "ServiceCount")}}` | Number of services that are down |
+| `{{toJSON (index .Data "Services")}}` | List of the services that are down |
 
-- `{{.StatusChange}}` - "up_to_down" or "down_to_up"
-- `{{.ResponseTime}}` - Last response time in ms
-- `{{.Downtime}}` - Duration of downtime
+> **Note:** The **Preview** button cannot yet show templates that use these details ([#2143](https://github.com/Wikid82/Charon/issues/2143)). Use **Send Test Notification** to check them.
 
-**Security Events:**
+### Security Events
 
 - `{{.Title}}` and `{{.Message}}` - A short title, and a sentence naming the client address and the site it tried to reach
 - `{{.EventType}}` - `security_waf`, `security_acl`, `security_rate_limit` or `security_crowdsec`
 - `{{.Time}}` - When the notification was sent, for example `2025-12-24T10:30:00Z`
 
-## Migration Guide
+## Webhook and Service Providers
 
-### Upgrading from Basic Webhooks
-
-If you've been using webhook providers without JSON templates:
-
-**Before (Basic webhook):**
-
-```text
-Type: webhook
-URL: https://discord.com/api/webhooks/...
-Template: (not available)
-```
-
-**After (JSON template):**
+Each service has its own provider type with matching templates. A Discord channel, for example, is set up like this:
 
 ```text
 Type: discord
 URL: https://discord.com/api/webhooks/...
-Template: detailed (or custom)
+Template: minimal, detailed, or custom
 ```
 
-**Steps:**
+To move a provider that uses the generic `webhook` type to a service type:
 
-1. Edit your existing provider
-2. Change type from `webhook` to the specific service (e.g., `discord`)
-3. Select a template (minimal, detailed, or custom)
-4. Test the notification
-5. Save changes
+1. Add a new provider of the service type (for example `discord`)
+2. Select a template (minimal, detailed, or custom)
+3. Send a test notification
+4. Save the new provider, then delete the old one
 
 Every provider type listed in the table above can send notifications, including Gotify and Custom Webhook.
 
-### After Updating Charon
+### Review Security Event Boxes
 
-Providers with security event boxes ticked receive security notifications. Open **Settings** → **Notifications** and review those boxes.
+Providers with security event boxes ticked receive security notifications. Open **Settings** → **Notifications** to review those boxes.
 
 ## Validation Coverage
 
@@ -504,9 +480,9 @@ Before saving, always test your template:
 - Trailing commas
 - Unescaped quotes in strings
 
-**Error:** `Template variable not found: {{.CustomVar}}`
+**Symptom:** A message shows `<no value>`, or Charon reports invalid JSON
 
-**Solution:** Only use supported template variables listed above.
+**Solution:** Use only the [template variables](#template-variables) listed above.
 
 ### Notification Not Received
 
@@ -529,8 +505,8 @@ Before saving, always test your template:
 {
   "embeds": [
     {
-      "title": "{{.Title}}",
-      "description": "{{.Message}}"
+      "title": {{toJSON .Title}},
+      "description": {{toJSON .Message}}
     }
   ]
 }
@@ -579,34 +555,30 @@ Be mindful of service limits:
 
 ## Advanced Use Cases
 
-### Routing by Severity
+### Routing by Event
 
-Create separate providers for different severity levels:
+Create separate providers for different kinds of events:
 
 ```text
 Provider: Discord Critical
-Events: uptime_down, ssl_failure
-Template: Custom with @everyone mention
+Events: uptime, security
+Template: custom, with an @everyone mention
 
 Provider: Discord Info
-Events: ssl_renewal, backup_success
-Template: Minimal
-
-Provider: Discord All
-Events: * (all)
-Template: Detailed
+Events: proxy hosts, certificates
+Template: minimal
 ```
 
 ### Conditional Formatting
 
-Use template logic (if supported by your service):
+Use template logic to change the message by event type:
 
 ```json
 {
   "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{if eq .Severity "error"}}15158332{{else}}2326507{{end}}
+    "title": {{toJSON .Title}},
+    "description": {{toJSON .Message}},
+    "color": {{if eq .EventType "cert_expiry"}}16776960{{else}}2326507{{end}}
   }]
 }
 ```
@@ -620,9 +592,9 @@ Forward notifications to automation tools:
   "webhook_type": "charon_notification",
   "trigger_workflow": true,
   "data": {
-    "event": "{{.EventType}}",
-    "host": "{{.HostName}}",
-    "action_required": {{if eq .Severity "error"}}true{{else}}false{{end}}
+    "event": {{toJSON .EventType}},
+    "host": {{toJSON (index .Data "HostName")}},
+    "summary": {{toJSON .Message}}
   }
 }
 ```

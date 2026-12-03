@@ -1188,12 +1188,10 @@ Charon supports rich notification formatting for multiple services using customi
    - **Detailed**: Rich formatting with comprehensive event data
    - **Custom**: Define your own JSON structure
 5. Use template variables for dynamic content:
-   - `{{.Title}}` — Event title (e.g., "WAF Block")
+   - `{{.Title}}` — Short event title
    - `{{.Message}}` — Detailed event description
-   - `{{.EventType}}` — Event classification (waf_block, uptime_down, ssl_renewal)
-   - `{{.Severity}}` — Alert level (info, warning, error)
-   - `{{.HostName}}` — Affected proxy host domain
-   - `{{.Timestamp}}` — ISO 8601 formatted timestamp
+   - `{{.EventType}}` — Kind of event (for example `security_waf`, `uptime`, `cert`)
+   - `{{.Time}}` — When the notification was sent (ISO 8601)
 6. Click **"Send Test Notification"** to preview output
 7. Save the provider configuration
 
