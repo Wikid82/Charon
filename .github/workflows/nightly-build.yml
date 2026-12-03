@@ -216,7 +216,7 @@ jobs:
         id: built_commit
         run: echo "built_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The nightly VERSION is X.Y.Z+nightly.<sha7> (§4.10), built from the checked-out
+      # The nightly VERSION is X.Y.Z+nightly.<sha7> (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md), built from the checked-out
       # commit and the manifest it carries. The version is only passed through env.
       - name: Resolve build version
         id: build_version
@@ -276,7 +276,7 @@ jobs:
 
       - name: Generate Changelog Data
         # Fail the nightly rather than embed an empty or dirty changelog. The
-        # guard is the same one the release path uses (see §4.4 of the spec).
+        # guard is the same one the release path uses (see §4.4 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md).
         run: bash scripts/generate-changelog.sh --require-entries && bash scripts/ci/check-changelog-data.sh backend/internal/changelog/data/changelog.json
 
       - name: Build and push Docker image
@@ -408,42 +408,27 @@ jobs:
         with:
           cosign-release: 'v3.1.6'
 
-      # Sign GHCR image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
+      # Sign GHCR image with keyless signing (Sigstore/Fulcio). Retries on transient
+      # Fulcio/Rekor errors are handled by scripts/ci/cosign-ci.sh.
       - name: Sign GHCR Image
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing GHCR nightly image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"; then
-              echo "✅ GHCR nightly image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ GHCR signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ GHCR nightly image signed successfully"
 
       # Sign Docker Hub image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
       - name: Sign Docker Hub Image
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing Docker Hub nightly image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"; then
-              echo "✅ Docker Hub nightly image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ Docker Hub signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ Docker Hub nightly image signed successfully"
 
       # Attach SBOM to Docker Hub image
       - name: Attach SBOM to Docker Hub
@@ -628,7 +613,7 @@ jobs:
           fi
 
           # The nightly image is versioned, so the What's New modal shows for an unseeded user.
-          # The sha in the version must be the commit the job built (§4.7).
+          # The sha in the version must be the commit the job built (§4.7 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md).
           if [[ ! "${BUILT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+nightly\.${BUILT_SHA:0:7}$ ]]; then
             echo "::error::Nightly version '${BUILT_VERSION}' does not match the built commit ${BUILT_SHA:0:7}"
             exit 1
