@@ -188,7 +188,7 @@ test.describe('Backups Page - Creation and List', () => {
   // =========================================================================
   test.describe('Create Backup Flow', () => {
     // The five tests below exercise the async job contract introduced by
-    // docs/plans/current_spec.md (Async Backup/Restore Jobs —
+    // PR #1136 (Async Backup/Restore Jobs —
     // NS_BINDING_ABORTED Remediation): POST /api/v1/backups now returns
     // `202 {job_id, type: "create", status: "pending"}` immediately instead
     // of blocking until the archive is written, and the frontend polls

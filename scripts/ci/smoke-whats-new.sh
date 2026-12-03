@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke-tests a BUILT Charon image before it is published (docker-build.yml
-# smoke-whats-new job, nightly-build.yml, and docs/plans/current_spec.md §4.7/§8).
+# smoke-whats-new job, nightly-build.yml, and PR #1873).
 #
 # The script starts the image on a named volume, waits for the JSON health
 # endpoint, asserts the reported version (and optionally the commit), signs in,

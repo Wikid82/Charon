@@ -7,8 +7,6 @@
  * - Export functionality (CSV)
  * - Pagination
  * - Log details view
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

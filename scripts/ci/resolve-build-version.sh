@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Resolves the build-time VERSION for a Charon image (docs/plans/current_spec.md
-# §4.10). The VERSION build-arg is what the binary reports on /api/v1/health, so
+# Resolves the build-time VERSION for a Charon image (see PR #1873). The VERSION build-arg is what the binary reports on /api/v1/health, so
 # every build channel is decided here rather than in each workflow.
 #
 # Usage:

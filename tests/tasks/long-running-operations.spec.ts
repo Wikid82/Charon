@@ -121,7 +121,7 @@ test.describe('Long-Running Operations', () => {
   // backup" step, a recent auth transition), or simply the test body consuming
   // most of the 60s test-level budget before afterEach starts. See
   // docs/reports/qa_report.md ("Shard 4 reload-hang RCA") for the full
-  // investigation and docs/plans/current_spec.md Phase 0b for the reproduction
+  // investigation and the reproduction
   // steps needed to distinguish the two before re-enabling this test.
   test.fixme('Backup creation does not block other operations', async ({ page }) => {
     await test.step('Initiate backup creation', async () => {
@@ -301,7 +301,7 @@ test.describe('Long-Running Operations', () => {
 
       // Add a small delay to the backup API response so the disabled state is
       // observable. POST /api/v1/backups now returns 202 + {job_id, type,
-      // status: "pending"} immediately (docs/plans/current_spec.md §3.2.1)
+      // status: "pending"} immediately (PR #1136)
       // instead of blocking until the archive is written, and the frontend
       // polls GET /api/v1/backups/jobs/:job_id (against the real backend
       // here, no route mock) until the job completes.

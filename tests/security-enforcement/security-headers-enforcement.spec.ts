@@ -6,7 +6,7 @@
  * NOTE: Security headers are applied at Caddy layer. These tests verify
  * the expected headers through the API proxy.
  *
- * @see /projects/Charon/docs/plans/current_spec.md - Security Headers Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - Security Headers Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';

@@ -154,7 +154,7 @@ test.describe('Backups Page - Restore', () => {
   // Restore Execution Tests (3 tests)
   // =========================================================================
   test.describe('Restore Execution', () => {
-    // Exercises the async job contract (docs/plans/current_spec.md — Async
+    // Exercises the async job contract (PR #1136 — Async
     // Backup/Restore Jobs): POST /api/v1/backups/:filename/restore now
     // returns `202 {job_id, type: "restore", status: "pending"}` instead of
     // blocking for the full V->S->A->R->F pipeline; the frontend polls

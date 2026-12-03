@@ -8,8 +8,6 @@
  * - Recent activity displays changes
  * - System status indicators are visible
  * - Empty state handling for new installations
- *
- * @see /projects/Charon/docs/plans/current_spec.md - Section 4.1.2
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

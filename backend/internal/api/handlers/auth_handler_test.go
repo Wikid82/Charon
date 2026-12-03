@@ -1486,7 +1486,7 @@ func TestAuthHandler_Logout_InvalidatesBearerSession(t *testing.T) {
 }
 
 // TestAuthHandler_Logout_InvalidatesSessionBeforeClearingCookie documents the
-// §9.7 known-limitation mitigation (docs/plans/current_spec.md): Logout calls
+// Known-limitation mitigation (PR #1136): Logout calls
 // h.authService.InvalidateSessions(userID) (auth_handler.go:214) before
 // clearSecureCookie (auth_handler.go:221). If the logout request arrives over
 // a local/Tailscale plain-HTTP origin, setSecureCookie's clearing cookie is

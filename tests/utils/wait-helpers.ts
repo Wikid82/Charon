@@ -1335,7 +1335,7 @@ export async function gotoTolerant(
   // waitUntil: 'domcontentloaded', NOT 'commit' — see commit 7503c01a and
   // docs/reports/qa_report_2026-07-26_shard4-reload-hang.md. 'commit' fires
   // on Firefox's earliest possible navigation signal, which this repo's own
-  // trace evidence (docs/plans/current_spec.md, PR #1259 RCA) shows Firefox
+  // trace evidence (PR #1259 RCA) shows Firefox
   // can fail to emit at all for some goto()/reload() calls, leaving
   // Playwright's frame-navigation tracker stuck and blocking every
   // subsequent locator-based wait on the page for a second full timeout.

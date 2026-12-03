@@ -15,7 +15,7 @@ import (
 )
 
 // Sentinel errors surfaced by the Web Push provisioning/subscription
-// service methods below (docs/plans/current_spec.md §3.4/§3.8). Handlers
+// service methods below (PR #1340). Handlers
 // map these to specific HTTP status codes via errors.Is rather than
 // string-matching, mirroring this codebase's existing sentinel-error
 // idiom (e.g. crowdsec_whitelist_service.go's ErrDuplicateEntry).
@@ -34,7 +34,7 @@ var (
 	// ErrWebPushNotProvisioned means no webpush NotificationProvider row
 	// exists yet (or, for GetWebPushVAPIDPublicKey, none is Enabled).
 	// Maps to 404. Lowercase per Go error-string convention (ST1005); the
-	// exact user-facing 503 text docs/plans/current_spec.md §3.4.3 pins is
+	// exact user-facing 503 text pinned by PR #1340 is
 	// produced by the handler, not by relying on this error's text.
 	ErrWebPushNotProvisioned = errors.New("web push is not configured")
 
@@ -51,8 +51,7 @@ var (
 )
 
 // ProvisionWebPush generates a new app-wide VAPID identity and creates the
-// singleton Type="webpush" NotificationProvider row (docs/plans/current_spec.md
-// §3.2/§3.4.1). name and vapidSubject come directly from the admin's
+// singleton Type="webpush" NotificationProvider row (PR #1340). name and vapidSubject come directly from the admin's
 // request; vapidSubject must be "mailto:" or "https://" prefixed, matching
 // webpush.Client.Send's own runtime check (validating it here too avoids a
 // provision-succeeds-but-every-send-fails footgun).

@@ -9,8 +9,6 @@
  *
  * NOTE: CrowdSec "Decisions" are managed via the "Banned IPs" card on /security/crowdsec.
  * There is no separate decisions page and the card has no search, filter or refresh control.
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import type { Page } from '@playwright/test';

@@ -89,7 +89,7 @@ async function restoreBackupAndWaitForLiveRehydrate(
 ): Promise<BackupRestoreResponse> {
   // POST /api/v1/backups/:filename/restore now returns 202 + {job_id, type,
   // status: "pending"} immediately and runs the V->S->A->R->F pipeline in a
-  // tracked background job (docs/plans/current_spec.md §3.2.2) rather than
+  // tracked background job (PR #1136) rather than
   // blocking until restore completes — poll the job to a terminal status.
   const token = await getAuthToken(page);
   const headers = { Authorization: `Bearer ${token}` };
@@ -269,7 +269,7 @@ test.describe('Multi-Component Workflows', () => {
     await test.step('Create backup with user data', async () => {
       // POST /api/v1/backups now returns 202 + {job_id, type, status:
       // "pending"} immediately and builds the archive in a tracked
-      // background job (docs/plans/current_spec.md §3.2.1) rather than
+      // background job (PR #1136) rather than
       // blocking until the archive is written — poll the job for the
       // resulting filename.
       const token = await getAuthToken(page);

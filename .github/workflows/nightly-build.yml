@@ -501,8 +501,7 @@ jobs:
       # too because sync-development-to-nightly performs a git reset --hard
       # / force-push path that does not itself go through a reviewed PR
       # against nightly, so gating only the PR-facing workflow would leave
-      # this production-image-publishing path untested. See Section 3.3.5 of
-      # docs/plans/current_spec.md and GH #1161.
+      # this production-image-publishing path untested. See GH #1161.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

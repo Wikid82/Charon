@@ -18,8 +18,8 @@
  * - POST /api/v1/backups/:id/restore
  * - GET /api/v1/backups/:id/download
  *
- * Async job contract audit (docs/plans/current_spec.md — Async
- * Backup/Restore Jobs — NS_BINDING_ABORTED Remediation, §6 commit 1):
+ * Async job contract audit (PR #1136 — Async
+ * Backup/Restore Jobs — NS_BINDING_ABORTED Remediation):
  * POST /api/v1/backups and POST /api/v1/backups/:filename/restore now
  * return `202 {job_id, type, status: "pending"}` instead of blocking for a
  * `201`/`200` body, with the frontend polling

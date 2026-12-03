@@ -7,8 +7,6 @@
  * - Read/view proxy host details
  * - Update existing proxy hosts
  * - Delete proxy hosts with confirmation
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

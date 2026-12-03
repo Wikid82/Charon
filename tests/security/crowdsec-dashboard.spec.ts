@@ -8,8 +8,6 @@
  * - Empty and error states of every panel
  * - Time range selection and refresh (asserted on the requests the UI sends)
  * - Decision export (CSV and JSON)
- *
- * @see /projects/Charon/docs/plans/current_spec.md PR-2, PR-3
  */
 
 import type { Locator, Page } from '@playwright/test';

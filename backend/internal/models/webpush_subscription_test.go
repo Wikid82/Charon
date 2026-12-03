@@ -106,8 +106,7 @@ func TestWebPushSubscription_FieldsNeverExposeJSON(t *testing.T) {
 }
 
 // TestWebPushSingletonIndex_ConcurrentInsertsProduceExactlyOneWinner is the
-// regression test for the exact race Supervisor identified (see
-// docs/plans/current_spec.md §3.1 "Enforcement" and §3.3.4): a
+// regression test for the exact race Supervisor identified (PR #1340): a
 // service-layer COUNT-then-INSERT check alone is not atomic under
 // concurrent requests. This test creates the same
 // idx_webpush_singleton partial unique index routes.go creates at startup,

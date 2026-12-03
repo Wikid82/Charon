@@ -148,8 +148,8 @@ func buildRequestAuditInfo(c *gin.Context) services.RequestAuditInfo {
 // scheduled passphrase, since manual encryption is a per-request secret
 // (spec §3.6).
 //
-// Async job contract (docs/plans/current_spec.md — Async Backup/Restore
-// Jobs, §3.2.1/§3.5): the archive-creation pipeline now runs in a tracked
+// Async job contract (PR #1136 — Async Backup/Restore
+// Jobs): the archive-creation pipeline now runs in a tracked
 // background goroutine (services.BackupService.StartCreateBackupJob) so
 // this handler returns as soon as the job row exists — 202 Accepted with
 // {job_id, type, status} — instead of blocking for the full duration and

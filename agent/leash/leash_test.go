@@ -149,7 +149,7 @@ func TestWsNetConn_CloseIsAbrupt(t *testing.T) {
 // connect()'s AcceptStream loop -> handleStream's streamTypeDocker dispatch
 // -> handleDockerStream -> the connection-scoped filter.ServeProxy call ->
 // net.Dial(dockerSock). None of this had ever been exercised by a test
-// before (F.5/F.6 of docs/plans/current_spec.md's coverage follow-up):
+// before (F.5/F.6 of the coverage follow-up in PR #1166):
 // muzzle's own tests call Filter.ServeProxy directly, never through Leash's
 // dispatch, so this is the only place that dispatch wiring is proven live.
 //

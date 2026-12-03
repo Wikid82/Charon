@@ -7,8 +7,6 @@
  * - Cancel/confirm flows
  * - Disabled button with tooltip for in-use certs
  * - No delete button for valid production LE certs
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from './fixtures/auth-fixtures';

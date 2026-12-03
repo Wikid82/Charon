@@ -26,7 +26,7 @@ codeql:
     note: informational
   # CHANGED 2026-08-04: findings of any level block by default. Prior
   # policy (blocking_levels: [error] only, warnings "report") let a
-  # broken CodeQL suppression ship unnoticed — see docs/plans/current_spec.md.
+  # broken CodeQL suppression ship unnoticed — see PR #1218.
   blocking_levels:
     - error
     - warning

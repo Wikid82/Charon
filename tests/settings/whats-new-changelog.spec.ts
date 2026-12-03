@@ -11,14 +11,12 @@
  * link) landed in Commits 2-4. These scenarios were originally written as
  * `test(...)` in Commit 1 to lock in names/structure before the
  * implementation existed; they are now real, passing `test(...)` cases
- * verified against that implementation, per `docs/plans/current_spec.md`
- * §4/§6 and the design doc
+ * verified against that implementation, per PR #1196 and the design doc
  * `docs/superpowers/specs/2026-07-28-whats-new-changelog-design.md`.
  *
  * This was the first use of `test.fixme` in this repo — kept simple and
  * copyable for future features that adopt the same pattern.
  *
- * @see /projects/Charon/docs/plans/current_spec.md - §4 Phase 1, §6 Commit 1/5
  * @see /projects/Charon/docs/superpowers/specs/2026-07-28-whats-new-changelog-design.md
  * @see /projects/Charon/frontend/src/components/dialogs/WhatsNewModal.tsx
  *

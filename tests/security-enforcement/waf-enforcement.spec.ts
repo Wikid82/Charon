@@ -9,7 +9,7 @@
  *
  * Pattern: Toggle-On-Test-Toggle-Off
  *
- * @see /projects/Charon/docs/plans/current_spec.md - WAF Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - WAF Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';

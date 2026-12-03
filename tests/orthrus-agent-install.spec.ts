@@ -24,7 +24,7 @@ async function provisionThroughDialog(page: import('@playwright/test').Page, age
   // Provisioning + the install wizard live on /hecate/agent (HecateAgent.tsx),
   // not on /remote-servers — RemoteServerForm's "agent" connection mode only
   // attaches an already-provisioned agent (see ConnectionTypeSelector.tsx),
-  // it does not provision new ones. See docs/plans/current_spec.md §9.1.
+  // it does not provision new ones.
   await page.goto('/hecate/agent');
   await waitForLoadingComplete(page);
 

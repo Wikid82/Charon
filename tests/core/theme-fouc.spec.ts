@@ -12,7 +12,7 @@
  * directly after domcontentloaded ensures a regression where the inline script is removed or
  * broken is immediately detectable.
  *
- * @see docs/plans/current_spec.md — Section 5, Phase 1 (Playwright Tests)
+ * @see PR #1092 (FOUC fix)
  */
 
 import { test, expect } from '@playwright/test';

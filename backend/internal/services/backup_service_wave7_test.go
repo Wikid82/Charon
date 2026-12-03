@@ -43,8 +43,8 @@ func TestBackupServiceWave7_CreateBackup_SnapshotFailureForNonSQLiteDB(t *testin
 
 	_, err := svc.CreateBackup()
 	require.Error(t, err)
-	// Deliberate behavior change from this plan's §2.5/§3.9 pre-flight
-	// integrity check (docs/plans/current_spec.md, Async Backup/Restore
+	// Deliberate behavior change from the pre-flight
+	// integrity check (PR #1136, Async Backup/Restore
 	// Jobs): createBackupLockedWithProgress now runs a dedicated-connection
 	// PRAGMA quick_check BEFORE attempting the VACUUM INTO snapshot this
 	// test used to reach and fail inside — a non-SQLite file like this one

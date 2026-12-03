@@ -1,8 +1,8 @@
 /**
  * Web Push Notification Provider E2E Tests
  *
- * Phase 1 (docs/plans/current_spec.md §5, §9 commit 1) encoded the intended
- * Web Push provider behavior against the API contracts (§3.4) and frontend
+ * Phase 1 (PR #1340) encoded the intended
+ * Web Push provider behavior against the API contracts and frontend
  * design (§3.6) as `test.fixme` specs, before any backend/frontend code for
  * this feature existed. Commit 8 (§9) flips them to live tests now that
  * commits 2-7 (backend model/dispatch/handlers, frontend service
@@ -38,8 +38,7 @@
  *    provider row through the same generic `ProviderForm` every other
  *    provider type uses.
  *
- * See docs/plans/current_spec.md §3.4 (API contracts), §3.4.0 (authorization
- * model), §3.6 (frontend design), §9 commit 1 and commit 8.
+ * See PR #1340 (API contracts, authorization model, and frontend design).
  */
 
 import { test, expect, loginUser, TEST_PASSWORD } from '../fixtures/auth-fixtures';

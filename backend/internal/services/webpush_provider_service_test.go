@@ -17,7 +17,7 @@ import (
 // webpush_handler_test.go's setupWebPushHandlerTest uses, but scoped to the
 // services package so ProvisionWebPush/RegisterWebPushSubscription/etc. get
 // direct line coverage here rather than only indirectly via the handlers
-// package's own coverage instrumentation (docs/plans/current_spec.md §3.1).
+// package's own coverage instrumentation (PR #1340).
 func setupWebPushServiceTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})

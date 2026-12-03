@@ -6,7 +6,7 @@
  * theme gallery UI, preview-on-hover, custom color picker, export/import,
  * and logo customization.
  *
- * @see docs/plans/current_spec.md — Section 4, Phase 7 and Section 5 AC
+ * @see GitHub #34 (Dark Mode & Theme Customization)
  * @see frontend/index.html — Inline script positioning (FOUC fix)
  * @see frontend/src/context/ThemeContext.tsx — ThemeProvider
  * @see frontend/src/pages/AppearanceSettings.tsx — /settings/appearance page

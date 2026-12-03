@@ -113,7 +113,7 @@ test.describe('Proxy Groups', () => {
 });
 
 // ─── Helpers for Group Selector / Grouped Row Layout specs ────────────────
-// (Issue #1367 — see docs/plans/current_spec.md §4 Phase 1 / §5 Commit 1.)
+// (Issue #1367.)
 
 /**
  * Escape a string for safe use inside a `RegExp` constructor.
