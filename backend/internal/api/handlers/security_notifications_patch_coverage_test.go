@@ -21,7 +21,7 @@ func TestDeprecatedGetSettings_HeadersSet(t *testing.T) {
 
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()

@@ -5,13 +5,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
-// SecurityNotificationServiceInterface defines the interface for security notification service.
+// SecurityNotificationServiceInterface reports which security event kinds are sent.
 type SecurityNotificationServiceInterface interface {
-	GetSettings() (*models.NotificationConfig, error)
+	SecurityNotificationSummary() (*services.SecurityNotificationSummary, error)
 }
 
 // SecurityNotificationHandler handles notification settings endpoints.
@@ -41,14 +40,14 @@ func NewSecurityNotificationHandlerWithDeps(
 	}
 }
 
-// GetSettings retrieves the current notification settings.
+// GetSettings reports which security event kinds are sent. The body is the same for every role that may call it.
 func (h *SecurityNotificationHandler) GetSettings(c *gin.Context) {
-	settings, err := h.service.GetSettings()
+	summary, err := h.service.SecurityNotificationSummary()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to retrieve settings"})
 		return
 	}
-	c.JSON(http.StatusOK, settings)
+	c.JSON(http.StatusOK, summary)
 }
 
 func (h *SecurityNotificationHandler) DeprecatedGetSettings(c *gin.Context) {

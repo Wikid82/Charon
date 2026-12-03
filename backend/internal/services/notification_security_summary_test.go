@@ -169,3 +169,71 @@ func providerTestURL(providerType string) string {
 	}
 	return "https://example.com/hook/token"
 }
+
+func TestSecurityNotificationSummary_EnabledWhenAnyKindIsSent(t *testing.T) {
+	db := setupNotificationTestDB(t)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "gotify-crowdsec", Type: "gotify", URL: providerTestURL("gotify"),
+		Enabled: true, Template: "minimal", NotifySecurityCrowdSecDecisions: true,
+	}).Error)
+
+	summary, err := NewNotificationService(db, nil).SecurityNotificationSummary()
+	require.NoError(t, err)
+	assert.Equal(t, &SecurityNotificationSummary{
+		Enabled:                 true,
+		SecurityCrowdSecEnabled: true,
+	}, summary)
+}
+
+func TestSecurityNotificationSummary_CountsSupportedSwitchedOnTypesOnly(t *testing.T) {
+	db := setupNotificationTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.Setting{}))
+	require.NoError(t, db.Create(&models.Setting{
+		Key: FlagGotifyServiceEnabled, Value: "false", Type: "bool", Category: "feature",
+	}).Error)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "ntfy-waf", Type: "ntfy", URL: providerTestURL("ntfy"),
+		Enabled: true, Template: "minimal", NotifySecurityWAFBlocks: true,
+	}).Error)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "webpush-acl", Type: "webpush", URL: providerTestURL("webpush"),
+		Enabled: true, Template: "minimal", NotifySecurityACLDenies: true,
+	}).Error)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "gotify-ratelimit-off", Type: "gotify", URL: providerTestURL("gotify"),
+		Enabled: true, Template: "minimal", NotifySecurityRateLimitHits: true,
+	}).Error)
+
+	summary, err := NewNotificationService(db, nil).SecurityNotificationSummary()
+	require.NoError(t, err)
+	assert.Equal(t, &SecurityNotificationSummary{
+		Enabled:            true,
+		SecurityWAFEnabled: true,
+		SecurityACLEnabled: true,
+	}, summary)
+}
+
+func TestSecurityNotificationSummary_DisabledWhenNoBoxIsTicked(t *testing.T) {
+	db := setupNotificationTestDB(t)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "disabled-waf", Type: "discord", URL: providerTestURL("discord"),
+		Enabled: false, Template: "minimal", NotifySecurityWAFBlocks: true,
+	}).Error)
+	require.NoError(t, db.Create(&models.NotificationProvider{
+		Name: "no-boxes", Type: "discord", URL: providerTestURL("discord"),
+		Enabled: true, Template: "minimal",
+	}).Error)
+
+	summary, err := NewNotificationService(db, nil).SecurityNotificationSummary()
+	require.NoError(t, err)
+	assert.Equal(t, &SecurityNotificationSummary{}, summary)
+}
+
+func TestSecurityNotificationSummary_QueryErrorIsReturned(t *testing.T) {
+	db := setupNotificationTestDB(t)
+	require.NoError(t, db.Migrator().DropTable(&models.NotificationProvider{}))
+
+	summary, err := NewNotificationService(db, nil).SecurityNotificationSummary()
+	assert.Error(t, err)
+	assert.Nil(t, summary)
+}

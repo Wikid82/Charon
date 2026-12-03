@@ -519,7 +519,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 
 	securityNotificationHandler := handlers.NewSecurityNotificationHandlerWithDeps(
-		enhancedSecurityNotificationService,
+		notificationService,
 		securityService,
 		dataRoot,
 		notificationService,

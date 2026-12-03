@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -26,15 +25,6 @@ func SetupCompatibilityTestDB(t *testing.T) *gorm.DB {
 		&models.NotificationConfig{},
 		&models.Setting{},
 	))
-
-	// Enable feature flag by default in tests
-	featureFlag := &models.Setting{
-		Key:      "feature.notifications.security_provider_events.enabled",
-		Value:    "true",
-		Type:     "bool",
-		Category: "feature",
-	}
-	require.NoError(t, db.Create(featureFlag).Error)
 
 	return db
 }
@@ -64,7 +54,7 @@ func TestCompatibilityGET_ORAggregation(t *testing.T) {
 	require.NoError(t, db.Create(provider2).Error)
 
 	// Create handler with enhanced service
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -100,7 +90,7 @@ func TestCompatibilityGET_AllFalse(t *testing.T) {
 	}
 	require.NoError(t, db.Create(provider).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -140,7 +130,7 @@ func TestCompatibilityGET_DisabledProvidersIgnored(t *testing.T) {
 	require.NoError(t, db.Create(enabled).Error)
 	require.NoError(t, db.Create(disabled).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	w := httptest.NewRecorder()
@@ -170,7 +160,7 @@ func TestCompatibilityPUT_DeterministicTargetSet(t *testing.T) {
 	}
 	require.NoError(t, db.Create(managed).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -202,7 +192,7 @@ func TestCompatibilityPUT_DeterministicTargetSet(t *testing.T) {
 func TestCompatibilityPUT_CreatesManagedProviderIfNone(t *testing.T) {
 	db := SetupCompatibilityTestDB(t)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -244,7 +234,7 @@ func TestCompatibilityPUT_Idempotency(t *testing.T) {
 	}
 	require.NoError(t, db.Create(managed).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -291,7 +281,7 @@ func TestCompatibilityPUT_Idempotency(t *testing.T) {
 func TestCompatibilityPUT_WebhookMapping(t *testing.T) {
 	db := SetupCompatibilityTestDB(t)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -320,7 +310,7 @@ func TestCompatibilityPUT_WebhookMapping(t *testing.T) {
 func TestCompatibilityPUT_MultipleDestinations422(t *testing.T) {
 	db := SetupCompatibilityTestDB(t)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -346,55 +336,6 @@ func TestCompatibilityPUT_MultipleDestinations422(t *testing.T) {
 	assert.Contains(t, response["error"], "deprecated")
 }
 
-// TestMigrationMarker_Deterministic tests migration marker checksum and rerun logic.
-func TestMigrationMarker_Deterministic(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Create legacy config
-	legacyConfig := &models.NotificationConfig{
-		NotifyWAFBlocks:     true,
-		NotifyACLDenies:     false,
-		NotifyRateLimitHits: true,
-		WebhookURL:          "https://example.com/webhook",
-	}
-	require.NoError(t, db.Create(legacyConfig).Error)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-
-	// First migration
-	err := service.MigrateFromLegacyConfig()
-	require.NoError(t, err)
-
-	// Verify migration marker was created
-	var marker models.Setting
-	err = db.Where("key = ?", "notifications.security_provider_events.migration.v1").First(&marker).Error
-	require.NoError(t, err)
-
-	var markerData MigrationMarker
-	err = json.Unmarshal([]byte(marker.Value), &markerData)
-	require.NoError(t, err)
-	assert.Equal(t, "v1", markerData.Version)
-	assert.NotEmpty(t, markerData.Checksum)
-	assert.Equal(t, "completed", markerData.Result)
-
-	// Verify provider was created
-	var provider models.NotificationProvider
-	err = db.Where("managed_legacy_security = ?", true).First(&provider).Error
-	require.NoError(t, err)
-	assert.True(t, provider.NotifySecurityWAFBlocks)
-	assert.False(t, provider.NotifySecurityACLDenies)
-	assert.True(t, provider.NotifySecurityRateLimitHits)
-
-	// Second migration with same checksum should be no-op
-	err = service.MigrateFromLegacyConfig()
-	require.NoError(t, err)
-
-	// Count providers - should still be 1
-	var count int64
-	db.Model(&models.NotificationProvider{}).Where("managed_legacy_security = ?", true).Count(&count)
-	assert.Equal(t, int64(1), count)
-}
-
 // TestCompatibilityPUT_MultipleManagedProviders_UpdatesAll tests that PUT returns 410 Gone per R6 contract.
 func TestCompatibilityPUT_MultipleManagedProviders_UpdatesAll(t *testing.T) {
 	db := SetupCompatibilityTestDB(t)
@@ -415,7 +356,7 @@ func TestCompatibilityPUT_MultipleManagedProviders_UpdatesAll(t *testing.T) {
 	require.NoError(t, db.Create(managed1).Error)
 	require.NoError(t, db.Create(managed2).Error)
 
-	service := services.NewEnhancedSecurityNotificationService(db)
+	service := services.NewNotificationService(db, nil)
 	handler := NewSecurityNotificationHandler(service)
 
 	body := []byte(`{
@@ -447,104 +388,6 @@ func TestCompatibilityPUT_MultipleManagedProviders_UpdatesAll(t *testing.T) {
 	assert.False(t, updated2.NotifySecurityWAFBlocks, "Provider should not be mutated by deprecated endpoint")
 	assert.False(t, updated2.NotifySecurityACLDenies)
 	assert.False(t, updated2.NotifySecurityRateLimitHits)
-}
-
-// TestFeatureFlagDefaultInitialization tests feature flag auto-initialization with correct defaults.
-func TestFeatureFlagDefaultInitialization(t *testing.T) {
-	tests := []struct {
-		name            string
-		ginMode         string
-		expectedValue   bool
-		setupTestMarker bool
-	}{
-		{
-			name:          "Production (no GIN_MODE)",
-			ginMode:       "",
-			expectedValue: false,
-		},
-		{
-			name:          "Development (GIN_MODE=debug)",
-			ginMode:       "debug",
-			expectedValue: true,
-		},
-		{
-			name:          "Test (GIN_MODE=test)",
-			ginMode:       "test",
-			expectedValue: true,
-		},
-		{
-			name:            "Test marker present",
-			ginMode:         "",
-			expectedValue:   true,
-			setupTestMarker: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			db := SetupCompatibilityTestDB(t)
-
-			// Clear the auto-created feature flag
-			db.Where("key = ?", "feature.notifications.security_provider_events.enabled").Delete(&models.Setting{})
-
-			if tt.setupTestMarker {
-				testMarker := &models.Setting{
-					Key:      "_test_mode_marker",
-					Value:    "true",
-					Type:     "bool",
-					Category: "internal",
-				}
-				require.NoError(t, db.Create(testMarker).Error)
-			}
-
-			// Set GIN_MODE if specified
-			if tt.ginMode != "" {
-				_ = os.Setenv("GIN_MODE", tt.ginMode)
-				defer func() { _ = os.Unsetenv("GIN_MODE") }()
-			}
-
-			service := services.NewEnhancedSecurityNotificationService(db)
-
-			// Call method that checks feature flag (should auto-initialize)
-			_, err := service.GetSettings()
-			require.NoError(t, err)
-
-			// Verify flag was created with correct default
-			var setting models.Setting
-			err = db.Where("key = ?", "feature.notifications.security_provider_events.enabled").First(&setting).Error
-			require.NoError(t, err)
-
-			expectedValueStr := "false"
-			if tt.expectedValue {
-				expectedValueStr = "true"
-			}
-			assert.Equal(t, expectedValueStr, setting.Value, "Feature flag should have correct default for %s", tt.name)
-		})
-	}
-}
-
-// TestFeatureFlag_Disabled tests behavior when feature flag is disabled.
-func TestFeatureFlag_Disabled(t *testing.T) {
-	db := SetupCompatibilityTestDB(t)
-
-	// Update feature flag to false (SetupCompatibilityTestDB already created it as true)
-	result := db.Model(&models.Setting{}).
-		Where("key = ?", "feature.notifications.security_provider_events.enabled").
-		Update("value", "false")
-	require.NoError(t, result.Error)
-	require.Equal(t, int64(1), result.RowsAffected)
-
-	service := services.NewEnhancedSecurityNotificationService(db)
-	handler := NewSecurityNotificationHandler(service)
-
-	// GET should still work via compatibility path
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/v1/notifications/settings/security", http.NoBody)
-
-	handler.GetSettings(c)
-
-	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 // CompatibilitySecuritySettings represents the compatibility GET response structure.
