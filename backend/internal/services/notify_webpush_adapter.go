@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -124,7 +125,18 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 		Data:      notifyMessageDataFromLegacyFlatMap(data),
 	}
 
-	for _, sub := range subscriptions {
+	// One total limit covers every subscription of this provider. Subscriptions not reached before it
+	// ends are skipped and do not count as failures.
+	fanCtx, cancelFan := context.WithTimeout(ctx, webPushFanOutTimeout)
+	defer cancelFan()
+
+	for i, sub := range subscriptions {
+		if fanCtx.Err() != nil {
+			logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).
+				WithField("skipped", len(subscriptions)-i).
+				Warn("Web Push sends stopped before every subscription was reached")
+			break
+		}
 		// A subscription that cannot be opened is skipped without a failure count: a missing key
 		// must not prune subscriptions.
 		auth, err := s.openSubscriptionAuth(sub)
@@ -143,7 +155,9 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 			CustomTemplate:  customTemplate,
 		}, s.notifyWrapper)
 
-		sendErr := client.Send(ctx, msg)
+		sendCtx, cancelSend := sendContext(fanCtx)
+		sendErr := client.Send(sendCtx, msg)
+		cancelSend()
 		s.recordWebPushSendResult(sub, sendErr)
 	}
 }
@@ -169,6 +183,13 @@ func (s *NotificationService) recordWebPushSendResult(sub models.WebPushSubscrip
 		}).Error; err != nil {
 			logger.Log().WithError(err).WithField("subscription_id", sub.ID).Error("Failed to update Web Push subscription after successful send")
 		}
+		return
+	}
+
+	// A send stopped by its context ending (Charon shutting down) says nothing about the subscription,
+	// so it leaves the failure count alone. A deadline still counts: the push service did not answer in time.
+	if errors.Is(sendErr, context.Canceled) {
+		logger.Log().WithField("subscription_id", sub.ID).Info("Web Push send stopped before it finished")
 		return
 	}
 
