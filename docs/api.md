@@ -1609,151 +1609,63 @@ const ws = new WebSocket('ws://localhost:8080/api/v1/logs/live?source=waf&level=
 
 ---
 
-#### Get Notification Settings
+#### Get Security Notification Settings
 
-Retrieve current security notification settings.
+Reports which security event kinds are sent. A kind counts as sent when at least one enabled notification provider has its box for that kind ticked. The response holds no provider details. To see which providers receive what, open **Settings** → **Notifications**.
 
 ```http
-GET /api/v1/security/notifications/settings
+GET /api/v1/notifications/settings/security
 ```
+
+The deprecated path `GET /api/v1/security/notifications/settings` returns the same body and adds deprecation headers.
 
 **Response 200:**
 
 ```json
 {
   "enabled": true,
-  "min_log_level": "warn",
-  "notify_waf_blocks": true,
-  "notify_acl_denials": true,
-  "notify_rate_limit_hits": false,
-  "webhook_url": "https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXX",
-  "email_recipients": "admin@example.com,security@example.com"
+  "security_waf_enabled": true,
+  "security_acl_enabled": false,
+  "security_rate_limit_enabled": false,
+  "security_crowdsec_enabled": true
 }
 ```
 
 **Field Descriptions:**
 
-- `enabled` - Master toggle for all notifications
-- `min_log_level` - Minimum severity to trigger notifications. Values: `debug`, `info`, `warn`, `error`
-- `notify_waf_blocks` - Send notifications for WAF blocking events
-- `notify_acl_denials` - Send notifications for ACL denial events
-- `notify_rate_limit_hits` - Send notifications for rate limit violations
-- `webhook_url` (optional) - URL to POST webhook notifications (Discord, Slack, etc.)
-- `email_recipients` (optional) - Comma-separated list of email addresses
-
-**Response 404:**
-
-```json
-{
-  "error": "Notification settings not configured"
-}
-```
-
----
-
-#### Update Notification Settings
-
-Update security notification settings. All fields are optional—only provided fields are updated.
-
-```http
-PUT /api/v1/security/notifications/settings
-Content-Type: application/json
-```
-
-**Request Body:**
-
-```json
-{
-  "enabled": true,
-  "min_log_level": "error",
-  "notify_waf_blocks": true,
-  "notify_acl_denials": false,
-  "notify_rate_limit_hits": false,
-  "webhook_url": "https://discord.com/api/webhooks/123456789/abcdefgh",
-  "email_recipients": "alerts@example.com"
-}
-```
-
-**Security Considerations**:
-
-Webhook URLs are validated to prevent SSRF attacks. Blocked destinations:
-
-- Private IP ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
-- Cloud metadata endpoints (169.254.169.254)
-- Loopback addresses (127.0.0.0/8)
-- Link-local addresses
-
-**Error Response**:
-
-```json
-{
-  "error": "Invalid webhook URL: URL resolves to a private IP address (blocked for security)"
-}
-```
-
-**All fields optional:**
-
-- `enabled` (boolean) - Enable/disable all notifications
-- `min_log_level` (string) - Must be one of: `debug`, `info`, `warn`, `error`
-- `notify_waf_blocks` (boolean) - Toggle WAF block notifications
-- `notify_acl_denials` (boolean) - Toggle ACL denial notifications
-- `notify_rate_limit_hits` (boolean) - Toggle rate limit notifications
-- `webhook_url` (string) - Webhook endpoint URL
-- `email_recipients` (string) - Comma-separated email addresses
-
-**Response 200:**
-
-```json
-{
-  "message": "Settings updated successfully"
-}
-```
-
-**Response 400:**
-
-```json
-{
-  "error": "Invalid min_log_level. Must be one of: debug, info, warn, error"
-}
-```
+- `enabled` - `true` when at least one of the four security event kinds is sent to at least one provider
+- `security_waf_enabled` - `true` when at least one provider receives web application firewall events
+- `security_acl_enabled` - `true` when at least one provider receives access list events, including address block events
+- `security_rate_limit_enabled` - `true` when at least one provider receives rate limit events
+- `security_crowdsec_enabled` - `true` when at least one provider receives CrowdSec events
 
 **Response 500:**
 
 ```json
 {
-  "error": "Failed to update settings"
+  "error": "Failed to retrieve settings"
 }
 ```
 
-**Example: Enable notifications for critical errors only**
+---
 
-```bash
-curl -X PUT http://localhost:8080/api/v1/security/notifications/settings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "enabled": true,
-    "min_log_level": "error",
-    "notify_waf_blocks": true,
-    "webhook_url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
-  }'
+#### Update Security Notification Settings (Retired)
+
+This endpoint does not change any setting. Administrators get `410 Gone`, and other roles get `403 Forbidden`. Tick security events on each provider instead, under **Settings** → **Notifications**.
+
+```http
+PUT /api/v1/notifications/settings/security
 ```
 
-**Webhook Payload Format:**
+The deprecated path `PUT /api/v1/security/notifications/settings` behaves the same way.
 
-When notifications are triggered, Charon sends a POST request to the configured webhook URL:
+**Response 410:**
 
 ```json
 {
-  "event_type": "waf_block",
-  "severity": "error",
-  "timestamp": "2025-12-09T10:30:45Z",
-  "message": "WAF blocked SQL injection attempt",
-  "details": {
-    "ip": "203.0.113.42",
-    "rule_id": "942100",
-    "request_uri": "/api/users?id=1' OR '1'='1",
-    "user_agent": "curl/7.68.0"
-  }
+  "error": "legacy_security_settings_deprecated",
+  "message": "Use provider Notification Events.",
+  "code": "LEGACY_SECURITY_SETTINGS_DEPRECATED"
 }
 ```
 

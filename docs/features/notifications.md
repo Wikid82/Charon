@@ -8,7 +8,7 @@ Notifications can be triggered by various events:
 
 - **SSL Certificate Events**: Issued, renewed, failed, or expiring soon
 - **Uptime Monitoring**: Host status changes (up/down)
-- **Security Events**: WAF blocks, CrowdSec alerts, ACL violations
+- **Security Events**: Requests that Charon itself refuses, such as WAF, CrowdSec, rate limit and access list blocks (see [Security Events](#security-events))
 - **System Events**: Configuration changes, backup completions
 
 ## Supported Services
@@ -34,6 +34,42 @@ Additional providers are planned for later staged releases.
 - **Each send has a time limit.** A send stops after 60 seconds if the destination does not answer. For Web Push, all browsers of one provider share a total limit of 3 minutes.
 - **Sends stop at shutdown.** When Charon shuts down, any send still in progress stops.
 - **Certificate expiry messages repeat daily.** Expiry and expiring-soon messages go to providers with **Certificates** ticked. Charon sends one for each certificate that is expiring or expired, once a day, for as long as that stays true. An expired certificate that is never replaced keeps sending.
+
+### Security Events
+
+Security events tell you when Charon itself refuses a request. Four kinds exist:
+
+- **Web application firewall**: the firewall blocked a request to one of your sites
+- **Access list**: an access list refused a request, either to one of your sites or to Charon's own page. Address blocks on your sites are reported here too.
+- **Rate limit**: a rate limit refused a request because the address sent too many
+- **CrowdSec**: CrowdSec blocked an address it has flagged
+
+Only requests that Charon refuses count. If your own app answers with a `403` or `429` error, that is normal traffic from your app and no security event is sent.
+
+**Turning them on:**
+
+1. Go to **Settings** → **Notifications**
+2. Open the provider you want to use, or click **"Add Provider"**
+3. Tick the security events that provider should receive: **Web application firewall**, **Access list**, **Rate limit** and/or **CrowdSec**
+4. Save
+
+Every provider type can receive security events, including Discord, Slack, Gotify, Pushover, Ntfy, Telegram, Custom Webhook, Web Push and Email. All four boxes start off. The boxes on each provider are the only control. There is no separate on/off switch anywhere else.
+
+**How alerts are grouped:** one client can cause many refusals in a short time, so Charon groups them:
+
+- For Charon's own page, you get at most one notification per kind each minute.
+- For your proxied sites, you get at most one notification per kind every 5 minutes.
+- The next notification of that kind tells you how many more refusals happened since the last one, for example: "3 more of this kind since the last notification."
+
+**Timing:** a box you tick starts working within a few seconds. If another provider already receives that kind, the new provider may wait up to one grouping period (1 minute for Charon's page, 5 minutes for proxied sites) before its first notification of that kind.
+
+**Example message** (in the minimal template):
+
+```text
+Web application firewall blocked a request: The web application firewall blocked a request from 203.0.113.42 to example.com.
+```
+
+> **Providers that already have a box ticked:** a provider with a security event box ticked when you update Charon starts receiving that kind of notification. Nothing else needs to be set up, but review those boxes under **Settings** → **Notifications** so you know which providers will send alerts.
 
 ### Email Notifications
 
@@ -401,9 +437,9 @@ Some events include additional variables:
 
 **Security Events:**
 
-- `{{.AttackerIP}}` - Source IP address
-- `{{.RuleID}}` - Triggered rule identifier
-- `{{.Action}}` - Action taken (block/log)
+- `{{.Title}}` and `{{.Message}}` - A short title, and a sentence naming the client address and the site it tried to reach
+- `{{.EventType}}` - `security_waf`, `security_acl`, `security_rate_limit` or `security_crowdsec`
+- `{{.Time}}` - When the notification was sent, for example `2025-12-24T10:30:00Z`
 
 ## Migration Guide
 
@@ -439,9 +475,7 @@ Every provider type listed in the table above can send notifications, including 
 
 ### After Updating Charon
 
-1. Open **Settings** → **Notifications** and check which providers are on.
-2. At start-up Charon turns on providers that its start-up check had marked off and that were not edited afterwards. This can include a provider you turned off yourself before a restart. Turn it off again if you want it off.
-3. Each provider turned on this way is listed as a warning in the log.
+Providers with security event boxes ticked receive security notifications. Open **Settings** → **Notifications** and review those boxes.
 
 ## Validation Coverage
 
@@ -523,11 +557,11 @@ Consistent colors help quickly identify severity:
 
 ### 4. Group Related Events
 
-Use separate Discord providers for different event types:
+Use separate providers, of any type, for different kinds of events:
 
-- Critical alerts → Discord (with mentions)
-- Info notifications → Discord (general channel)
-- Security events → Discord (security channel)
+- Critical alerts → one provider (with mentions)
+- Info notifications → another provider (general channel)
+- Security events → a provider for your security channel
 
 ### 5. Rate Limit Awareness
 
