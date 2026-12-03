@@ -63,6 +63,11 @@ pre-commit:
     block-data-backups:
       run: bash scripts/pre-commit-hooks/block-data-backups-commit.sh
 
+    # Rejects citations of the per-feature plan file (see CLAUDE.md, "Citing Plans and Specs").
+    current-spec-citation-guard:
+      glob: "**/*"
+      run: bash scripts/ci/check-no-current-spec-refs.sh {staged_files}
+
     # --- Shell / Actions / Docker ---
     shellcheck:
       glob: "*.sh"

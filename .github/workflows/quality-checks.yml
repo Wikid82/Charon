@@ -119,6 +119,36 @@ jobs:
           set -euo pipefail
           go run scripts/ci/check_muzzle_allowlist_parity.go
 
+  current-spec-citation-guard:
+    name: current_spec citation guard (bats)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/check-no-current-spec-refs.sh
+
+      - name: Reject citations of the per-feature plan file
+        run: |
+          bash scripts/ci/check-no-current-spec-refs.sh --all
+
+      - name: bats
+        run: bats scripts/tests/check-no-current-spec-refs.bats
+
   codecov-trigger-parity-guard:
     name: Codecov Trigger/Comment Parity Guard
     runs-on: ubuntu-latest
