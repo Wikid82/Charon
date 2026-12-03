@@ -322,13 +322,13 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 			shouldSend = provider.NotifyCerts
 		case "uptime":
 			shouldSend = provider.NotifyUptime
-		case "security_waf":
+		case NotificationEventSecurityWAF:
 			shouldSend = provider.NotifySecurityWAFBlocks
-		case "security_acl":
+		case NotificationEventSecurityACL:
 			shouldSend = provider.NotifySecurityACLDenies
-		case "security_rate_limit":
+		case NotificationEventSecurityRateLimit:
 			shouldSend = provider.NotifySecurityRateLimitHits
-		case "security_crowdsec":
+		case NotificationEventSecurityCrowdSec:
 			shouldSend = provider.NotifySecurityCrowdSecDecisions
 		case "test":
 			shouldSend = true
@@ -473,7 +473,7 @@ func parseEmailRecipients(rawURL string) []string {
 
 func emailTemplateForEventType(eventType string) string {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
-	case "security_waf", "security_acl", "security_rate_limit", "security_crowdsec":
+	case NotificationEventSecurityWAF, NotificationEventSecurityACL, NotificationEventSecurityRateLimit, NotificationEventSecurityCrowdSec:
 		return "email_security_alert.html"
 	case "cert", "cert_expiry":
 		return "email_ssl_event.html"
