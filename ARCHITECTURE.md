@@ -1672,6 +1672,11 @@ services:
 - Read replicas for load balancing
 - Container orchestration (Kubernetes, Docker Swarm)
 
+A detailed opt-in design for multiple Caddy nodes with shared configuration,
+failover and split-brain prevention is proposed in
+[`docs/decisions/ha-clustering-design.md`](docs/decisions/ha-clustering-design.md).
+It is a design proposal only — the default single-container deployment is unchanged.
+
 ---
 
 ## Development Workflow
