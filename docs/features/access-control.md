@@ -197,8 +197,7 @@ Country lists on Charon's own interface follow the same **Allow local network vi
 **Upgrading.** Charon chooses the lists that protect its own interface once, at its first start with the Management access card:
 
 - With access control on, enabled IP allow lists, IP block lists and local-network-only lists are ticked for Charon's own interface.
-- Country lists are never ticked this way, even one with the local-network-only option: choose it yourself on the Management access card if you want it there. Charon writes a warning naming each one it skips for this reason.
-- Country allow-lists that are ticked for Charon's own interface start with **Allow local network visitors** switched off. Turn it on yourself to admit local network visitors.
+- Country lists are never ticked this way, even one with the local-network-only option: choose it yourself on the Management access card if you want it there. Charon writes a warning naming each country list with the local-network-only option that it skips for this reason.
 - Charon writes the names of the lists it carried over to its log; there is no line when none were carried over. Behind a tunnel or proxy on the same machine, a local-network-only list checks the visitor's address, not `127.0.0.1`, so it may refuse visitors you expect to reach. See [Same-Machine Tunnels](../configuration/trusted-proxies.md#same-machine-tunnels).
 
 Charon makes this choice only once. Change it later on the Access Lists page.

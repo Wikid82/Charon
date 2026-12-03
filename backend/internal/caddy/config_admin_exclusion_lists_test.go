@@ -10,8 +10,6 @@ import (
 	"github.com/Wikid82/charon/backend/internal/network"
 )
 
-// notSetsOfFirstMatch returns the "not" entries of the single matcher set in the first route of a deny handler, as
-// Caddy receives them. It fails when the route has no match or the set has no "not".
 // jsonRoundTripMap returns v as a decoded JSON object, the shape notSetsOfFirstMatch reads back from a handler.
 func jsonRoundTripMap(t *testing.T, v map[string]any) map[string]any {
 	t.Helper()
@@ -22,6 +20,8 @@ func jsonRoundTripMap(t *testing.T, v map[string]any) map[string]any {
 	return out
 }
 
+// notSetsOfFirstMatch returns the "not" entries of the single matcher set in the first route of a deny handler, as
+// Caddy receives them. It fails when the route has no match or the set has no "not".
 func notSetsOfFirstMatch(t *testing.T, h Handler) []map[string]any {
 	t.Helper()
 	b, err := json.Marshal(h)
