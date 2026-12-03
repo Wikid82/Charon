@@ -374,6 +374,19 @@ func TestSecurityEventNotifier_NoticeTextFollowsFieldRules(t *testing.T) {
 			want: `Access list "Office (VPN) 1.0 x" refused a request from 192.0.2.10 to Charon.`,
 		},
 		{
+			name:   "IPv4 host with port",
+			notice: proxiedNotice(NotificationEventSecurityWAF, "198.51.100.7:8443"),
+			want:   "The web application firewall blocked a request from 192.0.2.20 to 198.51.100.7.",
+		},
+		{
+			name: "access list name is capped",
+			notice: SecurityNotice{
+				Kind: NotificationEventSecurityACL, Origin: SecurityNoticeCharon,
+				ClientIP: "192.0.2.10", ListName: strings.Repeat("b", 100),
+			},
+			want: `Access list "` + strings.Repeat("b", securityListNameMaxLen) + `" refused a request from 192.0.2.10 to Charon.`,
+		},
+		{
 			name: "empty access list name",
 			notice: SecurityNotice{
 				Kind: NotificationEventSecurityACL, Origin: SecurityNoticeCharon, ClientIP: "192.0.2.10",

@@ -209,6 +209,18 @@ func TestSecurityEventNotifier_NotifyLogEntryUnmarkedStageSendsNothing(t *testin
 	assert.Empty(t, h.sender.sent())
 }
 
+// TestSecurityEventNotifier_NotifyLogEntryUnblockedEntrySendsNothing describes that an entry not counted as blocked is
+// never notified, whatever its stage.
+func TestSecurityEventNotifier_NotifyLogEntryUnblockedEntrySendsNothing(t *testing.T) {
+	h := newNotifierHarness(t, SecurityEventSubscriptions{WAF: true, ACL: true, RateLimit: true, CrowdSec: true})
+
+	entry := proxiedBlockEntry("waf")
+	entry.Blocked = false
+	h.notifier.NotifyLogEntry(entry)
+
+	assert.Empty(t, h.sender.sent())
+}
+
 // TestSecurityEventNotifier_NotifyLogEntryNilReceiverIsSafe describes that a nil notifier ignores log entries.
 func TestSecurityEventNotifier_NotifyLogEntryNilReceiverIsSafe(t *testing.T) {
 	var n *SecurityEventNotifier

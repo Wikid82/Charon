@@ -260,7 +260,7 @@ func (n *SecurityEventNotifier) dropUnsubscribedBuckets(subs SecurityEventSubscr
 
 // takeBucket reports whether a notice of key may be sent at this time, and how many notices of key were grouped since the
 // last one that was sent.
-func (n *SecurityEventNotifier) takeBucket(key securityBucketKey, interval time.Duration) (allowed bool, suppressed int) {
+func (n *SecurityEventNotifier) takeBucket(key securityBucketKey, interval time.Duration) (allowed bool, suppressed uint64) {
 	n.mu.Lock()
 	bucket, ok := n.buckets[key]
 	if !ok {
@@ -269,8 +269,7 @@ func (n *SecurityEventNotifier) takeBucket(key securityBucketKey, interval time.
 	}
 	n.mu.Unlock()
 
-	allowed, dropped := bucket.Take()
-	return allowed, int(dropped)
+	return bucket.Take()
 }
 
 // securityNoticeText returns the title and message for a notice. The message uses fixed wording and the checked
