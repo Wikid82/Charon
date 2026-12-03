@@ -74,6 +74,17 @@ pf_route() {
 
 pf_iso_days_ago() { date -u -d "$1 days ago" +%Y-%m-%dT%H:%M:%SZ; }
 
+# Docker Hub tags page from lines "name days_ago digest" (digest "-" omits it).
+pf_dockerhub_digest_tags_json() {
+  local name days digest
+  while read -r name days digest; do
+    [[ -z "$name" ]] && continue
+    jq -n --arg n "$name" --arg d "$(pf_iso_days_ago "$days")" --arg g "$digest" \
+      '($g != "-") as $has | {name:$n,last_updated:$d,digest:(if $has then $g else null end),
+        images:[{size:1000,digest:(if $has then $g else null end)}]}'
+  done | jq -s '{results: .}'
+}
+
 # Docker Hub tags page from lines "name days_ago".
 pf_dockerhub_tags_json() {
   local name days
@@ -84,14 +95,41 @@ pf_dockerhub_tags_json() {
   done | jq -s '{results: .}'
 }
 
+# pf_dg N: the manifest digest of GHCR version N in fixtures (sha256:<64 hex>).
+pf_dg() { printf 'sha256:%064x' "$1"; }
+
+# pf_digest_tag DIGEST: the OCI referrer fallback tag for a digest (sha256:<hex> -> sha256-<hex>).
+pf_digest_tag() { echo "${1/:/-}"; }
+
 # GHCR versions page from lines "id days_ago tag,tag" (tags may be empty).
+# Each version's digest is pf_dg <id>, which is what GHCR reports in "name".
 pf_ghcr_versions_json() {
   local id days tags
   while read -r id days tags; do
     [[ -z "$id" ]] && continue
     jq -n --argjson id "$id" --arg d "$(pf_iso_days_ago "$days")" --arg t "${tags:-}" \
-      '{id:$id,created_at:$d,metadata:{container:{tags:($t|split(",")|map(select(length>0)))}}}'
+      --arg name "$(pf_dg "$id")" \
+      '{id:$id,name:$name,created_at:$d,metadata:{container:{tags:($t|split(",")|map(select(length>0)))}}}'
   done | jq -s '.'
 }
 
+# pf_index_json DIGEST...: an OCI image index listing the given manifest digests.
+pf_index_json() {
+  printf '%s\n' "$@" | jq -R . | jq -s \
+    '{schemaVersion:2,mediaType:"application/vnd.oci.image.index.v1+json",manifests:map({digest:.,mediaType:"application/vnd.oci.image.manifest.v1+json"})}'
+}
+
+# pf_image_json: a minimal image manifest (no child manifests).
+pf_image_json() {
+  echo '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{},"layers":[]}'
+}
+
 pf_deleted() { grep -c '^DELETE ' "$PF_DIR/calls" || true; }
+
+# pf_deleted_id ID / pf_deleted_tag TAG: how many DELETEs hit a GHCR version id or Docker Hub tag.
+# Use these in assertions (`[ "$(pf_deleted_id 2)" -eq 0 ]`); a leading `!` does not fail a bats test.
+pf_deleted_id() { grep -c "^DELETE .*/versions/$1\$" "$PF_DIR/calls" || true; }
+pf_deleted_tag() { grep -c "^DELETE .*/tags/$1/\$" "$PF_DIR/calls" || true; }
+
+# pf_reset_routes: drops every route so a test can declare its own registry state.
+pf_reset_routes() { : > "$PF_DIR/routes"; }

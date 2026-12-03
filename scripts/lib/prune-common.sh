@@ -8,9 +8,16 @@
 # Per-build tags are CI by-products (per-arch build tags, attestation/SBOM tags,
 # branch+sha tags, bare sha tags). They are pruned after BUILD_KEEP_DAYS and are
 # exempt from the KEEP_LAST_N shield. Release/protected tags always win.
+#
+# Attached tags are OCI referrer tags for a subject digest: sha256-<hex> (the
+# fallback tag that lists a digest's referrers) and its cosign-style suffixes
+# sha256-<hex>.sig/.att/.sbom. They are kept while their subject is retained and
+# pruned after BUILD_KEEP_DAYS once it is not. Whether a subject is retained is
+# decided by the caller (it needs the referenced set or tag digests).
 BUILD_KEEP_DAYS=${BUILD_KEEP_DAYS:-7}
 PROTECTED_REGEX=${PROTECTED_REGEX:-'["^v","^latest$","^main$","^develop$"]'}
 BUILD_TAG_REGEX=${BUILD_TAG_REGEX:-'["^build-","^sha256-","^(development|main)-[0-9a-f]{7,40}$","^(development|main)-[0-9]+(-[A-Za-z0-9._-]+)?$","^[0-9a-f]{7,40}$"]'}
+ATTACHED_TAG_REGEX=${ATTACHED_TAG_REGEX:-'^sha256-[0-9a-f]{64}(\.(sig|att|sbom))?$'}
 
 PROTECTED_PATTERNS=()
 BUILD_PATTERNS=()
@@ -66,11 +73,22 @@ matches_any() {
 
 is_protected_tag() { matches_any "$1" "${PROTECTED_PATTERNS[@]}"; }
 is_build_tag() { matches_any "$1" "${BUILD_PATTERNS[@]}"; }
+is_attached_tag() { [[ "$1" =~ $ATTACHED_TAG_REGEX ]]; }
+
+# attached_subject <tag>
+# Prints the subject digest (sha256:<hex>) of an attached tag, or nothing.
+attached_subject() {
+  if is_attached_tag "$1"; then
+    local hex="${1#sha256-}"
+    echo "sha256:${hex%%.*}"
+  fi
+}
 
 # classify_tags <tag>...
 # Prints one class for a manifest/version carrying the given tags:
 #   untagged  - no tags
 #   protected - at least one tag is a release/protected tag
+#   attached  - attached (subject) tags plus only per-build tags (kept while the subject is retained)
 #   build     - every tag is a per-build tag (BUILD_KEEP_DAYS, no last-N shield)
 #   aged      - anything else (KEEP_DAYS, subject to the last-N shield)
 classify_tags() {
@@ -78,15 +96,25 @@ classify_tags() {
     echo untagged
     return
   fi
-  local t all_build=true
+  local t has_attached=false has_other=false
   for t in "$@"; do
     if is_protected_tag "$t"; then
       echo protected
       return
     fi
-    is_build_tag "$t" || all_build=false
+    if is_attached_tag "$t"; then
+      has_attached=true
+    elif ! is_build_tag "$t"; then
+      has_other=true
+    fi
   done
-  if $all_build; then echo build; else echo aged; fi
+  if $has_other; then
+    echo aged
+  elif $has_attached; then
+    echo attached
+  else
+    echo build
+  fi
 }
 
 human_readable() {
