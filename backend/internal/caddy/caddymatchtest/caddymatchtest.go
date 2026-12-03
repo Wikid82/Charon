@@ -58,6 +58,7 @@ var passThroughHandlers = map[string]bool{
 	"rate_limit": true,
 	"geoip2":     true,
 	"vars":       true,
+	"log_append": true,
 }
 
 // chain is the per-request state of a walk through one handler chain.
