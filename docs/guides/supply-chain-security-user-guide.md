@@ -1,360 +1,197 @@
 # Supply Chain Security - User Guide
 
-## Overview
+This guide shows you how to check that a Charon container image is the one our build system made, and how to read its parts list (SBOM).
 
-Charon implements comprehensive supply chain security measures to ensure you can verify the authenticity and integrity of every release. This guide shows you how to verify signatures, check build provenance, and inspect Software Bill of Materials (SBOM).
-
-## Why Supply Chain Security Matters
-
-When you download and run software, you're trusting that:
-
-- The software came from the legitimate source
-- It hasn't been tampered with during distribution
-- The build process was secure and reproducible
-- You know exactly what dependencies are included
-
-Supply chain attacks are increasingly common. Charon's verification tools help you confirm what you're running is exactly what the developers built.
+You do not need to be a developer to follow it. Copy each command into a terminal, press Enter, and compare what you see with the "Expected result" under it.
 
 ---
 
-## Quick Start: Verify a Release
+## Words You Will See
 
-### Prerequisites
+- **Terminal**: the black-and-white text window on your computer. On Linux it is often called "Terminal"; on Windows, use WSL (Windows Subsystem for Linux).
+- **Signature**: a digital seal made during the build. It works like a wax seal on a letter: if someone changes the letter, the seal no longer matches.
+- **Cosign**: the free tool that checks signatures. Think of it as the seal inspector.
+- **Identity**: the name on the seal, showing which automated build made the image. Charon's identity is written with capital letters (`Wikid82/Charon`). Copy it exactly. A lowercase version will fail on purpose.
+- **SBOM** (parts list): a list of every software part inside the image, like the ingredient list on a food package.
+- **Image tag**: the label on the image, such as `latest` or `0.51.11`. Version tags have no `v` in front (use `0.51.11`, not `v0.51.11`).
 
-Install verification tools (one-time setup):
+---
 
-```bash
-# Install Cosign (for signature verification)
-curl -LO https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64
-sudo mv cosign-linux-amd64 /usr/local/bin/cosign
-sudo chmod +x /usr/local/bin/cosign
+## Step 1: Install the Checking Tool (One Time)
 
-# Install slsa-verifier (for provenance verification)
-curl -LO https://github.com/slsa-framework/slsa-verifier/releases/latest/download/slsa-verifier-linux-amd64
-sudo mv slsa-verifier-linux-amd64 /usr/local/bin/slsa-verifier
-sudo chmod +x /usr/local/bin/slsa-verifier
-
-# Install Grype (optional, for SBOM vulnerability scanning)
-curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
-```
-
-### Verify Container Image (Recommended)
-
-Verify the Charon container image before running it:
+These steps install Cosign version `3.1.6` on Linux (64-bit Intel or AMD). The checksum step confirms the download was not damaged or swapped.
 
 ```bash
-cosign verify \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:latest
+COSIGN_VERSION=v3.1.6
+curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign_checksums.txt"
+grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -
+sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign
+cosign version
 ```
 
-**Expected Output:**
+**Expected result:**
+
+- The checksum line ends in `cosign-linux-amd64: OK`.
+- The last command prints a block of text that includes `GitVersion: v3.1.6`.
+
+If the checksum line says `FAILED`, stop and do not continue. Download the files again.
+
+On macOS or Windows, download the Cosign `v3.1.6` file for your system from <https://github.com/sigstore/cosign/releases/tag/v3.1.6> and check it against `cosign_checksums.txt` the same way. The commands in Step 2 onward are the same on every system.
+
+You also need the GitHub command-line tool (`gh`) for Step 4. Install it from <https://cli.github.com/>.
+
+---
+
+## Step 2: Check a Charon Image
+
+Replace `0.51.11` below with the version you use. `latest` also works.
+
+```bash
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+```
+
+**Expected result:** The text starts with `Verification for ghcr.io/wikid82/charon:0.51.11 --` and then lists three checks. Each check is marked as passed. A long block of text in square brackets follows; you can ignore it.
 
 ```text
-Verification for ghcr.io/wikid82/charon:latest --
+Verification for ghcr.io/wikid82/charon:0.51.11 --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
   - The code-signing certificate was verified using trusted certificate authority certificates
 ```
 
----
+The same check works for the Docker Hub copy. Replace `ghcr.io/wikid82/charon` with `docker.io/wikid82/charon`.
 
-## Detailed Verification Steps
+### Which Command for Which Image
 
-### 1. Verify Image Signature with Cosign
+| Image you use | Identity line to use |
+| --- | --- |
+| `latest` or a version such as `0.51.11` | `--certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main'` |
+| `nightly` (the daily test build) | Use the command below instead |
 
-**What it does:** Confirms the image was signed by the Charon project and hasn't been modified.
-
-**Command:**
+For `nightly`, use this command. It replaces the first line of the check in Step 2 and keeps the same `--certificate-oidc-issuer` line.
 
 ```bash
-cosign verify \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
+cosign verify ghcr.io/wikid82/charon:nightly \
+  --certificate-identity-regexp='^https://github\.com/Wikid82/Charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+```
+
+### If Something Goes Wrong
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| `cosign: command not found` | The tool is not installed or not on your path. | Repeat Step 1. |
+| `no signatures found` | This version has no seal. Older releases `0.48.0` to `0.51.1` on GitHub lost their seals during a cleanup problem. | Use a newer version, such as `0.51.11`. |
+| `no matching CertificateIdentity found` | The identity text does not match exactly. Capital letters count. | Copy the identity from the table above. |
+| `--certificate-identity or --certificate-identity-regexp is required` | You left out the identity line. | Add the identity line from the table above. |
+| `MANIFEST_UNKNOWN` or `not found` | The tag does not exist. | Check the tag has no `v` in front. |
+
+**Do not use the image if the check fails.** Download the image again, or pick another version.
+
+---
+
+## Step 3: Read the Parts List (SBOM) from the Image
+
+This saves the parts list to a file called `charon-sbom.cdx.json`. It works for the GitHub copy (`ghcr.io`) of version `0.51.11`. Use the same version as in Step 2. Docker Hub copies only have a parts list once they are built after this change ships.
+
+```bash
+cosign verify-attestation --type cyclonedx \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:v1.0.0
+  ghcr.io/wikid82/charon:0.51.11 \
+  | head -n 1 | jq -r .payload | base64 -d | jq .predicate > charon-sbom.cdx.json
 ```
 
-**What to check:**
-
-- ✅ "Verification for ... --" message appears
-- ✅ Certificate identity matches `https://github.com/Wikid82/charon`
-- ✅ OIDC issuer is `https://token.actions.githubusercontent.com`
-- ✅ No errors or warnings
-
-**Troubleshooting:**
-
-- **Error: "no matching signatures"** → The image may not be signed, or you have the wrong tag
-- **Error: "certificate identity doesn't match"** → The image may be compromised or unofficial
-- **Error: "OIDC issuer doesn't match"** → The signing process didn't use GitHub Actions
-
-### 2. Verify SLSA Provenance
-
-**What it does:** Proves the Docker images were built by the official GitHub Actions workflow from the official repository.
-
-**Note:** Charon uses a Docker-only deployment model. SLSA provenance is attached to container images, not standalone binaries.
-
-**For Docker images, provenance is automatically embedded.** You can inspect it using Cosign:
+**Expected result:** The command finishes with no message. Then run this to see a summary:
 
 ```bash
-# View attestations attached to the image
-cosign verify-attestation \
-  --type slsaprovenance \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:v1.0.0 | jq -r '.payload' | base64 -d | jq
+jq -r '"Format: \(.bomFormat) \(.specVersion)  Parts: \(.components | length)"' charon-sbom.cdx.json
 ```
 
-**Expected Output:**
+It prints one line like `Format: CycloneDX 1.7  Parts: 1727`. The exact number changes between versions.
 
-```json
-{
-  "_type": "https://in-toto.io/Statement/v0.1",
-  "predicateType": "https://slsa.dev/provenance/v0.2",
-  "subject": [...],
-  "predicate": {
-    "builder": {
-      "id": "https://github.com/slsa-framework/slsa-github-generator/..."
-    },
-    "buildType": "https://github.com/slsa-framework/slsa-github-generator@v1",
-    "invocation": {
-      "configSource": {
-        "uri": "git+https://github.com/Wikid82/charon@refs/tags/v1.0.0"
-      }
-    }
-  }
-}
-```
+This command needs the `jq` tool. Install it with your package manager (for example `sudo apt install jq`).
 
-**What to check:**
+### Another Way: Use GitHub's Check
 
-- ✅ `predicateType` is SLSA provenance
-- ✅ `builder.id` references the official SLSA generator
-- ✅ `configSource.uri` matches `github.com/Wikid82/charon`
-- ✅ No errors during verification
-
-**Troubleshooting:**
-
-- **Error: "no matching attestations"** → The image may not have provenance attached
-- **Error: "certificate identity doesn't match"** → The attestation came from an unofficial source
-- **Error: "invalid provenance"** → The provenance may be corrupted
-
-### 3. Inspect Software Bill of Materials (SBOM)
-
-**What it does:** Shows all dependencies included in Charon, allowing you to check for known vulnerabilities.
-
-**Step 1: Download SBOM**
+If the first method does not work, GitHub keeps its own copy of the check. This needs the `gh` tool from Step 1.
 
 ```bash
-curl -LO https://github.com/Wikid82/charon/releases/download/v1.0.0/sbom.spdx.json
+gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 \
+  --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+  --predicate-type https://cyclonedx.org/bom
 ```
 
-**Step 2: View SBOM contents**
+**Expected result:** The command ends without an error. It does not save a file.
+
+---
+
+## Step 4: Check a Release Parts List (Newer Releases Only)
+
+Each new GitHub Release will include a signed parts list file. Releases made before this change do not have one.
+
+Replace `X.Y.Z` with the version number (for example `0.52.0`).
 
 ```bash
-# Pretty-print the SBOM
-cat sbom.spdx.json | jq .
+gh release download vX.Y.Z -R Wikid82/Charon -p 'charon-*-sbom.cyclonedx.json*'
 
-# List all packages
-cat sbom.spdx.json | jq -r '.packages[].name' | sort
+cosign verify-blob charon-X.Y.Z-sbom.cyclonedx.json \
+  --bundle charon-X.Y.Z-sbom.cyclonedx.json.sigstore.json \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+
+gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R Wikid82/Charon
 ```
 
-**Step 3: Check for vulnerabilities**
+**Expected result:** Each command ends without an error message. `cosign` prints a line saying the blob was verified.
+
+---
+
+## Step 5: Check the Release Itself
+
+This checks that GitHub's record for a release matches what was published. It works for `v0.51.11`.
 
 ```bash
-# Requires Grype (see prerequisites)
-grype sbom:sbom.spdx.json
+gh release verify v0.51.11 -R Wikid82/Charon
 ```
 
-**Expected Output:**
-
-```text
-NAME                 INSTALLED           VULNERABILITY   SEVERITY
-github.com/caddyserver/caddy/v2  v2.11.0    (no vulnerabilities found)
-...
-```
-
-**What to check:**
-
-- ✅ SBOM contains expected packages (Go modules, npm packages)
-- ✅ Package versions match release notes
-- ✅ No critical or high-severity vulnerabilities
-- ⚠️ Known acceptable vulnerabilities are documented in SECURITY.md
-
-**Troubleshooting:**
-
-- **High/Critical vulnerabilities found** → Check SECURITY.md for known issues and mitigation status
-- **SBOM format error** → Download may be corrupted, try again
-- **Missing packages** → SBOM may be incomplete, report as an issue
+**Expected result:** The command ends without an error.
 
 ---
 
-## Verify in Your CI/CD Pipeline
+## What Is Not Available Yet
 
-Integrate verification into your deployment workflow:
+These items are not published yet. Do not expect them to work until the release or build named below has happened.
 
-### GitHub Actions Example
+| Item | When it appears |
+| --- | --- |
+| Parts list (SBOM) on the Docker Hub copy of an image | Images built after this change ships. Older Docker Hub images only carry the old attached parts list, which the commands above do not read. |
+| Parts list (SBOM) on the nightly image | The first nightly build after this change ships. |
+| Parts list file on a GitHub Release (Step 4) | The first release made after this change ships. |
+| Build-origin record (SLSA provenance) | Not planned for this release. Tracked in [#2152](https://github.com/Wikid82/Charon/issues/2152). |
 
-```yaml
-name: Deploy Charon
-on:
-  push:
-    branches: [main]
-
-jobs:
-  verify-and-deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@v3
-
-      - name: Verify Charon Image
-        run: |
-          cosign verify \
-            --certificate-identity-regexp='https://github.com/Wikid82/charon' \
-            --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-            ghcr.io/wikid82/charon:latest
-
-      - name: Deploy
-        if: success()
-        run: |
-          docker-compose pull
-          docker-compose up -d
-```
-
-### Docker Compose with Pre-Pull Verification
-
-```bash
-#!/bin/bash
-set -e
-
-IMAGE="ghcr.io/wikid82/charon:latest"
-
-echo "🔍 Verifying image signature..."
-cosign verify \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  "$IMAGE"
-
-echo "✅ Signature verified!"
-echo "🚀 Pulling and starting Charon..."
-docker-compose pull
-docker-compose up -d
-
-echo "✅ Charon started successfully"
-```
+Older tools and commands you may find on the internet, such as `cosign download sbom` or `cosign attach sbom`, are no longer used by Charon. Use the steps above.
 
 ---
 
-## Transparency and Audit Trail
+## Keep Yourself Safe
 
-### Sigstore Rekor Transparency Log
-
-All signatures are recorded in the public Rekor transparency log:
-
-1. **Visit**: <https://search.sigstore.dev/>
-2. **Search**: Enter `ghcr.io/wikid82/charon` or a specific tag
-3. **View Entry**: Click on an entry to see:
-   - Signing timestamp
-   - Git commit SHA
-   - GitHub Actions workflow run ID
-   - Certificate details
-
-**Why this matters:** The transparency log provides an immutable, public record of all signatures. If a compromise occurs, it can be detected by comparing signatures against the log.
-
-### GitHub Release Assets
-
-Each Docker image release includes embedded attestations:
-
-- **Image Signatures** - Cosign signatures (keyless signing via Sigstore)
-- **SLSA Provenance** - Build attestation proving the image was built by official GitHub Actions
-- **SBOM** - Software Bill of Materials attached to the image
-
-**View releases at**: <https://github.com/Wikid82/charon/releases>
-
-**Note:** Charon uses a Docker-only deployment model. All artifacts are embedded in container images - no standalone binaries are distributed.
+1. Check the image before your first install, and again after any manual re-download.
+2. Use a version number instead of `latest` when you want a fixed copy.
+3. Scan the parts list for known problems: `grype sbom:charon-sbom.cdx.json` (install Grype first).
+4. Read [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) for known open problems and how they are handled.
 
 ---
 
-## Security Best Practices
+## Still Stuck?
 
-### Before Deploying
+- Bug reports: <https://github.com/Wikid82/Charon/issues>
+- Questions: <https://github.com/Wikid82/Charon/discussions>
+- Security issues: <https://github.com/Wikid82/Charon/security/advisories>
 
-1. ✅ Always verify signatures before first deployment
-2. ✅ Check SBOM for known vulnerabilities
-3. ✅ Verify provenance for critical environments
-4. ✅ Pin to specific version tags (not `latest`)
-
-### During Operations
-
-1. ✅ Set up automated verification in CI/CD
-2. ✅ Monitor SECURITY.md for vulnerability updates
-3. ✅ Subscribe to GitHub release notifications
-4. ✅ Re-verify after any manual image pulls
-
-### For Production Environments
-
-1. ✅ Require signature verification before deployment
-2. ✅ Use admission controllers (e.g., Kyverno, OPA) to enforce verification
-3. ✅ Maintain audit logs of verified deployments
-4. ✅ Scan SBOM against private vulnerability databases
-
----
-
-## Troubleshooting
-
-### Common Issues
-
-#### "cosign: command not found"
-
-**Solution:** Install Cosign (see Prerequisites section)
-
-#### "Error: no matching signatures"
-
-**Possible causes:**
-
-- Image tag doesn't exist
-- Image was pulled before signing implementation
-- Using an unofficial image source
-
-**Solution:** Use official images from `ghcr.io/wikid82/charon` with tags v1.0.0 or later
-
-#### "Error: certificate identity doesn't match"
-
-**Possible causes:**
-
-- Image is from an unofficial source
-- Image may be compromised
-
-**Solution:** Only use images from the official repository. Report suspicious images.
-
-#### Grype shows vulnerabilities
-
-**Solution:**
-
-1. Check SECURITY.md for known issues
-2. Review vulnerability severity and exploitability
-3. Check if patches are available in newer releases
-4. Report new vulnerabilities via GitHub Security Advisory
-
-### Getting Help
-
-- **Documentation**: [Developer Guide](supply-chain-security-developer-guide.md)
-- **Security Issues**: <https://github.com/Wikid82/charon/security/advisories>
-- **Questions**: <https://github.com/Wikid82/charon/discussions>
-- **Bug Reports**: <https://github.com/Wikid82/charon/issues>
-
----
-
-## Additional Resources
-
-- **[Sigstore Documentation](https://docs.sigstore.dev/)** - Learn about keyless signing
-- **[SLSA Framework](https://slsa.dev/)** - Supply chain security levels
-- **[SPDX Specification](https://spdx.dev/)** - SBOM format details
-- **[Rekor Transparency Log](https://docs.sigstore.dev/rekor/overview/)** - Audit trail documentation
-
----
-
-**Last Updated**: January 10, 2026
-**Version**: 1.0
+For more detail, see the [Developer Guide](supply-chain-security-developer-guide.md).

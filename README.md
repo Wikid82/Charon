@@ -254,7 +254,7 @@ Web Application Firewall, rate limiting, geographic blocking, access control lis
 
 ### 🔐 **Supply Chain Security**
 
-Verifiable builds with cryptographic signatures, SLSA provenance attestation, and comprehensive SBOMs. Verify what you run with transparent, tamper-proof evidence.
+Verifiable builds with digital signatures on every container image and a parts list (SBOM) you can check yourself. Verify what you run with a single command.
 
 ### 🌐 **Smart Proxy Headers**
 

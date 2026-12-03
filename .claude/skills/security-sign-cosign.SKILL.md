@@ -164,15 +164,16 @@ COSIGN_EXPERIMENTAL=0 COSIGN_PRIVATE_KEY="$(cat cosign.key)" \
 ### Verify Signature
 
 ```bash
-# Verify Docker image (keyless)
+# Verify Docker image (keyless). The identity is the exact, case-sensitive
+# workflow path and ref that signed the image; never use a match-all pattern.
 cosign verify ghcr.io/user/charon:latest \
-  --certificate-identity-regexp="https://github.com/user/repo" \
+  --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 
 # Verify file (keyless, from the .sigstore.json bundle)
 cosign verify-blob ./dist/charon-linux-amd64 \
   --bundle ./dist/charon-linux-amd64.sigstore.json \
-  --certificate-identity-regexp="https://github.com/user/repo" \
+  --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 
 # Verify file (key-based)
@@ -284,7 +285,7 @@ $ .claude/skills/scripts/skill-runner.sh \
 [INFO] Verification command:
   cosign verify-blob ./dist/charon-linux-amd64 \
     --bundle ./dist/charon-linux-amd64.sigstore.json \
-    --certificate-identity-regexp='https://github.com/USER/REPO' \
+    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
     --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
 
@@ -306,7 +307,7 @@ $ .claude/skills/scripts/skill-runner.sh \
 - name: Verify Signature
   run: |
     cosign verify ghcr.io/${{ github.repository }}@${DIGEST} \
-      --certificate-identity-regexp="https://github.com/${{ github.repository }}" \
+      --certificate-identity="${{ github.server_url }}/${{ github.workflow_ref }}" \
       --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 

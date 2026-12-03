@@ -175,7 +175,7 @@ case "${TYPE}" in
         if [[ "${COSIGN_EXPERIMENTAL}" == "1" ]]; then
             log_info "Verification command:"
             log_info "  cosign verify ${TARGET} \\"
-            log_info "    --certificate-identity-regexp='https://github.com/USER/REPO' \\"
+            log_info "    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \\"
             log_info "    --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
         else
             log_info "Verification command:"
@@ -216,7 +216,7 @@ case "${TYPE}" in
             log_info "Verification command:"
             log_info "  cosign verify-blob ${TARGET} \\"
             log_info "    --bundle ${BUNDLE_FILE} \\"
-            log_info "    --certificate-identity-regexp='https://github.com/USER/REPO' \\"
+            log_info "    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \\"
             log_info "    --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
         else
             # Key-based signing

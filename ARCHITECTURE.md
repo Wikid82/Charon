@@ -45,7 +45,7 @@ Charon bridges the gap between simple solutions (like Nginx Proxy Manager) and c
 - **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes, plus a per-account budget for password checks made while signed in
 - **Real-Time Monitoring:** Live logs, uptime tracking, and notifications
 - **Configuration Import:** Migrate from Caddyfile or Nginx Proxy Manager
-- **Supply Chain Security:** Cryptographic signatures, SLSA provenance, SBOM
+- **Supply Chain Security:** Cryptographic signatures, signed SBOM attestations
 
 ---
 
@@ -2176,9 +2176,9 @@ push, not the release tag):
 1. **Build:** Multi-platform Docker images (each build job re-checks the shared data before building)
 2. **Smoke test:** `smoke-whats-new.sh` starts the built amd64 image and checks its version, its What's New list and the modal behavior for a new user. Publishing waits for this to pass. Fork pull requests skip the smoke test, because the job cannot pull their image.
 3. **Security:** Scan for vulnerabilities (block if Critical/High)
-4. **SBOM:** Generate Software Bill of Materials (Syft)
-5. **Sign:** Cryptographic signature with Cosign
-6. **Provenance:** Generate SLSA provenance attestation
+4. **SBOM:** Generate Software Bill of Materials (Syft) and attest it to the image on GHCR and Docker Hub
+5. **Sign:** Keyless Cosign v3.1.6 signature on GHCR and Docker Hub (`scripts/ci/cosign-ci.sh`)
+6. **Verify:** Check every signature and SBOM attestation against the workflow identity right after signing; a failed check fails the build
 7. **Publish:** Push to Docker Hub and GHCR
 
 **In-app changelog data:** `scripts/generate-changelog.sh` parses conventional-commit
@@ -2220,7 +2220,8 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
 1. **SBOM (Software Bill of Materials):**
    - Generated with Syft (CycloneDX format)
    - Lists all dependencies (Go modules, NPM packages, OS packages)
-   - Attached to release as `sbom.cyclonedx.json`
+   - Attested to the image on GHCR and Docker Hub (`cyclonedx` predicate); the nightly image is attested the same way
+   - Each release also gets a signed copy, `charon-X.Y.Z-sbom.cyclonedx.json` plus a `.sigstore.json` bundle, uploaded by `release-assets.yml` before the release is published
 
 2. **Container Scanning:**
    - Trivy: Fast vulnerability scanning (filesystem)
@@ -2229,23 +2230,18 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
    - Semgrep: Static analysis for security anti-patterns (Go, JS/TS, React, secrets, Dockerfile)
 
 3. **Cryptographic Signing:**
-   - Cosign signs Docker images with keyless signing (OIDC)
-   - Signature stored in registry alongside image
-   - Verification: `cosign verify wikid82/charon:latest`
-
-4. **SLSA Provenance:**
-   - Attestation of build process (inputs, outputs, environment)
-   - Proves image was built by trusted CI pipeline
-   - Level: SLSA Build L3 (hermetic builds)
+   - Cosign v3.1.6 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
+   - Signing and verification are in `scripts/ci/cosign-ci.sh`, shared by the image and release workflows
+   - Verification pins the exact, case-sensitive identity of the building workflow (`docker-build.yml` on `main`, or `nightly-build.yml` for nightly images); regexps must be anchored
+   - Build-origin records (SLSA provenance) are not published; tracked in #2152
 
 **Verification Example:**
 
 ```bash
-# Verify image signature
-cosign verify \
-  --certificate-identity-regexp="https://github.com/Wikid82/Charon" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  wikid82/charon:latest
+# Verify image signature (exact identity, case-sensitive)
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
 syft ghcr.io/wikid82/charon@sha256:<index-digest> -o json

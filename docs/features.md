@@ -446,13 +446,12 @@ Automate everything. Charon's comprehensive REST API lets you manage hosts, cert
 
 ### 🔒 Verified Builds
 
-Know exactly what you're running. Every Charon release includes:
+Know exactly what you're running. Charon container images include:
 
-- **Cryptographic signatures** — Verify the image hasn't been tampered with
-- **SLSA provenance attestation** — Transparent build process documentation
-- **Software Bill of Materials (SBOM)** — Complete list of included components
+- **Digital signatures** — Verify the image hasn't been tampered with
+- **Software Bill of Materials (SBOM)** — A parts list of the software inside the image
 
-Enterprise-grade supply chain security for everyone.
+Step-by-step checks are in the [Supply Chain Security guide](guides/supply-chain-security-user-guide.md).
 
 → [Learn More](features/supply-chain-security.md)
 

@@ -340,47 +340,40 @@ attackers from using the application to access internal resources or cloud metad
 
 ## Supply Chain Security
 
-Charon implements comprehensive supply chain security measures to ensure the integrity and
-authenticity of releases. Every release includes cryptographic signatures, SLSA provenance
-attestation, and a Software Bill of Materials (SBOM).
+Charon signs its container images when they are built, so you can confirm an image came from
+Charon's official build workflow and was not changed afterwards. Each build also records a
+Software Bill of Materials (SBOM), a list of the software parts inside the image.
+
+Step-by-step checks for non-developers are in the
+[Supply Chain Security User Guide](docs/guides/supply-chain-security-user-guide.md).
 
 ### Verification Commands
 
 #### Verify Container Image Signature
 
-All official Charon images are signed with Sigstore Cosign:
+Use the exact, case-sensitive identity of the workflow that built the image (Cosign v3.1.6):
 
 ```bash
-cosign verify \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:latest
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
 
-Successful verification confirms the image was built by GitHub Actions from the official
-repository and has not been tampered with since signing.
-
-#### Verify SLSA Provenance
-
-```bash
-# Download provenance from release assets
-curl -LO https://github.com/Wikid82/charon/releases/latest/download/provenance.json
-
-slsa-verifier verify-artifact \
-  --provenance-path provenance.json \
-  --source-uri github.com/Wikid82/charon \
-  ./backend/charon-binary
-```
+Nightly images are signed by `nightly-build.yml` and need the nightly identity pattern given in the
+User Guide. Successful verification confirms the image came from the official repository's build.
 
 #### Inspect the SBOM
 
 ```bash
-# Download SBOM from release assets
-curl -LO https://github.com/Wikid82/charon/releases/latest/download/sbom.spdx.json
-
-# Scan for known vulnerabilities
-grype sbom:sbom.spdx.json
+# Check the SBOM attestation on the GHCR image
+gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+  --predicate-type https://cyclonedx.org/bom
 ```
+
+Release-asset SBOM files and their checks are described in the User Guide; they apply to releases
+made after they were introduced. Build-origin records (SLSA provenance) are not published yet
+(see #2152).
 
 ### Transparency Log (Rekor)
 
@@ -416,7 +409,6 @@ for developer iteration. Tag-only overrides MUST NOT be used in CI contexts.
 - [User Guide](docs/guides/supply-chain-security-user-guide.md)
 - [Developer Guide](docs/guides/supply-chain-security-developer-guide.md)
 - [Sigstore Documentation](https://docs.sigstore.dev/)
-- [SLSA Framework](https://slsa.dev/)
 
 ---
 
@@ -442,7 +434,7 @@ Security tab.
 
 **Supply Chain Verification** (`.github/workflows/supply-chain-verify.yml`) — triggers
 automatically via `workflow_run` after a successful docker-build. Runs SBOM completeness checks,
-Grype vulnerability scans, and (on releases) Cosign signature and SLSA provenance validation.
+Grype vulnerability scans, and checks that the image signatures and SBOM attestations verify on GHCR and Docker Hub.
 
 **Weekly Security Rebuild** (`.github/workflows/security-weekly-rebuild.yml`) — runs every Sunday
 at 02:00 UTC. Performs a full no-cache rebuild, scans for all severity levels, and retains JSON
