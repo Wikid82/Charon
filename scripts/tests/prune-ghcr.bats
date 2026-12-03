@@ -20,8 +20,12 @@ teardown() { pf_teardown; }
 # first in the routes file and win. Fallback tags (sha256-*) are not covered and 404.
 run_prune() {
   pf_route GET '*/v2/o/charon/manifests/sha256:*' 200 "$(pf_image_json)"
+  pf_route GET '*/v2/o/charon/manifests/sha256-*' 404 "$(pf_manifest_unknown)"
   run bash "$PF_ROOT/scripts/prune-ghcr.sh"
 }
+
+# pf_manifest_unknown: the registry's 404 body for a digest or tag it does not have.
+pf_manifest_unknown() { echo '{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}'; }
 
 # ghcr_manifest REF STATUS [BODY]: routes a registry manifest GET for a digest or fallback tag.
 ghcr_manifest() { pf_route GET "*/v2/o/charon/manifests/$1" "$2" "${3:-}"; }
@@ -327,6 +331,7 @@ T
 )"
   pf_route GET '*/orgs/Wikid82/packages/container/charon/versions?per_page=100&page=2' 200 '[]'
   pf_route GET '*/v2/wikid82/charon/manifests/'"$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route GET '*/v2/wikid82/charon/manifests/sha256-*' 404 "$(pf_manifest_unknown)"
   pf_route DELETE '*' 204
   run_prune
   [ "$status" -eq 0 ]
@@ -590,4 +595,161 @@ T
   [ "$status" -eq 0 ]
   [ "$(pf_deleted_id 5)" -eq 0 ]
   [ "$(pf_deleted_id 8)" -eq 1 ]
+}
+
+# A retained index lists a child the registry no longer has. The child is not in the versions
+# listing either (a deleted version is not listed), as with orthrus 0.32.7 in #2150's dry run.
+dangling_fixture() {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 404 "$(pf_manifest_unknown)"
+  pf_route DELETE '*' 204
+}
+
+@test "a child 404 MANIFEST_UNKNOWN under a fetched index is a dangling reference: warned, kept, run continues" {
+  dangling_fixture
+  run_prune
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dangling reference"* ]]
+  [[ "$output" == *"$(pf_dg 2) is listed by $(pf_dg 1)"* ]]
+  [ "$(pf_deleted_id 2)" -eq 0 ]
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+  [[ "$output" == *"GHCR dangling references: 1"* ]]
+}
+
+@test "a dangling child still consults its own sha256 referrer tag" {
+  dangling_fixture
+  ghcr_manifest "$(pf_digest_tag "$(pf_dg 2)")" 200 "$(pf_index_json "$(pf_dg 6)")"
+  ghcr_manifest "$(pf_dg 6)" 200 "$(pf_image_json)"
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+6 40
+4 40
+T
+)"
+  run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 6)" -eq 0 ]
+}
+
+@test "a root 404 MANIFEST_UNKNOWN fails closed (only children may dangle)" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 404 "$(pf_manifest_unknown)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [ "$(pf_deleted)" -eq 0 ]
+}
+
+@test "a child 404 with any body other than MANIFEST_UNKNOWN fails closed" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 404 '{"errors":[{"code":"NAME_UNKNOWN","message":"name unknown"}]}'
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [ "$(pf_deleted)" -eq 0 ]
+}
+
+@test "a child 404 with an empty body fails closed" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 404 ''
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [ "$(pf_deleted)" -eq 0 ]
+}
+
+@test "a child that keeps answering 401, 403, 429 or 5xx fails closed without a dangling pass" {
+  for code in 403 429 500; do
+    pf_reset_routes
+    pf_route GET 'https://ghcr.io/token*' 200 '{"token":"registry-token"}'
+    pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+    pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=2' 200 '[]'
+    ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+    ghcr_manifest "$(pf_dg 2)" "$code" '{"errors":[]}'
+    pf_route DELETE '*' 204
+    : > "$PF_DIR/calls"
+    GHCR_MAX_ATTEMPTS=2 GHCR_BACKOFF_BASE=0 run_prune
+    [ "$status" -eq 1 ] || { echo "code $code did not fail closed"; false; }
+    [ "$(pf_deleted)" -eq 0 ]
+  done
+}
+
+@test "a 401 refresh made deep in the walk persists: later requests use the new token" {
+  pf_reset_routes
+  pf_route GET 'https://ghcr.io/token*' 200x1 '{"token":"token-one"}'
+  pf_route GET 'https://ghcr.io/token*' 200 '{"token":"token-two"}'
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 40
+3 40
+4 40
+T
+)"
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=2' 200 '[]'
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)" "$(pf_dg 3)")"
+  ghcr_manifest "$(pf_dg 2)" 401x1 '{"errors":[]}'
+  ghcr_manifest "$(pf_dg 2)" 200 "$(pf_image_json)"
+  ghcr_manifest "$(pf_dg 3)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  GHCR_BACKOFF_BASE=0 run_prune
+  [ "$status" -eq 0 ]
+  grep -q "/manifests/$(pf_dg 3) token-two$" "$PF_DIR/auth"
+  ! grep -q "/manifests/$(pf_dg 3) token-one$" "$PF_DIR/auth"
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+}
+
+@test "the walk prints progress and the candidate and keep lines carry the version digest" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 40
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  DRY_RUN=true run_prune
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"GHCR walk done: 2 digests protected"* ]]
+  [[ "$output" == *"candidate (untagged): id=4 digest=$(pf_dg 4)"* ]]
+  [[ "$output" == *"keep (protected): id=1 digest=$(pf_dg 1)"* ]]
+}
+
+@test "a child that is in the versions listing but answers MANIFEST_UNKNOWN fails closed" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 40
+4 40
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 404 "$(pf_manifest_unknown)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is in the versions listing but answers MANIFEST_UNKNOWN"* ]]
+  [ "$(pf_deleted)" -eq 0 ]
 }
