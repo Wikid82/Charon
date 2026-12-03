@@ -1,883 +1,660 @@
-# What's New Pipeline Repair and SemVer Build-Metadata Versions
+# Cosign v3.1.6: Signed Release Assets, SBOM Attestations, and Verification That Runs
 
-Status: REVISED after the second supervisor review (APPROVE WITH CHANGES: R1-R10 and corrections a-h
-folded in, each re-verified against the repo). Base: `development` @ e023f53d2. Date: 2026-11-06.
+Status: REVISION 3. It folds in supervisor review 1 (B1, B2, S1–S4, nits), review 2 (R1–R5) and the user's decision on #2147
+(option B: draft release → sign → upload → publish; immutable releases stay on). Date: 2026-12-03.
+Base: `development` + `e08734ba6` (Cosign v3.1.6 pin). Branch: `chore/cosign-v3` → one PR into `development`.
+No worktrees.
 
-Workflow rule for every new or changed step in this PR: trigger context (`TRIGGER_*`, `github.*`) reaches
+Closes **#2147** and **#2148**. Related: **#2150** (now rated **critical**, separate hotfix PR into `main`, ships
+first; §7), **#2151**, **#2152**.
+
+Previous spec archived at `docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md`
+(PR #1873).
+
+Workflow rule for every new or changed step: trigger context (`github.*`, `needs.*`, `steps.*`, `inputs.*`) reaches
 shell code only through `env:`. Never put `${{ }}` inside `run:`.
 
-The user decided that the `+dev`/`+nightly` versioning is pointless while What's New is broken on shipped
-images (#1865). This spec therefore covers **one branch and one PR** that does two things:
+---
 
-- fixes every What's New finding (bug-fix commits first), and
-- then adds build-metadata versions.
+## 1. Introduction
 
-The user explicitly overrides the usual "a high/critical fix ships as its own PR" rule.
+Make every Cosign/Sigstore use in the repo work as intended under Cosign v3.1.6, and prove it:
 
-Branch: `fix/whats-new-pipeline-and-build-versions` → PR into `development`. No worktrees.
+1. **#2147**: every release gets a CycloneDX SBOM plus its Sigstore bundle (`.sigstore.json`) as release assets.
+   They are signed and verified while the release is still a **draft**, and the release is published only after
+   that. Releases stay immutable.
+2. **#2148**: `cosign attach sbom` is replaced with SBOM attestations on GHCR and Docker Hub, for release/dev and
+   nightly images.
+3. **Sweep**: every verification runs where it can fail, uses exact identities, and has no
+   `continue-on-error`, `|| echo` or `--insecure-ignore-tlog` escape. The user docs show commands that work.
 
-Closes **#1865** and **#1867**. #1866 is closed as not planned (decision: non-release `main` builds keep reporting the manifest version; see §13).
-
-Scope owner agents:
-
-- `playwright-dev`: E2E pinning
-- `backend-dev`: Go
-- `frontend-dev`: modal, hook, update card
-- `devops`: generator, workflows, smoke script, Makefile, Dockerfile
-- `docs-writer`: docs
-- `qa-security`: runs the built-image verification matrix (§8)
-
-The previous lint-sweep spec is archived at `docs/plans/archive/lint_sweep_1743_spec.md`.
+Out of scope, filed: registry prune (#2150, its own PR, first), Orthrus signing (#2151), signed SLSA provenance
+(#2152).
 
 ---
 
-## 1. Goals
+## 2. Research Findings
 
-1. Every shipped image embeds correct, novice-readable changelog data. This covers release (`latest`),
-   `development` (`:dev`), PR images and nightly.
-2. The What's New modal behaves correctly end to end on those images:
-   - It shows the right entries once.
-   - It never shows a history dump or entries newer than the binary.
-   - It never nags in a loop.
-3. CI fails loudly when a build would ship without changelog data, and a post-build smoke check proves the
-   behavior on the actual built image.
-4. Non-release builds report `<last release>+<channel metadata>` so the What's New feature, the update check
-   and backup validation can compare versions.
-
-### Non-goals
-
-- Translating the What's New strings. Locales are owned by Crowdin and about 96% of all keys are untranslated
-  in most locales (`ja`/`nl`/`ar`: 2128 of 2215 strings equal English), so this is not What's New-specific.
-  This PR only adds new keys to `en`.
-- Orthrus agent *version semantics*. Only its wrong commit sha (#1867) is fixed here.
-- Rewriting commit subjects into prose. The generator filters and cleans them, but it does not rewrite them.
-- Scope filtering cannot catch **unscoped** test-only or internal fixes. Example: `fix: use a loadable
-  configuration in the hub mirror contract test` in v0.46.5 still lands under "Fixes". How readable What's
-  New is for novices still depends on commit-subject hygiene (the right scope, or `test:`/`chore:`
-  prefixes).
-
----
-
-## 2. Research: what the published images actually contain and do
-
-### 2.1 Method (real artifacts only; E2E fixtures and live containers were not used as evidence)
-
-- Rootless daemon (`DOCKER_HOST=unix:///run/user/1001/docker.sock`).
-- Pulled the three published images used as evidence:
-
-  | Tag | Image ID | Note |
-  | --- | --- | --- |
-  | `ghcr.io/wikid82/charon:latest` | d3ee3bfdb7b9 | Same image as `main-f2cb630`, the v0.46.5 release commit |
-  | `:dev` | dd4fd38b67f2 | |
-  | `:nightly` | 6d035bd42abb | |
-
-- **No `vX.Y.Z` image tag exists.** None of the 791 GHCR tags and none of the Docker Hub tags are semver;
-  see F12. The release image is therefore `latest` / `main-f2cb630`.
-- Extracted `/app/charon` from each image via `docker create` + `docker cp`, and counted the embedded JSON
-  entries.
-- Ran a throwaway container for each image: `wn-research-*`, `127.0.0.1:18080-18083`, data under the
-  scratchpad, `CHARON_ENV=production`.
-- Ran the scripted flow `scratchpad/wn/exercise.sh` against each container:
-  - `POST /setup` and login
-  - `GET /changelog/status` and `/changelog/all`
-  - `POST /users`
-  - `POST /changelog/ack`: temp, permanent, permanent with opt-out, then an invalid action
-  - `POST /changelog/opt-in`
-  - unauthenticated `/changelog/status`
-  - `/system/updates`
-  - `users.last_seen_version` read from a read-only copy of SQLite after each step
-- A fourth container ran the real nightly image with `CHARON_ENV=development CHARON_CHANGELOG_VERSION=0.46.4`
-  to show how the real nightly data behaves once the build is versioned.
-- All `wn-research-*` containers and the pulled images were removed afterwards. No live container was touched.
-
-### 2.2 Results per image
-
-| | `latest` (v0.46.5 release) | `:dev` | `:nightly` |
-| --- | --- | --- | --- |
-| OCI `version` / `revision` label | `0.46.5` / f2cb630d5 | `dev` / dcce994a5 | `nightly` / **f3271ae35 (= `main` HEAD)**, but the build checked out `nightly` (F7/#1867) |
-| `/api/v1/health` `version` | `0.46.5` | `dev` | `nightly-f3271ae354631256169bf06a6194669274cddb30` |
-| Embedded entries (binary scan) | **0** | **0** | **171** (0.1.0 … 0.46.5) |
-| `GET /changelog/all` | `{"versions":[]}` (15 B) | `[]` | 171 entries, **818 KB** raw, 198 KB gzip |
-| `last_seen_version` after setup / `POST /users` | `'0.46.5'` / `'0.46.5'` | `''` / `''` | `''` / `''` |
-| `GET /changelog/status` (fresh admin) | `show_changelog:false`, 0 entries | false, 0 | false, 0 (unversioned gate) |
-| Ack `dismiss_temporary` | `No change` | `No change` | `No change` |
-| Ack `dismiss_permanent` | `Acknowledged` (re-writes `0.46.5`) | `No change` (guard) | `No change` (guard) |
-| Ack `+opt_out` / `opt-in` | `changelog_opt_out` 1 / 0 ✔ | ✔ | ✔ |
-| Ack invalid action | 400, body leaks the validator struct path `Key: 'AckRequest.Action' Error:…` | same | same |
-| Unauthenticated status | 401 ✔ | 401 | 401 |
-| `/system/updates` | `available:false` ✔ | **`available:true`** (false alarm) | **`available:true`** (false alarm) |
-| Settings → "revisit What's New" | Opens an **empty dialog** (no empty state) | Empty dialog | 171 versions, thousands of DOM nodes |
-
-**Conclusion:** no published release image has ever shown What's New. The only image with data (nightly)
-hides it behind the unversioned gate.
-
-### 2.3 Nightly data once the build is versioned (real image, override `0.46.4`)
+### 2.1 How images, releases and signatures are produced today
 
 ```text
-unseeded user ('')        -> show_changelog:true, 171 entries (0.46.5 … 0.1.0), 818 KB, blocking modal
-dismiss_permanent         -> last_seen_version '0.46.4'
-status after dismissal    -> show_changelog:true, ["0.46.5"]   <- newer than the running version: nag loop
+push main (release PR merged)
+ ├─ release-please.yml  → tag vX.Y.Z + published GitHub Release (GITHUB_TOKEN; no assets; immutable once published)
+ │                        GITHUB_TOKEN events start no workflows → no `release`/tag-triggered runs anywhere
+ └─ docker-build.yml    → setup: detect-release-commit.sh → is_release, version X.Y.Z
+     build-amd64/arm64 → merge-and-publish: index digest D on GHCR + Docker Hub (parity-checked)
+       ├ syft SBOM (CycloneDX) → actions/attest (GHCR referrer + GitHub attestation API)
+       ├ cosign sign GHCR@D, docker.io@D
+       └ cosign attach sbom docker.io@D (deprecated, #2148)
+ workflow_run "Docker Build" → supply-chain-verify.yml (main's copy): verify-sbom runs; release-gated jobs never run
+nightly-build.yml (schedule, main's copy) → index D → SPDX SBOM → cosign sign ×2 → cosign attach sbom docker.io@D
 ```
 
-Both hazards from the earlier spec (F3 ceiling, F8 first-view dump) are therefore **reproduced on real
-published data**.
+### 2.2 Verified facts
 
-### 2.4 Pipeline history
+All checks used a checksum-verified Cosign v3.1.6 binary and read-only calls against published artifacts.
 
-- **8cefab1a4** (2026-07-29, `ci(changelog): generate changelog data for docker-build and nightly images`):
-  - added `Generate Changelog Data` to `docker-build.yml`, and
-  - set `fetch-depth: 0` in that checkout.
+| # | Check | Result |
+| --- | ------- | -------- |
+| E1 | `verify-blob --help` | No `--signature`/`--certificate`; has `--bundle`, `--certificate-identity[-regexp]`. |
+| E2 | `attach sbom` / `download sbom` help | Both print a deprecation `WARNING` and say to use SBOM attestations instead. |
+| E3 | `attest --type` | `... \| spdxjson \| cyclonedx \| ... \| slsaprovenance1 \| custom` |
+| E4 | `cosign verify` `ghcr.io \| docker.io/wikid82/charon:{latest,0.51.11,nightly,dev}` | All verify |
+| E5 | Signer SANs | Release/`latest`: `https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main`; `dev`: `…@refs/heads/development`; scheduled nightly: `…/nightly-build.yml@refs/heads/main` |
+| E6 | Image tags | `charon:v0.51.11` → `MANIFEST_UNKNOWN`; `charon:0.51.11` exists |
+| E7 | Releases | `v0.51.11` has 0 assets; there has never been a `supply-chain-verify` run with `event=release` |
+| E8 | `cosign tree` | GHCR release: signature + CycloneDX attestation referrers. Docker Hub: signature referrer + legacy `.sbom` tag. GHCR `nightly`: signature only |
+| E9 | Referrers API | GHCR 404 (fallback tag `sha256-<d>`); Docker Hub 200 (native) |
+| E10 | Attestations | `cosign verify-attestation --type cyclonedx` (exact identity) on GHCR 0.51.11 OK; `gh attestation verify` OK for both registries (looked up by digest) |
+| E11 | Predicate size | 1,715,236-byte CycloneDX bundle accepted by public Rekor v1 (`dsse` 0.0.1) |
+| E12 | Doc identity strings | Lower-case `Wikid82/charon` regexps FAIL (the SAN is case-sensitive); `'.*'` accepts any GitHub signer; `cosign verify <img>` with no identity errors in v3 |
+| E13 | Provenance | `verify-attestation --type slsaprovenance` → no match; only unsigned BuildKit provenance exists |
+| E14 | `verify-blob --bundle` | Against Sigstore's own bundle: OK. Wrong identity and tampered blob both rejected |
+| E15 | Offline key path (netns, no network) | `sign-blob --key --signing-config <empty>` + `verify-blob --key --insecure-ignore-tlog` OK |
+| E16 | Cosign v2.6.6 | Verifies v3-made image signatures |
+| E17 | Signature loss | GHCR `0.51.1`, `0.51.0`, `0.50.0`: `no signatures found`; Docker Hub `0.50.0` OK; prune run 46219307087 deleted 114 `sha256-*` tags |
+| E18 | GitHub API path | `gh attestation verify oci://ghcr.io/wikid82/charon:0.51.0 --repo Wikid82/Charon --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --predicate-type https://cyclonedx.org/bom` OK, even after the prune |
+| E19 | Orthrus | `no signatures found` |
+| E20 | Immutable releases | `GET /repos/Wikid82/Charon/immutable-releases` → `{"enabled":true}`. `gh release verify v0.51.11` → `✓ verified` (GitHub's release attestation already exists) |
+| E21 | release-please in the pinned action | `step-security/release-please-action@26a11e19…` (v4.4.1) bundles release-please ^17.3. The bundled config schema has `draft` and `force-tag-creation`. Bundled `createRelease`: when `forceTag`, it first calls `git.createRef refs/tags/<tag>` at the release SHA (a 422 "already exists" is ignored), then `repos.createRelease({draft})` |
+| E22 | release-please previous-release lookup | The bundled release iterator keeps only releases where `tagCommit` exists (`.filter(release => !!release.tagCommit)`), and drafts are included. A draft **without** a tag is invisible, and the next release PR would then walk past it (upstream docs say the changelog can include the whole history). With `force-tag-creation` the tag exists at once, so a draft is found like a published release |
+| E23 | Consumers of "latest release" / tags | `backend/internal/services/update_service.go:43` calls `…/releases/latest`; the public API never returns drafts, so the update notice appears only after publish. `scripts/generate-changelog.sh:156,182` and `scripts/ci/detect-release-commit.sh:106,169` use git **tags** (`force-tag-creation` keeps today's tag timing). Nothing reads release bodies. No `release`/tag-triggered workflow exists. `caddy-major-monitor.yml` lists upstream Caddy releases (unrelated). There is no auto-versioning workflow; the mention in `weekly-nightly-promotion.yml:439` is stale text (nit, untouched) |
+| E24 | 0.48.0 index children | amd64, arm64 and the BuildKit attestation manifest all return 200 today |
+| E25 | merge-and-publish duration | Last 5 main runs took 3m43s–5m43s against `timeout-minutes: 10` |
 
-  At that point the build still ran in one job.
-- **2026-08-10 merges** (a02f62197 "Propagate changes from main into development (#1233)", 1ef633c91 /
-  9012d0801 "Merge branch 'development' into main") dropped the step. The `-m -S` search shows the string
-  leaving the file in those merges and never returning.
-- **aa7f21354** (2026-08-17) then documented nightly as "its one remaining real caller"
-  (ARCHITECTURE.md:1994).
-- Today `docker-build.yml` builds in `build-amd64` / `build-arm64` (`:429`, `:537`), which use **shallow
-  checkouts**. Only `setup` has `fetch-depth: 0` (`:119-123`).
-- **Releases that ever embedded real data: none.**
-  - The releases published since 2026-08-10 shipped `[]`.
-  - Between 2026-07-29 and 2026-08-10 the feature had not yet merged to `main` (#1196 merged 2026-08-03 into
-    `development`).
-  - Evidence: the current `latest` image (0.46.5) has 0 entries. No older semver image tags exist to inspect
-    (F12).
-- **Release timing race.**
-  - The v0.46.5 release commit f2cb630d5 was pushed at about 11:07:15Z.
-  - `docker-build.yml` (push, `main`) started at 11:07:19Z. `release-please.yml` started at the same time.
-  - The GitHub Release (and thus tag `v0.46.5`) was **published at 11:09:48Z**, after the build's checkout.
-  - So on a release build, the generator (which lists `git tag -l 'v*'`) would very likely **miss the very
-    version being released**.
+### 2.3 Findings
 
-### 2.5 Generator quality (`scripts/generate-changelog.sh`, real output, 171 versions)
+| ID | Where (file:line) | Evidence | Sev | Fix |
+| ---- | ------------------- | ---------- | ----- | ----- |
+| F1 (#2147) | `supply-chain-verify.yml:805-899` | Release-gated, so it never runs (E7). No assets (E7). Removed v2 flags (E1). `RELEASE_TAG` unset (`:826-829`). `\|\| exit 0` + `continue-on-error` + it never fails (`:831-898`). Unanchored regexp. Releases are immutable (E20), so assets cannot be added after publish | medium | Commit 4 |
+| F2 (#2148) | `docker-build.yml:1415-1421`; `nightly-build.yml:448-454` | Deprecated attach (E2); nightly has no attestation (E8) | low | Commit 3 |
+| F3 | `supply-chain-verify.yml:697-803` | Never runs; wrong `v` tag (E6); ignore-tlog fallback (`:738-751`); Docker Hub step can't fail (`:753-762`); placeholder provenance step; unanchored regexps | medium | Commit 5 |
+| F4 | `docker-build.yml:1379-1413`; `nightly-build.yml:413-446` | Signed but never verified; four copied retry loops with `${{ }}` in `run:` | low | Commits 2, 5 |
+| F5 | `supply-chain-verify.yml:20-26` | Unneeded `id-token`/`attestations: write` | low | Commit 5 |
+| F6 | `supply-chain-verify.yml:108-143` | Dispatch tag mapping is wrong for branches; a missing image only warns | low | Commit 5 |
+| F7 | `renovate.json:290-305` | Cosign regex captures the `v` while `extractVersion` strips it, unlike the Syft/CodeQL trackers. Likely to write `3.1.7` without the `v` | medium | Commit 1 |
+| F8 | `SECURITY.md:355`; user guide `:47,74,104,215,236`; dev guide `:320-321,426`; `features/supply-chain-security.md:51` | Failing or match-all identities (E12) | medium | Commit 6 |
+| F9 | same docs + `ARCHITECTURE.md:2233,2246`, instructions `:1288` | No-identity verify; `v1.0.0` tags; `download sbom` on GHCR; non-existent assets; unpinned, unchecksummed installs | medium | Commit 6 |
+| F10 | `SECURITY.md`, features, user guide, `ARCHITECTURE.md`, `README.md:257`, `docs/features.md:452` | Claims signed SLSA provenance / L3 (E13) | medium | Commit 6 removes the claims; #2152 |
+| F11 | `security-sign-cosign.SKILL.md:169,175,309`; `run.sh:178,219` | Unanchored example identities | low | Commit 6 |
+| F12 | `containerization-docker-best-practices.instructions.md:435,438` | `-key` is deprecated | low | Commit 6 |
+| F13 | `docker-build.yml:880` | `merge-and-publish` `timeout-minutes: 10`, already up to 5m43s (E25); this PR adds a Docker Hub attest and four verify calls with retries | low | Commits 3, 5 (raise to 20) |
+| F14 | `scripts/prune-ghcr.sh:142-150`, `scripts/lib/prune-common.sh:13`, `container-prune.yml` (matrix charon + orthrus) | (a) `^sha256-` tags pruned after 7 days → release signatures/attestations lost (E17). (b) Every untagged version older than `KEEP_DAYS` (30) is deleted with **no reference check**: per-arch children, BuildKit attestation manifests and referrer manifests of kept, protected indexes. 0.48.0 (2026-11-13) children are alive today (E24) and fall past 30 days at the 2026-12-13 run | **critical** | #2150, hotfix PR into `main`, first |
+| F15 | `orthrus-build.yml` | Unsigned (E19) | medium | #2151 |
 
-| Measure | Value | Cause |
-| --- | --- | --- |
-| `other` items | 6528, of which **2267 are `Merge …` subjects** | `git log "$prev..$tag"` (`:77-87`) has no `--no-merges` |
-| Duplicate items | 322 in features/fixes, 803 in other | The same change is reachable via several commits (squash plus branch commits, promotion and propagation), and subjects differ only by `(#NNN)` |
-| Internal scopes shown as user "Fixes" | `fix(deps)` 276, `fix(ci)` 161, `fix(e2e)` 63, `fix(tests)` 57, `fix(test)` 20, `fix(docs)` 17, `fix(workflow)` 7 … (whole-history counts) | Only `feat`/`fix` prefixes are checked, never the scope |
-| Release / promotion chores in `other` | `chore(main): release 0.46.5 (#1802)` appears **twice**, plus `chore: promote nightly to main …` | Not filtered |
-| Versions with no feature, fix or security entry | 32 of 171 | Expected. The modal handles this, but they add bulk |
-| Example: v0.46.5 | 0 features, 22 fixes (including test-only fixes such as "use a loadable configuration in the hub mirror contract test"), 105 other | |
-| Failure handling | `git log … 2>/dev/null`. Zero tags (shallow clone) still writes `[]` and **exits 0** | Silent. This is exactly how #1865 shipped unnoticed |
-| `(security)` routing | 158 entries, all shas valid hex. Routed only to `security` ✔ | |
-| Dates | Author date of the tagged commit ✔ | |
-| Ordering | Oldest-first, then reversed. The backend re-sorts by semver ✔ | |
-
-### 2.6 Consumer side, reviewed fresh
-
-| Area | Finding | Evidence |
-| --- | --- | --- |
-| `GetEntriesSince` | No ceiling (F3); full-history dump for `''` users (F8) | `changelog.go:145-157`; §2.3 |
-| Ack | `dismiss_permanent` writes the running version unconditionally. On a **downgrade** it *lowers* `last_seen_version`, so re-upgrading re-shows already-seen entries (F15) | `changelog_handler.go:102-104` |
-| Ack error body | Returns `err.Error()` from the binder, which exposes internal struct and validator names (F16, low). The same pattern exists app-wide | `changelog_handler.go:88-91`; §2.2 |
-| Security commit link | `href={GITHUB_COMMIT_URL + item.sha}` with no format check. The data is build-time and trusted, but neither the backend nor the frontend validates it (F17, low hardening) | `WhatsNewModal.tsx:20`, `:97-98`; `changelog.go:189-203` |
-| React list keys | `key={feature}` / `key={fix}` / `key={item}`. Real data has 1125 duplicate strings, so React gets duplicate keys (console errors, possible dropped or reused rows) (F18) | `WhatsNewModal.tsx:71`, `:82`, `:118` |
-| Browse ("revisit") mode | No loading, error or empty state. It opens a blank dialog on every release and dev image (F19). It renders all 171 versions at once (818 KB) (F20) | `WhatsNewModal.tsx:168-193`; §2.2 |
-| Headings | Emoji inside heading text is read aloud by screen readers (F21, low). It is not only English: the translated `de`/`es`/`fr`/`zh` values keep the emoji (`"✨ Neue Funktionen"`, `"✨ Nuevas funciones"`, `"✨ Nouvelles fonctionnalités"`, `"✨ 新功能"`), and the other 23 locales copy the English with emoji. The E2E aria snapshot asserts the emoji text | `locales/*/translation.json` `whatsNew.newFeatures/fixes/security`; `tests/settings/whats-new-changelog.spec.ts-snapshots/…behind-the-current-version-1.aria.yml:5,9,14,17,23` |
-| Toasts | Hard-coded English in mutation errors (F22, low) | `hooks/useChangelog.ts` `useAckChangelog`/`useOptInChangelog` `onError` |
-| Passthrough role | All four routes reject it with 403 via `rejectPassthrough`. The status-mode modal treats the error as "hide" ✔ | `changelog_handler.go:34-36`; `WhatsNewModal.tsx:198` |
-| Multi-user | Per-user columns, independent ✔ | |
-| Payload | Gzip enabled ✔ (198 KB). Shrinks to roughly 40 KB once F10 cleanup is applied, measured by re-running `git log --no-merges` over v0.46.4..v0.46.5 (107 vs 127 subjects; feat/fix 20 unique) | §2.5 |
-| Update checker | False "update available" on dev and nightly (C6 below); System Settings card contract drift (F2); `changelog_url` not validated (F9) | §2.2; `update_service.go:144-156`; `SystemSettings.tsx:37-42`, `:201-213` |
-
-### 2.7 Test coverage, honestly
-
-- Backend unit tests (`changelog_test.go`, `changelog_handler_test.go`) inject entries through
-  `SetEntriesForTesting`. None loads the real embedded data or the generator output.
-- E2E (`whats-new-changelog.spec.ts`) **only** passes because `e2e-tests-split.yml:204-208` copies
-  `tests/fixtures/changelog-fixture.json` over the embedded file and sets `CHARON_CHANGELOG_VERSION=1.2.0`.
-- **No test exercises `generate-changelog.sh`, the workflow step, or a built image's embedded data.** A
-  #1865-class regression (data missing from shipped images) passes every existing test.
-- The nightly "smoke test" (`nightly-build.yml:589-622`) polls `http://127.0.0.1:8080/health`. That route
-  does not exist on the main server (only `emergency_server.go:148` has one). The request falls through to
-  the SPA and returns **200 `text/html`**, as verified on the real nightly image. **The smoke test passes
-  vacuously** (F13).
-
-### 2.8 Version consumers (carried over from the earlier spec, still valid)
-
-| Site | Change |
-| --- | --- |
-| `routes.go:484-489` changelog service and `CHARON_CHANGELOG_VERSION` override (non-production only) | Anchor, ceiling, cap; warn on an unversioned override |
-| `user_handler.go:37-42` `seedLastSeenVersion` | Seed the canonical form. Keep reading `version.Version`, not the override (E2E relies on this) |
-| `changelog_handler.go:102-104` Ack | Canonical anchor that never lowers the stored value (F15) |
-| `health_handler.go:33`, `main.go:204` | None |
-| `update_service.go:38`, `:144-156` | SemVer compare, `current_version`, URL validation |
-| `backup_upload.go:58`, `backup_service.go:1087`, `:1149` | None. The longest new value is about 25 chars, under `size:50` |
-| `backup_restore_safe.go:205-209` | **Advisory warning only**, never blocks a restore. Compare canonical forms and add a "newer archive" wording |
-| Frontend `Layout.tsx:411`, `SystemSettings.tsx:637` | None |
+None of these is an exploitable vulnerability in Charon. F14 destroys integrity evidence and release images; it opens
+no attack path.
 
 ---
 
-## 3. Findings register
+## 3. Priorities & Ordering
 
-Every finding is **rolled into this PR** unless stated otherwise.
-
-**Security-sensitive findings: none.** F9, F16 and F17 are low-severity hardening with no realistic exploit
-path, so no private advisory candidate was identified. F16's app-wide pattern is tracked separately.
-
-| ID | Finding | Sev | Evidence | Disposition |
-| --- | --- | --- | --- | --- |
-| F1 / #1865 | Release, dev and PR images embed `[]`; the generation step was lost in the 2026-08-10 merges | High (feature dead on every release since launch) | §2.2, §2.4 | Commit 6 |
-| F10 | Generator output is unfit for novices: merges, duplicates, internal scopes under "Fixes", release chores | Medium | §2.5 | Commit 5 |
-| F11 | Generator is silent on the case that matters. `set -euo pipefail` (`generate-changelog.sh:7`) means a failing `git log` *does* fail the script, though its stderr is hidden by `2>/dev/null` (`:87`). But **zero `v*` tags (a shallow clone) writes `[]` and exits 0**. Separately, the build misses the version being released (tag race) | High (root enabler of #1865) | §2.4, §2.5; `generate-changelog.sh:7`, `:65`, `:87` | Commits 5, 6 |
-| F13 | Nightly smoke test hits SPA HTML and always passes; no build validates What's New | Medium | §2.7 | Commit 8 |
-| F3 | No ceiling, so a nag loop | Medium | §2.3 | Commit 3 |
-| F8 | History dump once data ships, in two forms. (1) Users with `last_seen_version ''` get all 171 entries / 818 KB (§2.3). (2) **Release users seeded long ago**: seeding exists since d17cff29a, first released in **v0.36.1** (`git tag --contains d17cff29a` gives 37 tags, v0.36.1 to v0.46.5). Those users have never acked, because no release shipped data. On the first data-bearing release they would get about 35 versions | High once data ships | §2.3; `user_handler.go:37-42` | Commit 3: cap **every** status response at the newest 3 |
-| F15 | Ack lowers `last_seen_version` on downgrade | Low | `changelog_handler.go:102-104` | Commit 3 |
-| F16 | Ack 400 body exposes binder internals | Low | §2.2 | Commit 3 (changelog handler only). **Not rolled in app-wide**: the same `err.Error()` pattern is in many handlers and is outside What's New, so file an issue |
-| F17 | Security-entry sha not validated before building the link | Low | `WhatsNewModal.tsx:97-98` | Commits 3 (backend drops a non-hex sha) and 4 |
-| F18 | Duplicate React keys in modal lists | Medium | `WhatsNewModal.tsx:71`, `:82`, `:118` | Commit 4 |
-| F19 | Browse mode has no loading, error or empty state, so it opens a blank dialog on release and dev | Medium | §2.2 | Commit 4 |
-| F20 | Browse mode renders the whole history at once | Low | §2.2 | Commit 4 (render the newest 10 with a "Show older releases" button; no API change) |
-| F21 | Emoji read aloud in headings, in all 28 locales | Low | `locales/*/translation.json`; aria snapshot | Commit 4: strip the leading emoji from all 28 locale files (a mechanical edit of the three keys, an accepted exception to "Crowdin owns locales" because it removes a shared prefix and changes no wording); render the icon `aria-hidden`; update the aria snapshot |
-| F22 | Hard-coded English toasts | Low | `useChangelog.ts` | Commit 4 |
-| F12 | No version image tags were ever published, although VERSION.md:51-56 promises `v1.0.0`, `1.0` and `1`. `type=semver` only fires on tag refs, and `docker-build.yml` has no tag trigger | Medium | 791 GHCR tags, 0 semver; Docker Hub likewise | Commit 7 publishes `X.Y.Z` and `X.Y` (no `v`, no major-only tag while on v0). Commit 7 also protects `X.Y` from pruning. Commit 12 corrects VERSION.md |
-| F7 / #1867 | Nightly (Charon `:275-276` and Orthrus `:542`) uses `github.sha` (= `main` on `schedule`) instead of the checked-out nightly commit | Medium | Nightly label `revision=f3271ae35` = `main` HEAD | Commit 8 |
-| F2 | System Settings Updates card reads fields that do not exist | Medium | `SystemSettings.tsx:37-42`, `:668-690` | Commit 9 |
-| F9 | `changelog_url` rendered without validation | Low | `NotificationCenter.tsx:116` | Commit 9 |
-| C6 | Update check is a string compare, so dev and nightly falsely report an update | Medium | §2.2 | Commit 10 |
-| C8 | Backup version warning is exact-match (noise) | Low | `backup_restore_safe.go:205-209` | Commit 10 |
-| #1866 | Non-release `main` builds (promotion merges) report the previous release version | Low | `docker-build.yml:392-394` | **Not planned (user decision):** `main` is the stable line, the window before the release-please merge is short, and the update check offers the real release; no label added |
-| F4 | Makefile versioned targets invalid; `docker-build-versioned` never runs (`Makefile:99` has a leading space); dead `.version`; dead `VITE_APP_VERSION` | Low | `make -n` prints "Nothing to be done" | Commit 11 |
-| F6 | Stale speculative comments in `update_service_test.go` | Low | `:35-41` etc. | Commit 10 |
-| F23 | Could a non-`main` source (a fork PR, or a branch named `main`) resolve to the `release` channel? | — | Verified in the repo: (1) The `setup` job `if:` (`docker-build.yml:96`) only admits `workflow_run` runs whose `workflow_run.head_repository.full_name == github.repository`, so a fork's `workflow_run` never runs `setup`. A same-repo `head_branch` of `main` *is* `main`. (2) The same `if:` skips `pull_request` runs whose `head_ref` is `main` or `development`. (3) `is_release` and the `release` channel additionally require `TRIGGER_EVENT != pull_request` (§4.5, §4.10), and a `workflow_run` started by a PR carries `workflow_run.event = pull_request` into `TRIGGER_EVENT` (`:65`). (4) `detect-release-commit.sh` also requires that the manifest version increased and that any existing `vX.Y.Z` tag points at HEAD | **Mitigated, closed.** No gap found. Bats tests cover the PR-event and non-`main` cases (§4.5) |
+1. **#2150 / F14 (critical) first, as its own hotfix PR into `main`.**
+   - **Stopgap: DONE.** With the user's approval, `container-prune.yml` was disabled and #2150 was labelled critical
+     on 2026-12-03. The 2026-12-06 and 2026-12-13 runs therefore will not happen.
+   - Keep the workflow disabled until the §7 fix is on `main`. A regex-only change would **not** have been enough,
+     because untagged children would still be deleted.
+2. **This PR**, in commit order: the Renovate pin fix, then a no-behavior-change foundation, then #2148, #2147, the
+   verification fixes, and docs. It has no `feat` commit.
+3. **#2152, #2151** (medium) come after; both reuse `scripts/ci/cosign-ci.sh`.
 
 ---
 
 ## 4. Technical Specifications
 
-### 4.1 `internal/version`: the single SemVer authority (Commit 2)
+### 4.1 `scripts/ci/cosign-ci.sh` (Commit 2)
 
-```go
-func Canonical(v string) (string, bool) // bare MAJOR.MINOR.PATCH[-PRE], metadata stripped; false if unversioned
-func IsUnversioned(v string) bool
-func Compare(a, b string) (cmp int, ok bool) // ignores build metadata; ok=false if either is unversioned
+Bash, `set -euo pipefail`. Exit codes: 0 ok, 1 cosign failure after retries, 2 usage or guard error. Environment
+seams: `COSIGN_BIN` (default `cosign`), `COSIGN_CI_ATTEMPTS` (3), `COSIGN_CI_RETRY_DELAY` (15), `COSIGN_CI_ISSUER`
+(`https://token.actions.githubusercontent.com`).
+
+| Subcommand | Arguments | Runs | Guards |
+| ------------ | ----------- | ------ | -------- |
+| `sign` | `--image <ref>@sha256:<64hex>` | `cosign sign --yes` (retry) | Digest-pinned (`^[^@[:space:]]+@sha256:[0-9a-f]{64}$`) |
+| `attest` | `--image <digest ref> --predicate F --type cyclonedx\|spdxjson` | `cosign attest --yes --type T --predicate F` (retry) | Digest-pinned; F non-empty valid JSON; type allowlisted; logs F's byte size |
+| `verify` | `--image R` + one of `--identity X` / `--identity-regexp ^…$` | `cosign verify … --certificate-oidc-issuer $ISSUER` (retry) | Exactly one identity flag; regexp anchored at both ends; never `--insecure-ignore-tlog` |
+| `verify-attestation` | as `verify` + `--type T --predicate-type URI` | `cosign verify-attestation`, then each output line `.payload \| @base64d \| .predicateType` | Empty output or no line matching `URI` → 1 |
+| `sign-blob` | `--file F --bundle B` | `cosign sign-blob --yes --bundle B F` (retry) | F exists; B afterwards has `mediaType == application/vnd.dev.sigstore.bundle.v0.3+json` |
+| `verify-blob` | `--file F --bundle B` + identity | `cosign verify-blob F --bundle B …` (retry) | Both files exist; identity rules as `verify` |
+| `identity-for-tag` | `--tag T --ref R --repo O/R` | prints `identity=…` or `identity_regexp=…` | Mapping below; unknown tag and no `refs/heads/*` ref → 2 |
+
+Mapping (base `https://github.com/<Repo>/.github/workflows/`):
+
+| Tag | Output |
+| ----- | -------- |
+| `latest`, `main`, `X.Y.Z`, `X.Y` | `identity=<base>docker-build.yml@refs/heads/main` |
+| `dev`, `development` | `identity=<base>docker-build.yml@refs/heads/development` |
+| `nightly`, `nightly-*` | `identity_regexp=^https://github\.com/<escaped Repo>/\.github/workflows/nightly-build\.yml@refs/heads/(main\|nightly)$` |
+| other + `--ref refs/heads/<b>` | `identity=<base>docker-build.yml@refs/heads/<b>` |
+
+Inline (same-job) image verification uses `SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}`,
+which is the SAN for a non-reusable workflow (E5). Release-asset verification never uses it; see §4.4.
+
+Commit 2 also repoints the bare spec citations in comments: `docker-build.yml:451,453,834` and
+`nightly-build.yml:219,279,631` become `§4.x of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md`.
+Sections 4.4, 4.5, 4.7 and 4.10 exist there.
+
+### 4.2 Tests: `scripts/tests/cosign-ci.bats` + `scripts/tests/helpers/cosign_fixture.bash`
+
+A stub `cosign` records argv into `$BATS_TEST_TMPDIR/calls`; its exit codes and stdout are scripted.
+`COSIGN_CI_RETRY_DELAY=0`. Cases:
+
+1. Tag ref rejected (exit 2, no call). Digest ref signed with `--yes`.
+2. Retry: fail, fail, succeed → 0 (3 calls). Always failing → 1 after N calls.
+3. `attest`: missing, empty or invalid predicate, or a type not on the allowlist → 2. Otherwise exact argv.
+4. `verify`: zero or two identity flags → 2. Unanchored regexp → 2. Default issuer passed. Never
+   `--insecure-ignore-tlog`.
+5. `verify-attestation`: empty output → 1; wrong `predicateType` → 1; one matching line among several → 0.
+6. `sign-blob`: no bundle created → 1; wrong `mediaType` → 1; valid bundle → 0.
+7. `verify-blob`: missing file or bundle → 2; argv includes `--bundle`.
+8. `identity-for-tag`: every mapping row, plus regex-escaping of a `.` in the repo name.
+
+CI: a new `cosign-ci-tests` job in `quality-checks.yml`, cloned from the prune bats job (`:193-219`): shellcheck,
+then bats.
+
+### 4.3 #2148: SBOM attestations (Commit 3)
+
+`docker-build.yml` `merge-and-publish`:
+
+- Replace `Attach SBOM to Docker Hub` with `cosign-ci.sh attest --image docker.io/${IMAGE_NAME}@${DIGEST}
+  --predicate sbom.cyclonedx.json --type cyclonedx`, under the same `if:`.
+- Keep `actions/attest` for GHCR. Its GitHub-API copy is the source for the release asset (§4.4) and survives
+  registry pruning (E18).
+- Add `Verify SBOM attestations` on GHCR, and on Docker Hub when `HAS_DOCKERHUB_TOKEN`, with
+  `--predicate-type https://cyclonedx.org/bom --identity "$SIGNER_IDENTITY"`.
+- Raise `timeout-minutes` from 10 to 20 (F13).
+
+`nightly-build.yml` `build-and-push-nightly`:
+
+- Add `attestations: write`.
+- SBOM switches to CycloneDX (D3): `sbom-action format: cyclonedx-json`, fallback `-o cyclonedx-json=…`, and the
+  check `.bomFormat=="CycloneDX" and (.components|type=="array")`. Grype is unaffected.
+- Add `actions/attest` for GHCR (same pin, plus one retry). Replace the Docker Hub attach with `cosign-ci.sh attest`.
+- Add the same verification step.
+
+Consumers of the attached SBOM: no workflow, script, skill or Make target reads `.sbom` tags or calls
+`download sbom`. The prune bats use `sha256-abcdef.sbom` only as fixture text. The one doc command is fixed in
+Commit 6.
+
+Size: the predicate is about 1.7 MB and the same `dsse` kind is already accepted (E11). `attest` logs the size and
+has no fallback.
+
+Multi-arch: everything targets index digest D, which has the same value on both registries (parity is enforced at
+`docker-build.yml:1022-1037`).
+
+### 4.4 #2147: draft → sign → upload → publish (Commit 4)
+
+#### 4.4.1 release-please config
+
+`release-please-config.json`, under `packages["."]`:
+
+```json
+"draft": true,
+"force-tag-creation": true
 ```
 
-- Unversioned means any of: `dev`, empty, a leading `v`, shorthand (`1`, `1.2`), or invalid.
-- Requiring the strict three-part form is deliberate, and it is a **small behavior change** despite the
-  `refactor:` label. Today `IsUnversionedBuild("1.2")` is false, because Go's semver accepts shorthand.
-  After this commit, `1.2` counts as unversioned. No build emits shorthand, so there is no user-visible
-  effect. The commit body must state this.
-- `changelog.IsUnversionedBuild` is deleted, and every reference to it in code, comments and docs is
-  updated. Gate: `grep -rn IsUnversionedBuild backend docs ARCHITECTURE.md VERSION.md
-  --exclude-dir=archive --exclude-dir=superpowers` must be empty.
-- This includes the stale comment at `user_handler_changelog_seeding_test.go:228-236`.
-- Tests:
-  - shorthand
-  - leading `v`
-  - prerelease: `Compare("0.47.0-rc.1","0.46.5+nightly.abc")` returns `(1,true)`, and
-    `Compare("0.47.0-rc.1","0.47.0")` returns `(-1,true)`
+What this does, per the bundled source (E21, E22) and the consumers found (E23):
 
-### 4.2 Changelog backend fixes (Commit 3)
+| Concern | Effect |
+| --------- | -------- |
+| Tag | Created at the release SHA by `git.createRef` before the draft, the same moment as today. Made with `GITHUB_TOKEN`, so it starts no workflows (none listen for tags anyway) |
+| Next-release detection | The draft has a tag, so the release iterator returns it. The changelog and version boundary are unchanged, including while a draft is stuck |
+| Release PR labels | Unchanged: the PR is still labelled `autorelease: tagged` when the draft is created, so release-please never re-creates it. If a run dies between tag and release, the re-run ignores the existing tag (422) and creates the release |
+| `detect-release-commit.sh` / `generate-changelog.sh` / What's New | They use git tags and the manifest, so nothing changes |
+| Update checker (`update_service.go:43`, `/releases/latest`) | It sees the new version only after publish. Users are never told about a release before its signed SBOM exists. A stuck draft means no update notice (visible; see §4.4.4) |
+| Images | Unchanged: version tags are pushed by docker-build regardless of release state, as today |
+| Release attestation (immutable) | GitHub makes it at publish and covers the assets uploaded while in draft, so `gh release verify-asset` works for the SBOM and the bundle |
+| `make_latest` | Set explicitly at publish to `legacy` (date and semver), so publishing an older stuck draft late never steals "latest" |
 
-`changelog.go`:
+#### 4.4.2 New reusable workflow `.github/workflows/release-assets.yml`
 
-| Item | Behavior |
-| --- | --- |
-| `IsDevBuild()` | `version.IsUnversioned(current)` |
-| **new** `AnchorVersion()` | Canonical current version, or `""` |
-| `GetEntriesSince(lastSeen)` | (1) An invalid non-empty `lastSeen` returns nothing (unchanged). (2) **Ceiling**: when versioned, keep only `Compare(e.Version, current) <= 0`. (3) Keep entries newer than `lastSeen` (all entries when it is `""`). (4) Sort newest-first. (5) **Cap every response** at the newest `firstViewEntryLimit = 3`, whatever `lastSeen` is (F8 form 2: release users seeded at v0.36.1 and never acked). The browse view (`GetAllEntries`, Settings → revisit) covers older history |
-| `GetAllEntries()` | Ceiling when versioned. No cap (opt-in browse). Everything when unversioned (local UI iteration) |
-| `normalizeEntry` | Also drops a `SecurityEntry` whose `SHA` fails `^[0-9a-f]{7,40}$` (F17), and dedupes each list while keeping order (defense in depth for F18) |
+The SBOM comes from GitHub's attestation API (the exact `actions/attest` predicate, verified against
+`docker-build.yml@refs/heads/main`). This removes any dependency on artifact retention, so recovery is possible at
+any time.
 
-Handlers:
-
-- `ChangelogHandler.Ack`:
-  - On `dismiss_permanent` with a versioned build, write `AnchorVersion()` **only if** the stored value is
-    empty, invalid, or `Compare(anchor, stored) > 0`. The stored value never decreases (F15).
-  - A bind failure returns `{"error":"invalid request"}` (F16).
-- `seedLastSeenVersion`: the canonical form of `version.Version`, or `""`.
-- `routes.go`: warn when `CHARON_CHANGELOG_VERSION` is set but unversioned.
-
-Tests (new or changed):
-
-- ceiling, with and without a versioned build
-- the cap of 3 when `lastSeen == ""`
-- the cap of 3 for a user many releases behind: stored `0.36.1`, running `0.46.6`, 40 fixture entries
-  returns exactly `0.46.6`, `0.46.5`, `0.46.4`
-- the cap with fewer than 3 newer entries returns only those (stored `0.46.5`, running `0.46.6` returns
-  `[0.46.6]`)
-- metadata in `lastSeen`
-- `AnchorVersion`
-- invalid sha dropped
-- dedupe
-- Ack:
-  - writes the canonical form for `0.46.5+nightly.x`
-  - an override of `1.2.0+dev` writes `1.2.0`
-  - a downgrade (stored `0.46.6`, running `0.46.5`) leaves `0.46.6`
-  - a bind error returns the generic message
-- seeding writes the canonical form
-
-Keep the legacy `nightly-<sha>` guards. The E2E fixture has exactly 3 entries and the override is `1.2.0`,
-so the ceiling and the cap change nothing there. Confirm by running the spec.
-
-### 4.3 Frontend What's New fixes (Commit 4)
-
-All in `WhatsNewModal.tsx`:
-
-- **Keys (F18).** List keys become `${index}-${text}`. Security items use `${item.sha}-${index}`.
-- **Commit link (F17).** Render it only when `/^[0-9a-f]{7,40}$/` matches the sha.
-- **Browse mode (F19, F20).**
-  - Show a loading state (`allQuery.isLoading`).
-  - Show an error state (`allQuery.isError`) with the new key `whatsNew.loadError`.
-  - Show an empty state with the new key `whatsNew.empty`: "No release notes are available for this
-    version yet."
-  - Render the newest 10 versions, then a "Show older releases" button (new key `whatsNew.showOlder`) that
-    reveals 10 more each time.
-- **Headings (F21).** Strip the leading emoji plus space from `whatsNew.newFeatures`, `whatsNew.fixes` and
-  `whatsNew.security` in **all 28** `frontend/src/locales/*/translation.json` files. The translated `de`,
-  `es`, `fr` and `zh` values keep their wording. Render the decorative icon in the component with
-  `aria-hidden="true"`.
-
-Other files:
-
-- `hooks/useChangelog.ts`: toasts use `t()` with the new keys `whatsNew.ackError` and `whatsNew.optInError`
-  (F22).
-- New keys (`loadError`, `empty`, `showOlder`, `ackError`, `optInError`) go into `en/translation.json` only.
-  Crowdin syncs the rest.
-- `frontend/src/hooks/__tests__/useChangelog.test.ts:166`, `:199`: the hard-coded toast strings become the
-  i18n keys or values.
-- `tests/settings/whats-new-changelog.spec.ts-snapshots/What-s-New-Changelog-shows-the-modal-on-login-when-the-user-is-behind-the-current-version-1.aria.yml`
-  (`:5`, `:9`, `:14`, `:17`, `:23` assert `"✨ New Features"` and `"🐛 Fixes"`): regenerate it to the
-  emoji-free headings.
-
-Tests: `WhatsNewModal.test.tsx` cases for:
-
-- duplicate strings render without key warnings (spy on `console.error`)
-- an invalid sha renders no link
-- browse loading, error and empty states
-- "Show older" pagination
-- toast i18n
-
-### 4.4 Generator hardening and data guard (Commit 5)
-
-`scripts/generate-changelog.sh` keeps its CLI and adds flags:
-
-```text
-generate-changelog.sh [--current-version X.Y.Z] [--require-entries] [--output PATH]
+```yaml
+name: Release Assets
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }   # X.Y.Z (release-please `version` output)
+      publish: { type: boolean, required: true }
+  workflow_dispatch:
+    inputs:
+      version: { type: string, required: true }
+      mode:    { type: choice, options: [dry-run, publish], default: dry-run }
+  schedule:
+    - cron: '30 10 * * *'   # daily stuck-draft detector only (job `stuck-drafts`)
+permissions: {}
 ```
 
-- **Commit selection.**
-  - `git log --no-merges "$range"`.
-  - Drop subjects matching `^chore\(main\): release` and `^chore: promote nightly to main`.
-  - Dedupe per version on the subject with any trailing `\(#[0-9]+\)` removed (keep the first occurrence).
-- **Categorization.**
-  - `(security)`-scoped `feat`/`fix` still go **only** to `security`. That rule is checked first and is
-    unchanged.
-  - `feat`/`fix` whose scope is in `INTERNAL_SCOPES = deps|dep|ci|e2e|test|tests|workflow|lint|docs|build|release|renovate`
-    move to `other`.
-  - `deps:`, `chore`, `docs`, `test`, `refactor`, `ci`, `build` and `perf` stay in `other`.
-- **Head entry (F11 race).** With `--current-version X.Y.Z` and no tag `vX.Y.Z`, emit one extra entry for
-  `<newest v* tag>..HEAD` with today's UTC date. Only the release channel passes this flag.
-- **Fail loudly.**
-  - `set -euo pipefail` (`:7`) already fails on a `git log` error, but `2>/dev/null` (`:87`) hides the reason.
-    Remove it so the error is visible.
-  - The real silent path: zero `v*` tags (a shallow clone, `:65`) still writes `[]` and exits 0. Exit 1 with
-    "no v* tags found (shallow clone?)".
-  - With `--require-entries`, exit 1 when the output is `[]`.
-  - Dedupe entries by version (protects against a synthesized head entry that duplicates a real tag).
-- **New `scripts/ci/check-changelog-data.sh <file> [--expect-newest X.Y.Z]`.** It asserts:
-  - valid JSON
-  - length at least 1
-  - every entry has the four arrays
-  - every `security[].sha` is hex
-  - no `^Merge` subject anywhere
-  - with `--expect-newest`, the first entry's version equals X.Y.Z
-- **Tests: new `scripts/tests/generate-changelog.bats`.**
-  - Builds a temp git repo with tags, merges, duplicates, internal scopes, a `(security)` fix and a missing
-    head tag, then asserts the exact JSON.
-  - Also covers the zero-tags failure and `--require-entries`.
-- New `scripts/tests/check-changelog-data.bats`.
-- Both are wired into `quality-checks.yml:241-246`: shellcheck plus bats.
+**Concurrency.** It is set at job level on `sign` and `publish`:
+`group: release-assets-${{ inputs.version }}`, `cancel-in-progress: false`. The group key depends only on the
+version, so the release-please caller and a manual recovery dispatch for the same version are serialised and never
+cancel each other. Different versions run in parallel. The `stuck-drafts` job has no version and uses no group.
 
-### 4.5 Data generation in `docker-build.yml` (Commit 6, #1865)
+**Signer identity.** For a reusable workflow, the certificate SAN is the *called* workflow's ref (`job_workflow_ref`).
+The only callers are `release-please.yml`, which runs only on pushes to `main`, and a dispatch from `main`. Both
+therefore sign as `https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main`. That is
+the documented, hard-coded identity. For both a call and a dispatch, `github.ref` is `refs/heads/main`, which is what
+the R2 guard below checks.
 
-#### New script: `scripts/ci/detect-release-commit.sh`
+#### Why release-please.yml calls it (and docker-build does not)
 
-```text
-detect-release-commit.sh --event <TRIGGER_EVENT> --ref <TRIGGER_REF> [--manifest .release-please-manifest.json]
-stdout: is_release=<true|false> and version=<X.Y.Z|>   (two lines, for $GITHUB_OUTPUT)
+The release only exists once release-please has run. If a release is deferred by `guard-nightly-sequencing`, it is
+created on a later push to `main`, and that push is not a release commit for docker-build. Calling from docker-build
+would therefore:
+
+- always leave a deferred release stuck as a draft, and
+- turn the release commit's docker-build run red on the wait timeout, which also makes `supply-chain-verify`'s
+  `workflow_run` path skip it.
+
+Calling from `release-please.yml` only when `release_created == 'true'` covers both the normal and the deferred case
+with one caller. It also leaves `docker-build.yml` untouched by #2147. The cost is that the caller has to wait for the
+image and its SBOM attestation, because docker-build runs in parallel and takes about 20–30 minutes. That wait is
+cheap and bounded. Keeping a second, non-failing docker-build caller would add a second path to reason about and
+nothing else, so it is dropped.
+
+**Job `sign`** (`if: github.event_name != 'schedule'`, so the daily cron runs only `stuck-drafts`; `timeout-minutes: 110`; `permissions: contents: read, id-token: write, attestations: read, packages: read`; output
+`asset`):
+
+1. Harden runner, checkout (`persist-credentials: false`), install Cosign v3.1.6 (the pinned installer).
+2. **Validate:**
+   - `version` must match `^[0-9]+\.[0-9]+\.[0-9]+$`, else exit 2.
+   - Publish mode (`inputs.publish == true`, or dispatch `mode == publish`) requires `github.ref ==
+     'refs/heads/main'`.
+   - Set `EXPECTED_IDENTITY`. Publish mode: the hard-coded constant above. Dry-run:
+     `https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release-assets.yml@${GITHUB_REF}`.
+3. **Wait for the image and its SBOM attestation.** Poll every 60 s, for up to 90 min (step-level `timeout-minutes: 90`, inside the 110-min job):
+   - Resolve the digest: `docker buildx imagetools inspect ghcr.io/wikid82/charon:${VERSION} --format '{{json
+     .Manifest}}' | jq -r .digest`. Validate it against `^sha256:[0-9a-f]{64}$`.
+   - Fetch the attestation: `gh attestation verify oci://ghcr.io/wikid82/charon@${DIGEST} --repo Wikid82/Charon
+     --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --source-ref refs/heads/main
+     --predicate-type https://cyclonedx.org/bom --format json`.
+
+   The step succeeds as soon as both succeed. docker-build pushes the version tag in `merge-and-publish` and attests
+   later in the same job, so the attestation check is what proves the image is complete. In the deferred case the
+   image already exists, and the step returns at once.
+
+   On timeout: `::error::Image charon:${VERSION} or its SBOM attestation not found after 90 min; check the
+   docker-build run for this release commit, then dispatch release-assets.yml from main with version=${VERSION}
+   mode=publish.` Exit 1.
+4. **Write the SBOM:**
+   - Pick the newest attestation by `.verificationResult.statement.predicate.metadata.timestamp`.
+   - Write its `.predicate` to `charon-${VERSION}-sbom.cyclonedx.json` and check it is CycloneDX JSON.
+5. `cosign-ci.sh sign-blob --file A --bundle A.sigstore.json`.
+6. `cosign-ci.sh verify-blob --file A --bundle A.sigstore.json --identity "$EXPECTED_IDENTITY"`.
+7. Upload artifact `release-assets-${VERSION}` (A + bundle, retention 30 days).
+
+**Job `publish`** (`permissions: contents: write`), with:
+
+```yaml
+needs: sign
+if: github.ref == 'refs/heads/main' &&
+    (inputs.publish == true || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish'))
 ```
 
-`is_release=true` only when **all** of these hold:
+The `github.ref` check (R2) is a second guard, in addition to the step-2 validation in `sign`.
 
-1. `--event` is not `pull_request`.
-2. `--ref` is `refs/heads/main`.
-3. `git diff --name-only HEAD^1 HEAD` includes the manifest. `HEAD^1` is the first parent, which covers a
-   release-please two-parent merge like f2cb630d5 (parents 66b0a139f and 369a61213) as well as a squash.
-4. The manifest `"."` value at `HEAD` matches `^[0-9]+\.[0-9]+\.[0-9]+$` and is SemVer-greater than the
-   value at `HEAD^1`. For f2cb630d5 that is `0.46.4` to `0.46.5`.
-5. If tag `v<version>` already exists, `git rev-parse v<version>^{commit}` equals `HEAD`. A tag elsewhere
-   means the commit is not the release.
+1. Harden runner, checkout, install Cosign, download the artifact.
+2. **Look up the release:** `gh release view "v${VERSION}" --json isDraft,isImmutable,assets,databaseId`. `gh`
+   resolves drafts for a token with push access. A short retry (5× at 10 s) absorbs API lag; when called from
+   release-please, the draft already exists.
+3. Act on the release state:
 
-Anything else gives `is_release=false` and an empty version. It never fails the build, and the safe
-direction is "not a release".
+| State | Action |
+| ------- | -------- |
+| not found | `::error::Release vX not found. Dispatch release-assets.yml from main with version=X mode=publish once it exists.` Exit 1 |
+| draft | Upload A and B with `gh release upload --clobber`. Download them again from the draft and run `verify-blob` with the **hard-coded** identity. Publish with `gh api -X PATCH repos/$REPO/releases/$ID -f draft=false -f make_latest=legacy`. Then run step 4 |
+| published, both assets present | Skip upload (idempotent re-run) and run step 4 |
+| published, assets missing | `::error::` "vX was published without signed assets and is immutable; assets cannot be added. Consumers can use the image SBOM attestation (`gh attestation verify …`)." Exit 1 |
 
-Bats tests (`scripts/tests/detect-release-commit.bats`, temp repos) cover:
+4. **Public round-trip:**
+   - `gh release download "v${VERSION}" -p "charon-${VERSION}-sbom.cyclonedx.json*"`, then `cosign-ci.sh
+     verify-blob` with the hard-coded identity.
+   - `gh release verify "v${VERSION}"` and `gh release verify-asset "v${VERSION}" <each asset>`. These check
+     GitHub's immutable-release attestation.
 
-- a release-please two-parent merge (true)
-- a squash release commit (true)
-- a weekly promotion merge with no manifest change (false)
-- a manifest edit that does not increase the version (false)
-- an invalid version (false)
-- `refs/heads/development` (false)
-- `--event pull_request` on `main` (false)
-- an existing tag on another commit (false)
-- a tag at HEAD (true)
+**Job `stuck-drafts`** (`if: github.event_name == 'schedule'`; `permissions: contents: read`): runs `gh release list
+--json tagName,isDraft,createdAt --limit 50`. Any draft older than **2 h** (longer than the 110-min sign job, so a draft whose caller is still waiting is never flagged) gets an
+`::error::` naming it and the recovery dispatch command, and the job fails. It runs daily, alongside the immediate red
+release-please run when a caller fails (R3).
 
-#### `setup` job steps (after checkout with `fetch-depth: 0`)
+**Caller in `release-please.yml`** (the only caller):
 
-Each new step is gated on `steps.skip.outputs.skip_build != 'true'`, so skipped builds never fail in
-`setup`. `TRIGGER_*` values are passed via `env:` only.
+- Give the action step `id: release`, and add job outputs to `release-please`:
+  `release_created: ${{ steps.release.outputs.release_created }}` and
+  `version: ${{ steps.release.outputs.version }}`. For the root path `.`, the bundled `outputReleases` sets
+  unprefixed `release_created`, `tag_name` and `version`.
+- New job:
 
-1. **"Detect release commit"** runs the script and outputs `is_release` and `release_version`. It also checks
-   that the version matches `^[0-9]+\.[0-9]+\.[0-9]+$`, so Commits 6 and 7 are validated before the
-   Commit 11 resolver exists.
-2. **"Generate changelog data"**
-   - `bash scripts/generate-changelog.sh --require-entries`, plus `--current-version "$RELEASE_VERSION"` when
-     `is_release`.
-   - Then `bash scripts/ci/check-changelog-data.sh backend/internal/changelog/data/changelog.json`, plus
-     `--expect-newest "$RELEASE_VERSION"` when `is_release`.
-3. **Upload** with `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2` (the pin
-   already used in `codecov-upload.yml:162`):
-   - name `changelog-data-${{ github.run_id }}`
-   - `overwrite: true`, so a re-run never hits 409 "artifact already exists"
-   - `retention-days: 1`
-
-#### Build jobs
-
-- **`build-amd64` / `build-arm64`**: before the build steps (`:493`, `:587`), download with
-  `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8` (the pin already used in
-  `container-prune.yml:216`) into `backend/internal/changelog/data/`, then re-run `check-changelog-data.sh`.
-  The data is identical across arches, and the shallow checkouts stay shallow.
-- PR images get data too. Fork PRs stay on the inline builder path, and the artifact flow does not depend
-  on registry access.
-- `nightly-build.yml:262-263` becomes `generate-changelog.sh --require-entries` plus `check-changelog-data.sh`.
-- `e2e-tests-split.yml:204-208` (fixture injection) is unchanged.
-
-### 4.6 Semver image tags for release commits (Commit 7, F12)
-
-- In `docker-build.yml`'s metadata-action, add raw tags `X.Y.Z` (= `release_version`) and `X.Y`
-  (computed in `setup`), enabled only when `is_release == 'true'`.
-  - **No `v` prefix**, matching the version the binary reports.
-  - **No major-only tag while on v0**: `0` would mean "any 0.x", and under SemVer 0.x minors may break.
-- Remove the dead `type=semver` lines. They need a tag-ref event that this workflow never receives.
-- `container-prune.yml` `PROTECTED_REGEX` (`:46`, `:124`): add `"^[0-9]+\\.[0-9]+$"` so the floating `X.Y`
-  tags are never pruned. `X.Y.Z` is already protected by `^v?[0-9]+\.[0-9]+\.[0-9]+$`.
-- VERSION.md:51-56 currently promises `v1.0.0`, `1.0` and `1`. Commit 12 corrects it to the real set and
-  explains why there is no major tag.
-
-### 4.7 Real smoke test against the built image (Commit 8, F13), plus the nightly sha fix (F7 / #1867)
-
-New `scripts/ci/smoke-whats-new.sh`:
-
-```text
-smoke-whats-new.sh --image <ref> (--expect-version-exact <string> | --expect-version-regex <ERE>)
-                   [--expect-commit <sha>] [--expect-min-entries N] [--expect-newest X.Y.Z]
-                   [--expect-status-for-unseeded <shown|hidden>] [--port 18080]
+```yaml
+release-assets:
+  needs: release-please
+  if: needs.release-please.outputs.release_created == 'true'
+  permissions: { contents: write, id-token: write, attestations: read, packages: read }
+  uses: ./.github/workflows/release-assets.yml
+  with: { version: '${{ needs.release-please.outputs.version }}', publish: true }
 ```
 
-Version flags:
+The callee jobs narrow these permissions: `sign` has no `contents: write`, and `publish` has no `id-token`.
+`release-please.yml` runs only on pushes to `main`, so `github.ref` is always `refs/heads/main` here.
 
-- `--expect-version-exact` compares the string exactly. CI always uses it.
-- `--expect-version-regex` is for ad-hoc local use. `+` is a regex quantifier, so `0.46.5+dev` never matches
-  itself as a regex; callers must escape it (`0\.46\.5\+dev`).
-- Exactly one of the two is required.
+`docker-build.yml` is **not** changed by Commit 4, and `merge-and-publish` uploads no SBOM artifact.
 
-What it does:
+**`release-please.yml` must never gain `concurrency` with `cancel-in-progress: true`.** The next push to `main`
+would cancel a caller that is still waiting up to 90 min for the image, or is part-way through publishing, and leave a
+draft behind. Commit 4 adds a one-line comment above the new job:
+`# Do not add cancel-in-progress to this workflow: it would cancel release-assets mid-wait/mid-publish and strand the draft.`
+The Commit 4 gate asserts with `yq` that `release-please.yml` has no `cancel-in-progress: true`.
 
-- **Volume.** Creates a named volume `smoke-wn-<rand>-data`. There is no host bind mount, so it avoids the
-  image's uid 1000 vs the runner's uid 1001, the entrypoint `chown`, and rootless uid mapping.
-- **Container.** `docker run -d --name smoke-wn-<rand> -p 127.0.0.1:<port>:8080 -v
-  smoke-wn-<rand>-data:/app/data -e CHARON_ENV=production -e CHARON_ENCRYPTION_KEY=<random>`.
-- A `trap` always runs `docker rm -f smoke-wn-<rand>` and `docker volume rm smoke-wn-<rand>-data`.
-- Waits for `GET /api/v1/health` to return `application/json`, not the SPA's `text/html`. Then it asserts
-  the version, and `git_commit` when `--expect-commit` is given.
-- Calls `POST /api/v1/setup` and logs in.
-- Asserts the `GET /changelog/all` count is at least N and the newest entry matches.
-- **Unseeded user** (when `--expect-status-for-unseeded` is given):
-  - Creates a user via `POST /users`.
-  - Sets its `last_seen_version` to `''` with `docker exec smoke-wn-<rand> sqlite3 /app/data/charon.db
-    "UPDATE users SET last_seen_version='' WHERE email='…'"`. The image ships `sqlite` (`Dockerfile:1007`).
-    No stop or start is needed: the change is visible to the next request.
-  - Logs in as that user and asserts `show_changelog` with **3** entries (or `hidden`).
-  - Sends `dismiss_permanent` and asserts that the next status is hidden (no nag loop).
-- **Host dependencies:** `docker`, `curl` and `jq` only. No host `sqlite3`.
-- Never touches existing containers or volumes. The `smoke-wn-` prefix is unique.
+**`supply-chain-verify.yml`:** delete `verify-release-artifacts` (`:805-899`).
 
-`scripts/tests/smoke-whats-new.bats` uses a stubbed `docker`/`curl` on PATH. It covers:
+**`renovate.json`:** add `release-assets\.yml` to the Cosign manager's `managerFilePatterns`.
 
-- argument parsing, including that exactly one version flag is required
-- exact matching, including `0.46.5+dev` matching exactly
-- regex matching, including that the unescaped `0.46.5+dev` does **not** match while the escaped form does
-- the HTML-instead-of-JSON health failure
-- trap cleanup of the container and the volume
+#### 4.4.3 Failure modes and recovery (all idempotent)
 
-Wiring:
+| Failure | State left | Recovery |
+| --------- | ------------ | ---------- |
+| docker-build for the release commit failed, or did not mark it as a release | Draft; `sign` times out after 90 min; release-please run red | Fix or re-run docker-build, then re-run the failed jobs or dispatch from main with `mode=publish` |
+| `sign` fails (Fulcio/Rekor/attestation API) | Draft, tag, images published; no assets | Re-run failed jobs. Or dispatch from main with `mode=publish` |
+| `publish` fails before upload | Draft, no assets | Same |
+| Upload partial / round-trip fails | Draft with some or all assets (mutable) | Re-run; `--clobber` replaces them |
+| PATCH publish fails | Draft with verified assets | Re-run; the draft branch re-uploads, re-verifies and publishes |
+| Release deferred by `guard-nightly-sequencing` | None: the release is created on a later push, and the same run's `release_created` starts the caller, which finds the image already built | Nothing to do |
+| Human publishes a draft manually first | Published without assets, immutable | Cannot be repaired; the job fails with guidance. Procedure documented: never publish drafts by hand |
 
-- **`docker-build.yml`** gets a new job `smoke-whats-new`.
-  - `needs: [setup, build-amd64]`, skipped for fork PRs and when `skip_build`.
-  - Explicit `permissions: { contents: read, packages: read }`.
-  - It pulls the **already-pushed per-arch image** `ghcr.io/<image>:build-${{ github.run_id }}-amd64` by
-    the digest from `needs.build-amd64.outputs.digest` (`:447`, written at `:533-534`).
-  - **`merge-and-publish.needs` (`:638`) adds `smoke-whats-new`**, and its `if:` adds
-    `needs.smoke-whats-new.result == 'success'` (or `'skipped'` for fork PRs).
-  - The smoke check therefore runs **before** any user-facing tag is published, and a failure stops a bad
-    release.
-  - arm64 is not smoke-tested. It is the same source and the same embedded data, and QEMU startup would add
-    several minutes.
+Any draft that is left behind is flagged by the caller's red run straight away, and by the daily `stuck-drafts` job.
 
-  | Build | Version flag | Other flags |
-  | --- | --- | --- |
-  | release (`is_release`) | `--expect-version-exact "$RELEASE_VERSION"` | `--expect-newest "$RELEASE_VERSION" --expect-min-entries 100 --expect-status-for-unseeded shown` |
-  | others (`main`, `development`, PR, branch) | `--expect-version-exact "$BUILD_VERSION"` (resolver output, §4.10) | `--expect-min-entries 100 --expect-status-for-unseeded shown` |
+### 4.5 Verification that actually runs (Commit 5)
 
-  The step asserts that `BUILD_VERSION` is one of `X.Y.Z`, `X.Y.Z+dev.<sha7>`, `X.Y.Z+pr.<N>` or
-  `X.Y.Z+branch.<sha7>`. A degraded `dev` value therefore fails the gate before publish.
+- docker-build and nightly: a `Verify signatures` step after signing runs `cosign-ci.sh verify` on GHCR, and on
+  Docker Hub when it has a token, with `--identity "$SIGNER_IDENTITY"`.
+- `supply-chain-verify.yml`:
+  - Remove the `release:` trigger and the `verify-docker-image` job.
+  - Workflow `permissions`: `contents: read, packages: read, security-events: write, pull-requests: write`.
+  - Add a dispatch input `tag`. A dispatch from a branch other than main, development or nightly with no input
+    fails. A missing image fails on dispatch.
+  - New job `verify-signatures` (needs `verify-sbom`, `image_exists == 'true'`, `contents: read, packages: read`):
+    `identity-for-tag`; resolve D once; `verify` + `verify-attestation --type cyclonedx` on **both** registries;
+    write a summary table.
+  - `verify-sbom` exports `tag`.
+- `merge-and-publish` `timeout-minutes: 20`, if not already set in Commit 3.
 
-- **`nightly-build.yml:589-622`**: replace the vacuous `/health` loop with the script against the pushed
-  nightly digest, using `--expect-commit "$BUILT_SHA"`.
-- **Nightly sha fix.**
-  - In `build-and-push-nightly`, a new step after checkout (`:205-210`) writes `sha=$(git rev-parse HEAD)` to
-    `$GITHUB_OUTPUT` and exposes it as a job output `built_sha`.
-  - `VCS_REF=` (`:276`) and the version (`:275`) use it.
-  - The smoke job asserts `git_commit == needs.build-and-push-nightly.outputs.built_sha`, the job's own
-    checkout. It does **not** use `origin/nightly`, because `workflow_dispatch` checks out `github.ref`
-    (`:209`).
-  - The Orthrus job (`:542`) gets the same treatment: a `git rev-parse HEAD` after its own checkout feeds
-    `VERSION=nightly-<sha>` and `GIT_COMMIT=<sha>`.
+### 4.6 Docs (Commit 6, `docs-writer`)
 
-### 4.8 Update card, hook, URL validation (Commit 9, F2/F9)
-
-- `update_service.go`:
-  - `UpdateInfo` gains `CurrentVersion string \`json:"current_version"\``.
-  - New `releaseURL(raw)` keeps the URL only when the scheme is `https` and `Hostname() == "github.com"`
-    with no userinfo; otherwise `""`.
-  - Table test: http, a look-alike host, userinfo, `javascript:`, empty.
-- New `frontend/src/hooks/useSystemUpdates.ts`: `useSystemUpdates({ enabled = true } = {})` with key
-  `['system-updates']`, staleTime 1h, and the `refetch` exposed.
-  - `SystemStatus.tsx` and `NotificationCenter.tsx` use the default (automatic, as today).
-  - `SystemSettings.tsx` keeps its manual-only behavior (today `enabled: false`, `:212`): it calls
-    `useSystemUpdates({ enabled: false })` and runs `refetchUpdates()` from its "Check for updates" button.
-  - Sharing the key means the button reuses data that NotificationCenter already fetched. That is intended:
-    the card shows the cached result immediately instead of a blank card.
-  - The hook test covers both `enabled` modes.
-- `SystemSettings.tsx`:
-  - Drop the local type (`:37-42`) and the inline query (`:201-213`).
-  - Rename the destructured `refetch` to `refetchUpdates` (it was `checkUpdates` at `:204`, colliding with
-    the API function).
-  - Render `current_version`, `available` and `changelog_url`.
-  - Hide the link when the URL is `""`, and do the same in `NotificationCenter.tsx:116`.
-
-### 4.9 Semantic compare: update check and backup (Commit 10)
-
-| Running | Latest | `available` |
-| --- | --- | --- |
-| `0.46.5` | `v0.46.6` | true |
-| `0.46.5` | `v0.46.5` | false |
-| `0.46.5+dev` / `+nightly.x` | `v0.46.5` | false |
-| `0.46.5+nightly.x` | `v0.46.6` | true |
-| `0.46.6` | `v0.46.5` | false |
-| any unversioned (`dev`, `nightly-<sha>`) | any | **false** (default, pending user confirmation) |
-| any | non-semver or empty tag | false |
-
-Backup `appVersionWarning(archive, running)`:
-
-| Archive vs running | Warning |
-| --- | --- |
-| Same canonical | none |
-| Archive older | existing text |
-| Archive **newer** | "archive was created by a newer Charon version (X) than the running version (Y); restoring it may fail or lose data" |
-| Either unversioned | Exact compare, as today |
-
-`Valid` stays `true` in every case. Also remove the stale comments in `update_service_test.go` (F6).
-
-### 4.10 Build-version resolver (Commit 11 and F4)
-
-```text
-scripts/ci/resolve-build-version.sh --channel <release|main|dev|nightly|pr|branch|local> [--sha S] [--pr N] [--manifest P]
+```bash
+# Image (release/latest)
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+# Nightly: --certificate-identity-regexp='^https://github\.com/Wikid82/Charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$'
+# SBOM from the registry
+cosign verify-attestation --type cyclonedx <same identity flags> ghcr.io/wikid82/charon:0.51.11 \
+  | head -n1 | jq -r .payload | base64 -d | jq .predicate > charon-sbom.cdx.json
+# SBOM via the GitHub API (works even when registry referrers are gone)
+gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --predicate-type https://cyclonedx.org/bom
+# Release asset (releases made after this PR)
+gh release download vX.Y.Z -R Wikid82/Charon -p 'charon-*-sbom.cyclonedx.json*'
+cosign verify-blob charon-X.Y.Z-sbom.cyclonedx.json --bundle charon-X.Y.Z-sbom.cyclonedx.json.sigstore.json \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R Wikid82/Charon
 ```
 
-| Channel | Output | Selected when (`docker-build.yml`, normalized `TRIGGER_*` only) |
-| --- | --- | --- |
-| `release` | `X.Y.Z` | `is_release == true` (§4.5) |
-| `main` | `X.Y.Z` (manifest version, no tags) | `TRIGGER_REF == refs/heads/main`, not a PR, not a release commit; no build metadata, because `main` is the stable line |
-| `dev` | `X.Y.Z+dev.<sha7>`, `--sha "$TRIGGER_HEAD_SHA"` | `TRIGGER_REF == refs/heads/development`, not a PR |
-| `pr` | `X.Y.Z+pr.<N>` | `TRIGGER_EVENT == pull_request` and `TRIGGER_PR_NUMBER` non-empty |
-| `branch` | `X.Y.Z+branch.<sha7>` | everything else (including `workflow_run`-of-PR with no number), `--sha "$TRIGGER_HEAD_SHA"` |
-| `nightly` | `X.Y.Z+nightly.<sha7>` | `nightly-build.yml`, `--sha` = checked-out HEAD (§4.7) |
-| `local` | `X.Y.Z+local.<sha7>[.dirty]` | Makefile |
+Files to change:
 
-Rules:
+- `SECURITY.md`
+- `docs/features/supply-chain-security.md`
+- `docs/guides/supply-chain-security-user-guide.md`
+- `docs/guides/supply-chain-security-developer-guide.md`
+- `ARCHITECTURE.md` and `.github/instructions/ARCHITECTURE.instructions.md`
+- `README.md:257` and `docs/features.md:452`: remove the provenance claims and point to #2152.
+- `.claude/skills/security-sign-cosign.SKILL.md` and `run.sh`: anchored identities.
+- `containerization-docker-best-practices.instructions.md`: `--key`.
+- `CONTRIBUTING.md` (release section): "Releases are created as drafts and published by CI after the signed SBOM is
+  attached. Never publish a draft by hand. To recover a stuck draft, dispatch `release-assets.yml` from `main` with
+  `mode=publish`."
 
-- `X.Y.Z` comes from `.release-please-manifest.json` (`jq`, with a strict `grep` fallback) and must match
-  `^[0-9]+\.[0-9]+\.[0-9]+$`.
-- Missing or invalid base gives `dev` and exit 0, **except `release`, which exits 1**.
-- Bad input exits 2.
-- The step asserts that `release` output contains no `+` and that a PR event never resolves to `release`.
-- Writes to the step summary.
-- bats test `scripts/tests/resolve-build-version.bats`; shellcheck in `quality-checks.yml`.
-
-Wiring:
-
-| Where | Change |
-| --- | --- |
-| `docker-build.yml:385-396` | Replace the metadata-version logic. Image tags are unchanged apart from Commit 7 |
-| `nightly-build.yml` | Version from the resolver (nightly channel) |
-| `Makefile:68-76` | `build-versioned` uses the `local` channel; drop `VITE_APP_VERSION` |
-| `Makefile:98-106` | `docker-build-versioned`: fix the `:99` leading space, use the `local` channel, tag with `+` replaced by `-`, drop `.version` |
-| `Dockerfile:287-289` | Drop the dead `ENV VITE_APP_VERSION` |
-| `Dockerfile:316-320` | Gate regex `^v?[0-9]+\.[0-9]+\.[0-9]+(\+\|$)`; `npm version "${VERSION%%+*}"` with any leading `v` stripped |
-| `Dockerfile:5`, `:406`, `:1197` | `ARG VERSION=dev` unchanged |
-| `.dockerignore:163-177` | No change in this commit. `scripts/ci/` is excluded in Commit 5 (see §7, "Ignore files") |
-| `codecov.yml:90` | Already ignores `scripts/**`. No change |
-
-The smoke job uses `--expect-version-exact` with the exact string the build received. Non-release
-images use the resolver output and add `--expect-status-for-unseeded shown`. The nightly job
-(`nightly-build.yml`) uses the same flags with `X.Y.Z+nightly.<sha7>` and `--expect-commit "$BUILT_SHA"`.
-
-**Orthrus does not use the resolver.** It keeps `nightly-<sha>`, with the corrected checked-out sha from
-Commit 8. Its version is only logged (non-goal).
-
-Unversioned-build E2E pinning (Commit 1) keeps E2E on `dev`.
+Also: pinned and checksummed install; the "Cosign v3 required" statement; the Docker Hub `.sbom` change.
 
 ---
 
-## 5. How each channel works end to end once everything lands
+## 5. Implementation Plan
 
-Every status response is capped at the newest 3 entries, at or below the running version (R1).
+No application code is touched, so the Playwright, backend and frontend phases do not apply. Owners: `devops` for
+Commits 1–5, `docs-writer` for Commit 6, `qa-security` last.
 
-| Image | Embedded data | Reported version | New user | Existing user `''` | User seeded long ago (`'0.36.1'`, never acked) | Existing user `0.46.5`, new release `0.46.6` | Update check (latest `v0.46.5`) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Release commit on `main` (`latest`, `0.46.6`, `0.46`) | All tags plus the synthesized `0.46.6` entry | `0.46.6` | Seeded `0.46.6`, no modal | Modal: newest 3 (≤ 0.46.6); dismissal anchors `0.46.6` | Modal: **3** (`0.46.6`, `0.46.5`, `0.46.4`), not about 35 | Modal: `0.46.6` only, once | false |
-| Non-release `main` (promotion merge) | All tags (≤ base) | `0.46.5` | Seeded `0.46.5` | Newest 3 ≤ 0.46.5 | 3 | Nothing (base equals the seen version) | false |
-| `development` (`:dev`) | All tags | `0.46.5+dev.<sha7>` | Seeded `0.46.5` | Newest 3 ≤ 0.46.5 | 3 | Nothing | false |
-| PR (`pr-N`) | All tags | `0.46.5+pr.N` | Seeded `0.46.5` | Newest 3 | 3 | Nothing | false |
-| Nightly | All tags (may include `0.46.6` before the manifest propagates) | `0.46.5+nightly.<sha7>` (checked-out sha) | Seeded `0.46.5` | Newest 3 **≤ 0.46.5** (ceiling) | 3, ≤ 0.46.5 | Nothing, and no nag loop | false (true once `v0.46.6` is published) |
-| Local `go run` / E2E | `[]` / fixture | `dev` | Not seeded | Hidden (unversioned) | Hidden | Hidden | false |
-
----
-
-## 6. Priorities and Ordering
-
-- **User override:** all fixes and the versioning work share one PR. Within it, **bug-fix commits come
-  first** (Commits 1-9), then the features (Commits 10-11), then docs (12).
-  - **Landed order differs:** Commit 10 (`feat`) landed before the CI Commits 6-8 and 11, because its dependencies (Commits 2 and 9) were already in. The consumer fixes (Commits 1-4) still land first. The real order is in §7.
-- Consumer fixes come **before** the pipeline starts shipping data (Commit 6). These are the cap on every
-  response, the ceiling, the never-lowering Ack and the frontend states. Shipping data first would let an
-  intermediate deploy dump 171 entries on `''` users and about 35 on users seeded at v0.36.1.
-- High-severity items (F1/#1865, F8, F11) are all in the bug-fix block.
-- The orchestrator still needs to file **one** issue: F16's app-wide pattern (binder error leakage in other
-  handlers). #1865 and #1867 close with this PR.
-- The fork-PR / branch-named-`main` concern (F23) is **mitigated and closed**, with evidence. Nothing to
-  file. No private advisory candidate.
+| Commit | Complexity |
+| -------- | ------------ |
+| 1 Renovate | S |
+| 2 Script + bats + refactor | M |
+| 3 #2148 | M |
+| 4 #2147 (config + reusable workflow + caller) | L |
+| 5 Verification | M |
+| 6 Docs | M |
 
 ---
 
-## 7. Commit Slicing Strategy (one PR; the plan's 12 commits plus 2 extra, in the order they landed)
+## 6. Commit Slicing Strategy
 
-Landed order on `fix/whats-new-pipeline-and-build-versions`, from `git log --oneline development..HEAD`. The `Commit N` labels are the plan numbers. They stay, because §§4, 6, 8 and 12 cite them. The **Landed** column is the real order. Two commits were not in the plan: the spec commit (row 1) and the import-order autofix (row 5). Supervisor review-fix commits are added after the last row.
+**Decision:** one PR, ordered commits. Per-commit gates are **static and local**: they run against that commit's
+tree (S3). Dispatch-based runtime proofs (§8) run once, on the final branch head, as a **PR-level gate**. Proving each
+commit at runtime would need a pushed branch per commit, which is a GitHub state change, so it is not planned
+(D10).
 
-| Landed | Plan | Message | Files | Depends | Gate (foreground, targeted) |
-| --- | --- | --- | --- | --- | --- |
-| 1 | — | `docs: add what's new pipeline and build versions spec` | `docs/plans/current_spec.md` | — | Docs only; no code gate |
-| 2 | Commit 1 | `test: pin what's new e2e runs to unversioned dev images` | `e2e-tests-split.yml` (`VERSION=dev` build-arg + comment, `:264-266`), `.github/skills/docker-rebuild-e2e-scripts/run.sh` (`build_image` `--build-arg VERSION=dev`), `tests/settings/whats-new-changelog.spec.ts` (`beforeAll` reads `/api/v1/health`; when `version !== 'dev'` it calls **`test.skip(true, …)`** with the reason: "What's New E2E needs an unversioned VERSION=dev image; registry image_ref runs (e2e-tests-split.yml:28, :167-178) are versioned and lack the fixture") | — | `npx playwright test tests/settings/whats-new-changelog.spec.ts --project=firefox` (runs, not skipped, on the local `dev` image) |
-| 3 | Commit 2 | `refactor: centralize semver version checks in the version package` | `internal/version/*`, `internal/changelog/changelog.go` + test, `handlers/user_handler.go`, `handlers/changelog_handler.go` (comments), `handlers/user_handler_changelog_seeding_test.go` (stale comment `:228-236`). The commit body notes the one deliberate tightening: shorthand `1.2` becomes unversioned | — | `go test ./internal/version/... ./internal/changelog/... ./internal/api/handlers/ -run 'Changelog\|SeedLastSeen'`; `make lint-fast`; the `IsUnversionedBuild` grep (§4.1) is empty |
-| 4 | Commit 3 | `fix: cap and anchor the what's new changelog for every user` | `changelog.go` (anchor, ceiling, cap 3 on every response, sha validation, dedupe), `changelog_handler.go` (never-lowering Ack, generic bind error), `user_handler.go` (canonical seed), `routes.go` (override warning), tests including stored `0.36.1` / running `0.46.6` returns 3 | 2 | Scoped `go test` as above; **`./scripts/scan-gorm-security.sh --check`** (Ack's conditional update path changes); E2E spec from Commit 1 |
-| 5 | — | `chore: apply import-x/order autofix after the plugin bump` | 38 frontend files, import order only (`frontend/src/components/**`, `frontend/src/hooks/**`, `frontend/src/context/**`) | — | The frontend-lint hook passes with `--max-warnings 0`. Why it exists: `eslint-plugin-import-x` 4.18.0 flagged 60 import-order warnings on `development`, which blocked that hook. Autofix only, no behavior change |
-| 6 | Commit 4 | `fix: make the what's new dialog safe to browse and render` | `WhatsNewModal.tsx`, `hooks/useChangelog.ts`, **all 28** `frontend/src/locales/*/translation.json` (emoji stripped from 3 keys; new keys in `en` only), `components/dialogs/WhatsNewModal.test.tsx`, `hooks/__tests__/useChangelog.test.ts` (`:166`, `:199`), `tests/settings/whats-new-changelog.spec.ts-snapshots/What-s-New-Changelog-shows-the-modal-on-login-when-the-user-is-behind-the-current-version-1.aria.yml` | — | `npx vitest run src/components/dialogs/WhatsNewModal.test.tsx src/hooks/__tests__/useChangelog.test.ts`; `npm run type-check`; E2E spec (aria snapshot matches) |
-| 7 | Commit 9 | `fix: show the running version and update status in the system settings update card` | `update_service.go` (`CurrentVersion`, `releaseURL`) + test, `api/system.ts`, **new** `hooks/useSystemUpdates.ts` (with an `enabled` option) + test, `SystemSettings.tsx` (manual trigger kept), `SystemStatus.tsx`, `NotificationCenter.tsx`, their tests | — | `go test ./internal/services/ -run UpdateService`; vitest on those files; `npm run type-check`; `npx playwright test tests/security-enforcement/zzz-security-ui/system-security-settings.spec.ts --project=security-tests` |
-| 8 | Commit 5 | `fix(ci): generate clean changelog data and fail when it is missing` | `scripts/generate-changelog.sh`, **new** `scripts/ci/check-changelog-data.sh`, **new** `scripts/tests/generate-changelog.bats`, **new** `scripts/tests/check-changelog-data.bats`, `quality-checks.yml`, `nightly-build.yml:262-263`, `.dockerignore` (exclude all of `scripts/ci/`) | — | shellcheck; both bats files; on the real repo, `bash scripts/generate-changelog.sh --require-entries && bash scripts/ci/check-changelog-data.sh backend/internal/changelog/data/changelog.json` passes with 0 `Merge` subjects (then `git checkout -- backend/internal/changelog/data/changelog.json`) |
-| 9 | Commit 10 | `feat: compare versions semantically in update checks and backup validation` | `update_service.go` + test (stale comments removed), `backup_restore_safe.go` + `backup_restore_safe_coverage_test.go` | 2, 9 | `go test ./internal/services/ -run 'UpdateService\|ValidateBackup'` |
-| 10 | Commit 6 | `fix(ci): embed changelog data in release, development and pr images` (#1865) | **new** `scripts/ci/detect-release-commit.sh` + `scripts/tests/detect-release-commit.bats`, `docker-build.yml` (`setup`: detect, generate + guard, upload with `overwrite: true`, every step gated on `skip_build`; build jobs: download + guard), `quality-checks.yml` | 3, 4, 5 | shellcheck + bats; **local release simulation:** `bash scripts/generate-changelog.sh --current-version 0.46.6 --require-entries && bash scripts/ci/check-changelog-data.sh backend/internal/changelog/data/changelog.json --expect-newest 0.46.6` (then restore the placeholder); actionlint via lefthook; the PR's own run shows the guard passing and the artifact downloaded in both build jobs |
-| 11 | Commit 7 | `fix(ci): publish version tags for release images` | `docker-build.yml` metadata-action (raw `X.Y.Z` / `X.Y` on `is_release`, version regex-checked in `setup`; dead `type=semver` lines removed), `container-prune.yml` `PROTECTED_REGEX` `:46`, `:124` (+ `^[0-9]+\.[0-9]+$`) | 6 | actionlint; on the PR the metadata step shows the version tags disabled |
-| 12 | Commit 8 | `fix(ci): smoke test what's new on built images before publishing and label nightlies with the built commit` (#1867) | **new** `scripts/ci/smoke-whats-new.sh` + `scripts/tests/smoke-whats-new.bats`, `docker-build.yml` (`smoke-whats-new` job on the `build-<run_id>-amd64` digest, `permissions: contents: read, packages: read`; `merge-and-publish.needs` and `if:` updated), `nightly-build.yml` (checked-out `built_sha` for Charon `:275-276` and Orthrus `:542`; smoke replaces `:589-622`), `quality-checks.yml` | 6 | shellcheck, bats; the PR run shows `smoke-whats-new` passing **before** `merge-and-publish`; QA runs the script locally against the PR image (§8) |
-| 13 | Commit 11 | `feat(ci): stamp non-release builds with the released base version` | **new** `scripts/ci/resolve-build-version.sh` + bats, `docker-build.yml` (resolver feeds `BUILD_VERSION`, `is_release` selects `release`), `nightly-build.yml` (Charon only; Orthrus stays `nightly-<sha>`), `quality-checks.yml`, `Makefile` (F4 incl. `:99`), `Dockerfile` (`:287-289`, `:316-320`), smoke expectations | 3, 6, 8, 10 | shellcheck + bats; `make -n docker-build-versioned` prints the recipe; `make -n build-versioned` shows the resolver; the PR run logs `Resolved build VERSION: 0.46.5+pr.<N>`, and `smoke-whats-new` asserts it exactly and shows the 3-entry modal for an unseeded user |
-| 14 | Commit 12 | `docs: document the what's new pipeline and build-metadata versions` | `VERSION.md`, `ARCHITECTURE.md`, `docs/features.md`, `docs/features/security.md`, `docs/issues/whats-new-changelog-manual-test-plan.md` | 11 | `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict` (no manifest or nav change needed; `features.md` is already in `docs-site/scripts/docs-manifest.json:4`) |
+Every commit also has to pass lefthook pre-commit (actionlint, shellcheck, markdownlint). All commands run in the
+foreground.
 
-Dependency check on the landed order: every row depends only on rows above it. Commit 9 (update card) landed before every CI commit, because it has no dependency on them. Commit 10 (semantic compare) landed after Commit 5 and before Commits 6, 7, 8 and 11. It depends only on Commits 2 and 9, which are already in.
+1. **`chore: keep the v prefix when Renovate bumps the Cosign pin`** (F7). Files: `renovate.json`.
+   Gate: `npx --yes --package renovate -- renovate-config-validator renovate.json`, and a grep -P check that each
+   Cosign pattern captures `3.1.6` in every pinned file.
+2. **`refactor: share Cosign CI steps in one tested script`** (F4; no behavior change). Files:
+   - `scripts/ci/cosign-ci.sh`, `scripts/tests/cosign-ci.bats`, `scripts/tests/helpers/cosign_fixture.bash`
+   - `quality-checks.yml`
+   - `docker-build.yml` and `nightly-build.yml`: sign loops → script; citation repoints (§4.1).
 
-**Review-fix commits:** to be added after the supervisor review of this branch. They are not listed yet.
+   Gate: bats green, `shellcheck --severity=error`, actionlint, and
+   `grep -n '§4\.' .github/workflows/docker-build.yml .github/workflows/nightly-build.yml`, where every hit must name
+   the archive file.
+3. **`fix: publish SBOMs as signed attestations on both registries`** (#2148; body `Closes #2148`; release note:
+   Docker Hub `.sbom` attachments → attestations). Files: `docker-build.yml`, `nightly-build.yml`.
+   Gate: actionlint; `grep -rn 'attach sbom' .github scripts .claude` empty; `yq` asserts `timeout-minutes == 20` and
+   `attestations: write` on the nightly job.
+4. **`fix: sign release SBOMs before publishing each release`** (#2147; body `Closes #2147`). Files:
+   `release-please-config.json`, `.github/workflows/release-assets.yml` (new), `release-please.yml` (step id, job
+   outputs, caller job), `supply-chain-verify.yml` (delete the old job), `renovate.json` (file pattern).
+   Gate (static only; no schema-validation step, because the keys were checked once against the bundled schema in
+   research E21):
+   - actionlint
+   - `jq -e '.packages["."].draft == true and .packages["."]["force-tag-creation"] == true'
+     release-please-config.json`
+   - `yq` asserts:
+     - `sign` has no `contents: write`
+     - `publish` has no `id-token`
+     - `sign.if` is `github.event_name != 'schedule'`, and `stuck-drafts.if` is `github.event_name == 'schedule'`
+     - `publish.if` contains `github.ref == 'refs/heads/main'`
+     - `release-please.yml` has no `cancel-in-progress: true`, and the warning comment is present (grep)
+     - the `release-please.yml` caller's `if` reads `release_created`
+     - `docker-build.yml` is unchanged by this commit (`git diff --stat HEAD~1 -- .github/workflows/docker-build.yml`
+       empty)
+   - `grep -rn -- '--signature\|\.sig"\|\.pem"' .github/workflows` empty
+5. **`fix: run image signature checks where they can fail`** (F3–F6). Files: `docker-build.yml`,
+   `nightly-build.yml`, `supply-chain-verify.yml`.
+   Gate: actionlint; `grep -rn 'insecure-ignore-tlog' .github/workflows` empty; `continue-on-error` in
+   `supply-chain-verify.yml` only on the SBOM-action primary step; `yq` shows no `release` trigger.
+6. **`docs: correct image and SBOM verification commands for Cosign v3`** (F8–F12). Files: §4.6.
+   Gate: `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict`; run every §4.6 image/SBOM
+   command read-only against `0.51.11`, `latest` and `nightly`; grep shows no lower-case identity regexps.
 
-Every commit is independently deployable:
+**PR-level gate** (final head): P1–P3 in §8, then `qa-security`.
 
-- Before Commit 6, shipped images still embed `[]`, so the consumer fixes are inert but safe.
-- Commit 6 ships data only after the cap and ceiling (Commit 3) and the UI fixes (Commit 4) exist.
-- Nightly already ships data, but it stays hidden (unversioned) until Commit 11, by which point the cap and
-  ceiling are in place.
-- Commit 8 only adds a gate before publishing.
+**Release-triggering prefixes:** Commits 3, 4 and 5 are `fix:`, so promotion cuts a patch release. That release is
+the first real run of the draft → publish path (§8 P6). Commits 1, 2 and 6 trigger no release. Choosing `chore:`
+instead (D5) defers that proof to the next release made by something else.
 
-Workflow hygiene (every new or changed step):
+**DoD applicability:** E2E, coverage, GORM, Go and frontend builds do not apply (CI-only change). The rest applies:
+bats, shellcheck, actionlint, lefthook, the strict docs build, and CodeQL/Trivy in PR CI.
 
-- Trigger context goes through `env:`, never `${{ }}` inside `run:`.
-- Actions are pinned by full SHA.
-- New jobs declare minimal `permissions:`.
+### Rollback
 
-Ignore files:
+Each commit reverts on its own. Reverting Commit 2 requires reverting Commits 3–5 first, because they call the
+script.
 
-- `.dockerignore` gains the whole `scripts/ci/` directory in Commit 5.
-  - Rationale: `scripts/ci/` already holds 9 CI-only files plus `lib/`. `Dockerfile:1166` (`COPY scripts/
-    /app/scripts/`) currently ships them into the runtime image at `/app/scripts/ci/`, and this PR adds four
-    more.
-  - Nothing at runtime uses `scripts/ci/`. The only non-CI mention is a doc comment in
-    `backend/internal/orthrus/muzzle.go:223`. Confirm with `grep -rn scripts/ci Dockerfile .docker/`.
-- `scripts/tests/` is already ignored.
-- `codecov.yml:90` already ignores `scripts/**`.
+**Reverting Commit 4 has an ordering hazard.** If the config change reaches `main` and is then reverted while a draft
+is pending, that draft must be published by dispatch first (or by hand, accepting that it has no assets).
 
-Changelog visibility: every subject is public. None uses `(security)`.
-
-**Branch / PR.**
-
-- Create `fix/whats-new-pipeline-and-build-versions` from `development`.
-- The PR goes into `development` and is merged with "Create a merge commit".
-- The PR body says `Closes #1865, #1867`, lists the commits, and contains no session ID or link.
-- Let it ride nightly before promotion, per the user's soak preference.
-
-Contingency:
-
-- Revert individual commits inside the PR. Commits 7, 8 and 11 are self-contained CI layers.
-- If release detection misfires, it fails toward "not a release": no version tags, the plain manifest version
-  string, and the data guard still runs.
-- If the smoke job is flaky, revert only Commit 8's `merge-and-publish.needs` line. Do not weaken the
-  assertions.
-- Post-merge rollback reverts the merge commit. Stored `last_seen_version` values are canonical SemVer, so
-  no migration is needed.
-
----
-
-## 8. Acceptance: verification matrix against BUILT images (QA runs this, not E2E fixtures)
-
-### 8.1 How
-
-- **CI.** `smoke-whats-new` (Commit 8) gates every `docker-build.yml` publish (release, `main`,
-  `development`, same-repo PRs) and runs in `nightly-build.yml`.
-- **Locally**, QA uses the same script against PR or published images. Run in the foreground, rootless
-  daemon only. The script creates only `smoke-wn-*` containers and volumes on `127.0.0.1` and removes them.
-  QA never touches existing containers.
-
-  ```bash
-  export DOCKER_HOST=unix:///run/user/1001/docker.sock
-  bash scripts/ci/smoke-whats-new.sh --image ghcr.io/wikid82/charon:pr-<N> \
-    --expect-version-exact '0.46.5+pr.<N>' --expect-min-entries 100 --expect-newest 0.46.5 \
-    --expect-status-for-unseeded shown
-  ```
-
-- **Upgrade path** (real artifacts; named volume `qa-wn-<rand>-data`, removed afterwards):
-  1. Run the **published** `ghcr.io/wikid82/charon:latest` (0.46.5) on the volume, run setup, and create
-     user A (seeded `'0.46.5'`).
-  2. With `docker exec … sqlite3`, set user B to `'0.36.1'` (simulates "seeded at v0.36.1, never acked") and
-     user C to `''`.
-  3. Remove that container, keep the volume, and start the PR image on the same volume.
-  4. Expect:
-     - A sees no modal (base 0.46.5).
-     - B sees exactly 3 entries, all ≤ base.
-     - C sees exactly 3 entries.
-     - After "Got it", B and C see nothing on the next 2 logins.
-
-### 8.2 Matrix
-
-| # | Image | Expected `/health.version` | `/changelog/all` | Fresh user status | `''` user status | After `dismiss_permanent` | `/system/updates.available` | Method |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M1 | PR image (`pr-<N>`) | `0.46.5+pr.<N>` | ≥ 100 entries, newest `0.46.5`, 0 `Merge` subjects, no duplicates | hidden (seeded `0.46.5`) | **shown, 3 entries ≤ 0.46.5** | hidden; `last_seen_version='0.46.5'` | false | smoke script + curl |
-| M2 | `:dev` after merge | `0.46.5+dev.<sha7>` | same as M1 | hidden | shown, 3 | hidden | false | smoke script |
-| M3 | `:nightly` after merge | `0.46.5+nightly.<sha7>`; `git_commit` and the OCI `revision` equal the nightly job's own `built_sha` (`git rev-parse HEAD` after its checkout), **not** `origin/nightly` | same, plus any newer tags | hidden | shown, 3, **all ≤ 0.46.5** | hidden, also across 2 more logins (no nag loop) | false | smoke script `--expect-commit "$BUILT_SHA"` |
-| M4 | First release after merge (`latest`, `X.Y.Z`, `X.Y` tags exist; no major-only tag) | `X.Y.Z` | newest = `X.Y.Z` (synthesized if the tag lagged) | hidden (seeded `X.Y.Z`) | shown, 3 (newest `X.Y.Z`) | hidden | false | smoke script (release flags) + registry tag listing |
-| M5 | M4, user upgraded from 0.46.5 (`'0.46.5'`) | `X.Y.Z` | — | — | only the versions in `(0.46.5, X.Y.Z]`, at most 3 | hidden | false | upgrade path |
-| M5b | M4 or PR image, user seeded long ago (`'0.36.1'`, never acked) | — | — | — | **exactly 3** (the newest ≤ running), not about 35 | hidden | — | upgrade path (user B) |
-| M6 | Non-release `main` build | `X.Y.Z` (no tags) | ≤ base | hidden | shown, 3 | hidden | false | smoke script |
-| M7 | Downgrade: user at `X.Y.Z` runs an older image | older version | — | — | — | `last_seen_version` stays `X.Y.Z` | — | upgrade path in reverse + `docker exec sqlite3` read |
-| M8 | Any image, passthrough user | — | 403 | 403 (modal hidden) | — | 403 | — | API check: create a passthrough user, log in, then `curl` all four `/changelog/*` routes and expect 403 |
-| M9 | PR image, Settings → Appearance → revisit | — | — | Loading state, then the newest 10 plus "Show older releases"; no React key errors in the console; headings have no emoji in the accessible name. Empty state checked on a `dev`-default local build with `[]` | — | — | — | **Playwright MCP browser** against a throwaway PR-image container (snapshot + console messages) |
-| M10 | PR image, System Settings Updates card | — | — | Shows `current_version`; the "Check for updates" button triggers the fetch; correct status; link shown only for an https `github.com` URL | — | — | — | **Playwright MCP browser** against the same container |
+- Published releases with assets are immutable and stay as they are.
+- Signatures and attestations already pushed stay valid.
+- If a run fails only because Sigstore is unavailable, re-run it. Never bypass.
 
 ---
 
-## 9. Test plan summary
+## 7. #2150 first: registry prune, hotfix PR into `main` (critical)
 
-| Layer | New or changed |
-| --- | --- |
-| Go unit | `version` helpers (incl. prerelease); changelog ceiling, cap on every response (incl. `0.36.1` → 3), anchor, sha, dedupe; Ack (canonical, override with metadata, downgrade, bind error); seeding; update compare + `releaseURL`; backup warning |
-| Vitest | `WhatsNewModal` (keys, sha, browse states, pagination, emoji-free headings); `useChangelog` toasts; `useSystemUpdates` (both `enabled` modes); SystemSettings / NotificationCenter / SystemStatus |
-| bats | `generate-changelog`, `check-changelog-data`, `detect-release-commit`, `smoke-whats-new` (exact vs regex, stubbed docker, trap cleanup), `resolve-build-version` |
-| E2E (targeted, firefox) | `whats-new-changelog.spec.ts` (with the `beforeAll` skip guard and the regenerated aria snapshot); `system-security-settings.spec.ts`. No new E2E spec: built-image behavior is covered by the smoke script and the matrix, which do not depend on fixtures |
-| Built-image | §8 matrix, in CI (smoke gate) and by QA |
+This is not part of this PR. Branch `hotfix/prune-keeps-referenced-manifests`, PR into `main` per the CLAUDE.md
+hotfix rule, then back-merged into `development` through the normal flow.
 
-## 10. Definition of Done gates
+1. **Stopgap: done** on 2026-12-03, with user approval. `container-prune.yml` is disabled and #2150 is labelled
+   critical. It stays disabled until step 4 below.
+2. **Confirm with `read:packages`:** check whether the 0.48.0 children (`sha256:a071d35d…`, `sha256:5761af69…`,
+   attestation manifest `sha256:0d219906…`) and the referrer manifests behind `sha256-43ade650…` are listed as
+   untagged versions. The answer sizes the bats fixtures; it does not decide whether to fix.
+3. **Fix, for both images in the matrix (charon and orthrus):**
+   - (a) Build a **referenced set** before deleting anything. Fetch the manifest of every kept tagged version from
+     the registry API (`GET /v2/<repo>/manifests/<tag>`). Add every `.manifests[].digest` (platform children and
+     BuildKit attestation manifests). For each kept image digest D, add the fallback index `sha256-<D>` and its
+     `.manifests[].digest` (referrer manifests). Recurse one level.
+   - (b) Never delete a version whose digest is in the set.
+   - (c) Treat `^sha256-[0-9a-f]{64}(\.(sig|att|sbom))?$` as *attached*: keep it while its subject is kept, prune it
+     only when the subject is gone.
+   - (d) Fail closed: if a manifest fetch fails, skip deleting untagged versions for that run, and log it.
+   - Mirror (c) in `prune-dockerhub.sh`.
+   - Add bats cases to `prune-ghcr.bats` and `prune-dockerhub.bats` for children, attestation manifests, referrers,
+     orphans and fetch failures.
+   - Update `docs/ci/container-prune.md:13`.
+   - Alternative (D6): a maintained GHCR cleanup action with multi-arch and referrer support.
+4. Once the fix is on `main`, dispatch `dry_run=true` there. When it shows no candidates among referenced digests,
+   re-enable the workflow (`gh workflow enable`, a user action). While it is disabled, PR and branch images build up
+   in the registries; that is accepted.
+5. Subject: `fix: keep referenced image manifests and signatures during registry cleanup` (or `fix(security):`, D9).
 
-- Targeted firefox E2E (above).
-- **GORM security scan:** `./scripts/scan-gorm-security.sh --check` with zero CRITICAL/HIGH. It applies
-  because Commit 3 changes Ack's conditional `Updates` write path.
-- Patch-coverage preflight.
-- Backend and frontend coverage at or above 85%.
-- CodeQL Go/JS and Trivy (new feature surface).
-- `npm run type-check`.
-- `go build ./...` and `npm run build`.
-- `lefthook run pre-commit` (staticcheck, actionlint, hadolint, shellcheck).
-- All five bats suites green in `quality-checks.yml`.
-- The docs-site strict build.
-- The §8 matrix:
-  - M1, M5b, M7, M8, M9 and M10 against the PR image (method column)
-  - M2 and M3 after merge on the next dev and nightly builds
-  - M4 and M5 on the next release
+---
 
-## 11. Documentation updates (Commit 12)
+## 8. How to prove it works
 
-- **`ARCHITECTURE.md`.**
-  - Changelog Subsystem (`:385-387`): ceiling, cap of 3 on every status response, never-lowering anchor,
-    sha validation.
-  - Release Workflow (`:1994-2001`):
-    - generation in `docker-build.yml` `setup` with the artifact handoff
-    - the data guard
-    - `detect-release-commit.sh` and the synthesized head entry
-    - the pre-publish smoke gate
-    - the resolver
-    - version tags
-  - Fix "its one remaining real caller".
-- **`VERSION.md`.**
-  - The channel/version table (replaces `:186-197`).
-  - "Development Builds" (`:236-253`), including `VERSION=dev` for E2E.
-  - Correct `:51-56` and `:105-121` to the **real** tag set: `X.Y.Z` and `X.Y` (no `v` prefix), `latest`,
-    `dev`, `nightly`, `nightly-<date>`, `nightly-<sha>`.
-  - Explain that there is **no major-only tag while on v0**, because SemVer treats 0.x minors as potentially
-    breaking.
-  - The generator's filtering rules.
-- **`docs/features.md` What's New (`:399-405`).**
-  - Nightly and development builds show it too.
-  - It shows the latest 3 releases; older history is under "Revisit", 10 at a time.
-- **`docs/features/security.md:5`.** Keep the "What's New" pointer, and note that the Security section is
-  now actually populated on releases.
-- **`docs/issues/whats-new-changelog-manual-test-plan.md`.** Replace the fixture-based steps with the §8
-  built-image matrix and the upgrade-path procedure.
-- **No docs-site manifest or nav changes.**
+What limits the proofs:
 
-## 12. Risks
+- docker-build skips signing on `pull_request`.
+- `workflow_run` and `schedule` use `main`'s copy of a workflow.
+- nightly-build refuses dispatch outside `nightly`.
+- release-please runs only on pushes to `main`.
+- Published releases are immutable.
 
-| Risk | Mitigation |
-| --- | --- |
-| Release-commit detection misfires | `detect-release-commit.sh` requires the manifest to change, the version to increase and be valid, and any existing tag to point at HEAD, and it fails toward "not a release". Bats-covered |
-| Synthesized head entry duplicates a real tag created later | It is synthesized only when `vX.Y.Z` is absent. The generator dedupes by version |
-| The smoke gate adds about 2 minutes before publishing | Accepted: it is what stops a bad release. It runs once (amd64), not per arch |
-| arm64 is not smoke-tested | Same source and same embedded data. The existing per-arch checks still run |
-| Workflow re-run hits a 409 artifact conflict | `overwrite: true` |
-| Skipped builds fail in `setup` | Every new step is gated on `skip_build != 'true'` |
-| Internal-scope filtering hides a genuinely user-facing `fix(docs)` | It still appears under maintenance details. The list is defined in one place |
-| Unscoped internal fixes still show as "Fixes" | Non-goal. Depends on commit hygiene |
-| E2E run on a versioned registry image | `beforeAll` skips with a reason (Commit 1) |
-| Locale edit touches Crowdin-owned files | Only a leading emoji prefix is removed and no wording changes. Crowdin keeps the source strings in sync on its next pull |
-| A user many releases behind sees only 3 | Intended (passive). The full history is under "Revisit" |
+| # | What | How | GitHub state change | When |
+| --- | ------ | ----- | --------------------- | ------ |
+| P1 | Script logic | PR CI `cosign-ci-tests`; actionlint | none | PR |
+| P2 | docker-build sign, Docker Hub attest, GHCR attest, inline verify | `gh workflow run docker-build.yml --ref chore/cosign-v3` | pushes `branch-chore-cosign-v3` and sha tags to both registries, plus Rekor entries (routine CI; they stay until the prune is fixed and re-enabled, or are removed by hand) | PR, **needs user OK** |
+| P3 | supply-chain-verify jobs | dispatch `--ref chore/cosign-v3 -f tag=branch-chore-cosign-v3` → green. **Negative:** `-f tag=latest` must fail at the Docker Hub attestation, because it was built before Commit 3 | workflow runs only | PR, **needs user OK** |
+| P4 | release-assets `sign` job against real data | `release-assets.yml` is new, so it cannot be dispatched in this repo until it is on the default branch. P4 therefore runs in the **same throwaway scratch repo as P5**, using an unmodified copy of `release-assets.yml` on that repo's default branch: dispatch `-f version=0.51.11 -f mode=dry-run`. It resolves the public `ghcr.io/wikid82/charon:0.51.11` digest and reads the public SBOM attestation (`--repo Wikid82/Charon --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml`). It then signs and verifies with the scratch repo's identity, `https://github.com/<scratch>/.github/workflows/release-assets.yml@refs/heads/main`. Then download the artifact and run the documented `verify-blob` locally with that identity, and once more with the Charon identity to see it rejected | a scratch repo (workflow run, Rekor entry). Nothing in this repo | PR, **needs user OK** (D11) |
+| P5 | `publish` handling of a release-please-shaped draft (lookup, upload/clobber, download from a draft, PATCH publish with `make_latest=legacy`, `gh release verify-asset`) | Run in a throwaway repo with immutable releases enabled, holding a copy of `release-assets.yml` whose `sign` reads a local test SBOM. Create the draft **exactly as the bundled release-please does** (E21): (1) `gh api -X POST repos/<scratch>/git/refs -f ref=refs/tags/v0.0.1 -f sha=<commit>`; (2) `gh api -X POST repos/<scratch>/releases -f tag_name=v0.0.1 -f name=v0.0.1 -f target_commitish=<commit> -f body=test -F draft=true -F prerelease=false`. Then dispatch `mode=publish` with `version=0.0.1`. Repeat the dispatch to prove an idempotent re-run on a published release. Do a third run against a hand-published release without assets to prove the error path | a new scratch repo (tags, releases, Rekor entries). Nothing in this repo | PR, **needs user OK** (D11) |
+| P6 | The real release path: release-please draft + `force-tag-creation`; the `release_created` caller; waiting for the image and attestation; publish; `gh release verify-asset`; the next release PR's boundary using the tagged draft | First release after promotion. Checklist: draft created with tag → release-please run's `release-assets` green → release published with 2 assets → §4.6 commands pass → `/releases/latest` = vX.Y.Z → the next release PR's changelog starts after vX.Y.Z | a real release | after promotion |
+| P7 | nightly changes | After the development→nightly sync: `gh workflow run nightly-build.yml --ref nightly` | nightly images | after merge, **needs user OK** |
 
-## 13. Open questions: defaults, pending user confirmation
+**Left unproven before merge:**
 
-1. `development` metadata: **`+dev.<sha7>`** (decided by user: an issue reporter can tell which build they run from the version string alone).
-2. Update check on unversioned builds: **report no update** (pending user confirmation).
-3. PR and branch builds: **versioned** (`+pr.<N>`, `+branch.<sha7>`) (pending user confirmation; the
-   supervisor agrees).
-4. Status cap: **3 entries on every status response** (pending user confirmation).
-5. Non-release `main` builds: **decided (user):** keep reporting the manifest version `X.Y.Z`, no label; #1866 closed as not planned.
-6. Internal scopes kept out of user-facing "Fixes": `deps|dep|ci|e2e|test|tests|workflow|lint|docs|build|release|renovate`
-   (pending user confirmation).
-7. Browse-mode page size: **10** (pending user confirmation).
-8. *(New)* Release image tags: **`X.Y.Z` and `X.Y` only**, with no `v` prefix and no major-only tag while on
-   v0 (pending user confirmation).
+- release-please's actual draft + `force-tag-creation` behaviour in this repo. It is source-verified (E21, E22) but
+  not run.
+- The caller's 90-min wait against a real docker-build release run, and the deferred-release path. Both rely on the
+  same `release_created` output.
+- The daily `stuck-drafts` job (schedule uses main's copy, so it runs only after promotion). It can be run once by
+  hand by temporarily adding dispatch, but that is not planned.
+- The PATCH publish and immutable-release attestation in this repo (P5 proves them only in a scratch repo).
+- `release-assets.yml` running in **this** repo at all, including its permissions under the release-please caller
+  and the production signing identity `Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main`. P4 and
+  P5 prove the same file only in the scratch repo, with a different identity. The first real run is the first
+  release after promotion (P6).
+- The production identities `@refs/heads/main` for new attestations and for release assets.
+- The **scheduled and workflow_run `supply-chain-verify` runs** (main's copy, S4). They run only after promotion. In
+  the window between the promotion merge and the next nightly, `nightly` lacks Docker Hub attestations, so a
+  verification of `nightly` during that window fails (expected; recheck after the next nightly).
+- Rekor acceptance of a nightly-sized predicate (mitigated by D3: the same format and size as P2).
+- Docker Hub rate limits on the scheduled path.
+
+---
+
+## 9. Error Handling & Edge Cases
+
+- Transient Sigstore, registry or attestation-API errors: bounded retries, then fail. There is no ignore-tlog or
+  `|| echo` path.
+- Duplicate signatures or attestations from re-runs are harmless. `release-assets` picks the newest SBOM
+  attestation deterministically.
+- No Docker Hub token: Docker Hub steps are skipped by the existing guard. `supply-chain-verify` requires both
+  registries.
+- Two releases close together: `release-assets` has a per-version `concurrency` group, and `make_latest=legacy`
+  keeps "latest" correct.
+- docker-build via the dormant `workflow_run` path: `SIGNER_IDENTITY` follows `github.workflow_ref`. Release assets
+  are not involved, because their caller is `release-please.yml`.
+- A draft is published only after its assets are verified against the hard-coded identity in the same job.
+  `publish.if` and `sign`'s validation both require `refs/heads/main`.
+- release-please re-runs after a release was already created: `release_created` is false, so the caller does not
+  start again. Recovery is by re-running the failed jobs or by dispatch.
+
+---
+
+## 10. Acceptance Criteria
+
+1. No `cosign attach sbom`, v2 blob flags, `--insecure-ignore-tlog` (outside the air-gapped doc), or unanchored or
+   lower-case identity regexps remain in `.github`, `scripts`, `.claude`, `docs` (excluding reports, implementation,
+   plans/archive and `CHANGELOG.md`), `SECURITY.md` or `ARCHITECTURE.md`.
+2. Release/dev images carry a CycloneDX attestation on both registries that the exact identity verifies. Nightly
+   does too after promotion.
+3. Every signing job verifies, in the same job, what it signed.
+4. Every release after this PR: it is created as a draft with its tag; published only after
+   `charon-X.Y.Z-sbom.cyclonedx.json` and `.sigstore.json` pass `verify-blob` against
+   `release-assets.yml@refs/heads/main`; `gh release verify-asset` passes; `/releases/latest` points to it. A wrong
+   identity is rejected.
+5. `supply-chain-verify` has no `release:` trigger and no `continue-on-error` on verification, fails on a missing
+   signature or attestation (P3 negative).
+8. `release-assets.yml` runs `stuck-drafts` daily and fails on any draft older than 2 h. `publish` cannot run outside `refs/heads/main`.
+6. bats pass in CI; the Renovate config validates.
+7. The §4.6 commands work as written; the docs site builds with `--strict`.
+
+---
+
+## 11. Open Decisions (user)
+
+| ID | Decision | Recommendation |
+| ---- | ---------- | ---------------- |
+| D1 | #2147 approach | **Decided: draft → sign → upload → publish** |
+| D3 | Nightly SBOM format | CycloneDX |
+| D4 | Docker Hub attestation tool | `cosign attest` |
+| D5 | Prefix for Commits 3–5 | `fix:` (proves the release path at the next release) |
+| D6 | #2150 fix approach (stopgap already done: prune disabled) | Fix our own prune scripts with a referenced-set check rather than adopt a third-party action; grant a `read:packages` token once to size the tests |
+| D7 | Signed provenance | Later, #2152 |
+| D8 | Asset name | `charon-X.Y.Z-sbom.cyclonedx.json` |
+| D9 | `(security)` scope for #2150 | User's call; nothing is exploitable |
+| D10 | Runtime proof per commit (needs pushed per-commit branches) vs once on the final head | Once on the final head |
+| D11 | Which GitHub-state-changing proofs to allow: P2 and P3 (dispatches in this repo), P4 and P5 (one throwaway scratch repo with immutable releases), P7 (nightly dispatch after merge) | Allow all five. P4 and P5 run only in the scratch repo, because `release-assets.yml` can't be dispatched here before it reaches the default branch |
+| D12 | SBOM source for the release asset: GitHub attestation API (chosen; recoverable any time, bound to the image digest) vs a workflow artifact from merge-and-publish | Attestation API |
