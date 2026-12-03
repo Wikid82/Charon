@@ -10,6 +10,40 @@ import {
 } from './utils/wait-helpers';
 import { generateProxyHost, type ProxyHostConfig } from './fixtures/proxy-hosts';
 
+/** Group names and host domains the UI cases create; afterEach removes exactly these through the API. */
+const createdGroupNames = new Set<string>();
+const createdDomains = new Set<string>();
+
+/**
+ * Deletes the hosts and groups this spec created. Hosts go first so no group is still referenced when it is removed.
+ * Failed requests throw, so a leaked record fails the case instead of changing the layout of later specs.
+ */
+async function removeCreatedRecords(page: Page): Promise<void> {
+  const hostsResponse = await page.request.get('/api/v1/proxy-hosts');
+  expect(hostsResponse.ok(), `list proxy hosts for cleanup: ${hostsResponse.status()}`).toBe(true);
+  const hosts = (await hostsResponse.json()) as Array<{ uuid: string; domain_names: string }>;
+  for (const host of hosts.filter((item) => createdDomains.has(item.domain_names))) {
+    const deleteResponse = await page.request.delete(`/api/v1/proxy-hosts/${host.uuid}`);
+    expect(deleteResponse.ok(), `delete proxy host ${host.domain_names}: ${deleteResponse.status()}`).toBe(true);
+  }
+
+  const groupsResponse = await page.request.get('/api/v1/proxy-groups');
+  expect(groupsResponse.ok(), `list proxy groups for cleanup: ${groupsResponse.status()}`).toBe(true);
+  const groups = (await groupsResponse.json()) as Array<{ uuid: string; name: string }>;
+  for (const group of groups.filter((item) => createdGroupNames.has(item.name))) {
+    const deleteResponse = await page.request.delete(`/api/v1/proxy-groups/${group.uuid}`);
+    expect(deleteResponse.ok(), `delete proxy group ${group.name}: ${deleteResponse.status()}`).toBe(true);
+  }
+
+  createdDomains.clear();
+  createdGroupNames.clear();
+}
+
+// Registered at file level so every describe in this file removes what its cases created.
+test.afterEach(async ({ page }) => {
+  await removeCreatedRecords(page);
+});
+
 test.describe('Proxy Groups', () => {
   test.beforeEach(async ({ page }) => {
     await waitForAPIHealth(page.request);
@@ -31,6 +65,7 @@ test.describe('Proxy Groups', () => {
       await page.getByRole('button', { name: /create group/i }).click();
 
       await page.getByRole('dialog').last().waitFor({ state: 'visible' });
+      createdGroupNames.add('Test Group');
       await page.getByLabel(/group name/i).fill('Test Group');
 
       const savePromise = waitForAPIResponse(page, '/api/v1/proxy-groups', { status: 201 });
@@ -144,10 +179,14 @@ async function openAddProxyHostDialog(page: Page) {
  */
 async function openEditProxyHostDialogForDomain(page: Page, domain: string) {
   const row = page.getByRole('row', { name: new RegExp(escapeRegExp(domain)) });
-  await row.getByRole('button', { name: /^edit proxy host/i }).click();
+  // The row only appears once the proxy host list has refetched after the save, so wait for it explicitly.
+  await expect(row).toBeVisible();
   const dialog = page.getByRole('dialog', { name: /edit proxy host/i });
+  await expect(async () => {
+    await row.getByRole('button', { name: /^edit proxy host/i }).click();
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15000 });
   await waitForDialog(page);
-  await expect(dialog).toBeVisible();
   return dialog;
 }
 
@@ -157,6 +196,7 @@ async function openEditProxyHostDialogForDomain(page: Page, domain: string) {
  * tests/proxy-host-drag-drop.spec.ts.
  */
 async function createProxyGroupViaUI(page: Page, name: string): Promise<void> {
+  createdGroupNames.add(name);
   await page.getByRole('button', { name: /manage groups/i }).click();
   await waitForDialog(page);
   await page.getByRole('button', { name: /create group/i }).click();
@@ -187,6 +227,7 @@ async function createProxyHostViaUI(
   host: ProxyHostConfig,
   groupName?: string,
 ): Promise<void> {
+  createdDomains.add(host.domain);
   const dialog = await openAddProxyHostDialog(page);
   // Name is a required field (ProxyHostForm.tsx) — omitting it leaves the
   // native HTML5 "required" validation blocking submission with no visible
@@ -212,6 +253,8 @@ async function createProxyHostViaUI(
   const createPromise = waitForAPIResponse(page, '/api/v1/proxy-hosts', { status: 201 });
   await dialog.getByRole('button', { name: /^save$/i }).click();
   await createPromise;
+  // The Add dialog closes after the save; wait for that so the next step does not act on a dialog that is leaving.
+  await expect(dialog).toBeHidden();
 }
 
 /**

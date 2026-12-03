@@ -25,6 +25,7 @@ test.describe('ACL Creation Baseline', () => {
     const aclName = `ACL Baseline ${unique}`;
     const profileName = `Headers Baseline ${unique}`;
     let aclUuid: string | undefined;
+    let profileUuid: string | undefined;
 
     try {
       await test.step('Create ACL baseline entry', async () => {
@@ -60,6 +61,8 @@ test.describe('ACL Creation Baseline', () => {
         });
 
         expect(profileResponse.status()).toBe(201);
+        // The profile is addressed by uuid only; keep it so teardown can delete it.
+        profileUuid = (await profileResponse.json()).profile.uuid;
       });
 
       await test.step('Verify baseline entries are queryable', async () => {
@@ -86,6 +89,14 @@ test.describe('ACL Creation Baseline', () => {
     } finally {
       if (aclUuid) {
         await deleteAccessListViaAPI(request, aclUuid, token);
+      }
+      if (profileUuid) {
+        const deleteResponse = await request.delete(`/api/v1/security/headers/profiles/${profileUuid}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        expect([200, 404], `delete header profile ${profileUuid}: ${deleteResponse.status()}`).toContain(
+          deleteResponse.status()
+        );
       }
     }
   });
