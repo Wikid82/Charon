@@ -292,7 +292,8 @@
         "/^\\.claude/skills/security-sign-cosign-scripts/run\\.sh$/",
         "/^\\.claude/skills/security-sign-cosign\\.SKILL\\.md$/",
         "/^\\.github/workflows/(?:docker-build|nightly-build|supply-chain-verify)\\.yml$/",
-        "/^docs/guides/local-key-management\\.md$/"
+        "/^docs/guides/local-key-management\\.md$/",
+        "/^\\.github/workflows/release-assets\\.yml$/"
       ],
       "matchStrings": [
         "set_default_env \\\"COSIGN_VERSION\\\" \\\"v(?<currentValue>[^\\\"]+)\\\"",

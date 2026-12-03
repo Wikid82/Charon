@@ -239,10 +239,10 @@ jobs:
           sudo apt-get install -y bats shellcheck jq
 
       - name: shellcheck (shell severity=error)
-        run: shellcheck --severity=error scripts/ci/cosign-ci.sh
+        run: shellcheck --severity=error scripts/ci/cosign-ci.sh scripts/ci/release-assets.sh
 
       - name: bats
-        run: bats scripts/tests/cosign-ci.bats
+        run: bats scripts/tests/cosign-ci.bats scripts/tests/release-assets.bats
 
   cscli-hub-mirror-tests:
     name: CrowdSec hub mirror helper (shell)
