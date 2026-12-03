@@ -496,7 +496,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Notification Service (needed for multiple handlers)
 	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets), services.WithLifetime(ctx))
 	// Security event notices for refused requests go through the same delivery path as other notifications.
-	cerb.SetSecurityEventNotifier(services.NewSecurityEventNotifier(notificationService, notificationService.SecurityEventSubscriptions))
+	securityEventNotifier := services.NewSecurityEventNotifier(notificationService, notificationService.SecurityEventSubscriptions)
+	cerb.SetSecurityEventNotifier(securityEventNotifier)
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
@@ -1207,6 +1208,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Stats pipeline: ingester fan-out from LogWatcher, hub for WebSocket push.
 		statsIngester := services.NewStatsIngester(db)
 		logWatcher.RegisterIngester(statsIngester)
+		// Blocked proxied-host requests reach the same notifier as management refusals.
+		logWatcher.RegisterSecurityNotifier(securityEventNotifier)
 		statsWSHub := handlers.NewStatsWSHub()
 		statsIngester.RegisterHub(statsWSHub)
 

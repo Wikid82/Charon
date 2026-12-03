@@ -28,6 +28,12 @@ type LogWatcher struct {
 	cancel      context.CancelFunc
 	started     bool
 	ingester    *StatsIngester // optional fan-out to StatsIngester; nil when not registered
+	notifier    securityLogNotifier
+}
+
+// securityLogNotifier is told about each blocked proxied-host entry. *SecurityEventNotifier satisfies it.
+type securityLogNotifier interface {
+	NotifyLogEntry(entry models.SecurityLogEntry)
 }
 
 // NewLogWatcher creates a new LogWatcher instance for the given log file path.
@@ -80,6 +86,14 @@ func (w *LogWatcher) RegisterIngester(ing *StatsIngester) {
 	logger.Log().Debug("StatsIngester registered with LogWatcher")
 }
 
+// RegisterSecurityNotifier wires a notifier for blocked proxied-host entries.
+// This must be called before Start for the notifier to receive all entries.
+func (w *LogWatcher) RegisterSecurityNotifier(n securityLogNotifier) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.notifier = n
+}
+
 // Subscribe adds a new subscriber and returns a channel for receiving log entries.
 // The caller is responsible for calling Unsubscribe when done.
 func (w *LogWatcher) Subscribe() <-chan models.SecurityLogEntry {
@@ -111,12 +125,22 @@ func (w *LogWatcher) Unsubscribe(ch <-chan models.SecurityLogEntry) {
 	}
 }
 
-// broadcast counts a blocked entry, then sends the entry to all subscribers and, if registered, to the StatsIngester.
+// broadcast counts a blocked entry, notifies the security notifier about a blocked proxied-host entry, then sends
+// the entry to all subscribers and, if registered, to the StatsIngester.
 // Non-blocking: if a subscriber's channel is full, the entry is dropped for that subscriber.
 func (w *LogWatcher) broadcast(entry models.SecurityLogEntry) {
 	// Counted once per entry, before the fan-out, so a full subscriber channel does not drop the count.
 	if entry.Blocked {
 		metrics.RecordBlockedEntry(entry.Source)
+	}
+
+	w.mu.RLock()
+	notifier := w.notifier
+	w.mu.RUnlock()
+
+	// Called outside the lock: a notification may read the database.
+	if notifier != nil && entry.Blocked && entry.Stage != "" {
+		notifier.NotifyLogEntry(entry)
 	}
 
 	w.mu.RLock()

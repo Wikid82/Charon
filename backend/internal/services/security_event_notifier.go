@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/util"
 )
@@ -165,6 +166,45 @@ func (n *SecurityEventNotifier) Notify(ctx context.Context, notice SecurityNotic
 		message += fmt.Sprintf(" %d more of this kind since the last notification.", suppressed)
 	}
 	n.sender.SendExternal(ctx, notice.Kind, title, message, nil)
+}
+
+// NotifyLogEntry sends the notice for a request that a blocking stage of a proxy host route refused. Entries that
+// were not blocked, and stages other than the blocking ones, send nothing. The notice carries only the client
+// address and the host; the path, query and other free-text fields of the entry are not used.
+func (n *SecurityEventNotifier) NotifyLogEntry(entry models.SecurityLogEntry) {
+	notice, ok := securityNoticeForLogEntry(entry)
+	if !ok {
+		return
+	}
+	n.Notify(context.Background(), notice)
+}
+
+// securityNoticeForLogEntry maps a blocked entry's stage to a proxied-host notice.
+func securityNoticeForLogEntry(entry models.SecurityLogEntry) (SecurityNotice, bool) {
+	if !entry.Blocked {
+		return SecurityNotice{}, false
+	}
+	notice := SecurityNotice{
+		Origin:   SecurityNoticeProxiedHost,
+		ClientIP: entry.ClientIP,
+		Host:     entry.Host,
+	}
+	switch entry.Stage {
+	case "waf":
+		notice.Kind = NotificationEventSecurityWAF
+	case "crowdsec":
+		notice.Kind = NotificationEventSecurityCrowdSec
+	case "rate_limit":
+		notice.Kind = NotificationEventSecurityRateLimit
+	case "access_list":
+		notice.Kind = NotificationEventSecurityACL
+	case "address_block":
+		notice.Kind = NotificationEventSecurityACL
+		notice.Address = true
+	default:
+		return SecurityNotice{}, false
+	}
+	return notice, true
 }
 
 func (n *SecurityEventNotifier) intervalFor(origin SecurityNoticeOrigin) (time.Duration, bool) {
