@@ -158,12 +158,13 @@ export async function deleteProxyHost(request: APIRequestContext, uuid: string):
   await withRateLimitRetry(() => request.delete(`${PROXY_HOSTS_PATH}/${uuid}`));
 }
 
-/** Deletes the proxy host whose `domain_names` equals the given domain. A no-op when none matches. */
+/**
+ * Deletes the proxy host whose `domain_names` equals the given domain. A no-op when none matches.
+ * A failed list request throws: cleanup must not report success when it could not look the host up.
+ */
 export async function deleteProxyHostByDomain(request: APIRequestContext, domain: string): Promise<void> {
   const listResponse = await withRateLimitRetry(() => request.get(PROXY_HOSTS_PATH));
-  if (!listResponse.ok()) {
-    return;
-  }
+  expect(listResponse.ok(), `list proxy hosts for cleanup: ${listResponse.status()}`).toBe(true);
   const hosts = (await listResponse.json()) as Array<{ uuid: string; domain_names: string }>;
   const match = hosts.find((host) => host.domain_names === domain);
   if (match) {

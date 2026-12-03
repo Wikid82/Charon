@@ -1291,6 +1291,7 @@ test.describe('Notification Providers', () => {
       let capturedPreviewPayload: Record<string, unknown> | null = null;
       let capturedTestPayload: Record<string, unknown> | null = null;
       const providers: Array<Record<string, unknown>> = [];
+      // Payloads are read from requests awaited after each click, not from route handlers that may still be running.
 
       await test.step('Mock provider list/create and preview/test endpoints', async () => {
         await page.route('**/api/v1/notifications/providers', async (route, request) => {
@@ -1304,10 +1305,9 @@ test.describe('Notification Providers', () => {
           }
 
           if (request.method() === 'POST') {
-            capturedCreatePayload = (await request.postDataJSON()) as Record<string, unknown>;
             const created = {
               id: 'discord-regression-id',
-              ...capturedCreatePayload,
+              ...((await request.postDataJSON()) as Record<string, unknown>),
             };
             providers.splice(0, providers.length, created);
             await route.fulfill({
@@ -1321,8 +1321,7 @@ test.describe('Notification Providers', () => {
           await route.continue();
         });
 
-        await page.route('**/api/v1/notifications/providers/preview', async (route, request) => {
-          capturedPreviewPayload = (await request.postDataJSON()) as Record<string, unknown>;
+        await page.route('**/api/v1/notifications/providers/preview', async (route) => {
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -1330,8 +1329,7 @@ test.describe('Notification Providers', () => {
           });
         });
 
-        await page.route('**/api/v1/notifications/providers/test', async (route, request) => {
-          capturedTestPayload = (await request.postDataJSON()) as Record<string, unknown>;
+        await page.route('**/api/v1/notifications/providers/test', async (route) => {
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -1360,11 +1358,19 @@ test.describe('Notification Providers', () => {
         await page.getByTestId('provider-name').fill(providerName);
         await expect(page.getByTestId('provider-type')).toHaveValue('discord');
         await page.getByTestId('provider-url').fill(discordURL);
+        const previewRequestPromise = page.waitForRequest(
+          (request) => request.method() === 'POST' && /\/api\/v1\/notifications\/providers\/preview$/.test(request.url())
+        );
         await page.getByTestId('provider-preview-btn').click();
+        capturedPreviewPayload = (await (await previewRequestPromise).postDataJSON()) as Record<string, unknown>;
       });
 
       await test.step('Save Discord provider', async () => {
+        const createRequestPromise = page.waitForRequest(
+          (request) => request.method() === 'POST' && /\/api\/v1\/notifications\/providers$/.test(request.url())
+        );
         await page.getByTestId('provider-save-btn').click();
+        capturedCreatePayload = (await (await createRequestPromise).postDataJSON()) as Record<string, unknown>;
       });
 
       await test.step('Send test from saved provider row', async () => {

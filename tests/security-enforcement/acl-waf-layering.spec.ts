@@ -1,4 +1,4 @@
-import { test, expect, loginUser, logoutUser, TEST_PASSWORD } from '../fixtures/auth-fixtures';
+import { test, expect, createUserApiContext, loginUser, logoutUser, TEST_PASSWORD } from '../fixtures/auth-fixtures';
 
 import { dismissNewDomainPromptIfPresent, retryAction, waitForLoadingComplete } from '../utils/wait-helpers';
 import { caddyProxyOrigin, createUserViaApi, getAuthTokenFromPage } from '../utils/api-helpers';
@@ -130,9 +130,11 @@ test.describe('ACL & WAF Layering', () => {
   //    with the orphaned one. Plain API calls never navigate the page at
   //    all, so they can't race a pending navigation, and they're
   //    substantially faster than a full SPA page load + `networkidle` wait.
-  test.afterEach(async ({ request }) => {
-    // Runs on the fixture's request context (admin storage state), not on `page`: a test may have logged `page` in as
-    // the restricted user, and that session cannot delete proxy hosts, access lists or users.
+  test.afterEach(async ({ adminUser, baseURL }) => {
+    // Cleanup runs as a freshly logged-in admin rather than `page`'s session: a test may have logged `page` in as
+    // the restricted user, and logging out the admin revokes the token captured on `adminUser`.
+    // Failures throw so a leaked access list or host fails the test instead of silently affecting later specs.
+    const request = await createUserApiContext(baseURL, adminUser);
     try {
       // Proxy host first: it references the access list removed below
       await deleteProxyHostByDomain(request, testProxy.domain);
@@ -143,18 +145,15 @@ test.describe('ACL & WAF Layering', () => {
       }
 
       const usersResponse = await request.get('/api/v1/users');
-      if (usersResponse.ok()) {
-        const users = await usersResponse.json();
-        const matchingUser = Array.isArray(users)
-          ? users.find((user: { email?: string }) => user.email === testUser.email)
-          : undefined;
-        if (matchingUser?.id) {
-          await request.delete(`/api/v1/users/${matchingUser.id}`);
-        }
+      expect(usersResponse.ok(), `list users for cleanup: ${usersResponse.status()}`).toBe(true);
+      const users = (await usersResponse.json()) as Array<{ id?: number; email?: string }>;
+      const matchingUser = users.find((user) => user.email === testUser.email);
+      if (matchingUser?.id) {
+        const deleteResponse = await request.delete(`/api/v1/users/${matchingUser.id}`);
+        expect(deleteResponse.ok(), `delete test user for cleanup: ${deleteResponse.status()}`).toBe(true);
       }
-    } catch (error) {
-      // Surface cleanup failures: a silent failure here leaves enabled lists behind for later specs
-      console.warn('ACL & WAF Layering cleanup failed:', error);
+    } finally {
+      await request.dispose();
     }
   });
 
