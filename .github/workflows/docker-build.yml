@@ -876,8 +876,11 @@ jobs:
     if: needs.setup.result == 'success' && needs.build-amd64.result == 'success' && needs.build-arm64.result == 'success' && (needs.smoke-whats-new.result == 'success' || (needs.smoke-whats-new.result == 'skipped' && github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name != github.repository)) && needs.setup.outputs.skip_build != 'true'
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
+      SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Raised from 10 for the extra SBOM attestation and verification steps (#2148).
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -1397,13 +1400,37 @@ jobs:
           scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
           echo "✅ Docker Hub image signed successfully"
 
-      # Attach SBOM to Docker Hub image
-      - name: Attach SBOM to Docker Hub
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          echo "Attaching SBOM to Docker Hub image..."
-          cosign attach sbom --sbom sbom.cyclonedx.json ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
-          echo "✅ SBOM attached to Docker Hub image"
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom.cyclonedx.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub image"
+
+      # Verify what was attested, in this job, against this workflow's identity.
+      - name: Verify SBOM attestations (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ GHCR SBOM attestation verified"
+
+      - name: Verify SBOM attestations (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ Docker Hub SBOM attestation verified"
 
       - name: Create summary
         run: |

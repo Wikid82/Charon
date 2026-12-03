@@ -175,12 +175,17 @@ jobs:
   build-and-push-nightly:
     needs: sync-development-to-nightly
     runs-on: ubuntu-latest
+    # Raised for the SBOM attestation and verification steps (#2148).
+    timeout-minutes: 30
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
+      SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     permissions:
       contents: read
       packages: write
       id-token: write
+      attestations: write
     outputs:
       version: ${{ steps.build_version.outputs.version }}
       digest: ${{ steps.resolve_digest.outputs.digest }}
@@ -340,7 +345,7 @@ jobs:
         uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
         with:
           image: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
-          format: spdx-json
+          format: cyclonedx-json
           output-file: sbom-nightly.json
           syft-version: ${{ env.SYFT_VERSION }}
 
@@ -381,7 +386,7 @@ jobs:
             echo "::error::Digest from resolve_digest step is empty; the digest-resolution step did not complete successfully"
             exit 1
           fi
-          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o spdx-json=sbom-nightly.json
+          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o cyclonedx-json=sbom-nightly.json
 
       - name: Verify SBOM artifact
         if: always()
@@ -390,9 +395,7 @@ jobs:
           test -s sbom-nightly.json
           jq -e . sbom-nightly.json >/dev/null
           jq -e '
-            (.spdxVersion | type == "string" and length > 0)
-            and has("SPDXID")
-            and (.packages | type == "array")
+            .bomFormat == "CycloneDX" and (.components | type == "array")
           ' sbom-nightly.json >/dev/null
 
       - name: Upload SBOM artifact
@@ -401,6 +404,26 @@ jobs:
           name: sbom-nightly
           path: sbom-nightly.json
           retention-days: 30
+
+      # Attest the SBOM on GHCR. Same action pin and one retry as docker-build.yml (#2148).
+      - name: Attest SBOM
+        id: attest-sbom
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      - name: Attest SBOM (retry)
+        if: steps.attest-sbom.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
 
       # Install Cosign for keyless signing
       - name: Install Cosign
@@ -430,13 +453,36 @@ jobs:
           scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
           echo "✅ Docker Hub nightly image signed successfully"
 
-      # Attach SBOM to Docker Hub image
-      - name: Attach SBOM to Docker Hub
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
-          echo "Attaching SBOM to Docker Hub nightly image..."
-          cosign attach sbom --sbom sbom-nightly.json "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"
-          echo "✅ SBOM attached to Docker Hub nightly image"
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub nightly image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub nightly image"
+
+      # Verify what was attested, in this job, against this workflow's identity.
+      - name: Verify SBOM attestations (GHCR)
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ GHCR nightly SBOM attestation verified"
+
+      - name: Verify SBOM attestations (Docker Hub)
+        if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ Docker Hub nightly SBOM attestation verified"
 
   build-and-push-nightly-orthrus:
     needs: sync-development-to-nightly
