@@ -145,6 +145,7 @@ export interface SecurityLogEntry {
   source: 'waf' | 'crowdsec' | 'ratelimit' | 'acl' | 'normal';
   blocked: boolean;
   block_reason?: string;
+  stage?: string;
   details?: Record<string, unknown>;
 }
 

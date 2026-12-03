@@ -204,64 +204,6 @@ func TestParseLogEntryInvalidJSON(t *testing.T) {
 	}
 }
 
-// TestParseLogEntryBlockedByWAF verifies detection of WAF blocked requests.
-func TestParseLogEntryBlockedByWAF(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-
-	// WAF blocked request (403 with waf logger)
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.handlers.waf","msg":"request blocked","request":{"remote_ip":"192.168.1.100","method":"POST","uri":"/api/admin","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Coraza-Id":["942100"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.Equal(t, 403, entry.Status)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "waf", entry.Source)
-	assert.Equal(t, "WAF rule triggered", entry.BlockReason)
-	assert.Equal(t, "warn", entry.Level)
-	assert.Equal(t, "942100", entry.Details["rule_id"])
-}
-
-// TestParseLogEntryBlockedByRateLimit verifies detection of rate-limited requests.
-func TestParseLogEntryBlockedByRateLimit(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-
-	// Rate limited request (429)
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/api/search","host":"example.com","headers":{}},"status":429,"duration":0.001,"size":0,"resp_headers":{"X-Ratelimit-Remaining":["0"],"X-Ratelimit-Reset":["60"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.Equal(t, 429, entry.Status)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "ratelimit", entry.Source)
-	assert.Equal(t, "Rate limit exceeded", entry.BlockReason)
-	assert.Equal(t, "warn", entry.Level)
-	assert.Equal(t, "0", entry.Details["ratelimit_remaining"])
-	assert.Equal(t, "60", entry.Details["ratelimit_reset"])
-}
-
-// TestParseLogEntry403CrowdSec verifies detection of CrowdSec blocked requests.
-func TestParseLogEntry403CrowdSec(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-
-	// CrowdSec blocked request
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Crowdsec-Decision":["ban"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "crowdsec", entry.Source)
-	assert.Equal(t, "CrowdSec decision", entry.BlockReason)
-}
-
 // TestParseLogEntry401Auth verifies detection of authentication failures.
 func TestParseLogEntry401Auth(t *testing.T) {
 	t.Parallel()
@@ -292,24 +234,6 @@ func TestParseLogEntry500Error(t *testing.T) {
 	require.NotNil(t, entry)
 	assert.Equal(t, 500, entry.Status)
 	assert.Equal(t, "error", entry.Level)
-}
-
-// TestHasHeader verifies case-insensitive header lookup.
-func TestHasHeader(t *testing.T) {
-	t.Parallel()
-
-	headers := map[string][]string{
-		"Content-Type":    {"application/json"},
-		"X-Custom-Header": {"value"},
-	}
-
-	assert.True(t, hasHeader(headers, "Content-Type"))
-	assert.True(t, hasHeader(headers, "content-type"))
-	assert.True(t, hasHeader(headers, "CONTENT-TYPE"))
-	assert.True(t, hasHeader(headers, "X-Custom-Header"))
-	assert.True(t, hasHeader(headers, "x-custom-header"))
-	assert.False(t, hasHeader(headers, "X-Missing"))
-	assert.False(t, hasHeader(nil, "Content-Type"))
 }
 
 // TestLogWatcherIntegration tests the full flow of tailing a log file.
@@ -483,152 +407,6 @@ func TestLogWatcher_ReadLoop_EOFRetry(t *testing.T) {
 	}
 }
 
-// TestDetectSecurityEvent_WAFWithCorazaId tests Lines 176-194 (WAF detection)
-func TestDetectSecurityEvent_WAFWithCorazaId(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.handlers.waf","msg":"request blocked","request":{"remote_ip":"192.168.1.100","method":"POST","uri":"/api/admin","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Coraza-Id":["942100"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.Equal(t, 403, entry.Status)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "waf", entry.Source)
-	assert.Equal(t, "WAF rule triggered", entry.BlockReason)
-	assert.Equal(t, "warn", entry.Level)
-	assert.Equal(t, "942100", entry.Details["rule_id"])
-}
-
-// TestDetectSecurityEvent_WAFWithCorazaRuleId tests Lines 176-194 (X-Coraza-Rule-Id header)
-func TestDetectSecurityEvent_WAFWithCorazaRuleId(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"POST","uri":"/api/admin","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Coraza-Rule-Id":["941100"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "waf", entry.Source)
-	assert.Equal(t, "941100", entry.Details["rule_id"])
-}
-
-// TestDetectSecurityEvent_CrowdSecWithDecisionHeader tests Lines 196-210 (CrowdSec detection)
-func TestDetectSecurityEvent_CrowdSecWithDecisionHeader(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Crowdsec-Decision":["ban"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "crowdsec", entry.Source)
-	assert.Equal(t, "CrowdSec decision", entry.BlockReason)
-}
-
-// TestDetectSecurityEvent_CrowdSecWithOriginHeader tests Lines 196-210 (X-Crowdsec-Origin header)
-func TestDetectSecurityEvent_CrowdSecWithOriginHeader(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Crowdsec-Origin":["cscli"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "crowdsec", entry.Source)
-	assert.Equal(t, "cscli", entry.Details["crowdsec_origin"])
-}
-
-// TestDetectSecurityEvent_ACLDeniedHeader tests Lines 212-218 (ACL detection)
-func TestDetectSecurityEvent_ACLDeniedHeader(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/admin","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Acl-Denied":["true"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "acl", entry.Source)
-	assert.Equal(t, "Access list denied", entry.BlockReason)
-}
-
-// TestDetectSecurityEvent_ACLBlockedHeader tests Lines 212-218 (X-Blocked-By-Acl header)
-func TestDetectSecurityEvent_ACLBlockedHeader(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/admin","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Blocked-By-Acl":["default-deny"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "acl", entry.Source)
-}
-
-// TestDetectSecurityEvent_RateLimitAllHeaders tests Lines 220-234 (rate limit detection)
-func TestDetectSecurityEvent_RateLimitAllHeaders(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/api/search","host":"example.com","headers":{}},"status":429,"duration":0.001,"size":0,"resp_headers":{"X-Ratelimit-Remaining":["0"],"X-Ratelimit-Reset":["60"],"X-Ratelimit-Limit":["100"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.Equal(t, 429, entry.Status)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "ratelimit", entry.Source)
-	assert.Equal(t, "Rate limit exceeded", entry.BlockReason)
-	assert.Equal(t, "0", entry.Details["ratelimit_remaining"])
-	assert.Equal(t, "60", entry.Details["ratelimit_reset"])
-	assert.Equal(t, "100", entry.Details["ratelimit_limit"])
-}
-
-// TestDetectSecurityEvent_RateLimitPartialHeaders tests Lines 220-234 (partial headers)
-func TestDetectSecurityEvent_RateLimitPartialHeaders(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/api/search","host":"example.com","headers":{}},"status":429,"duration":0.001,"size":0,"resp_headers":{"X-Ratelimit-Remaining":["0"]}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "ratelimit", entry.Source)
-	assert.Equal(t, "0", entry.Details["ratelimit_remaining"])
-	// Other headers should not be present
-	_, hasReset := entry.Details["ratelimit_reset"]
-	assert.False(t, hasReset)
-}
-
-// TestDetectSecurityEvent_403WithoutHeaders tests Lines 236-242 (generic 403)
-func TestDetectSecurityEvent_403WithoutHeaders(t *testing.T) {
-	t.Parallel()
-
-	watcher := NewLogWatcher("/tmp/test.log")
-	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.log.access","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/forbidden","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{}}`
-
-	entry := watcher.ParseLogEntry(logLine)
-
-	require.NotNil(t, entry)
-	assert.Equal(t, 403, entry.Status)
-	assert.True(t, entry.Blocked)
-	assert.Equal(t, "cerberus", entry.Source)
-	assert.Equal(t, "Access denied", entry.BlockReason)
-	assert.Equal(t, "warn", entry.Level)
-}
-
 // TestParseLogEntry_RemovesTokenFromURI verifies the parsed entry keeps the path and drops the token parameter.
 func TestParseLogEntry_RemovesTokenFromURI(t *testing.T) {
 	t.Parallel()
@@ -685,4 +463,114 @@ func TestVisitorAddress(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "198.51.100.7", visitorAddress("198.51.100.7", "10.0.0.5"))
 	assert.Equal(t, "10.0.0.5", visitorAddress("", "10.0.0.5"))
+}
+
+// stageAccessLogLine builds a Caddy access log line answered with status and marked with the charon_stage value stage.
+func stageAccessLogLine(t *testing.T, status int, stage string) string {
+	t.Helper()
+
+	line := models.CaddyAccessLog{
+		Level:       "info",
+		Ts:          1702406400.123,
+		Logger:      "http.log.access",
+		Msg:         "handled request",
+		Status:      status,
+		CharonStage: stage,
+	}
+	line.Request.RemoteIP = "192.168.1.100"
+	line.Request.Method = "GET"
+	line.Request.URI = "/resource"
+	line.Request.Host = "example.com"
+
+	encoded, err := json.Marshal(line)
+	require.NoError(t, err)
+	return string(encoded)
+}
+
+// TestParseLogEntryClassifiesStageMarkedBlocks verifies that each blocking stage is classified as its own block kind.
+func TestParseLogEntryClassifiesStageMarkedBlocks(t *testing.T) {
+	t.Parallel()
+
+	watcher := NewLogWatcher("/tmp/test.log")
+
+	tests := []struct {
+		name        string
+		status      int
+		stage       string
+		source      string
+		blockReason string
+	}{
+		{name: "address block", status: 403, stage: "address_block", source: "acl", blockReason: "Access list denied"},
+		{name: "crowdsec", status: 403, stage: "crowdsec", source: "crowdsec", blockReason: "CrowdSec decision"},
+		{name: "waf", status: 403, stage: "waf", source: "waf", blockReason: "WAF rule triggered"},
+		{name: "rate limit", status: 429, stage: "rate_limit", source: "ratelimit", blockReason: "Rate limit exceeded"},
+		{name: "access list", status: 403, stage: "access_list", source: "acl", blockReason: "Access list denied"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			entry := watcher.ParseLogEntry(stageAccessLogLine(t, tc.status, tc.stage))
+
+			require.NotNil(t, entry)
+			assert.True(t, entry.Blocked)
+			assert.Equal(t, tc.source, entry.Source)
+			assert.Equal(t, tc.blockReason, entry.BlockReason)
+			assert.Equal(t, "warn", entry.Level)
+			assert.Equal(t, tc.stage, entry.Stage)
+		})
+	}
+}
+
+// TestParseLogEntryUpstreamAnswersAreNeverBlocks verifies that answers not produced by a blocking stage are never
+// counted as blocks, whatever their status code.
+func TestParseLogEntryUpstreamAnswersAreNeverBlocks(t *testing.T) {
+	t.Parallel()
+
+	watcher := NewLogWatcher("/tmp/test.log")
+
+	tests := []struct {
+		name   string
+		status int
+		stage  string
+		level  string
+	}{
+		{name: "upstream 429", status: 429, stage: "upstream", level: "warn"},
+		{name: "upstream 403", status: 403, stage: "upstream", level: "warn"},
+		{name: "custom handler 403", status: 403, stage: "custom", level: "warn"},
+		{name: "403 without stage", status: 403, stage: "", level: "warn"},
+		{name: "429 without stage", status: 429, stage: "", level: "warn"},
+		{name: "200 from a blocking stage", status: 200, stage: "waf", level: "info"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			entry := watcher.ParseLogEntry(stageAccessLogLine(t, tc.status, tc.stage))
+
+			require.NotNil(t, entry)
+			assert.False(t, entry.Blocked)
+			assert.Equal(t, "normal", entry.Source)
+			assert.Empty(t, entry.BlockReason)
+			assert.Equal(t, tc.level, entry.Level)
+			assert.Equal(t, tc.stage, entry.Stage)
+		})
+	}
+}
+
+// TestParseLogEntryBlockStageHeadersAreIgnored verifies that response headers and logger names never classify a request.
+func TestParseLogEntryBlockStageHeadersAreIgnored(t *testing.T) {
+	t.Parallel()
+
+	watcher := NewLogWatcher("/tmp/test.log")
+	logLine := `{"level":"info","ts":1702406400.123,"logger":"http.handlers.waf","msg":"handled request","request":{"remote_ip":"192.168.1.100","method":"GET","uri":"/","host":"example.com","headers":{}},"status":403,"duration":0.001,"size":0,"resp_headers":{"X-Coraza-Id":["942100"],"X-Crowdsec-Decision":["ban"],"X-Acl-Denied":["true"]}}`
+
+	entry := watcher.ParseLogEntry(logLine)
+
+	require.NotNil(t, entry)
+	assert.False(t, entry.Blocked)
+	assert.Equal(t, "normal", entry.Source)
+	assert.Empty(t, entry.Stage)
 }

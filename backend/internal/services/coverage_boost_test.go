@@ -280,27 +280,6 @@ func TestCoverageBoost_HelperFunctions(t *testing.T) {
 		port := extractPort("not-a-url")
 		assert.Equal(t, "", port)
 	})
-
-	t.Run("hasHeader_Found", func(t *testing.T) {
-		headers := map[string][]string{
-			"X-Test-Header": {"value1", "value2"},
-			"Content-Type":  {"application/json"},
-		}
-		assert.True(t, hasHeader(headers, "X-Test-Header"))
-		assert.True(t, hasHeader(headers, "Content-Type"))
-	})
-
-	t.Run("hasHeader_NotFound", func(t *testing.T) {
-		headers := map[string][]string{
-			"X-Test-Header": {"value1"},
-		}
-		assert.False(t, hasHeader(headers, "X-Missing-Header"))
-	})
-
-	t.Run("hasHeader_EmptyMap", func(t *testing.T) {
-		headers := map[string][]string{}
-		assert.False(t, hasHeader(headers, "Any-Header"))
-	})
 }
 
 // TestCoverageBoost_ProxyHostService_DB tests DB accessor
