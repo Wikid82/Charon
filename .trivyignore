@@ -19,16 +19,6 @@ backend/internal/api/routes/keys/hecate-ca.key
 # exp: 2027-01-01
 GHSA-jqcq-xjh3-6g23
 
-# GHSA-x6gf-mpr2-68h6 / CVE-2026-4427: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# NVD/Red Hat alias (CVE-2026-4427) for the same underlying bug as GHSA-jqcq-xjh3-6g23.
-# pgproto3/v2 is archived/EOL — no fix will be released. Fix path requires CrowdSec to migrate to pgx/v5.
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# See also: .grype.yaml for full justification
-# exp: 2027-01-01
-GHSA-x6gf-mpr2-68h6
-
 # CVE-2026-32286: pgproto3/v2 buffer overflow in DataRow handling (DoS)
 # Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
 # pgproto3/v2 v2.3.3 is the final release — repository archived Jul 12, 2025. No fix will be released.
@@ -40,8 +30,7 @@ GHSA-x6gf-mpr2-68h6
 # Review by: 2027-01-01 (re-verified still present 2026-12-02)
 # See also: .grype.yaml for full justification
 # crowdsecurity/crowdsec go.mod directly). Next review: 2026-09-01. Aligned with the identical
-# root-cause entries GHSA-jqcq-xjh3-6g23 and GHSA-x6gf-mpr2-68h6 above so all three duplicate
-# pgproto3/v2 findings review together.
+# root-cause entry GHSA-jqcq-xjh3-6g23 above so the pgproto3/v2 findings review together.
 # exp: 2027-01-01
 CVE-2026-32286
 

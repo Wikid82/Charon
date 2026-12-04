@@ -198,8 +198,8 @@ archived at v2.3.3 (no new tags) and that CrowdSec v1.7.8 — the current pin an
 release — as well as v1.8.0-rc1 (latest including pre-releases) both still resolve
 `github.com/jackc/pgx/v4 v4.18.3` → `github.com/jackc/pgproto3/v2 v2.3.3`. No migration to
 pgx/v5 has landed upstream. Risk assessment unchanged. Suppression renewed in `.trivyignore` and
-`.grype.yaml`; next review 2027-01-01, aligned with the two duplicate-root-cause advisories
-(GHSA-jqcq-xjh3-6g23, GHSA-x6gf-mpr2-68h6) covering the same underlying bug.
+`.grype.yaml`; next review 2027-01-01, aligned with the duplicate-root-cause advisory
+GHSA-jqcq-xjh3-6g23 covering the same underlying bug.
 
 ---
 
