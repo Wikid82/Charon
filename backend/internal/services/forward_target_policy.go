@@ -16,7 +16,6 @@ import (
 	"github.com/Wikid82/charon/backend/internal/caddy"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/orthrus"
 )
 
 // ErrOrthrusListenerTarget is returned when a forward target names this machine
@@ -56,9 +55,6 @@ var gatewayNames = []string{
 	"gateway.docker.internal",
 	"host.orb.internal",
 }
-
-// hostSideAddrs lists the host-side addresses of this container's networks. Tests replace it.
-var hostSideAddrs = orthrus.HostSideAddrs
 
 // OrthrusListenerSource reports the live loopback and external proxy ports of
 // connected agents. *orthrus.OrthrusServer satisfies it.
