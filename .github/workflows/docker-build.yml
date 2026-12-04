@@ -880,7 +880,7 @@ jobs:
       SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     runs-on: ubuntu-latest
     # Raised from 10 for the extra SBOM attestation and verification steps (#2148).
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -1400,10 +1400,18 @@ jobs:
           scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
           echo "✅ Docker Hub image signed successfully"
 
+      # Starts the single propagation window shared by this job's post-push verify steps, so
+      # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
+      - name: Start the verification propagation window
+        id: propagation
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        run: echo "deadline=$(( $(date +%s) + 600 ))" >> "$GITHUB_OUTPUT"
+
       # Check that the signatures just written verify against this workflow's identity.
       - name: Verify image signatures (GHCR)
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
         env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
           IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
@@ -1413,6 +1421,7 @@ jobs:
       - name: Verify image signatures (Docker Hub)
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
         env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
           IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
@@ -1434,6 +1443,7 @@ jobs:
       - name: Verify SBOM attestations (GHCR)
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
         env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
           IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
@@ -1444,6 +1454,7 @@ jobs:
       - name: Verify SBOM attestations (Docker Hub)
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
         env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
           IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail

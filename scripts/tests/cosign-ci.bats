@@ -282,3 +282,124 @@ run_ci() {
   run_ci identity-for-tag --tag "" --repo Wikid82/Charon
   [ "$status" -eq 2 ]
 }
+
+# Propagation budget: verify and verify-attestation keep retrying "not visible yet"
+# errors until a deadline, so a Docker Hub referrer listed late does not fail the build.
+NOT_VISIBLE="Error: no signatures found"
+PREDICATE_MISS="Error: none of the attestations matched the predicate type: https://cyclonedx.org/bom, found: https://spdx.dev/Document"
+IDENTITY_MISS="Error: no matching signatures: none of the expected identities matched what was in the certificate"
+
+@test "a not-visible error keeps retrying past the bounded attempts within the budget" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60 COSIGN_CI_ATTEMPTS=2
+  cs_codes 1 1 1 1 0
+  cs_stderr "$NOT_VISIBLE"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 0 ]
+  [ "$(cs_call_count)" -eq 5 ]
+  [[ "$output" == *"$NOT_VISIBLE"* ]]
+}
+
+@test "the budget hard-fails at its deadline and never reports success" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=2 COSIGN_CI_RETRY_DELAY=1
+  cs_codes 1
+  cs_stderr "$NOT_VISIBLE"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"still not visible after the propagation budget"* ]]
+  [ "$(cs_call_count)" -ge 2 ]
+  [ "$(cs_call_count)" -lt 10 ]
+}
+
+@test "a shared deadline bounds the whole verify phase" {
+  export COSIGN_CI_PROPAGATION_DEADLINE=$(( $(date +%s) + 2 )) COSIGN_CI_RETRY_DELAY=1
+  cs_codes 1
+  cs_stderr "$NOT_VISIBLE"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"still not visible after the propagation budget"* ]]
+}
+
+@test "an already expired shared deadline makes one attempt and then fails, never skips" {
+  export COSIGN_CI_PROPAGATION_DEADLINE=$(( $(date +%s) - 5 ))
+  cs_codes 1
+  cs_stderr "$NOT_VISIBLE"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 1 ]
+}
+
+@test "an identity mismatch is not treated as a propagation delay" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60
+  cs_codes 1
+  cs_stderr "$IDENTITY_MISS"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 3 ]
+}
+
+@test "unrelated errors use the bounded attempts even when a budget is set" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60 COSIGN_CI_ATTEMPTS=2
+  cs_codes 1
+  cs_stderr "Error: unauthorized: authentication required"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 2 ]
+}
+
+@test "a hung call is bounded by COSIGN_CI_CALL_TIMEOUT and counts as pending" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60 COSIGN_CI_CALL_TIMEOUT=1
+  cs_codes 1 0
+  cs_call_sleep 1 5
+  local start=$SECONDS
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 0 ]
+  [ "$(cs_call_count)" -eq 2 ]
+  # The hung call is killed after about 1s; it must not wait for the full 5s sleep.
+  (( SECONDS - start < 4 ))
+}
+
+@test "verify-attestation retries a predicate-type miss that is not visible yet" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60
+  cs_codes 1 0
+  cs_call_stderr 1 "$PREDICATE_MISS"
+  cs_stdout "$(cs_attestation_line https://cyclonedx.org/bom)"
+  run_ci verify-attestation --image "$IMAGE" --identity "$IDENT" \
+    --type cyclonedx --predicate-type https://cyclonedx.org/bom
+  [ "$status" -eq 0 ]
+  [ "$(cs_call_count)" -eq 2 ]
+}
+
+@test "sign never uses the propagation budget" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60
+  cs_codes 1
+  cs_stderr "$NOT_VISIBLE"
+  run_ci sign --image "$DIGEST_REF"
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 3 ]
+}
+
+@test "without a budget a not-visible error keeps the bounded attempts" {
+  cs_codes 1
+  cs_stderr "$NOT_VISIBLE"
+  run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 3 ]
+}
+
+@test "non-integer budget and call-timeout settings are usage errors" {
+  COSIGN_CI_PROPAGATION_TIMEOUT=ten run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 2 ]
+  COSIGN_CI_CALL_TIMEOUT=0 run_ci verify --image "$IMAGE" --identity "$IDENT"
+  [ "$status" -eq 2 ]
+  [ "$(cs_call_count)" -eq 0 ]
+}
+
+@test "a real v3.1.6 identity mismatch is not retried as a propagation delay" {
+  export COSIGN_CI_PROPAGATION_TIMEOUT=60
+  cs_codes 1
+  cs_stderr "Error: no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected SAN value \"https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main\", got \"https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main\""
+  run_ci verify-attestation --image "$IMAGE" --identity "$IDENT" \
+    --type cyclonedx --predicate-type https://cyclonedx.org/bom
+  [ "$status" -eq 1 ]
+  [ "$(cs_call_count)" -eq 3 ]
+}
