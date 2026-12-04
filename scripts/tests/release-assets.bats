@@ -241,3 +241,52 @@ NOW=1800000000
   run_ra asset-names --version 1.2
   [ "$status" -eq 2 ]
 }
+
+# ---- retry -----------------------------------------------------------------
+
+# flaky_cmd <succeed-on-attempt>: a command that fails until its Nth call, counting
+# calls in $BATS_TEST_TMPDIR/flaky.count.
+flaky_cmd() {
+  cat > "$BATS_TEST_TMPDIR/flaky.sh" <<SCRIPT
+#!/usr/bin/env bash
+n=\$(( \$(cat "$BATS_TEST_TMPDIR/flaky.count" 2>/dev/null || echo 0) + 1 ))
+echo "\$n" > "$BATS_TEST_TMPDIR/flaky.count"
+(( n >= $1 ))
+SCRIPT
+  chmod +x "$BATS_TEST_TMPDIR/flaky.sh"
+}
+
+@test "retry returns at once when the command succeeds" {
+  flaky_cmd 1
+  run_ra retry --attempts 5 --delay 0 -- "$BATS_TEST_TMPDIR/flaky.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/flaky.count")" -eq 1 ]
+}
+
+@test "retry succeeds on a later attempt" {
+  flaky_cmd 3
+  run_ra retry --attempts 5 --delay 0 -- "$BATS_TEST_TMPDIR/flaky.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/flaky.count")" -eq 3 ]
+}
+
+@test "retry gives up after the given number of attempts" {
+  flaky_cmd 99
+  run_ra retry --attempts 5 --delay 0 -- "$BATS_TEST_TMPDIR/flaky.sh"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/flaky.count")" -eq 5 ]
+  [[ "$output" == *"failed after 5 attempts"* ]]
+}
+
+@test "retry rejects a missing command, bad counts and unknown flags" {
+  run_ra retry --attempts 5 --delay 0
+  [ "$status" -eq 2 ]
+  run_ra retry --attempts 0 --delay 0 -- true
+  [ "$status" -eq 2 ]
+  run_ra retry --attempts 5 --delay -1 -- true
+  [ "$status" -eq 2 ]
+  run_ra retry --attempts 5 --bogus 1 -- true
+  [ "$status" -eq 2 ]
+  run_ra retry --attempts
+  [ "$status" -eq 2 ]
+}

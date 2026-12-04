@@ -13,6 +13,7 @@
 #   lookup-release --version <X.Y.Z> --out <file>
 #   release-state --version <X.Y.Z> [--file <json>]   (no file, or an empty one, means no release)
 #   stale-drafts [--now <epoch>] [--max-age <seconds>]   (gh release list JSON on stdin)
+#   retry --attempts <N> --delay <seconds> -- <command...>
 #
 # Exit status: 0 success, 1 failure (timeout, missing data, invalid release state),
 # 2 usage or guard error. Seams for tests: RELEASE_ASSETS_INTERVAL (60),
@@ -226,8 +227,41 @@ cmd_stale_drafts() {
   echo "no stale release drafts"
 }
 
+# retry --attempts N --delay S -- <command...>: runs the command until it succeeds, at most N
+# times, waiting S seconds between tries. Used for the release attestation, which can
+# appear shortly after publish.
+cmd_retry() {
+  local attempts="" delay=""
+  while (( $# > 0 )) && [[ "$1" != -- ]]; do
+    (( $# >= 2 )) || die_usage "missing value for $1"
+    case "$1" in
+      --attempts) attempts="$2" ;;
+      --delay) delay="$2" ;;
+      *) die_usage "unknown flag: $1" ;;
+    esac
+    shift 2
+  done
+  (( $# > 0 )) || die_usage "retry needs -- followed by a command"
+  shift
+  [[ "$attempts" =~ ^[1-9][0-9]*$ ]] || die_usage "--attempts must be a positive integer"
+  [[ "$delay" =~ ^[0-9]+$ ]] || die_usage "--delay must be a non-negative integer"
+  (( $# > 0 )) || die_usage "missing command after --"
+
+  local attempt
+  for (( attempt = 1; attempt <= attempts; attempt++ )); do
+    if "$@"; then
+      return 0
+    fi
+    if (( attempt < attempts )); then
+      echo "attempt ${attempt}/${attempts} failed; retrying in ${delay}s" >&2
+      sleep "$delay"
+    fi
+  done
+  fail "command failed after ${attempts} attempts: $*"
+}
+
 main() {
-  (( $# > 0 )) || die_usage "usage: release-assets.sh <check-version|asset-names|expected-identity|wait-for-image|pick-sbom|lookup-release|release-state|stale-drafts> [flags]"
+  (( $# > 0 )) || die_usage "usage: release-assets.sh <check-version|asset-names|expected-identity|wait-for-image|pick-sbom|lookup-release|release-state|stale-drafts|retry> [flags]"
   local subcommand="$1"
   shift
   case "$subcommand" in
@@ -239,6 +273,7 @@ main() {
     lookup-release) cmd_lookup_release "$@" ;;
     release-state) cmd_release_state "$@" ;;
     stale-drafts) cmd_stale_drafts "$@" ;;
+    retry) cmd_retry "$@" ;;
     *) die_usage "unknown subcommand: ${subcommand}" ;;
   esac
 }

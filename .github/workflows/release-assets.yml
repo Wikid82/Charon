@@ -46,7 +46,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 110
     # Serialises the caller and any recovery dispatch for the same version. Never cancel:
-    # a cancelled run can leave a draft behind.
+    # a cancelled run can leave a draft behind. Note: GitHub replaces a queued (pending)
+    # job in this group with a newer one. A replaced caller can leave its draft behind,
+    # and the daily stuck-drafts job flags that draft.
     concurrency:
       group: release-assets-${{ inputs.version }}
       cancel-in-progress: false
@@ -138,11 +140,13 @@ jobs:
     if: github.ref == 'refs/heads/main' && (inputs.publish == true || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Same shared group as sign (see the note there about pending-job replacement).
     concurrency:
       group: release-assets-${{ inputs.version }}
       cancel-in-progress: false
     permissions:
       contents: write
+      attestations: read   # gh release verify / verify-asset read the release attestation
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -231,9 +235,11 @@ jobs:
           rm -rf public && mkdir public
           gh release download "v${VERSION}" -p "${ASSET}*" --dir public
           scripts/ci/cosign-ci.sh verify-blob --file "public/${ASSET}" --bundle "public/${BUNDLE}" --identity "$EXPECTED_IDENTITY"
-          gh release verify "v${VERSION}"
-          gh release verify-asset "v${VERSION}" "public/${ASSET}"
-          gh release verify-asset "v${VERSION}" "public/${BUNDLE}"
+          # The release attestation can appear a little after publish, so each check is retried.
+          RETRY=(scripts/ci/release-assets.sh retry --attempts 5 --delay 15 --)
+          "${RETRY[@]}" gh release verify "v${VERSION}"
+          "${RETRY[@]}" gh release verify-asset "v${VERSION}" "public/${ASSET}"
+          "${RETRY[@]}" gh release verify-asset "v${VERSION}" "public/${BUNDLE}"
 
   stuck-drafts:
     name: Flag release drafts older than 2 h
