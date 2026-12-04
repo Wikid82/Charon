@@ -753,3 +753,166 @@ T
   [[ "$output" == *"is in the versions listing but answers MANIFEST_UNKNOWN"* ]]
   [ "$(pf_deleted)" -eq 0 ]
 }
+
+# pins_route LINE...: PIN_COLLECTOR prints these "digest<TAB>tag<TAB>ref" lines.
+pins_route() {
+  printf '%s\n' "$@" > "$PF_DIR/pins.tsv"
+  printf '#!/usr/bin/env bash\ncat %q\n' "$PF_DIR/pins.tsv" > "$PF_DIR/collector.sh"
+  export PIN_COLLECTOR="$PF_DIR/collector.sh"
+}
+
+# pins_fail: PIN_COLLECTOR fails the way the collector does when history is incomplete.
+pins_fail() {
+  printf '#!/usr/bin/env bash\necho "[collect-toolchain-pins] ERROR: shallow" >&2\nexit 2\n' > "$PF_DIR/collector.sh"
+  export PIN_COLLECTOR="$PF_DIR/collector.sh"
+}
+
+# pin_line DIGEST TAG REF: one collector output line.
+pin_line() { printf 'sha256:%s\t%s\t%s' "$1" "$2" "$3"; }
+toolchain_tag() { printf 'caddy-crowdsec-%016x' "$1"; }
+
+@test "a digest pinned by a ref is kept even when old and untagged" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 40 caddy-crowdsec-0000000000000001
+2 400
+4 40
+T
+)"
+  pins_route "$(pin_line "$(printf '%064x' 2)" "$(toolchain_tag 1)" refs/remotes/origin/main)"
+  ghcr_manifest "$(pf_dg 2)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 2)" -eq 0 ]
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+  [[ "$output" == *"keep (referenced)"* ]]
+}
+
+@test "a version carrying a pinned caddy-crowdsec key tag is kept, even when its digest is not pinned" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<T
+1 400 v1.2.3
+3 40 $(toolchain_tag 7)
+4 40
+T
+)"
+  pins_route "$(pin_line "$(printf '%064x' 1)" "$(toolchain_tag 7)" refs/remotes/origin/development)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 3)" -eq 0 ]
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+  [[ "$output" == *"keep (pinned tag)"* ]]
+}
+
+@test "children of a pinned index are protected through the walk" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 40
+2 40
+4 40
+T
+)"
+  pins_route "$(pin_line "$(printf '%064x' 1)" "$(toolchain_tag 1)" refs/tags/v0.40.0)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_index_json "$(pf_dg 2)")"
+  ghcr_manifest "$(pf_dg 2)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 1)" -eq 0 ]
+  [ "$(pf_deleted_id 2)" -eq 0 ]
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+}
+
+@test "a pinned digest that is not in the registry warns, names its refs, and does not block the run" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  pins_route "$(pin_line "$(printf '%064x' 9)" "$(toolchain_tag 9)" refs/remotes/origin/nightly)" \
+    "$(pin_line "$(printf '%064x' 1)" "$(toolchain_tag 1)" refs/remotes/origin/main)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pinned toolchain digest sha256:$(printf '%064x' 9) (pinned by refs/remotes/origin/nightly) is not in the GHCR versions listing"* ]]
+  [[ "$output" == *"::warning::"*"is not in the GHCR versions listing"* ]]
+  [ "$(pf_deleted_id 4)" -eq 1 ]
+  [[ "$output" == *"GHCR toolchain pins missing from registry: 1"* ]]
+}
+
+@test "a failed pin collection deletes nothing and exits 1" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+4 40
+T
+)"
+  pins_fail
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  run_prune
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"toolchain pin collection failed"* ]]
+  [ "$(pf_deleted)" -eq 0 ]
+}
+
+@test "a dry run with pins issues no DELETE and reports the protected digests" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 40
+4 40
+T
+)"
+  pins_route "$(pin_line "$(printf '%064x' 2)" "$(toolchain_tag 2)" refs/remotes/origin/main)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  ghcr_manifest "$(pf_dg 2)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  DRY_RUN=true run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted)" -eq 0 ]
+  [[ "$output" == *"toolchain pins: 1 distinct digests"* ]]
+  [[ "$output" == *"DRY RUN: would delete GHCR version id=4"* ]]
+}
+
+@test "without a pin collector (charon, orthrus) a caddy-crowdsec tag is not special" {
+  unset PIN_COLLECTOR
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<T
+1 400 v1.2.3
+3 40 $(toolchain_tag 7)
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  KEEP_LAST_N=0 run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 3)" -eq 1 ]
+}
+
+@test "toolchain date tags fall in the aged class under the toolchain build regex" {
+  export BUILD_TAG_REGEX='["^build-","^sha256-"]'
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 10 20261203
+3 40 20261001
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  KEEP_LAST_N=0 run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 2)" -eq 0 ]
+  [ "$(pf_deleted_id 3)" -eq 1 ]
+}
+
+@test "with the default build regex a bare 8-digit date tag is build class and expires after 7 days" {
+  pf_route GET '*/orgs/o/packages/container/charon/versions?per_page=100&page=1' 200 "$(pf_ghcr_versions_json <<'T'
+1 400 v1.2.3
+2 10 20261203
+T
+)"
+  ghcr_manifest "$(pf_dg 1)" 200 "$(pf_image_json)"
+  pf_route DELETE '*' 204
+  KEEP_LAST_N=0 run_prune
+  [ "$status" -eq 0 ]
+  [ "$(pf_deleted_id 2)" -eq 1 ]
+}

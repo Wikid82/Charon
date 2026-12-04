@@ -62,9 +62,11 @@ declare -A REFERENCED=()
 # Every digest in the versions listing. A child that is listed must exist in the registry, so
 # a MANIFEST_UNKNOWN for a listed child is an inconsistency and fails closed.
 declare -A LISTED_DIGESTS=()
-# Every digest in the versions listing. A child that is listed must exist in the registry, so
-# a MANIFEST_UNKNOWN for a listed child is an inconsistency and fails closed.
-declare -A LISTED_DIGESTS=()
+# Toolchain pins (PIN_COLLECTOR, see scripts/ci/collect-toolchain-pins.sh). PIN_TAGS holds the
+# pinned key tags; PINNED_REFS maps each pinned digest to the refs that pin it.
+declare -A PIN_TAGS=()
+declare -A PINNED_REFS=()
+PINS_MISSING=0
 REG_TOKEN=""
 
 # Request tuning. Tests set GHCR_BACKOFF_BASE=0 so retries never sleep for real.
@@ -293,6 +295,38 @@ ghcr_close_over() {
   return 0
 }
 
+# collect_pins: runs PIN_COLLECTOR, when set, and loads PIN_TAGS and PINNED_REFS. Returns 1 when
+# the collector fails or prints a malformed line; the caller then deletes nothing.
+collect_pins() {
+  [[ -n "${PIN_COLLECTOR:-}" ]] || return 0
+  local out digest tag ref
+  if ! out=$(bash "$PIN_COLLECTOR"); then
+    echo "$LOG_PREFIX ERROR: toolchain pin collection failed ($PIN_COLLECTOR)" >&2
+    return 1
+  fi
+  while IFS=$'\t' read -r digest tag ref; do
+    [[ -z "$digest$tag$ref" ]] && continue
+    if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ && -n "$tag" && -n "$ref" ]]; then
+      echo "$LOG_PREFIX ERROR: malformed toolchain pin line from $PIN_COLLECTOR" >&2
+      return 1
+    fi
+    PIN_TAGS[$tag]=1
+    PINNED_REFS[$digest]="${PINNED_REFS[$digest]:+${PINNED_REFS[$digest]}, }$ref"
+  done <<< "$out"
+  echo "$LOG_PREFIX toolchain pins: ${#PINNED_REFS[@]} distinct digests, ${#PIN_TAGS[@]} key tags protected" >&2
+}
+
+# pinned_tag <tag>...: succeeds when any tag is a pinned toolchain key tag.
+pinned_tag() {
+  local t
+  for t in "$@"; do
+    if [[ -n "$t" && -n "${PIN_TAGS[$t]:-}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # ghcr_subject_retained <tag>...
 # Succeeds when an attached tag's subject digest is in the referenced set.
 ghcr_subject_retained() {
@@ -311,6 +345,12 @@ action_delete_ghcr() {
 
   if [[ -z "${GITHUB_TOKEN:-}" ]]; then
     echo "$LOG_PREFIX GITHUB_TOKEN not set; skipping GHCR cleanup"
+    return
+  fi
+
+  if ! collect_pins; then
+    echo "$LOG_PREFIX ERROR: no deletions this run: the toolchain pins could not be read in full" >&2
+    TOTAL_FAILED=$((TOTAL_FAILED + 1))
     return
   fi
 
@@ -368,6 +408,12 @@ action_delete_ghcr() {
     class=$(classify_tags "${tags[@]}")
     display_tags="${tags_csv:-<none>}"
 
+    if pinned_tag "${tags[@]}"; then
+      echo "$LOG_PREFIX keep (pinned tag): id=$id digest=$digest tags=$display_tags created=$created"
+      roots+=("$digest")
+      continue
+    fi
+
     case "$class" in
       protected)
         echo "$LOG_PREFIX keep (protected): id=$id digest=$digest tags=$display_tags created=$created"
@@ -412,6 +458,18 @@ action_delete_ghcr() {
         ;;
     esac
     candidates+=("$class"$'\t'"$row")
+  done
+
+  # Pinned toolchain digests are roots too, whatever their age. A pin missing from the registry
+  # has nothing to protect; it is reported, not fatal, so one stale pin cannot block pruning.
+  local pinned_digest
+  for pinned_digest in "${!PINNED_REFS[@]}"; do
+    if [[ -n "${LISTED_DIGESTS[$pinned_digest]:-}" ]]; then
+      roots+=("$pinned_digest")
+    else
+      echo "::warning::$LOG_PREFIX WARNING: pinned toolchain digest $pinned_digest (pinned by ${PINNED_REFS[$pinned_digest]}) is not in the GHCR versions listing; nothing to protect" >&2
+      PINS_MISSING=$((PINS_MISSING + 1))
+    fi
   done
 
   # Pass 2: build the referenced set from every root. Any failure means it is incomplete,
@@ -476,6 +534,7 @@ action_delete_ghcr() {
 action_delete_ghcr
 echo "$LOG_PREFIX GHCR requests issued: $(ghcr_request_count)"
 echo "$LOG_PREFIX GHCR dangling references: $(wc -l < "$GHCR_DANGLING_LOG")"
+echo "$LOG_PREFIX GHCR toolchain pins missing from registry: $PINS_MISSING"
 
 echo "$LOG_PREFIX SUMMARY: total_candidates=${TOTAL_CANDIDATES} total_deleted=${TOTAL_DELETED} total_failed=${TOTAL_FAILED}"
 echo "$LOG_PREFIX SUMMARY_HUMAN: candidates=${TOTAL_CANDIDATES} deleted=${TOTAL_DELETED} failed=${TOTAL_FAILED}"

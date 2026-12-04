@@ -183,10 +183,11 @@ jobs:
           shellcheck --severity=error \
             scripts/prune-ghcr.sh \
             scripts/prune-dockerhub.sh \
-            scripts/lib/prune-common.sh
+            scripts/lib/prune-common.sh \
+            scripts/ci/collect-toolchain-pins.sh
 
       - name: bats
-        run: bats scripts/tests/prune-*.bats
+        run: bats scripts/tests/prune-*.bats scripts/tests/collect-toolchain-pins.bats
 
   cscli-hub-mirror-tests:
     name: CrowdSec hub mirror helper (shell)
