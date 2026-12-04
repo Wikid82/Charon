@@ -176,7 +176,7 @@ jobs:
     needs: sync-development-to-nightly
     runs-on: ubuntu-latest
     # Raised for the SBOM attestation and verification steps (#2148).
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
       # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
@@ -461,11 +461,22 @@ jobs:
           scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
           echo "✅ Docker Hub nightly image signed successfully"
 
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
+        if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub nightly image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub nightly image"
+
       # Starts the single propagation window shared by this job's post-push verify steps, so
       # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
       - name: Start the verification propagation window
         id: propagation
-        run: echo "deadline=$(( $(date +%s) + 600 ))" >> "$GITHUB_OUTPUT"
+        run: echo "deadline=$(( $(date +%s) + 900 ))" >> "$GITHUB_OUTPUT"
 
       # Check that the signatures just written verify against this workflow's identity.
       - name: Verify image signatures (GHCR)
@@ -486,17 +497,6 @@ jobs:
           set -euo pipefail
           scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
           echo "✅ Docker Hub nightly image signature verified"
-
-      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
-      - name: Attest SBOM to Docker Hub
-        if: env.HAS_DOCKERHUB_TOKEN == 'true'
-        env:
-          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
-        run: |
-          set -euo pipefail
-          echo "Attesting SBOM to Docker Hub nightly image..."
-          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
-          echo "✅ SBOM attested on Docker Hub nightly image"
 
       # Verify what was attested, in this job, against this workflow's identity.
       - name: Verify SBOM attestations (GHCR)
