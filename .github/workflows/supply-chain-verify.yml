@@ -764,8 +764,49 @@ jobs:
           fi
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
 
+      # A tag can point at a newer build than the one that triggered this run. Its image
+      # is checked only if its revision label is the triggering commit. Otherwise the
+      # checks are skipped with a notice, because that newer build runs its own check.
+      # A label or pull failure is an error, never a skip.
+      - name: Bind the digest to the triggering build
+        id: bind
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" != "workflow_run" ]]; then
+            echo "A manual or scheduled run names its image explicitly; no triggering build to bind to."
+            {
+              echo "proceed=true"
+              echo "binding=not applicable"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          RESULT="$(scripts/ci/supply-chain-binding.sh bind-check --image "$IMAGE_REF" --expected-sha "$EXPECTED_SHA")"
+          case "$RESULT" in
+            match)
+              echo "proceed=true" >> "$GITHUB_OUTPUT"
+              echo "binding=match" >> "$GITHUB_OUTPUT"
+              ;;
+            mismatch:*)
+              ACTUAL="${RESULT#mismatch:}"
+              echo "::notice title=Verification skipped::${TAG} now points at ${ACTUAL}, not the triggering build ${EXPECTED_SHA}. The newer build is verified by its own run."
+              {
+                echo "proceed=false"
+                echo "binding=skipped: tag points at ${ACTUAL}"
+              } >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unexpected binding result: ${RESULT}"
+              exit 1
+              ;;
+          esac
+
       - name: Verify signature (GHCR)
         id: sig_ghcr
+        if: steps.bind.outputs.proceed == 'true'
         env:
           IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
@@ -776,6 +817,7 @@ jobs:
 
       - name: Verify signature (Docker Hub)
         id: sig_dockerhub
+        if: steps.bind.outputs.proceed == 'true'
         env:
           IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
@@ -786,6 +828,7 @@ jobs:
 
       - name: Verify SBOM attestation (GHCR)
         id: att_ghcr
+        if: steps.bind.outputs.proceed == 'true'
         env:
           IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
@@ -797,6 +840,7 @@ jobs:
 
       - name: Verify SBOM attestation (Docker Hub)
         id: att_dockerhub
+        if: steps.bind.outputs.proceed == 'true'
         env:
           IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
@@ -814,6 +858,7 @@ jobs:
           ATT_GHCR: ${{ steps.att_ghcr.outcome }}
           ATT_DOCKERHUB: ${{ steps.att_dockerhub.outcome }}
           DIGEST: ${{ steps.digest.outputs.digest }}
+          BINDING: ${{ steps.bind.outputs.binding }}
         run: |
           {
             echo "## Signature and attestation verification"
@@ -823,6 +868,7 @@ jobs:
             echo ""
             echo "| Check | Result |"
             echo "| --- | --- |"
+            echo "| Binding to triggering build | ${BINDING:-not run} |"
             echo "| Signature, GHCR | ${SIG_GHCR} |"
             echo "| Signature, Docker Hub | ${SIG_DOCKERHUB} |"
             echo "| SBOM attestation, GHCR | ${ATT_GHCR} |"
