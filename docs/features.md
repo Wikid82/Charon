@@ -64,6 +64,16 @@ Your credentials are stored securely with encryption, including notification and
 
 ---
 
+### 🔑 Future-Proof Connection Setup
+
+Every secure (HTTPS) connection starts with your visitor's device and Charon agreeing on a secret key that scrambles the traffic. Today's math for that step is very hard for ordinary computers to crack. A powerful future quantum computer could, in theory, break it.
+
+That creates a risk called "harvest now, decrypt later": someone records encrypted traffic today and tries to unlock it years from now. This is a long-term concern, not a practical threat to typical home or small-business traffic today.
+
+Charon's proxy already uses a post-quantum-resistant key exchange by default, when the visitor's browser supports it (most modern browsers do). Recorded traffic can't be unlocked by breaking that step later. There's nothing to turn on or configure. This protects the key-agreement step only. Website certificates, which prove your site's identity, still use today's standard methods.
+
+---
+
 ## 🐕 Cerberus Security Suite
 
 Enterprise-grade protection that "just works." Cerberus bundles multiple security layers into one easy-to-manage system.

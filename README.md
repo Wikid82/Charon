@@ -65,6 +65,7 @@ Charon includes security features that normally require multiple tools:
 - CrowdSec intrusion detection with analytics dashboard
 - Access Control Lists (ACLs)
 - Rate limiting
+- Post-quantum-resistant TLS key exchange (on by default)
 - Emergency recovery tools
 
 Secure by default. No extra containers required.
