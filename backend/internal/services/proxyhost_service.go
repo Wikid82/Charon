@@ -15,6 +15,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/caddy"
 	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 
 	"gorm.io/gorm"
 
@@ -121,6 +122,9 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 	if err := checkForwardHostForm(host.ForwardHost); err != nil {
 		return err
 	}
+	if err := checkForwardHostReserved(host.ForwardHost); err != nil {
+		return err
+	}
 
 	// Basic hostname/IP validation
 	target := forwardTargetHost(host.ForwardHost)
@@ -208,6 +212,9 @@ func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, e
 		return err
 	}
 	if err := normalizeAdvancedConfig(host); err != nil {
+		return err
+	}
+	if err := checkAdvancedConfigReserved(host.AdvancedConfig); err != nil {
 		return err
 	}
 	if err := refuseAdvancedConfigTargets(tx, host.AdvancedConfig, v); err != nil {
@@ -317,6 +324,32 @@ func checkForwardHostForm(raw string) error {
 	return nil
 }
 
+// errForwardHostReserved is returned for a forward host that contains the text
+// reserved for internal snapshot markers, in any letter case.
+var errForwardHostReserved = errors.New("forward host contains reserved text")
+
+// errAdvancedConfigReserved is returned for an advanced configuration that contains reserved text.
+var errAdvancedConfigReserved = errors.New("advanced configuration contains reserved text")
+
+// checkAdvancedConfigReserved refuses an advanced configuration that contains reserved text.
+func checkAdvancedConfigReserved(raw string) error {
+	if selfhop.ContainsReservedText(raw) {
+		return errAdvancedConfigReserved
+	}
+	return nil
+}
+
+// errLocationForwardHostReserved is the location counterpart of errForwardHostReserved.
+var errLocationForwardHostReserved = errors.New("location forward host contains reserved text")
+
+// checkForwardHostReserved refuses a forward host that contains reserved text.
+func checkForwardHostReserved(raw string) error {
+	if selfhop.ContainsReservedText(raw) {
+		return errForwardHostReserved
+	}
+	return nil
+}
+
 // errLocationForwardHostRequired is returned for a location whose forward host names no host or address.
 var errLocationForwardHostRequired = errors.New("location forward host is required")
 
@@ -388,6 +421,9 @@ func validateLocationTargets(locations []models.Location, stored storedLocationF
 		locations[i].ForwardScheme = scheme
 		if err := checkForwardHostForm(locations[i].ForwardHost); err != nil {
 			return err
+		}
+		if selfhop.ContainsReservedText(locations[i].ForwardHost) {
+			return errLocationForwardHostReserved
 		}
 		if stored.unchanged(locations[i]) {
 			continue
