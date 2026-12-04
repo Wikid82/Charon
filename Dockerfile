@@ -34,7 +34,7 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 ARG GOLANG_IMAGE=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 
 # renovate: datasource=docker depName=alpine versioning=docker
-ARG ALPINE_IMAGE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+ARG ALPINE_IMAGE=alpine:3.25.0@sha256:c0842bd71f735671dfed8716632d34c9774e108e836aaae37b7109f30ad238e1
 
 # ---- Shared zlib Pin ----
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
@@ -51,10 +51,10 @@ ARG ZLIB_VERSION=1.4-r0
 # of gosu-builder / backend-builder / crowdsec-inline (CrowdSec and the backend are CGO-linked
 # against it), the toolchain-runtime image, and the final runtime image. It is a minimum-version
 # floor (`>=`): the build always pulls the newest package Alpine publishes and can never install
-# an older one. Renovate (repology, Alpine v3.24 repo) raises the floor once a patched release
-# reaches the branch. The `alpine_3_24` repo in depName must follow the ALPINE_IMAGE branch.
+# an older one. Renovate (repology, Alpine v3.25 repo) raises the floor once a patched release
+# reaches the branch. The `alpine_3_25` repo in depName must follow the ALPINE_IMAGE branch.
 # MUSL_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
-# renovate: datasource=repology depName=alpine_3_24/musl versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/musl versioning=loose
 ARG MUSL_VERSION=1.2.6-r3
 
 # ---- Shared BusyBox Floor ----
