@@ -117,7 +117,7 @@
     },
     {
       "customType": "regex",
-      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_24/libxml2) and must follow the ALPINE_IMAGE branch.",
+      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_25/libxml2) and must follow the ALPINE_IMAGE branch.",
       "managerFilePatterns": [
         "/^Dockerfile$/"
       ],

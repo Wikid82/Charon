@@ -63,7 +63,7 @@ ARG MUSL_VERSION=1.2.6-r3
 # musl, a minimum-version floor: the build always pulls the newest package Alpine publishes.
 # Consumed by the toolchain-runtime stage and the final runtime stage.
 # BUSYBOX_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
-# renovate: datasource=repology depName=alpine_3_24/busybox versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
 ARG BUSYBOX_VERSION=1.37.0-r32
 
 # ---- Shared CrowdSec Version ----
@@ -1028,7 +1028,7 @@ WORKDIR /app
 # Note: gosu is now built from source (see gosu-builder stage) to avoid CVEs from Debian's pre-compiled version
 # Explicitly upgrade packages to fix security vulnerabilities
 #
-# renovate: datasource=repology depName=alpine_3_24/libxml2 versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/libxml2 versioning=loose
 ARG LIBXML2_VERSION=2.13.9-r5
 #
 # zlib: exact-version pin is declared globally (ZLIB_VERSION, top of file) and shared with
@@ -1043,10 +1043,10 @@ ARG BUSYBOX_VERSION
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
-# layer is stale; Renovate (repology, Alpine v3.24 repo) raises the floor as newer bundles ship.
+# layer is stale; Renovate (repology, Alpine v3.25 repo) raises the floor as newer bundles ship.
 # Only the bundle is installed: the ca-certificates package adds update-ca-certificates tooling
 # that depends on OpenSSL, and nothing in the runtime image needs it (see the OpenSSL removal below).
-# renovate: datasource=repology depName=alpine_3_24/ca-certificates versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/ca-certificates versioning=loose
 ARG CA_CERTIFICATES_VERSION=20261020-r0
 # hadolint ignore=DL3018
 
