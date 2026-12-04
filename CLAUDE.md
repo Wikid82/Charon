@@ -185,7 +185,7 @@ Applies to every session (planning, implementation, review, QA, live testing). W
 - **Critical or high findings are fixed first.** The fix may be planned in the same spec as the current work, but it ships as its **own PR** (one fix = one PR) and takes priority over the work in progress.
 - **Planning decides the order.** Every spec written by `planning` MUST include a **Priorities & Ordering** section that lists the findings and states what happens first and why, using these rules (for bounded work with no spec, the orchestrating session applies the same rules):
   - Working on a **user-submitted issue** → that issue comes first, unless a finding is decided to be higher priority (critical/high).
-  - Working on **our own finding or upgrade** (not user-submitted) → bug fixes always come before new implementation (`feat`).
+  - Working on **our own finding or upgrade** (not user-submitted) → bug fixes come before starting new, unrelated implementation (`feat`). The rule is about not beginning a completely new feature while known bugs are open. It does not bar `feat` commits for a feature that is already in the current scope, or whose commits also fix the bug in question; those proceed together.
   - Medium/low out-of-scope findings → filed as issues and scheduled after the current work.
 
 ## ✅ Task Completion Protocol (Definition of Done)
