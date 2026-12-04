@@ -145,10 +145,10 @@ func TestLocalAddrs_IsLocalHost(t *testing.T) {
 	l := NewLocalAddrs()
 	l.lister = fakeLister(ipnet(t, "172.18.0.5/16"))
 
-	for _, host := range []string{"localhost", "LOCALHOST", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "::", "172.18.0.5", "charon-box", "localhost."} {
+	for _, host := range []string{"localhost", "LOCALHOST", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "::", "172.18.0.5", "charon-box", "localhost.", " localhost ", "[ localhost ]"} {
 		assert.True(t, l.IsLocalHost(host), host)
 	}
-	for _, host := range []string{"", "example.com", "172.18.0.6", "203.0.113.1", "charon-box.evil.example", "orthrus:abc"} {
+	for _, host := range []string{"", " ", "[ ]", "[]", "example.com", "172.18.0.6", "203.0.113.1", "charon-box.evil.example", "orthrus:abc"} {
 		assert.False(t, l.IsLocalHost(host), host)
 	}
 }

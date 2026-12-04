@@ -124,6 +124,9 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 
 	// Basic hostname/IP validation
 	target := forwardTargetHost(host.ForwardHost)
+	if target == "" {
+		return errors.New("forward host is required")
+	}
 
 	// Validate target
 	if net.ParseIP(target) == nil {
@@ -136,7 +139,7 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 				break
 			}
 		}
-		if !validHostname {
+		if !validHostname || !hasLetterOrDigit(target) {
 			return errors.New("forward host must be a valid IP address or hostname")
 		}
 	}
@@ -191,10 +194,14 @@ func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, e
 	if err := s.validateProxyHost(host); err != nil {
 		return err
 	}
-	if err := refuseListenerHostTargets(tx, host, v); err != nil {
+	storedLocations, loadErr := loadStoredLocationForwardHosts(tx, excludeID)
+	if loadErr != nil {
+		return loadErr
+	}
+	if err := validateLocationTargets(host.Locations, storedLocations); err != nil {
 		return err
 	}
-	if err := validateLocationTargets(host.Locations); err != nil {
+	if err := refuseListenerHostTargets(tx, host, v, storedLocations); err != nil {
 		return err
 	}
 	if err := ensureCertificateExists(tx, host.CertificateID); err != nil {
@@ -236,13 +243,19 @@ func checkAdvancedConfigSize(host *models.ProxyHost, excludeID uint, stored host
 }
 
 // refuseListenerHostTargets rejects a host whose own forward target or any location
-// target reaches an agent listener. It runs inside the caller's transaction.
-func refuseListenerHostTargets(tx *gorm.DB, host *models.ProxyHost, v forwardVerdicts) error {
+// target reaches an agent listener. A stored location that names no host and is
+// left as it is stored is skipped here; the generator guard still leaves its host
+// out of the active configuration. It runs inside the caller's transaction.
+func refuseListenerHostTargets(tx *gorm.DB, host *models.ProxyHost, v forwardVerdicts, stored storedLocationForwardHosts) error {
 	if err := refuseForwardTarget(tx, host.ForwardHost, host.ForwardPort, v); err != nil {
 		return err
 	}
 	for i := range host.Locations {
-		if err := refuseForwardTarget(tx, host.Locations[i].ForwardHost, host.Locations[i].ForwardPort, v); err != nil {
+		loc := host.Locations[i]
+		if stored.unchanged(loc) && forwardNameMissing(loc.ForwardHost) {
+			continue
+		}
+		if err := refuseForwardTarget(tx, loc.ForwardHost, loc.ForwardPort, v); err != nil {
 			return err
 		}
 	}
@@ -304,9 +317,69 @@ func checkForwardHostForm(raw string) error {
 	return nil
 }
 
+// errLocationForwardHostRequired is returned for a location whose forward host names no host or address.
+var errLocationForwardHostRequired = errors.New("location forward host is required")
+
+// storedLocationForwardHosts maps the uuid of each location stored for a host to
+// its forward host. A host being created has none.
+type storedLocationForwardHosts map[string]string
+
+// loadStoredLocationForwardHosts reads the stored locations of the host with the
+// given id inside the caller's transaction. A zero id yields an empty set.
+func loadStoredLocationForwardHosts(tx *gorm.DB, hostID uint) (storedLocationForwardHosts, error) {
+	stored := storedLocationForwardHosts{}
+	if hostID == 0 {
+		return stored, nil
+	}
+	var rows []models.Location
+	if err := tx.Select("uuid", "forward_host").Where("proxy_host_id = ?", hostID).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load stored locations: %w", err)
+	}
+	for _, row := range rows {
+		stored[row.UUID] = row.ForwardHost
+	}
+	return stored, nil
+}
+
+// unchanged reports whether a location of the request keeps the forward host it
+// is stored with. Such a location is not checked again for naming, so an edit
+// that does not touch it still saves. Rule: a stored nameless row is exempt only
+// because the generator guard leaves its host out of the active configuration.
+// Any future location upsert must key on this host's own location uuids.
+func (s storedLocationForwardHosts) unchanged(loc models.Location) bool {
+	prev, ok := s[loc.UUID]
+	return ok && prev == loc.ForwardHost
+}
+
+// forwardNameMissing reports whether a forward host names no host or address
+// once normalized.
+func forwardNameMissing(raw string) bool {
+	return forwardTargetName(raw) == ""
+}
+
+// checkLocationForwardName applies the naming rule to a location's forward host.
+func checkLocationForwardName(raw string) error {
+	name := forwardTargetName(raw)
+	if name == "" {
+		return errLocationForwardHostRequired
+	}
+	if !hasLetterOrDigit(name) {
+		return errForwardHostForm
+	}
+	return nil
+}
+
+// hasLetterOrDigit reports whether s contains a letter or a digit.
+func hasLetterOrDigit(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsLetter(r) || unicode.IsDigit(r)
+	})
+}
+
 // validateLocationTargets applies the forward target rules to each location and
-// normalizes its forward scheme in place.
-func validateLocationTargets(locations []models.Location) error {
+// normalizes its forward scheme in place. A location the request leaves as it is
+// stored is exempt from the naming rule.
+func validateLocationTargets(locations []models.Location, stored storedLocationForwardHosts) error {
 	for i := range locations {
 		scheme, err := normalizeForwardScheme(locations[i].ForwardScheme)
 		if err != nil {
@@ -314,6 +387,12 @@ func validateLocationTargets(locations []models.Location) error {
 		}
 		locations[i].ForwardScheme = scheme
 		if err := checkForwardHostForm(locations[i].ForwardHost); err != nil {
+			return err
+		}
+		if stored.unchanged(locations[i]) {
+			continue
+		}
+		if err := checkLocationForwardName(locations[i].ForwardHost); err != nil {
 			return err
 		}
 	}

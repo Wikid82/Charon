@@ -843,9 +843,9 @@ func TestRemoteServerHandler_TestConnection_EmptyHost(t *testing.T) {
 
 	h.TestConnection(c)
 
-	// Should return 200 - empty host resolves to localhost on some systems
-	assert.Equal(t, 200, w.Code)
-	assert.Contains(t, w.Body.String(), `"reachable":`)
+	// A server without a host is refused before any dial is made.
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Contains(t, w.Body.String(), `"error_code":"destination_refused"`)
 }
 
 // Additional UploadMulti test with valid Caddyfile content

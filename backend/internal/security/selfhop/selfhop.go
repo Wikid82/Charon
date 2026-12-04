@@ -164,7 +164,8 @@ func (l *LocalAddrs) Contains(ip net.IP) bool {
 // IsLocalHost reports whether a dial host names this machine: a loopback or
 // unspecified address, an interface address, "localhost" or the host name.
 func (l *LocalAddrs) IsLocalHost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
+	host = strings.TrimSpace(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
+	host = strings.ToLower(host)
 	if host == "" {
 		return false
 	}
