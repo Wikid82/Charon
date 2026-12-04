@@ -12,8 +12,8 @@
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { waitForLoadingComplete, waitForDialog, waitForDebounce } from '../utils/wait-helpers';
 import { clickSwitch } from '../utils/ui-helpers';
-import { generateProxyHost } from '../fixtures/proxy-hosts';
-import { getProxyHostsViaAPI, type ProxyHostResponse } from '../utils/api-helpers';
+import { generateProxyHost, type ProxyHostConfig } from '../fixtures/proxy-hosts';
+import { createProxyHostViaAPI, getProxyHostsViaAPI } from '../utils/api-helpers';
 import { execInContainer, findE2EContainer } from '../utils/container-exec';
 import {
   createHeaderProfile,
@@ -49,42 +49,39 @@ function storeForwardTargetInDatabase(uuid: string, forwardHost: string): void {
  * Helper to dismiss the "New Base Domain Detected" dialog if it appears.
  * This dialog asks if the user wants to save the domain to their domain list.
  */
+/** UUIDs of hosts that cases seed through the API; the file-level afterEach removes them by UUID. */
+const seededHostUuids: string[] = [];
+/** Domains of hosts that cases create through the UI or API; the file-level afterEach removes them by domain. */
+const createdDomains = new Set<string>();
+
+/** Generates a proxy host config and records its domain so the file-level afterEach removes any host saved with it. */
+function trackedProxyHost(overrides: Partial<ProxyHostConfig> = {}): ProxyHostConfig {
+  const host = generateProxyHost(overrides);
+  createdDomains.add(host.domain);
+  return host;
+}
+
+// Registered at file level so every describe in this file removes the hosts its cases created or seeded.
+test.afterEach(async ({ page }) => {
+  const uuids = seededHostUuids.splice(0);
+  if (createdDomains.size > 0) {
+    const listResponse = await page.request.get('/api/v1/proxy-hosts');
+    expect(listResponse.ok(), `list proxy hosts for cleanup: ${listResponse.status()}`).toBe(true);
+    const hosts = (await listResponse.json()) as Array<{ uuid: string; domain_names: string }>;
+    uuids.push(...hosts.filter((host) => createdDomains.has(host.domain_names)).map((host) => host.uuid));
+    createdDomains.clear();
+  }
+  for (const uuid of uuids) {
+    const response = await page.request.delete(`/api/v1/proxy-hosts/${uuid}`);
+    expect([200, 404], `delete proxy host ${uuid}: ${response.status()}`).toContain(response.status());
+  }
+});
+
 async function dismissDomainDialog(page: Page): Promise<void> {
   const noThanksBtn = page.getByRole('button', { name: /No, thanks/i });
   if (await noThanksBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
     await noThanksBtn.click();
     await waitForDebounce(page, { delay: 300 }); // Allow dialog to close and DOM to update
-  }
-}
-
-/**
- * Seed a proxy host directly via the API, bypassing
- * tests/utils/api-helpers.ts's `createProxyHostViaAPI` — that helper posts
- * the `ProxyHostCreateData` fields (`domain`, `forwardHost`, `forwardPort`,
- * `websocketSupport`) verbatim, but the real backend
- * (backend/internal/models/proxy_host.go's JSON tags: `domain_names`,
- * `forward_host`, `forward_port`, `websocket_support`) only recognizes
- * snake_case keys, so every field the helper sends is silently dropped and
- * the request 400s with "domain names is required" (verified empirically
- * against the running API). Send the real field names directly instead —
- * same bypass precedent as certificates.spec.ts's `createCustomCertViaAPI`
- * for `CertificateResponse`'s analogous type/runtime mismatch.
- */
-async function seedProxyHostViaAPI(
-  page: Page,
-  data: { domain: string; forwardHost: string; forwardPort: number; websocketSupport?: boolean }
-): Promise<void> {
-  const response = await page.request.post('/api/v1/proxy-hosts', {
-    data: {
-      domain_names: data.domain,
-      forward_host: data.forwardHost,
-      forward_port: data.forwardPort,
-      websocket_support: data.websocketSupport ?? false,
-    },
-  });
-
-  if (!response.ok()) {
-    throw new Error(`Failed to seed proxy host: ${response.status()} ${await response.text()}`);
   }
 }
 
@@ -99,8 +96,9 @@ async function ensureEditableProxyHost(
     }) => Promise<unknown>;
   }
 ): Promise<void> {
-  const rows = page.locator('tbody tr');
-  if (await rows.count() === 0) {
+  // The empty state renders as a row inside tbody too, so count host rows by their Edit button instead.
+  const editButtons = page.getByRole('button', { name: /^edit proxy host/i });
+  if (await editButtons.count() === 0) {
     await testData.createProxyHost({
       name: `Editable Host ${Date.now()}`,
       domain: `editable-${Date.now()}.example.test`,
@@ -197,7 +195,7 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
       });
     });
 
-    test('should display empty state when no hosts exist', async ({ page, testData }) => {
+    test('should display empty state when no hosts exist', async ({ page }) => {
       await test.step('Check for empty state or existing hosts', async () => {
         // Note: beforeEach already waits for Content to be loaded.
 
@@ -252,18 +250,18 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
     test.describe('Bulk row selection (retried)', () => {
       test.describe.configure({ retries: 1 });
       test('should support row selection for bulk operations', async ({ page }) => {
-        const hostConfig = generateProxyHost();
+        const hostConfig = trackedProxyHost();
 
         await test.step('Seed a proxy host so a real row exists to select', async () => {
           // The select-all checkbox in <thead> renders even when the table is
           // empty, so checking for its presence alone doesn't guarantee row
           // data exists. Seed a host directly via the API for deterministic
           // setup instead of relying on other tests leaving hosts behind.
-          await seedProxyHostViaAPI(page, {
-            domain: hostConfig.domain,
-            forwardHost: hostConfig.forwardHost,
-            forwardPort: hostConfig.forwardPort,
-          });
+          seededHostUuids.push((await createProxyHostViaAPI(page.request, {
+            domain_names: hostConfig.domain,
+            forward_host: hostConfig.forwardHost,
+            forward_port: hostConfig.forwardPort,
+          })).uuid);
 
           await page.reload();
           await waitForLoadingComplete(page);
@@ -402,8 +400,8 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
       });
     });
 
-    test('should create proxy host with minimal config', async ({ page, testData }) => {
-      const hostConfig = generateProxyHost();
+    test('should create proxy host with minimal config', async ({ page }) => {
+      const hostConfig = trackedProxyHost();
 
       await test.step('Open create form', async () => {
         await getAddHostButton(page).click();
@@ -503,7 +501,7 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
     });
 
     test('should create proxy host with SSL enabled', async ({ page }) => {
-      const hostConfig = generateProxyHost({ scheme: 'https' });
+      const hostConfig = trackedProxyHost({ scheme: 'https' });
 
       await test.step('Open create form', async () => {
         await getAddHostButton(page).click();
@@ -550,16 +548,8 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
         await expect(page.getByText(hostConfig.domain)).toBeVisible({ timeout: 10000 });
 
         // And verify it was actually persisted server-side, not just
-        // rendered optimistically. tests/utils/api-helpers.ts's
-        // `ProxyHostResponse` type declares a `domain` field, but the real
-        // backend response (backend/internal/models/proxy_host.go's
-        // `DomainNames string `json:"domain_names"``) never sends one —
-        // same class of type/runtime mismatch already documented in
-        // certificates.spec.ts for `CertificateResponse`. Read the real
-        // field instead of the never-populated `.domain`.
-        const hosts = (await getProxyHostsViaAPI(page.request)) as Array<
-          ProxyHostResponse & { domain_names: string }
-        >;
+        // rendered optimistically. The API reports the domain as `domain_names`.
+        const hosts = await getProxyHostsViaAPI(page.request);
         const created = hosts.find((h) => h.domain_names === hostConfig.domain);
         expect(created).toBeTruthy();
         expect(created?.forward_host).toBe(hostConfig.forwardHost);
@@ -568,7 +558,7 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
     });
 
     test('should create proxy host with WebSocket support', async ({ page }) => {
-      const hostConfig = generateProxyHost();
+      const hostConfig = trackedProxyHost();
 
       await test.step('Open create form', async () => {
         await getAddHostButton(page).click();
@@ -748,15 +738,15 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
     });
 
     test('should show feature badges (WebSocket, ACL)', async ({ page }) => {
-      const hostConfig = generateProxyHost({ websocketSupport: true });
+      const hostConfig = trackedProxyHost({ websocketSupport: true });
 
       await test.step('Seed a host with WebSocket support enabled', async () => {
-        await seedProxyHostViaAPI(page, {
-          domain: hostConfig.domain,
-          forwardHost: hostConfig.forwardHost,
-          forwardPort: hostConfig.forwardPort,
-          websocketSupport: true,
-        });
+        seededHostUuids.push((await createProxyHostViaAPI(page.request, {
+          domain_names: hostConfig.domain,
+          forward_host: hostConfig.forwardHost,
+          forward_port: hostConfig.forwardPort,
+          websocket_support: true,
+        })).uuid);
       });
 
       await test.step('Check for feature badges', async () => {

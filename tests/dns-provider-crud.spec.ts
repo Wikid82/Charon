@@ -46,6 +46,25 @@ function buildAuthHeaders(token: string): Record<string, string> | undefined {
   return token ? { Authorization: `Bearer ${token}` } : undefined;
 }
 
+/** Names the UI cases in the Create Provider group save, so their afterEach can remove exactly those providers. */
+const UI_CREATED_PROVIDER_NAMES = ['Test Manual Provider', 'Test Webhook Provider'] as const;
+
+/** Deletes every DNS provider whose name is in `names`, so UI-created providers do not accumulate across runs. */
+async function deleteDnsProvidersByName(
+  page: import('@playwright/test').Page,
+  names: readonly string[]
+): Promise<void> {
+  const headers = buildAuthHeaders(await getAuthToken(page));
+  const listResponse = await page.request.get('/api/v1/dns-providers', { headers });
+  expect(listResponse.ok(), `list DNS providers for cleanup: ${listResponse.status()}`).toBe(true);
+  const { providers } = (await listResponse.json()) as { providers: Array<{ uuid: string; name: string }> };
+
+  for (const provider of providers.filter((item) => names.includes(item.name))) {
+    const deleteResponse = await page.request.delete(`/api/v1/dns-providers/${provider.uuid}`, { headers });
+    expect(deleteResponse.ok(), `delete DNS provider ${provider.name}: ${deleteResponse.status()}`).toBe(true);
+  }
+}
+
 interface ProviderRef {
   /** Provider UUID; the API accepts it in place of the internal numeric ID. */
   id: string;
@@ -108,6 +127,10 @@ test.describe('DNS Provider CRUD Operations', () => {
   });
 
   test.describe('Create Provider', () => {
+    test.afterEach(async ({ page }) => {
+      await deleteDnsProvidersByName(page, UI_CREATED_PROVIDER_NAMES);
+    });
+
     test('should create a Manual DNS provider', async ({ page }) => {
       await page.goto('/dns/providers');
       await waitForLoadingComplete(page);

@@ -55,15 +55,29 @@ export async function createTarGz(
 }
 
 /**
- * Create a zip bomb (highly compressed file) for testing compression ratio detection
+ * Approximate compressed size of zero bytes at gzip level 9. DEFLATE's best case is about 1032:1; 1000:1 is used as a
+ * conservative floor so the payload is not sized below the requested ratio.
+ */
+const ZERO_BYTES_MAX_RATIO = 1000;
+
+/**
+ * Create a tar.gz whose uncompressed payload is 10MB and whose compression ratio is about `compressionRatio`.
+ *
+ * Zeros alone compress to roughly 1000:1, so the payload mixes in incompressible random bytes until the compressed
+ * size is `uncompressed / compressionRatio`. The uncompressed size stays fixed, so callers still exceed a
+ * decompressed-size limit whatever ratio they request.
  * @param outputPath - Absolute path where the archive should be created
- * @param compressionRatio - Target compression ratio (default: 150x)
+ * @param compressionRatio - Target ratio of uncompressed to compressed size (default: 150). Must be at least 1.
  * @returns Absolute path to the created archive
  */
 export async function createZipBomb(
   outputPath: string,
   compressionRatio: number = 150
 ): Promise<string> {
+  if (!(compressionRatio >= 1)) {
+    throw new Error(`compressionRatio must be at least 1, received ${compressionRatio}`);
+  }
+
   // Ensure parent directory exists
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
 
@@ -72,10 +86,13 @@ export async function createZipBomb(
   await fs.mkdir(tempDir, { recursive: true });
 
   try {
-    // Create a highly compressible file (10MB of zeros)
-    // This will compress to a very small size
     const uncompressedSize = 10 * 1024 * 1024; // 10MB
-    const compressibleData = Buffer.alloc(uncompressedSize, 0);
+    const targetCompressedSize = uncompressedSize / compressionRatio;
+    const zeroFloorSize = uncompressedSize / ZERO_BYTES_MAX_RATIO;
+    // Random bytes are incompressible, so they set the compressed size; the rest of the payload stays zeros.
+    const randomSize = Math.min(uncompressedSize, Math.max(0, Math.round(targetCompressedSize - zeroFloorSize)));
+    const compressibleData = Buffer.alloc(uncompressedSize - randomSize, 0);
+    const incompressibleData = randomBytes(randomSize);
 
     const tempFilePath = path.join(tempDir, 'config.yaml');
 
@@ -86,7 +103,7 @@ export async function createZipBomb(
 # Padding data below to create compression ratio anomaly
 # `, 'utf-8');
 
-    await fs.writeFile(tempFilePath, Buffer.concat([yamlHeader, compressibleData]));
+    await fs.writeFile(tempFilePath, Buffer.concat([yamlHeader, incompressibleData, compressibleData]));
 
     // Create tar.gz archive with maximum compression
     await tar.create(

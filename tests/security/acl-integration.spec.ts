@@ -87,7 +87,6 @@ test.describe('Proxy + ACL Integration', () => {
 
       // Create a proxy host
       const proxyConfig = generateProxyHost();
-      let proxyId: string;
       let createdDomain: string;
 
       await test.step('Create proxy host via API', async () => {
@@ -97,7 +96,6 @@ test.describe('Proxy + ACL Integration', () => {
           forwardPort: proxyConfig.forwardPort,
           name: proxyConfig.name,
         });
-        proxyId = result.id;
         createdDomain = result.domain;
       });
 

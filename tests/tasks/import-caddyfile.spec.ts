@@ -709,7 +709,7 @@ test.describe('Import Caddyfile - Wizard', () => {
       await expect(page.locator(SELECTORS.banner)).toBeVisible();
     });
 
-    test('should allow canceling import session', async ({ page, adminUser }) => {
+    test('should return from the import review without cancelling the session', async ({ page, adminUser }) => {
       await loginUser(page, adminUser);
 
       let cancelCalled = false;
@@ -741,8 +741,9 @@ test.describe('Import Caddyfile - Wizard', () => {
       // Click back/cancel button and confirm in dialog
       await page.locator(SELECTORS.backButton).click();
 
-      // Verify cancel was called or review table is hidden
+      // The review table's Back action only closes the review; it does not call the cancel API
       await expect(page.locator(SELECTORS.reviewTable)).not.toBeVisible({ timeout: 5000 });
+      expect(cancelCalled).toBe(false);
     });
   });
 });

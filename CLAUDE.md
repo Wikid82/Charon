@@ -196,7 +196,8 @@ Before marking an implementation task as complete, perform the following in orde
 
 1. **Playwright E2E Tests** (MANDATORY — Run First):
    - **Run**: `cd /projects/Charon && npx playwright test <specific spec file(s) you touched or that cover the changed feature> --project=firefox` from project root
-   - **Scope**: Targeted only — the specific spec file(s) relevant to what you changed, single browser (firefox). Never run the whole `tests/` directory locally, and never pass more than one `--project` locally.
+   - **Pick the project by directory.** Specs under `tests/security-enforcement/` and `tests/security/` are excluded from `chromium`, `firefox` and `webkit` (see `playwright.config.js` `testIgnore`) and run only under `--project=security-tests`. All other targeted specs run under `--project=firefox`. A targeted run that reports zero tests is a failure, not a pass; re-check the project.
+   - **Scope**: Targeted only — the specific spec file(s) relevant to what you changed, single browser (firefox) or `security-tests` as above. Never run the whole `tests/` directory locally, and never pass more than one `--project` locally.
    - **Full-suite / cross-browser runs are CI-only.** `--project=chromium --project=firefox --project=webkit` together, or any run of the full suite, is expensive and MUST be deferred to the CI pipeline on the PR — do not run it locally under any circumstance, including as part of a "final validation pass." If a task genuinely requires confirming cross-browser behavior (e.g. investigating a browser-specific bug), run only the specific failing spec(s) under that one browser, not the full suite.
    - **On Failure**: Trace root cause through frontend → backend flow before proceeding
    - All targeted E2E tests must pass before proceeding to unit tests; rely on CI for full-suite confirmation
