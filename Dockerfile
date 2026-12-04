@@ -902,9 +902,8 @@ RUN set -e; \
     # GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/local/bin/crowdsec and
     # /usr/local/bin/cscli (transitive dependency). Fixed at v1.83.1.
     _retry go get google.golang.org/grpc@v${GRPC_VERSION}; \
-    # CVE-2026-32286: pgproto3/v2 buffer overflow (no v2 fix exists; bump pgx/v4 to latest patch)
     # renovate: datasource=github-tags depName=jackc/pgx
-    _retry go get github.com/jackc/pgx/v4@v4.18.3; \
+    _retry go get github.com/jackc/pgx/v5@v5.13.0; \
     # renovate: datasource=go depName=go.opentelemetry.io/otel
     _retry go get go.opentelemetry.io/otel@v1.48.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
