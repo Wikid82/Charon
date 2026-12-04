@@ -1392,7 +1392,7 @@ docker exec charon /app/scripts/restore-backup.sh \
 ### Known Issues
 
 1. **GORM Struct Reuse:**
-   - Fixed in v1.2.0 (see `docs/plans/current_spec.md`)
+   - Fixed in v1.2.0
    - Prior versions had ID leakage in Settings queries
 
 2. **Docker Discovery:**
