@@ -106,7 +106,7 @@ cosign verify-attestation --type cyclonedx \
   | head -n 1 | jq -r .payload | base64 -d | jq .predicate > charon-sbom.cdx.json
 ```
 
-**Expected result:** The command finishes with no message. Then run this to see a summary:
+**Expected result:** Cosign prints a short verification note on the screen (stderr). It lists the checks that passed, and it is not part of the saved file. The saved file `charon-sbom.cdx.json` holds only the SBOM. If verification fails, Cosign prints an error instead and the file stays empty. Then run this to see a summary:
 
 ```bash
 jq -r '"Format: \(.bomFormat) \(.specVersion)  Parts: \(.components | length)"' charon-sbom.cdx.json

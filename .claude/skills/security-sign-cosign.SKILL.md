@@ -300,14 +300,19 @@ $ .claude/skills/scripts/skill-runner.sh \
 - name: Sign Docker Image
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
-    IMAGE: ghcr.io/${{ github.repository }}
+    # Image names must be lower case; github.repository is not (Docker rejects upper case).
+    IMAGE: ghcr.io/wikid82/charon
   run: |
-    cosign sign --yes ${IMAGE}@${DIGEST}
+    cosign sign --yes "${IMAGE}@${DIGEST}"
 
 - name: Verify Signature
+  env:
+    DIGEST: ${{ steps.build-and-push.outputs.digest }}
+    IMAGE: ghcr.io/wikid82/charon
+    SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
   run: |
-    cosign verify ghcr.io/${{ github.repository }}@${DIGEST} \
-      --certificate-identity="${{ github.server_url }}/${{ github.workflow_ref }}" \
+    cosign verify "${IMAGE}@${DIGEST}" \
+      --certificate-identity="${SIGNER_IDENTITY}" \
       --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 
