@@ -432,10 +432,10 @@ FROM gcr.io/distroless/nodejs18-debian11
 
 ```bash
 # Sign an image
-cosign sign -key cosign.key myregistry.com/myapp:v1.0.0
+cosign sign --key cosign.key myregistry.com/myapp:v1.0.0
 
 # Verify an image
-cosign verify -key cosign.pub myregistry.com/myapp:v1.0.0
+cosign verify --key cosign.pub myregistry.com/myapp:v1.0.0
 ```
 
 ### **5. Limit Capabilities & Read-Only Filesystems**

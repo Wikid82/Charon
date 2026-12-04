@@ -448,9 +448,9 @@ jobs:
             io.charon.feature.branch=${{ steps.branch-tags.outputs.feature_branch_tag }}
 
       # The build-arg VERSION is the version the binary reports (/api/v1/health), so
-      # every channel is decided by scripts/ci/resolve-build-version.sh (§4.10). The
+      # every channel is decided by scripts/ci/resolve-build-version.sh (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). The
       # channel is chosen only from the normalized TRIGGER_* values and the release
-      # decision from "Detect release commit" (§4.5). Metadata-action output is not used.
+      # decision from "Detect release commit" (§4.5 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). Metadata-action output is not used.
       - name: Resolve build version
         id: build_version
         env:
@@ -831,7 +831,7 @@ jobs:
             exit 1
           fi
 
-          # Every published image is versioned (§4.10). The release commit must report its
+          # Every published image is versioned (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). The release commit must report its
           # released X.Y.Z. Every other build must report exactly the resolver output: plain
           # X.Y.Z on main, or X.Y.Z+dev.<sha7>, X.Y.Z+pr.<N> or X.Y.Z+branch.<sha7>. A
           # degraded "dev" or any other shape fails here, before anything is published.
@@ -876,8 +876,11 @@ jobs:
     if: needs.setup.result == 'success' && needs.build-amd64.result == 'success' && needs.build-arm64.result == 'success' && (needs.smoke-whats-new.result == 'success' || (needs.smoke-whats-new.result == 'skipped' && github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name != github.repository)) && needs.setup.outputs.skip_build != 'true'
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
+      SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Raised from 10 for the extra SBOM attestation and verification steps (#2148).
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -1371,52 +1374,82 @@ jobs:
       - name: Install Cosign
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
         uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
 
-      # Sign GHCR image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
+      # Sign GHCR image with keyless signing (Sigstore/Fulcio). Retries on transient
+      # Fulcio/Rekor errors are handled by scripts/ci/cosign-ci.sh.
       - name: Sign GHCR Image
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing GHCR image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}; then
-              echo "✅ GHCR image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ GHCR signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ GHCR image signed successfully"
 
       # Sign Docker Hub image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
       - name: Sign Docker Hub Image
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing Docker Hub image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}; then
-              echo "✅ Docker Hub image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ Docker Hub signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ Docker Hub image signed successfully"
 
-      # Attach SBOM to Docker Hub image
-      - name: Attach SBOM to Docker Hub
-        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+      # Check that the signatures just written verify against this workflow's identity.
+      - name: Verify image signatures (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          echo "Attaching SBOM to Docker Hub image..."
-          cosign attach sbom --sbom sbom.cyclonedx.json ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
-          echo "✅ SBOM attached to Docker Hub image"
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ GHCR image signature verified"
+
+      - name: Verify image signatures (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ Docker Hub image signature verified"
+
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom.cyclonedx.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub image"
+
+      # Verify what was attested, in this job, against this workflow's identity.
+      - name: Verify SBOM attestations (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ GHCR SBOM attestation verified"
+
+      - name: Verify SBOM attestations (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ Docker Hub SBOM attestation verified"
 
       - name: Create summary
         run: |

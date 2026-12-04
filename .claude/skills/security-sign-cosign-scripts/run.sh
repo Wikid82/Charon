@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # The install hint prints shell commands, so they stay single-quoted.
 # Security Sign Cosign - Execution Script
 #
-# This script signs Docker images or files using Cosign (Sigstore).
+# This script signs Docker images or files using Cosign (Sigstore) v3.
 # Supports both keyless (OIDC) and key-based signing.
+#
+# File signing writes a single Sigstore bundle (<file>.sigstore.json) that holds
+# the signature, the signing certificate or public key, and any transparency
+# log proof. Cosign v3 no longer writes separate .sig/.pem files.
 
 set -euo pipefail
 
@@ -20,6 +25,10 @@ source "${SKILLS_SCRIPTS_DIR}/_environment_helpers.sh"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
 # Set defaults
+# Pinned Cosign release (Renovate tracks this line; see renovate.json).
+set_default_env "COSIGN_VERSION" "v3.1.6"
+# Keyless (1) vs key-based (0) switch for this script. Cosign v3 keyless is the default
+# when no --key is passed, so this only selects which branch below runs.
 set_default_env "COSIGN_EXPERIMENTAL" "1"
 set_default_env "COSIGN_YES" "true"
 
@@ -54,13 +63,30 @@ log_step "ENVIRONMENT" "Validating prerequisites"
 
 if ! command -v cosign >/dev/null 2>&1; then
     log_error "cosign is not installed"
-    log_error "Install from: https://github.com/sigstore/cosign"
-    log_error "Quick install: go install github.com/sigstore/cosign/v2/cmd/cosign@latest"
-    log_error "Or download and verify v2.4.1:"
-    log_error "    curl -sLO https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64"
-    log_error "    echo 'c7c1c5ba0cf95e0bc0cfde5c5a84cd5c4e8f8e6c1c3d3b8f5e9e8d8c7b6a5f4e  cosign-linux-amd64' | sha256sum -c"
-    log_error "    sudo install cosign-linux-amd64 /usr/local/bin/cosign"
+    log_error "Install the pinned release ${COSIGN_VERSION} (Cosign v3 is required)."
+    log_error "Supported: Linux and macOS (darwin), amd64 and arm64. Run from a POSIX shell:"
+    log_error "  BASE=https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
+    log_error '  OS=$(uname -s | tr "[:upper:]" "[:lower:]")'
+    log_error '  ARCH=$(uname -m | sed -e "s/x86_64/amd64/" -e "s/aarch64/arm64/")'
+    log_error '  curl -sSfLO "${BASE}/cosign-${OS}-${ARCH}"'
+    log_error '  curl -sSfLO "${BASE}/cosign_checksums.txt"'
+    log_error '  grep " cosign-${OS}-${ARCH}\$" cosign_checksums.txt | shasum -a 256 -c -'
+    log_error '  sudo install -m 0755 "cosign-${OS}-${ARCH}" /usr/local/bin/cosign'
     exit 2
+fi
+
+# Cosign v3 writes bundles and drops the v2 --output-signature/--output-certificate
+# flags, so an older cosign cannot produce the files this script reports.
+COSIGN_INSTALLED_VERSION="$(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}//p' | head -n 1 || true)"
+COSIGN_INSTALLED_MAJOR="${COSIGN_INSTALLED_VERSION%%.*}"
+if [[ ! "${COSIGN_INSTALLED_MAJOR}" =~ ^[0-9]+$ ]]; then
+    log_warning "Could not determine the installed cosign version (pinned: ${COSIGN_VERSION})"
+elif (( COSIGN_INSTALLED_MAJOR < 3 )); then
+    log_error "cosign v${COSIGN_INSTALLED_VERSION} is too old; this script requires Cosign v3"
+    log_error "Upgrade to the pinned release: https://github.com/sigstore/cosign/releases/tag/${COSIGN_VERSION}"
+    exit 2
+elif [[ "${COSIGN_INSTALLED_VERSION}" != "${COSIGN_VERSION#v}" ]]; then
+    log_warning "cosign version mismatch - CI pins ${COSIGN_VERSION}, you have v${COSIGN_INSTALLED_VERSION}"
 fi
 
 if [[ "${TYPE}" == "docker" ]]; then
@@ -149,7 +175,7 @@ case "${TYPE}" in
         if [[ "${COSIGN_EXPERIMENTAL}" == "1" ]]; then
             log_info "Verification command:"
             log_info "  cosign verify ${TARGET} \\"
-            log_info "    --certificate-identity-regexp='https://github.com/USER/REPO' \\"
+            log_info "    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \\"
             log_info "    --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
         else
             log_info "Verification command:"
@@ -166,16 +192,14 @@ case "${TYPE}" in
             exit 1
         fi
 
-        SIGNATURE_FILE="${TARGET}.sig"
-        CERT_FILE="${TARGET}.pem"
+        BUNDLE_FILE="${TARGET}.sigstore.json"
 
-        # Sign the file
+        # Sign the file; --bundle writes signature, certificate/public key and tlog proof
         if [[ "${COSIGN_EXPERIMENTAL}" == "1" ]]; then
             # Keyless signing
             log_info "Using keyless signing (OIDC)"
             if ! cosign sign-blob --yes \
-                --output-signature="${SIGNATURE_FILE}" \
-                --output-certificate="${CERT_FILE}" \
+                --bundle="${BUNDLE_FILE}" \
                 "${TARGET}" 2>&1 | tee cosign-sign.log; then
                 log_error "Failed to sign file with keyless mode"
                 log_error "Check that you have valid GitHub OIDC credentials"
@@ -186,15 +210,13 @@ case "${TYPE}" in
             rm -f cosign-sign.log
 
             log_success "File signed successfully"
-            log_info "Signature: ${SIGNATURE_FILE}"
-            log_info "Certificate: ${CERT_FILE}"
+            log_info "Bundle: ${BUNDLE_FILE}"
 
             # Show verification command
             log_info "Verification command:"
             log_info "  cosign verify-blob ${TARGET} \\"
-            log_info "    --signature ${SIGNATURE_FILE} \\"
-            log_info "    --certificate ${CERT_FILE} \\"
-            log_info "    --certificate-identity-regexp='https://github.com/USER/REPO' \\"
+            log_info "    --bundle ${BUNDLE_FILE} \\"
+            log_info "    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \\"
             log_info "    --certificate-oidc-issuer='https://token.actions.githubusercontent.com'"
         else
             # Key-based signing
@@ -212,7 +234,7 @@ case "${TYPE}" in
 
             if ! cosign sign-blob --yes \
                 --key "${TEMP_KEY}" \
-                --output-signature="${SIGNATURE_FILE}" \
+                --bundle="${BUNDLE_FILE}" \
                 "${TARGET}" 2>&1 | tee cosign-sign.log; then
                 log_error "Failed to sign file with key"
                 cat cosign-sign.log >&2 || true
@@ -222,12 +244,12 @@ case "${TYPE}" in
             rm -f cosign-sign.log
 
             log_success "File signed successfully"
-            log_info "Signature: ${SIGNATURE_FILE}"
+            log_info "Bundle: ${BUNDLE_FILE}"
 
             # Show verification command
             log_info "Verification command:"
             log_info "  cosign verify-blob ${TARGET} \\"
-            log_info "    --signature ${SIGNATURE_FILE} \\"
+            log_info "    --bundle ${BUNDLE_FILE} \\"
             log_info "    --key cosign.pub"
         fi
         ;;

@@ -7,7 +7,9 @@
   "pull-request-footer": "Merge this PR to cut the release.",
   "packages": {
     ".": {
-      "skip-changelog": true
+      "skip-changelog": true,
+      "draft": true,
+      "force-tag-creation": true
     }
   }
 }

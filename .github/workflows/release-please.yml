@@ -54,17 +54,36 @@ jobs:
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
-      - uses: step-security/release-please-action@26a11e1978efcda4d5c2834bd4c39a74a717cab6 # v4.4.1
+      - id: release
+        uses: step-security/release-please-action@26a11e1978efcda4d5c2834bd4c39a74a717cab6 # v4.4.1
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           target-branch: main
+
+  # Do not add cancel-in-progress to this workflow: it would cancel release-assets mid-wait/mid-publish and strand the draft.
+  release-assets:
+    name: Signed Release Assets (draft, sign, publish)
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write
+      id-token: write
+      attestations: read
+      packages: read
+    uses: ./.github/workflows/release-assets.yml
+    with:
+      version: ${{ needs.release-please.outputs.version }}
+      publish: true
 
   deferred:
     name: Release Deferred (Pending Nightly Promotion)

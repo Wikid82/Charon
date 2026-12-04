@@ -281,6 +281,10 @@ To build locally without the pull (offline, or not logged in to GHCR):
 make build-offline
 ```
 
+### Releases
+
+Releases are created as drafts and published by CI after the signed SBOM is attached. Never publish a draft by hand. To recover a stuck draft, dispatch `release-assets.yml` from `main` with `mode=publish` and the version. See the [Developer Guide](docs/guides/supply-chain-security-developer-guide.md#release-process) for details.
+
 ## Coding Standards
 
 ### Go Backend

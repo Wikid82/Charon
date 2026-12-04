@@ -219,6 +219,31 @@ jobs:
       - name: bats
         run: bats scripts/tests/prune-*.bats scripts/tests/collect-toolchain-pins.bats
 
+  cosign-ci-tests:
+    name: Cosign CI helper (shell + bats)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck jq
+
+      - name: shellcheck (shell severity=error)
+        run: shellcheck --severity=error scripts/ci/cosign-ci.sh scripts/ci/release-assets.sh scripts/ci/supply-chain-binding.sh scripts/ci/vuln-report.sh
+
+      - name: bats
+        run: bats scripts/tests/cosign-ci.bats scripts/tests/release-assets.bats scripts/tests/supply-chain-binding.bats scripts/tests/supply-chain-workflow.bats scripts/tests/vuln-report.bats
+
   cscli-hub-mirror-tests:
     name: CrowdSec hub mirror helper (shell)
     runs-on: ubuntu-latest
