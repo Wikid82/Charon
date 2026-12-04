@@ -64,7 +64,7 @@ ARG MUSL_VERSION=1.2.6-r3
 # Consumed by the toolchain-runtime stage and the final runtime stage.
 # BUSYBOX_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
-ARG BUSYBOX_VERSION=1.37.0-r32
+ARG BUSYBOX_VERSION=1.38.0
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
