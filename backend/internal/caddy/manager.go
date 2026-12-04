@@ -684,7 +684,11 @@ func (m *Manager) rollback(ctx context.Context) error {
 		return fmt.Errorf("read snapshot: %w", err)
 	}
 
-	configJSON = m.restoreHopSecret(configJSON)
+	configJSON, err = m.restoreHopSecret(configJSON)
+	if err != nil {
+		logRestoreSkipped(err)
+		return fmt.Errorf("restore snapshot: %w", err)
+	}
 
 	var conf Config
 	if err := json.Unmarshal(configJSON, &conf); err != nil {

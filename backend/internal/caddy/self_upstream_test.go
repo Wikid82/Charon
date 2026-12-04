@@ -258,7 +258,7 @@ func TestManager_ApplyConfig_SelfHopWiringAndSnapshotRedaction(t *testing.T) {
 		body, readErr := os.ReadFile(filepath.Clean(filepath.Join(dir, e.Name())))
 		require.NoError(t, readErr)
 		assert.NotContains(t, string(body), secret.Reveal())
-		assert.Contains(t, string(body), snapshotSecretPlaceholder)
+		assert.Contains(t, string(body), selfhop.SnapshotPlaceholder)
 	}
 	assert.Equal(t, 1, snapshots)
 
@@ -268,7 +268,7 @@ func TestManager_ApplyConfig_SelfHopWiringAndSnapshotRedaction(t *testing.T) {
 	raw, err := json.Marshal(client.loaded[1])
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), secret.Reveal())
-	assert.NotContains(t, string(raw), snapshotSecretPlaceholder)
+	assert.NotContains(t, string(raw), selfhop.SnapshotPlaceholder)
 }
 
 func TestManager_ApplyConfig_WithoutSelfHopAddsNoProof(t *testing.T) {
@@ -280,7 +280,6 @@ func TestManager_ApplyConfig_WithoutSelfHopAddsNoProof(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), selfhop.HeaderSecret)
 
-	// Redaction helpers are no-ops without a secret.
+	// Redaction is a no-op without a secret.
 	assert.Equal(t, []byte("x"), m.redactHopSecret([]byte("x")))
-	assert.Equal(t, []byte(snapshotSecretPlaceholder), m.restoreHopSecret([]byte(snapshotSecretPlaceholder)))
 }
