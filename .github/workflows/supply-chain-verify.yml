@@ -18,6 +18,9 @@ on:
 
 env:
   SYFT_VERSION: 'v1.57.2'
+  # Lower case, as docker-build.yml publishes it. Docker rejects upper-case repository names,
+  # so image references are built from this value, never from the owner context.
+  IMAGE_NAME: wikid82/charon
 
 permissions:
   contents: read
@@ -133,7 +136,7 @@ jobs:
       - name: Check Image Availability
         id: image-check
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
+          IMAGE: ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
           EVENT_NAME: ${{ github.event_name }}
@@ -167,17 +170,20 @@ jobs:
         continue-on-error: true
         uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
         with:
-          image: ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}
+          image: ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
           format: cyclonedx-json
           output-file: sbom-verify.cyclonedx.json
           syft-version: ${{ env.SYFT_VERSION }}
 
       - name: Generate SBOM fallback with pinned Syft
         if: steps.image-check.outputs.exists == 'true' && always()
+        env:
+          PRIMARY_OUTCOME: ${{ steps.sbom_primary.outcome }}
+          IMAGE_REF: ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ steps.sbom_primary.outcome }}" == "success" ]] && [[ -s sbom-verify.cyclonedx.json ]] && jq -e . sbom-verify.cyclonedx.json >/dev/null 2>&1; then
+          if [[ "${PRIMARY_OUTCOME}" == "success" ]] && [[ -s sbom-verify.cyclonedx.json ]] && jq -e . sbom-verify.cyclonedx.json >/dev/null 2>&1; then
             echo "Primary SBOM generation succeeded with valid JSON; skipping fallback"
             exit 0
           fi
@@ -204,7 +210,7 @@ jobs:
           tar -xzf "$TARBALL" syft
           chmod +x syft
 
-          ./syft "ghcr.io/${{ github.repository_owner }}/charon:${{ steps.tag.outputs.tag }}" -o cyclonedx-json=sbom-verify.cyclonedx.json
+          ./syft "${IMAGE_REF}" -o cyclonedx-json=sbom-verify.cyclonedx.json
 
       - name: Verify SBOM Completeness
         if: steps.image-check.outputs.exists == 'true'
@@ -418,17 +424,20 @@ jobs:
 
       - name: Report Skipped Scan
         if: steps.image-check.outputs.exists != 'true' || steps.validate-sbom.outputs.valid != 'true'
+        env:
+          IMAGE_EXISTS: ${{ steps.image-check.outputs.exists }}
+          SBOM_VALID: ${{ steps.validate-sbom.outputs.valid }}
         run: |
           {
             echo "## ⚠️ Vulnerability Scan Skipped"
             echo ""
 
-            if [[ "${{ steps.image-check.outputs.exists }}" != "true" ]]; then
+            if [[ "${IMAGE_EXISTS}" != "true" ]]; then
               echo "**Reason**: Docker image not available yet"
               echo ""
               echo "This is expected for PR workflows. The image will be scanned"
               echo "after it's built by the docker-build workflow."
-            elif [[ "${{ steps.validate-sbom.outputs.valid }}" != "true" ]]; then
+            elif [[ "${SBOM_VALID}" != "true" ]]; then
               echo "**Reason**: SBOM validation failed"
               echo ""
               echo "Check the 'Validate SBOM File' step for details."
@@ -469,10 +478,15 @@ jobs:
       - name: Build PR Comment Body
         id: comment-body
         if: steps.pr-number.outputs.result != ''
+        env:
+          IMAGE_EXISTS_OUTPUT: ${{ steps.image-check.outputs.exists }}
+          SBOM_VALID_OUTPUT: ${{ steps.validate-sbom.outputs.valid }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
-          IMAGE_EXISTS="${{ steps.image-check.outputs.exists }}"
-          SBOM_VALID="${{ steps.validate-sbom.outputs.valid }}"
+          IMAGE_EXISTS="${IMAGE_EXISTS_OUTPUT}"
+          SBOM_VALID="${SBOM_VALID_OUTPUT}"
           CRITICAL="${CRITICAL_VULNS:-0}"
           HIGH="${HIGH_VULNS:-0}"
           MEDIUM="${MEDIUM_VULNS:-0}"
@@ -483,7 +497,7 @@ jobs:
           COMMENT_BODY="## 🔒 Supply Chain Security Scan
 
           **Last Updated**: ${TIMESTAMP}
-          **Workflow Run**: [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          **Workflow Run**: [#${RUN_NUMBER}](${RUN_URL})
 
           ---
 
@@ -499,7 +513,7 @@ jobs:
           elif [[ "${SBOM_VALID}" != "true" ]]; then
             COMMENT_BODY+="### ⚠️ Status: SBOM Validation Failed
 
-          The Software Bill of Materials (SBOM) could not be validated. Please check the [workflow logs](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for details.
+          The Software Bill of Materials (SBOM) could not be validated. Please check the [workflow logs](${RUN_URL}) for details.
 
           **Action Required**: Review and resolve SBOM generation issues.
           "
@@ -567,7 +581,7 @@ jobs:
                     REMAINING=$((CRITICAL - 20))
                     COMMENT_BODY+="
 
-          _...and ${REMAINING} more. View the [full scan results](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for complete details._
+          _...and ${REMAINING} more. View the [full scan results](${RUN_URL}) for complete details._
           "
                   fi
                 else
@@ -597,7 +611,7 @@ jobs:
                     REMAINING=$((HIGH - 20))
                     COMMENT_BODY+="
 
-          _...and ${REMAINING} more. View the [full scan results](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for complete details._
+          _...and ${REMAINING} more. View the [full scan results](${RUN_URL}) for complete details._
           "
                   fi
                 else
@@ -627,7 +641,7 @@ jobs:
                     REMAINING=$((MEDIUM - 20))
                     COMMENT_BODY+="
 
-          _...and ${REMAINING} more. View the [full scan results](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for complete details._
+          _...and ${REMAINING} more. View the [full scan results](${RUN_URL}) for complete details._
           "
                   fi
                 else
@@ -657,7 +671,7 @@ jobs:
                     REMAINING=$((LOW - 20))
                     COMMENT_BODY+="
 
-          _...and ${REMAINING} more. View the [full scan results](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) for complete details._
+          _...and ${REMAINING} more. View the [full scan results](${RUN_URL}) for complete details._
           "
                   fi
                 else
@@ -672,7 +686,7 @@ jobs:
               fi
 
               COMMENT_BODY+="
-          📋 [View detailed vulnerability report](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          📋 [View detailed vulnerability report](${RUN_URL})
           "
             fi
           fi
@@ -722,7 +736,6 @@ jobs:
     env:
       TAG: ${{ needs.verify-sbom.outputs.tag }}
       REPO: ${{ github.repository }}
-      OWNER: ${{ github.repository_owner }}
       REF: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -757,9 +770,9 @@ jobs:
         id: digest
         run: |
           set -euo pipefail
-          DIGEST="$(docker buildx imagetools inspect "ghcr.io/${OWNER}/charon:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
+          DIGEST="$(docker buildx imagetools inspect "ghcr.io/${IMAGE_NAME}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
           if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Could not resolve a digest for ghcr.io/${OWNER}/charon:${TAG}"
+            echo "::error::Could not resolve a digest for ghcr.io/${IMAGE_NAME}:${TAG}"
             exit 1
           fi
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
@@ -773,7 +786,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
-          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IMAGE_REF: ghcr.io/${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
         run: |
           set -euo pipefail
           if [[ "${EVENT_NAME}" != "workflow_run" ]]; then
@@ -808,7 +821,7 @@ jobs:
         id: sig_ghcr
         if: steps.bind.outputs.proceed == 'true'
         env:
-          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IMAGE_REF: ghcr.io/${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
           IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
         run: |
@@ -819,7 +832,7 @@ jobs:
         id: sig_dockerhub
         if: steps.bind.outputs.proceed == 'true'
         env:
-          IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IMAGE_REF: docker.io/${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
           IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
         run: |
@@ -830,7 +843,7 @@ jobs:
         id: att_ghcr
         if: steps.bind.outputs.proceed == 'true'
         env:
-          IMAGE_REF: ghcr.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IMAGE_REF: ghcr.io/${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
           IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
         run: |
@@ -842,7 +855,7 @@ jobs:
         id: att_dockerhub
         if: steps.bind.outputs.proceed == 'true'
         env:
-          IMAGE_REF: docker.io/${{ github.repository_owner }}/charon@${{ steps.digest.outputs.digest }}
+          IMAGE_REF: docker.io/${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
           IDENTITY_FLAG: ${{ steps.identity.outputs.flag }}
           IDENTITY_VALUE: ${{ steps.identity.outputs.value }}
         run: |
