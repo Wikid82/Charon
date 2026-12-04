@@ -1,75 +1,155 @@
-# QA Report: Local Network Visitors on Country Allow-Lists
+# QA Report: Cosign v3.1.6, Signed Release Assets and SBOM Attestations
 
-- Branch: `fix/country-lists-local-network` (9 commits on `63b5e63e5`, head `257fc5ea5`)
+- Branch: `chore/cosign-v3` (14 commits on `origin/development`, head `5111722d3`)
 - Date: 2026-12-03
-- Scope: per-list `exclude_local_network` switch on country allow-lists (model, Caddy config generation, access list
-  evaluator, management access guard), the one-time upgrade step that keeps country allow-lists protecting Charon's
-  own interface refusing local network visitors, the start-up log line that names carried-over access lists, single
-  addresses in the admin whitelist on every settings path, country list type detection on Charon's own interface,
-  the "Allow local network visitors" switch in the access list form, docs
-- Closes: #1895, #1980
-- Verdict: **PASS** after one QA fix. QA made a test-only fix for a timing-dependent assertion (QA-1); every gate is
-  green.
+- Spec: `docs/plans/current_spec.md` (closes #2147, #2148)
+- Scope: CI workflows, shell helpers and bats suites, `renovate.json`, `release-please-config.json`, suppression
+  files, docs.
 
-## Commits reviewed
+## Verdict
 
-| Commit | Subject |
+**Approved.** The first pass requested changes for one blocking defect (D1) and four smaller findings. The fix
+commits resolve all of them:
+
+- `2ca094ceb`: D1 and D3, plus a regression bats suite wired into `quality-checks.yml`.
+- `26bb550e4`: D4.
+- `5111722d3`: D2.
+
+The re-verification below ran against the real public images (read-only) and passed every affected gate. No
+exploitable security issue was found. D5 (optional hardening and a transition note) remains, with no action
+required.
+
+## Scope Confirmation
+
+`git diff --name-only origin/development...HEAD` lists no file under `backend/`, `frontend/` or `agent/`, and no
+`.go`, `.ts`, `.tsx` or `.css` file. So the Go and frontend unit suites, coverage gates,
+`scripts/local-patch-report.sh` (no changed lines to report), the GORM scan, type-check, builds and Playwright
+were not run. None of them covers any changed line. CodeQL and Trivy source scans are left to CI because the
+branch has no `feat:` commit. `make lint-backend` (full golangci with gosec) passed with 0 issues on the first
+pass. Since then, no Go file has changed and QA edited only this report, so it was not re-run.
+
+## Checks Run (final head `5111722d3`)
+
+| Check | Result |
 | --- | --- |
-| `057997a97` | `test: cover local network visitors on country allow-lists` |
-| `5f35f298d` | `refactor: normalize access list fields in one helper` |
-| `b147dfb39` | `fix: let country allow-lists admit local network visitors` |
-| `3f1fa134f` | `fix: name the access lists carried over to Charon's own interface in the start-up log` |
-| `31babfb9b` | `fix: accept single addresses in the admin whitelist on every settings path` |
-| `a1f196562` | `fix: treat country allow-lists as allow-lists on Charon's own interface` |
-| `0339f2008` | `fix: offer the local network switch on country allow-lists` |
-| `7a8bba61e` | `docs: describe local network visitors on country allow-lists` |
-| `257fc5ea5` | `docs: correct the upgrade log wording for country allow-lists` |
+| bats: `cosign-ci`, `release-assets`, `supply-chain-binding`, `supply-chain-workflow` (new) | 78/78 pass |
+| bats (related): `check-no-current-spec-refs`, `detect-release-commit`, `check-nightly-sequencing`, `generate-changelog`, `prune-workflow` | 52/52 pass |
+| shellcheck `--severity=error` (as CI runs it) on the 3 scripts; the new bats file at warning level | clean |
+| actionlint, all workflows | clean |
+| YAML parse of `.grype.yaml`, `supply-chain-verify.yml`, `quality-checks.yml` | valid |
+| `renovate-config-validator --strict renovate.json` (first pass; unchanged since) | validated |
+| `lefthook run pre-commit` on all branch files | all hooks pass, working tree unchanged |
+| `check-no-current-spec-refs.sh --all` | pass |
+| docs-site `sync-docs.sh` + `zensical build --strict` (scratch venv) | pass, no issues |
+| `make lint-backend` (first pass; no Go changes since) | 0 issues |
+| Diff scan for tokens and secrets (Gotify, PATs, keys) | none |
 
-## Gates
+## Re-verification of the Findings
 
-| # | Gate | Result |
-| --- | --- | --- |
-| 1 | E2E rebuild (`docker-rebuild-e2e`) from the branch tree (previous image predated commit `0339f2008`) | PASS |
-| 1 | `acl-enforcement`, `access-lists-crud`, `security-headers-enforcement`, `geoip-unenforced-alert`, `security-tests` project | PASS: 76 passed, 0 failed |
-| 2 | `./scripts/scan-gorm-security.sh --check` | PASS: 0 critical, 0 high, 0 medium (2 informational) |
-| 3 | `bash scripts/local-patch-report.sh`, baseline `63b5e63e5...HEAD` | PASS: overall 92.1 % (70/76), backend 91.4 %, frontend 100 %; uncovered lines are database-error returns in `migrate.go` (86-87, 106-107) and `management_access.go` (156-157) |
-| 4 | CodeQL Go + JS (`lefthook run codeql`, CLI 2.27.5) | PASS: Go 1 suppressed (existing `go/cookie-secure-not-set` entry), 0 blocking; JS 0 results; parity check passed |
-| 4 | Trivy image scan, `charon:local` rebuilt from the branch, CRITICAL/HIGH, repo `.trivyignore` | PASS: 0 in Alpine and every binary |
-| 5 | `lefthook run pre-commit` on every file the PR adds or modifies, plus the QA fix | PASS: all 13 hooks (e2e-lint warning only for the intentional GeoIP-unavailable `test.skip` guard) |
-| 6 | `make lint-backend` (full config, gosec), run last, after the QA edit | PASS: 0 issues |
-| 6 | `npm run lint`, `npm run lint:locales` | PASS: 0 errors; 27 locale warnings are existing `whatsNew`/`errors` key gaps, none from this PR |
-| 7 | Backend coverage `scripts/go-test-coverage.sh` | Coverage PASS: statement 94.3 % (gate 87 %). One test failure under full-suite load (QA-1), fixed by QA |
-| 7 | Frontend coverage `scripts/frontend-test-coverage.sh` | PASS: statements 92.1 %, lines 92.9 %; 380 files, 4 755 tests passed, 2 todo, 0 failed |
-| 8 | `npm run type-check` | PASS |
-| 9 | `go build ./...`, `npm run build` | PASS |
-| 10 | `go test -race -count=1 ./internal/caddy/... ./internal/services/... ./internal/api/handlers/... ./internal/api/routes/... ./internal/models/...` (after the QA fix) | PASS: all packages ok, no data race |
-| 11 | Cleanup scan on added lines (`fmt.Print`, `console.log`, TODO/FIXME, `.only`, `.fixme`, skips, commented-out code) | PASS: no `test.fixme` left; only the intentional GeoIP-unavailable `test.skip` guard |
-| 12 | `markdownlint-cli2` on `docs/features/access-control.md`, `docs/cerberus.md`, `ARCHITECTURE.md` | PASS: 0 issues |
-| 12 | `docs-site/scripts/sync-docs.sh` | PASS (80 pages synced); `zensical build --strict` not run locally (Zensical not installed); CI must confirm |
+### D1 (HIGH): mixed-case image references: RESOLVED
 
-## Security review
+What changed:
 
-- Caddy config generation and the access list evaluator read the same `exclude_local_network` flag, so the IP tester,
-  self-check and management-access lock-out guard match what Caddy enforces (parity tests cover both values).
-- The upgrade step runs only when the column is absent before AutoMigrate, on the pinned migration connection, and
-  only sets the safer "refuse local" value on country allow-lists already chosen for Charon's own interface. A second
-  start does not run it again (pinned by test).
-- The new column is a boolean with a `false` default (`gorm:"default:false"`); the GORM scan reports no findings.
-- No dependency, `SECURITY.md`, `.trivyignore`, `.grype.yaml` or `audit-ci.json` change, so no suppression audit was
-  triggered.
+- `supply-chain-verify.yml` sets a workflow-level `IMAGE_NAME: wikid82/charon` and builds every GHCR and Docker
+  Hub reference from it. Those are the image check, the SBOM action and its Syft fallback, the digest, the binding
+  check, and both signature and both attestation steps.
+- `repository_owner` no longer appears in the file.
+- `scripts/tests/supply-chain-workflow.bats` guards against both regressions: `repository_owner` appearing again,
+  or an upper-case `ghcr.io/` or `docker.io/` reference. The suite runs in the `cosign-ci-tests` CI job.
 
-## Findings
+I ran the workflow's steps by hand against the public `latest` image, read-only, with a checksum-verified Cosign
+v3.1.6:
 
-- **QA-1 (low, CI-blocking, fixed by QA):** `TestMigrateSchema_UpgradeKeepsManagementCountryListsExcludingLocalNetwork`
-  failed in the full coverage run (`migrate_local_network_test.go:63`, 8 unexpected log entries) and passed alone, in
-  the package alone, and in the package under `-race`. The test hooks the process-wide logger and asserted that no
-  entry at all was written during the second migration; background services started by other tests in the package
-  (through `Register`) can write to that logger at any time under load. Fix: the test and the fresh-database test now
-  assert only on the upgrade step's own log message (helper `upgradeStepEntries`), the same pattern the services
-  tests use (`seedLogEntries`). Production code is unchanged. Re-verified 10 times under `-race`, in the broad
-  `-race` pass, and with a clean `make lint-backend`.
+| Step | Result |
+| --- | --- |
+| Image check: `docker manifest inspect ghcr.io/wikid82/charon:latest` | exists (before the fix: `invalid reference format`) |
+| Digest via `imagetools inspect` | `sha256:accc8e69…5b64d4`, the same digest on `docker.io/wikid82/charon:latest` |
+| `identity-for-tag --tag latest --ref refs/heads/main` | `docker-build.yml@refs/heads/main` |
+| Revision label used by the binding check | present (`fb58f519…`, 40 hex) |
+| Signature, GHCR | pass |
+| Signature, Docker Hub | pass |
+| SBOM attestation, GHCR | pass |
+| SBOM attestation, Docker Hub | **fails, as expected**: `none of the attestations matched the predicate type: cyclonedx, found: https://sigstore.dev/cosign/sign/v1` |
 
-No other new findings. Already tracked: #2145, #2146, #2149 (low, outside this PR), #2134 (existing lint sites).
+Why the Docker Hub attestation fails, and why that is acceptable:
 
-Note for the orchestrator: the `go/cookie-secure-not-set` entry in `codeql-suppressions.yml` has a review date of
-2026-12-05. It is outside this PR, but the CodeQL gate will start failing once it lapses.
+- Today's `latest` was built before #2148, so on Docker Hub it carries only a signature and the legacy
+  `cosign attach sbom` tag. There is no attestation yet.
+- The job therefore fails on old images, which is the intended negative result of spec proof P3.
+- In real use the window is short. `supply-chain-verify` uses `main`'s copy, so `verify-signatures` starts only
+  after promotion. The promotion push to `main` rebuilds and republishes `latest` (`docker-build.yml:434`) with
+  the new attestation steps.
+- The one remaining risk: if that main build were skipped, the Monday scheduled run would fail on the old
+  `latest`. A release note is worth adding (see D5).
+
+### D2 (MEDIUM): withdrawn advisory still suppressed: RESOLVED
+
+- GHSA-x6gf-mpr2-68h6 / CVE-2026-4427 (withdrawn 2026-03-30) is removed from `.grype.yaml`, `.trivyignore` and
+  `SECURITY.md`, along with all its cross-references. A repo-wide grep finds no remaining mention in the
+  suppression files or in either `audit-ci.json`.
+- Alias consistency for the remaining pgproto3/pgx entries, from a re-scan of the `latest` image with
+  suppressions disabled:
+  - Grype reports **GHSA-jqcq-xjh3-6g23** as the primary ID, with **CVE-2026-32286** as a related ID. It also
+    reports GHSA-j88v-2chj-qfwx with CVE-2026-41889. This explains why CVE-2026-32286 did not appear as a
+    primary Grype ID in the dev agent's run.
+  - **Trivy reports CVE-2026-32286** (`github.com/jackc/pgproto3/v2`, HIGH) and CVE-2026-41889 (LOW). It uses
+    CVE IDs, not GHSA IDs.
+  - Both IDs of each pair stay suppressed in `.grype.yaml` (`:184`/`:260`, `:317`/`:329`) and in
+    `.trivyignore`, so they are in sync as the hygiene rule requires.
+- Re-scan with the repo's suppressions applied:
+  - Trivy with `--ignorefile .trivyignore`: 0 unsuppressed findings.
+  - Grype with `-c .grype.yaml`: 18 ignored and 0 HIGH/CRITICAL. Medium/low `sqlite` findings remain. They were
+    never suppressed and existed before this branch.
+- Every remaining entry was reported by at least one scanner, and none has passed its expiry (`2027-01-01`).
+
+### D3 (LOW): `${{ }}` inside `run:`: RESOLVED
+
+Every expression left in `supply-chain-verify.yml` is in an `env:` block or a `with:`, `name:` or `outputs`
+key. None is inside `run:`. The tag, outcomes, run URL and image reference now reach the shell only through
+`env:`. The original pattern was not exploitable (first-pass analysis: only actors with write access control the
+tag), so no advisory is needed.
+
+### D4 (LOW): docs nits: RESOLVED
+
+- In `security-sign-cosign.SKILL.md` Example 3, each step now has its own `env:` with `DIGEST`, `IMAGE` and
+  `SIGNER_IDENTITY`. The image is the lower-case `ghcr.io/wikid82/charon`, there is no `${{ }}` in `run:`, and
+  references are quoted.
+- User Guide Step 3 now describes the stderr verification note correctly. The command still produces
+  `Format: CycloneDX 1.7  Parts: 1727` on 0.51.11.
+
+### D5 (LOW): open, no action required
+
+- `release-assets.yml` sets `GH_TOKEN` at job level. Optional hardening: scope it to the steps that call `gh`.
+- Transition: images built before #2148 fail the Docker Hub attestation check until they are rebuilt (see D1).
+  Worth a release note.
+
+## Out-of-Scope Findings for the Orchestrator
+
+Image references are built from `github.repository_owner` in two more places. Neither file is part of this
+branch; file an issue for each if they are not lower-cased downstream:
+
+- `security-weekly-rebuild.yml:60`
+- `e2e-tests-split.yml:120`
+
+## Security Review Summary
+
+These conclusions from the first pass are unchanged.
+
+- **Permissions**:
+  - `release-assets.yml`: `permissions: {}` at workflow level. `sign` has `id-token: write` and only reads
+    otherwise. `publish` has `contents: write` and `attestations: read`. `stuck-drafts` has `contents: write`,
+    which it needs only to see drafts, and the workflow documents that.
+  - The caller in `release-please.yml` grants a matching superset.
+  - `supply-chain-verify.yml` dropped `id-token` and `attestations: write`. `verify-signatures` is read-only.
+- **Injection**:
+  - All trigger context reaches the shell through `env:`.
+  - `inputs.version` and dispatch tags are validated.
+  - Identity regexps must be anchored with `^` and `$`.
+- **Signing**:
+  - Publishing happens only from `refs/heads/main`, enforced by two separate guards.
+  - The SBOM that gets signed comes only from an attestation that `gh attestation verify` checked against
+    `docker-build.yml` on main.
+  - No verification step has `continue-on-error`, `|| echo` or `--insecure-ignore-tlog`.
+- **Triggers**: The `release:` trigger was removed and no `pull_request_target` was added. Jobs run by
+  `workflow_run` check out the default branch with `persist-credentials: false`.
+- **Secrets**: The diff contains no secrets.
