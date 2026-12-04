@@ -21,6 +21,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/Wikid82/charon/backend/internal/orthrus"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 )
 
@@ -162,6 +163,9 @@ type addrCache struct {
 	fetched    time.Time
 	loaded     bool
 	refreshing bool
+	// generation advances on every reset. A refresh started in an earlier
+	// generation discards its result instead of storing it.
+	generation uint64
 }
 
 func (c *addrCache) get() []netip.Addr {
@@ -174,17 +178,21 @@ func (c *addrCache) get() []netip.Addr {
 	}
 	if now.Sub(c.fetched) >= c.ttl && !c.refreshing {
 		c.refreshing = true
-		go c.refreshInBackground(c.load, now)
+		go c.refreshInBackground(c.load, now, c.generation)
 	}
 	return c.value
 }
 
-// refreshInBackground runs one reload and stores it. It takes the load function
-// and the start time as arguments so it never reads fields the caller may change.
-func (c *addrCache) refreshInBackground(load func() []netip.Addr, started time.Time) {
+// refreshInBackground runs one reload and stores it. It takes the load function,
+// the start time and the generation as arguments so it never reads fields that
+// another goroutine may change. A result from an earlier generation is dropped.
+func (c *addrCache) refreshInBackground(load func() []netip.Addr, started time.Time, generation uint64) {
 	fresh := load()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if generation != c.generation {
+		return
+	}
 	c.store(fresh, started)
 	c.refreshing = false
 }
@@ -198,15 +206,27 @@ func (c *addrCache) store(fresh []netip.Addr, fetchedAt time.Time) {
 	c.fetched, c.loaded = fetchedAt, true
 }
 
+// reset drops the snapshot and invalidates any refresh still in flight.
 func (c *addrCache) reset() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.value, c.loaded = nil, false
+	c.value, c.loaded, c.refreshing = nil, false, false
+	c.generation++
 }
 
-// hostSideCache caches orthrus.HostSideAddrs for hostAddrsTTL. It calls
-// hostSideAddrs so tests can replace the source.
-var hostSideCache = &addrCache{ttl: hostAddrsTTL, now: time.Now, load: func() []netip.Addr { return hostSideAddrs() }}
+// setLoad replaces the load function under the lock and returns the previous one.
+// Tests use it to inject a fake source without racing a concurrent get().
+func (c *addrCache) setLoad(load func() []netip.Addr) (prev func() []netip.Addr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	prev = c.load
+	c.load = load
+	return prev
+}
+
+// hostSideCache caches orthrus.HostSideAddrs for hostAddrsTTL. Tests replace
+// its source with setLoad.
+var hostSideCache = &addrCache{ttl: hostAddrsTTL, now: time.Now, load: orthrus.HostSideAddrs}
 
 // gatewayCache caches the gateway name addresses for hostAddrsTTL.
 var gatewayCache = &addrCache{ttl: hostAddrsTTL, now: time.Now, load: resolveGatewayAddrs}
