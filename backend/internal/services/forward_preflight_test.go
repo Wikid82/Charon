@@ -206,9 +206,9 @@ func TestRefuseForwardTarget_ReservedPortsOnThisMachine(t *testing.T) {
 	assert.ErrorIs(t, refuseForwardTarget(db, "orthrus:agent", 2019, v), ErrAgentForwardTarget)
 }
 
-func TestRefuseForwardTarget_EmptyHostAndNoPortPass(t *testing.T) {
+func TestRefuseForwardTarget_EmptyHostIsRefusedAndNoPortPasses(t *testing.T) {
 	db := setupProxyHostTestDB(t)
-	assert.NoError(t, refuseForwardTarget(db, "  ", 2019, forwardVerdicts{policy: network.AddressPolicy{}}))
+	assert.ErrorIs(t, refuseForwardTarget(db, "  ", 2019, forwardVerdicts{policy: network.AddressPolicy{}}), ErrForwardTargetAddress)
 	assert.NoError(t, refuseForwardTarget(db, "10.0.0.1", 0, verdictsFor(t)))
 }
 

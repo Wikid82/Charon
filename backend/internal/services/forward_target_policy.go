@@ -121,11 +121,15 @@ func isAgentForwardTarget(forwardHost string) bool {
 }
 
 // refusesListenerTarget reports whether a forward target must not be used: it is
-// an agent-name target, or it names this machine on a listener port. The port is
-// checked first, so the name lookup runs only for the few targets that could
-// matter.
+// an agent-name target, a target that names no host on any port, or a target that
+// names this machine on a listener port. The name lookup runs only for a listener
+// port, so the check stays narrow.
 func refusesListenerTarget(tx *gorm.DB, forwardHost string, port int) (bool, error) {
 	if isAgentForwardTarget(forwardHost) {
+		return true, nil
+	}
+	host := forwardTargetName(forwardHost)
+	if host == "" {
 		return true, nil
 	}
 	if port <= 0 {
@@ -139,10 +143,6 @@ func refusesListenerTarget(tx *gorm.DB, forwardHost string, port int) (bool, err
 		return false, nil
 	}
 
-	host := normalizeForwardName(forwardTargetHost(forwardHost))
-	if host == "" {
-		return false, nil
-	}
 	if namesThisMachine(host) {
 		return true, nil
 	}
@@ -213,11 +213,17 @@ func resolvesToThisMachine(name string) bool {
 	return false
 }
 
+// forwardTargetName returns the normalized host name of a forward target. It is
+// empty when the target names no host.
+func forwardTargetName(raw string) string {
+	return normalizeForwardName(forwardTargetHost(raw))
+}
+
 // normalizeForwardName lowercases a host, drops IPv6 brackets and a trailing dot,
-// so that equivalent spellings compare equal.
+// so that equivalent spellings compare equal. Spaces are trimmed before and after
+// the brackets are removed.
 func normalizeForwardName(host string) string {
-	host = strings.TrimSpace(host)
-	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	host = strings.TrimSpace(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
 	return strings.ToLower(host)
 }
 
@@ -281,6 +287,7 @@ func isLegacyNumber(s string) bool {
 // the precomputed verdicts for names (no lookup runs here, so it is safe inside
 // the write lock). In order it refuses:
 //   - the agent-name form;
+//   - a target that names no host or address;
 //   - an address the probe policy refuses (literal, or every address a name
 //     resolved to before the lock);
 //   - a port Charon reserves, on this machine: the name or address is this
@@ -292,9 +299,9 @@ func refuseForwardTarget(tx *gorm.DB, forwardHost string, port int, v forwardVer
 	if isAgentForwardTarget(forwardHost) {
 		return ErrAgentForwardTarget
 	}
-	host := normalizeForwardName(forwardTargetHost(forwardHost))
+	host := forwardTargetName(forwardHost)
 	if host == "" {
-		return nil
+		return ErrForwardTargetAddress
 	}
 	literal := parseIPOrLegacy(host)
 	if literal != nil {
@@ -352,7 +359,7 @@ func addrIP(a netip.Addr) net.IP {
 // that the probe policy refuses. Names are not resolved here: the config generator
 // does not look names up.
 func literalRefusedByPolicy(forwardHost string) bool {
-	host := normalizeForwardName(forwardTargetHost(forwardHost))
+	host := forwardTargetName(forwardHost)
 	ip := parseIPOrLegacy(host)
 	return ip != nil && forwardLiteralBlocked(probePolicy(), ip)
 }

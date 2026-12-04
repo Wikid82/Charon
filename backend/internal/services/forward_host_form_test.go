@@ -100,7 +100,7 @@ func TestProxyHostService_ForwardHostFormForEveryRole(t *testing.T) {
 func TestValidateLocationTargets_FormRefusal(t *testing.T) {
 	for _, tc := range forwardHostFormCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateLocationTargets([]models.Location{{Path: "/api", ForwardHost: tc.raw, ForwardPort: 8080}})
+			err := validateLocationTargets([]models.Location{{Path: "/api", ForwardHost: tc.raw, ForwardPort: 8080}}, nil)
 			if tc.refused {
 				require.Error(t, err)
 				assert.Equal(t, errForwardHostForm, err)

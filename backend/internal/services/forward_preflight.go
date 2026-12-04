@@ -134,7 +134,7 @@ func preflightForwardNames(ctx context.Context, rawHosts []string) forwardVerdic
 		if isAgentForwardTarget(raw) {
 			continue
 		}
-		name := normalizeForwardName(forwardTargetHost(raw))
+		name := forwardTargetName(raw)
 		if name == "" || parseIPOrLegacy(name) != nil || namesThisMachine(name) {
 			continue
 		}
