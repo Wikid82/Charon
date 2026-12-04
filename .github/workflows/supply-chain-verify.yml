@@ -35,6 +35,9 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       image_exists: ${{ steps.image-check.outputs.exists }}
+    env:
+      # Written by the Anchore scan (output-file) and read by vuln-report.sh.
+      VULN_REPORT: vuln-scan.json
     # Only run on scheduled scans for main branch, or if workflow_run completed successfully
     # Critical Fix #5: Exclude PR builds to prevent duplicate verification (now handled inline in docker-build.yml)
     if: |
@@ -219,7 +222,7 @@ jobs:
           echo ""
 
           # Count components
-          COMPONENT_COUNT=$(jq '.components | length' sbom-verify.cyclonedx.json 2>/dev/null || echo "0")
+          COMPONENT_COUNT=$(jq '.components | length' sbom-verify.cyclonedx.json)
 
           echo "SBOM components: ${COMPONENT_COUNT}"
 
@@ -298,26 +301,10 @@ jobs:
             echo "valid=true" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "SBOM Format: ${BOMFORMAT}"
-          echo "Spec Version: ${SPECVERSION}"
-          echo "Components: ${COMPONENTS}"
-          echo ""
-
-          if [[ "${BOMFORMAT}" != "CycloneDX" ]]; then
-            echo "❌ Invalid bomFormat: expected 'CycloneDX', got '${BOMFORMAT}'"
-            echo "valid=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ "${COMPONENTS}" == "0" ]]; then
-            echo "⚠️ SBOM has no components - may indicate incomplete scan"
-            echo "valid=partial" >> "$GITHUB_OUTPUT"
-          else
-            echo "✅ SBOM is valid with ${COMPONENTS} components"
-            echo "valid=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Scan for vulnerabilities using official Anchore action (auto-updated by Renovate)
+      # Scan for vulnerabilities using official Anchore action (auto-updated by Renovate).
+      # output-file pins the report to a known path. Without it the action writes to a
+      # temp directory and reports the path only through outputs, so a fixed file name
+      # in later steps would silently never exist.
       - name: Scan for Vulnerabilities
         if: steps.validate-sbom.outputs.valid == 'true'
         uses: step-security/anchore-scan-action@a09aeacdedd17f1a8e912b3519ee9d7ea124498a # v7.4.2
@@ -326,96 +313,40 @@ jobs:
           sbom: sbom-verify.cyclonedx.json
           fail-build: false
           output-format: json
+          output-file: ${{ env.VULN_REPORT }}
 
+      # A report that is missing, not JSON or lacks matches is an error inside the
+      # script, never a zero count. Counts go to GITHUB_ENV for the PR comment.
       - name: Process Vulnerability Results
-        if: steps.validate-sbom.outputs.valid == 'true'
+        if: steps.scan.outcome == 'success'
         run: |
-          echo "Processing vulnerability results..."
+          set -euo pipefail
+          scripts/ci/vuln-report.sh summarize --input "${VULN_REPORT}" > vuln-counts.env
+          cat vuln-counts.env
+          cat vuln-counts.env >> "$GITHUB_ENV"
 
-          # The scan-action outputs results.json and results.sarif
-          # Rename for consistency
-          if [[ -f results.json ]]; then
-            mv results.json vuln-scan.json
-          fi
-          if [[ -f results.sarif ]]; then
-            mv results.sarif vuln-scan.sarif
-          fi
-
-          # Parse and categorize results
-          CRITICAL=$(jq '[.matches[] | select(.vulnerability.severity == "Critical")] | length' vuln-scan.json 2>/dev/null || echo "0")
-          HIGH=$(jq '[.matches[] | select(.vulnerability.severity == "High")] | length' vuln-scan.json 2>/dev/null || echo "0")
-          MEDIUM=$(jq '[.matches[] | select(.vulnerability.severity == "Medium")] | length' vuln-scan.json 2>/dev/null || echo "0")
-          LOW=$(jq '[.matches[] | select(.vulnerability.severity == "Low")] | length' vuln-scan.json 2>/dev/null || echo "0")
-
-          echo ""
-          echo "Vulnerability counts:"
-          echo "  Critical: ${CRITICAL}"
-          echo "  High: ${HIGH}"
-          echo "  Medium: ${MEDIUM}"
-          echo "  Low: ${LOW}"
-
-          # Set warnings for critical vulnerabilities
+          CRITICAL=$(sed -n 's/^CRITICAL_VULNS=//p' vuln-counts.env)
           if [[ ${CRITICAL} -gt 0 ]]; then
             echo "::warning::${CRITICAL} critical vulnerabilities found"
           fi
 
-          # Store for PR comment
-          {
-            echo "CRITICAL_VULNS=${CRITICAL}"
-            echo "HIGH_VULNS=${HIGH}"
-            echo "MEDIUM_VULNS=${MEDIUM}"
-            echo "LOW_VULNS=${LOW}"
-          } >> "$GITHUB_ENV"
-
       - name: Parse Vulnerability Details
-        if: steps.validate-sbom.outputs.valid == 'true'
+        if: steps.scan.outcome == 'success'
         run: |
-          echo "Parsing detailed vulnerability information..."
-
-          # Generate detailed vulnerability tables grouped by severity
-          # Limit to first 20 per severity to keep PR comment readable
-
-          # Critical vulnerabilities
-          jq -r '
-            [.matches[] | select(.vulnerability.severity == "Critical")] |
-            sort_by(.vulnerability.id) |
-            limit(20; .[]) |
-            "| \(.vulnerability.id) | \(.artifact.name) | \(.artifact.version) | \(.vulnerability.fix.versions[0] // "No fix available") | \(.vulnerability.description[0:80] // "N/A") |"
-          ' vuln-scan.json > critical-vulns.txt
-
-          # High severity vulnerabilities
-          jq -r '
-            [.matches[] | select(.vulnerability.severity == "High")] |
-            sort_by(.vulnerability.id) |
-            limit(20; .[]) |
-            "| \(.vulnerability.id) | \(.artifact.name) | \(.artifact.version) | \(.vulnerability.fix.versions[0] // "No fix available") | \(.vulnerability.description[0:80] // "N/A") |"
-          ' vuln-scan.json > high-vulns.txt
-
-          # Medium severity vulnerabilities
-          jq -r '
-            [.matches[] | select(.vulnerability.severity == "Medium")] |
-            sort_by(.vulnerability.id) |
-            limit(20; .[]) |
-            "| \(.vulnerability.id) | \(.artifact.name) | \(.artifact.version) | \(.vulnerability.fix.versions[0] // "No fix available") | \(.vulnerability.description[0:80] // "N/A") |"
-          ' vuln-scan.json > medium-vulns.txt
-
-          # Low severity vulnerabilities
-          jq -r '
-            [.matches[] | select(.vulnerability.severity == "Low")] |
-            sort_by(.vulnerability.id) |
-            limit(20; .[]) |
-            "| \(.vulnerability.id) | \(.artifact.name) | \(.artifact.version) | \(.vulnerability.fix.versions[0] // "No fix available") | \(.vulnerability.description[0:80] // "N/A") |"
-          ' vuln-scan.json > low-vulns.txt
-
-          echo "✅ Vulnerability details parsed and saved"
+          set -euo pipefail
+          # Up to 20 rows per severity keep the PR comment readable.
+          for severity in Critical High Medium Low; do
+            scripts/ci/vuln-report.sh details --input "${VULN_REPORT}" --severity "${severity}" --limit 20 \
+              > "${severity,,}-vulns.txt"
+          done
 
       - name: Upload Vulnerability Scan Artifact
-        if: steps.validate-sbom.outputs.valid == 'true' && always()
+        if: steps.scan.outcome == 'success' && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: vulnerability-scan-${{ steps.tag.outputs.tag }}
           path: |
-            vuln-scan.json
+            ${{ env.VULN_REPORT }}
             critical-vulns.txt
             high-vulns.txt
             medium-vulns.txt
@@ -423,28 +354,34 @@ jobs:
           retention-days: 30
 
       - name: Report Skipped Scan
-        if: steps.image-check.outputs.exists != 'true' || steps.validate-sbom.outputs.valid != 'true'
+        if: always() && (steps.image-check.outputs.exists != 'true' || steps.validate-sbom.outputs.valid != 'true' || steps.scan.outcome == 'failure')
         env:
           IMAGE_EXISTS: ${{ steps.image-check.outputs.exists }}
           SBOM_VALID: ${{ steps.validate-sbom.outputs.valid }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
         run: |
           {
-            echo "## ⚠️ Vulnerability Scan Skipped"
-            echo ""
-
-            if [[ "${IMAGE_EXISTS}" != "true" ]]; then
-              echo "**Reason**: Docker image not available yet"
+            if [[ "${SCAN_OUTCOME}" == "failure" ]]; then
+              echo "## ❌ Vulnerability Scan Failed"
               echo ""
-              echo "This is expected for PR workflows. The image will be scanned"
-              echo "after it's built by the docker-build workflow."
-            elif [[ "${SBOM_VALID}" != "true" ]]; then
-              echo "**Reason**: SBOM validation failed"
+              echo "The scan did not produce a usable report. This is an error, not a clean result."
+              echo "See the 'Scan for Vulnerabilities' step log."
+            else
+              echo "## ⚠️ Vulnerability Scan Skipped"
               echo ""
-              echo "Check the 'Validate SBOM File' step for details."
+              if [[ "${IMAGE_EXISTS}" != "true" ]]; then
+                echo "**Reason**: Docker image not available yet"
+                echo ""
+                echo "This is expected for PR workflows. The image will be scanned"
+                echo "after it's built by the docker-build workflow."
+              elif [[ "${SBOM_VALID}" != "true" ]]; then
+                echo "**Reason**: SBOM validation failed"
+                echo ""
+                echo "Check the 'Validate SBOM File' step for details."
+              fi
+              echo ""
+              echo "✅ Workflow completed successfully (scan skipped)"
             fi
-
-            echo ""
-            echo "✅ Workflow completed successfully (scan skipped)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Determine PR Number
@@ -477,10 +414,11 @@ jobs:
 
       - name: Build PR Comment Body
         id: comment-body
-        if: steps.pr-number.outputs.result != ''
+        if: always() && steps.pr-number.outputs.result != ''
         env:
           IMAGE_EXISTS_OUTPUT: ${{ steps.image-check.outputs.exists }}
           SBOM_VALID_OUTPUT: ${{ steps.validate-sbom.outputs.valid }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -516,6 +454,12 @@ jobs:
           The Software Bill of Materials (SBOM) could not be validated. Please check the [workflow logs](${RUN_URL}) for details.
 
           **Action Required**: Review and resolve SBOM generation issues.
+          "
+          elif [[ "${SCAN_OUTCOME}" != "success" ]]; then
+            # Never fall through to the counts: without a report they are unknown, not zero.
+            COMMENT_BODY+="### ❌ Status: Vulnerability Scan Failed
+
+          The vulnerability scan did not produce a usable report, so no result is shown. Please check the [workflow logs](${RUN_URL}) for details.
           "
           else
             # Scan completed successfully
@@ -706,7 +650,7 @@ jobs:
 
       - name: Find Existing PR Comment
         id: find-comment
-        if: steps.pr-number.outputs.result != ''
+        if: always() && steps.pr-number.outputs.result != ''
         uses: step-security/find-comment@6f028a080de41f336ca877ba6e2fbd3728183ee4 # v4.0.1
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
@@ -714,7 +658,7 @@ jobs:
           body-includes: '<!-- supply-chain-security-comment -->'
 
       - name: Update or Create PR Comment
-        if: steps.pr-number.outputs.result != ''
+        if: always() && steps.comment-body.outcome == 'success' && steps.pr-number.outputs.result != ''
         uses: step-security/create-or-update-comment@5497a4d6a6aece527d2f86e14b7a18e01fbd5d48 # v5.0.1
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
@@ -727,8 +671,10 @@ jobs:
   verify-signatures:
     name: Verify Signatures and Attestations
     needs: verify-sbom
-    # Feature-branch images are built without signing (docker-build), so they are not checked.
-    if: needs.verify-sbom.outputs.image_exists == 'true' && !(github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'feature/'))
+    # Signature checks depend only on the image, so they run even when the SBOM or scan job fails.
+    # A cancelled run is the only exception. Feature-branch images are built without signing
+    # (docker-build), so they are not checked.
+    if: ${{ !cancelled() && needs.verify-sbom.outputs.image_exists == 'true' && !(github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'feature/')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

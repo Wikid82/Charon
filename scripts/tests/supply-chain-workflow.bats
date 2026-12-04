@@ -23,3 +23,31 @@ setup() {
   run grep -nE '(ghcr\.io|docker\.io)/[a-zA-Z0-9._-]*[A-Z]' "$WORKFLOW"
   [ "$status" -eq 1 ]
 }
+
+@test "the anchore scan writes its report to the pinned VULN_REPORT path" {
+  run grep -n 'output-file: \${{ env.VULN_REPORT }}' "$WORKFLOW"
+  [ "$status" -eq 0 ]
+}
+
+@test "no step reads the action's default results.json or results.sarif names" {
+  run grep -nE 'results\.(json|sarif)' "$WORKFLOW"
+  [ "$status" -eq 1 ]
+}
+
+@test "vulnerability counts come from the script and never default to zero" {
+  run grep -nE 'vuln-report\.sh summarize' "$WORKFLOW"
+  [ "$status" -eq 0 ]
+  run grep -nE '\|\| echo "?0"?' "$WORKFLOW"
+  [ "$status" -eq 1 ]
+}
+
+@test "signature verification runs whenever the image exists, even if the SBOM job failed" {
+  run grep -n "if: \${{ !cancelled() && needs.verify-sbom.outputs.image_exists == 'true'" "$WORKFLOW"
+  [ "$status" -eq 0 ]
+}
+
+@test "the PR comment reports a failed scan instead of counts" {
+  run grep -n 'SCAN_OUTCOME' "$WORKFLOW"
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -ge 3 ]
+}
