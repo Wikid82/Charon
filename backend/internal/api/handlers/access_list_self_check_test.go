@@ -82,13 +82,13 @@ type selfCheckDraft struct {
 	Enabled             bool   `json:"enabled"`
 }
 
-// useCountryDatabase loads a country database that resolves every address to code and wires it into the handler.
-func (f *selfCheckFixture) useCountryDatabase(code string) {
+// useCountryDatabase loads a country database that resolves every address to US and wires it into the handler.
+func (f *selfCheckFixture) useCountryDatabase() {
 	f.t.Helper()
 	path := filepath.Join(f.t.TempDir(), "GeoLite2-Country.mmdb")
 	testutil.WriteGeoIPCountryDB(f.t, path, 1_700_000_000,
 		testutil.WithGeoIPDatabaseType("GeoLite2-Country"),
-		testutil.WithGeoIPRecordISOCode(code))
+		testutil.WithGeoIPRecordISOCode("US"))
 	svc, err := services.NewGeoIPService(path)
 	require.NoError(f.t, err)
 	f.t.Cleanup(func() { _ = svc.Close() })
@@ -158,7 +158,7 @@ func TestAccessListSelfCheck_NoDatabaseAllowsWithReason(t *testing.T) {
 
 func TestAccessListSelfCheck_CountryOutsideAllowedListRefused(t *testing.T) {
 	f := newSelfCheckFixture(t, string(models.RoleAdmin))
-	f.useCountryDatabase("US")
+	f.useCountryDatabase()
 
 	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}, clientAddr)
 
@@ -171,7 +171,7 @@ func TestAccessListSelfCheck_CountryOutsideAllowedListRefused(t *testing.T) {
 
 func TestAccessListSelfCheck_CountryInAllowedListAllowed(t *testing.T) {
 	f := newSelfCheckFixture(t, string(models.RoleAdmin))
-	f.useCountryDatabase("US")
+	f.useCountryDatabase()
 
 	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "us", Enabled: true}, clientAddr)
 
@@ -264,7 +264,7 @@ func TestAccessListSelfCheck_NothingPersisted(t *testing.T) {
 
 func TestAccessListSelfCheck_LocalNetworkAdmittedAsLocal(t *testing.T) {
 	f := newSelfCheckFixture(t, string(models.RoleAdmin))
-	f.useCountryDatabase("US")
+	f.useCountryDatabase()
 
 	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}, "192.168.1.20:44321")
 
@@ -275,7 +275,7 @@ func TestAccessListSelfCheck_LocalNetworkAdmittedAsLocal(t *testing.T) {
 
 func TestAccessListSelfCheck_LocalNetworkExcludedIsRefused(t *testing.T) {
 	f := newSelfCheckFixture(t, string(models.RoleAdmin))
-	f.useCountryDatabase("US")
+	f.useCountryDatabase()
 
 	status, body := f.post(selfCheckDraft{Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true}, "192.168.1.20:44321")
 
@@ -286,7 +286,7 @@ func TestAccessListSelfCheck_LocalNetworkExcludedIsRefused(t *testing.T) {
 
 func TestAccessListSelfCheck_ExclusionIgnoredForNonCountryType(t *testing.T) {
 	f := newSelfCheckFixture(t, string(models.RoleAdmin))
-	f.useCountryDatabase("US")
+	f.useCountryDatabase()
 
 	status, body := f.post(selfCheckDraft{Type: "geo_blacklist", CountryCodes: "RU", ExcludeLocalNetwork: true, Enabled: true}, "192.168.1.20:44321")
 

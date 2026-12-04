@@ -23,9 +23,9 @@ func setupRowRestoreDB(t *testing.T) *gorm.DB {
 
 // seedRuleSet stores a rule set and returns the row as the database holds it, so comparisons against stored state
 // see the same values a restore would read back.
-func seedRuleSet(t *testing.T, db *gorm.DB, name, content string) models.SecurityRuleSet {
+func seedRuleSet(t *testing.T, db *gorm.DB, name string) models.SecurityRuleSet {
 	t.Helper()
-	row := models.SecurityRuleSet{UUID: name + "-uuid", Name: name, Mode: "custom", Content: content, LastUpdated: time.Unix(1000, 0)}
+	row := models.SecurityRuleSet{UUID: name + "-uuid", Name: name, Mode: "custom", Content: "SecRule one", LastUpdated: time.Unix(1000, 0)}
 	require.NoError(t, db.Create(&row).Error)
 	stored, err := readRow[models.SecurityRuleSet](db, row.ID)
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestReadRowReportsMissingRow(t *testing.T) {
 func TestUpdateRowAsSnapshotReturnsBeforeAndWritten(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "edit-me", "SecRule one")
+	seeded := seedRuleSet(t, db, "edit-me")
 
 	before, written, err := UpdateRowAsSnapshot[models.SecurityRuleSet](db, seeded.ID, func(tx *gorm.DB) error {
 		return tx.Model(&models.SecurityRuleSet{}).Where("id = ?", seeded.ID).Update("content", "SecRule two").Error
@@ -79,7 +79,7 @@ func TestUpdateRowAsSnapshotReturnsBeforeAndWritten(t *testing.T) {
 func TestUpdateRowAsSnapshotPropagatesWriteError(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "write-fails", "SecRule one")
+	seeded := seedRuleSet(t, db, "write-fails")
 	boom := errors.New("write failed")
 
 	_, _, err := UpdateRowAsSnapshot[models.SecurityRuleSet](db, seeded.ID, func(_ *gorm.DB) error { return boom })
@@ -119,7 +119,7 @@ func TestCreateRowAsSnapshotPropagatesCreateError(t *testing.T) {
 func TestDeleteRowAsSnapshotRemovesRowAfterCheck(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "removable", "SecRule one")
+	seeded := seedRuleSet(t, db, "removable")
 
 	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestDeleteRowAsSnapshotRemovesRowAfterCheck(t *testing.T) {
 func TestDeleteRowAsSnapshotKeepsRowWhenCheckRefuses(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "guarded", "SecRule one")
+	seeded := seedRuleSet(t, db, "guarded")
 	refused := errors.New("in use")
 
 	_, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return refused })
@@ -147,7 +147,7 @@ func TestDeleteRowAsSnapshotKeepsRowWhenCheckRefuses(t *testing.T) {
 func TestRestoreRowIfUnchangedPutsBeforeBack(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "restorable", "SecRule one")
+	seeded := seedRuleSet(t, db, "restorable")
 	before, written, err := UpdateRowAsSnapshot[models.SecurityRuleSet](db, seeded.ID, func(tx *gorm.DB) error {
 		return tx.Model(&models.SecurityRuleSet{}).Where("id = ?", seeded.ID).Update("content", "SecRule two").Error
 	})
@@ -163,7 +163,7 @@ func TestRestoreRowIfUnchangedPutsBeforeBack(t *testing.T) {
 func TestRestoreRowIfUnchangedKeepsNewerEdit(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "superseded", "SecRule one")
+	seeded := seedRuleSet(t, db, "superseded")
 	before, written, err := UpdateRowAsSnapshot[models.SecurityRuleSet](db, seeded.ID, func(tx *gorm.DB) error {
 		return tx.Model(&models.SecurityRuleSet{}).Where("id = ?", seeded.ID).Update("content", "SecRule two").Error
 	})
@@ -181,7 +181,7 @@ func TestRestoreRowIfUnchangedKeepsNewerEdit(t *testing.T) {
 func TestRemoveRowIfUnchangedDeletesCreatedRow(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	created := seedRuleSet(t, db, "created", "SecRule one")
+	created := seedRuleSet(t, db, "created")
 
 	require.NoError(t, RemoveRowIfUnchanged(db, created.ID, created))
 
@@ -192,7 +192,7 @@ func TestRemoveRowIfUnchangedDeletesCreatedRow(t *testing.T) {
 func TestRemoveRowIfUnchangedSupersededWhenMissing(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	created := seedRuleSet(t, db, "already-gone", "SecRule one")
+	created := seedRuleSet(t, db, "already-gone")
 	require.NoError(t, db.Delete(&models.SecurityRuleSet{}, created.ID).Error)
 
 	assert.ErrorIs(t, RemoveRowIfUnchanged(db, created.ID, created), ErrRestoreSuperseded)
@@ -201,7 +201,7 @@ func TestRemoveRowIfUnchangedSupersededWhenMissing(t *testing.T) {
 func TestRemoveRowIfUnchangedSupersededWhenEdited(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	created := seedRuleSet(t, db, "edited", "SecRule one")
+	created := seedRuleSet(t, db, "edited")
 	require.NoError(t, db.Model(&models.SecurityRuleSet{}).Where("id = ?", created.ID).Update("content", "SecRule two").Error)
 
 	assert.ErrorIs(t, RemoveRowIfUnchanged(db, created.ID, created), ErrRestoreSuperseded)
@@ -213,7 +213,7 @@ func TestRemoveRowIfUnchangedSupersededWhenEdited(t *testing.T) {
 func TestReinsertRowRestoresDeletedRowWithSameID(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "reinserted", "SecRule one")
+	seeded := seedRuleSet(t, db, "reinserted")
 	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
@@ -228,7 +228,7 @@ func TestReinsertRowRestoresDeletedRowWithSameID(t *testing.T) {
 func TestReinsertRowRunsCheckBeforeInsert(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "claimed", "SecRule one")
+	seeded := seedRuleSet(t, db, "claimed")
 	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
@@ -244,7 +244,7 @@ func TestReinsertRowRunsCheckBeforeInsert(t *testing.T) {
 func TestReinsertRowAppliesCheckAdjustments(t *testing.T) {
 	t.Parallel()
 	db := setupRowRestoreDB(t)
-	seeded := seedRuleSet(t, db, "adjusted", "SecRule one")
+	seeded := seedRuleSet(t, db, "adjusted")
 	before, err := DeleteRowAsSnapshot(db, "id = ?", seeded.ID, func(_ *gorm.DB, _ models.SecurityRuleSet) error { return nil })
 	require.NoError(t, err)
 
