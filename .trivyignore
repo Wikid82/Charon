@@ -17,6 +17,18 @@ backend/internal/api/routes/keys/hecate-ca.key
 # exp: 2027-01-01
 CVE-2026-116587
 
+# CVE-2026-116585 / CVE-2026-116586: Go JOSE: Panics in JSON/CBC-HMAC parsing
+# Severity: HIGH — Package: github.com/go-jose/go-jose/v3 v3.0.5 (embedded in /usr/bin/caddy)
+# No upstream fix or v3 patch available.
+# Re-added 2026-12-04: incorrectly removed earlier the same day after Grype's scan of the
+# toolchain SBOM didn't surface them (a Grype CVE-DB matching gap on this package, not a real
+# fix) — Trivy's PR image gate on the rebuilt Alpine 3.25 image (PR #2166) confirmed both are
+# still present in the shipped Caddy binary. See also: .grype.yaml for full justification.
+# Review by: 2027-01-01
+# exp: 2027-01-01
+CVE-2026-116585
+CVE-2026-116586
+
 # SQLite 3.54.1-r0 (Alpine `sqlite` CLI + `sqlite-libs`, Alpine 3.25 base) — HIGH, no Alpine fix yet
 # CVE-2026-119586: sqlite3 CLI shell `.recover` command injection
 # Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine packages exist

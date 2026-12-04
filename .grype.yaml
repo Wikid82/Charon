@@ -69,6 +69,37 @@ ignore:
       that parse JWKs from untrusted sources.
     expiry: "2027-01-01"
 
+  # GHSA-4w3g-jfj2-cw2q / CVE-2026-116585 and GHSA-vvm8-gf78-28g4 / CVE-2026-116586: Go JOSE
+  # panics during CBC-HMAC processing and when parsing deeply nested JSON (DoS)
+  # Severity: HIGH — Package: github.com/go-jose/go-jose/v3 v3.0.5 (embedded in /usr/bin/caddy)
+  # Status: No v3 patch available.
+  #
+  # Re-added 2026-12-04: these two entries were incorrectly removed earlier the same day after
+  # Grype's scan of the toolchain SBOM didn't surface them — that was a Grype CVE-DB matching
+  # gap on this package, not a real fix. Trivy's PR image gate on the rebuilt Alpine 3.25 image
+  # (PR #2166) confirmed both GHSAs are still present in the shipped Caddy binary. Matched by
+  # GHSA ID here (Grype's native identifier for this package); .trivyignore keeps the CVE
+  # aliases, consistent with the GHSA-mgcc-cww5-fp2q entry above.
+  #
+  # Review: Revisit once Caddy is rebuilt against go-jose/v4 >= v4.1.6 (or v3 is patched).
+  - vulnerability: GHSA-4w3g-jfj2-cw2q
+    package:
+      name: github.com/go-jose/go-jose/v3
+      type: go-module
+    reason: |
+      HIGH — Panic during CBC-HMAC processing. No v3 patch available. Reachability unchanged
+      from the GHSA-mgcc-cww5-fp2q entry above.
+    expiry: "2027-01-01"
+  - vulnerability: GHSA-vvm8-gf78-28g4
+    package:
+      name: github.com/go-jose/go-jose/v3
+      type: go-module
+    reason: |
+      HIGH — Parsing deeply nested JSON structures can hit Go's stack limit, causing the
+      application to crash. No v3 patch available. Reachability unchanged from the
+      GHSA-mgcc-cww5-fp2q entry above.
+    expiry: "2027-01-01"
+
   # CVE-2025-60876 (BusyBox wget HTTP request-line splitting, busybox 1.37.0-r31) and the
   # pgproto3/v2 + pgx/v4 entries (GHSA-jqcq-xjh3-6g23, CVE-2026-32286, GHSA-j88v-2chj-qfwx,
   # CVE-2026-41889) were removed 2026-12-04: the Alpine 3.25 bump ships a fixed busybox for the

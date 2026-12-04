@@ -64,17 +64,17 @@ Last reviewed: 2026-12-04
 
 ---
 
-### [HIGH] GHSA-mgcc-cww5-fp2q · go-jose/v3 RSA JWK DoS (bundled Caddy)
+### [HIGH] GHSA-4w3g-jfj2-cw2q / GHSA-vvm8-gf78-28g4 / GHSA-mgcc-cww5-fp2q · go-jose/v3 DoS (bundled Caddy)
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2026-116587 |
+| **ID** | CVE-2026-116585 / CVE-2026-116586 / CVE-2026-116587 |
 | **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-`github.com/go-jose/go-jose/v3` v3.0.5 can consume excessive CPU when parsing JWKs with
-oversized RSA parameters (denial of service).
+`github.com/go-jose/go-jose/v3` v3.0.5 can panic on crafted JWE/JSON input and consume excessive
+CPU when parsing JWKs with oversized RSA parameters (denial of service).
 
 **Where**
 
@@ -85,8 +85,11 @@ oversized RSA parameters (denial of service).
 Charon does not feed untrusted JWE/JWK input to the bundled Caddy's go-jose code in a standard
 deployment. Review 2027-01-01; remove the suppressions once a rebuild scans clean.
 
-*(GHSA-4w3g-jfj2-cw2q / CVE-2026-116585 and GHSA-vvm8-gf78-28g4 / CVE-2026-116586, previously
-listed alongside this entry, were confirmed fixed and removed 2026-12-04.)*
+*(2026-12-04 correction: GHSA-4w3g-jfj2-cw2q and GHSA-vvm8-gf78-28g4 were briefly removed earlier
+the same day after Grype's scan of the toolchain SBOM didn't surface them — that was a Grype
+CVE-DB matching gap on this package, not a real fix. Trivy's PR image gate on the rebuilt Alpine
+3.25 image, PR #2166, confirmed both are still present in the shipped Caddy binary; restored
+here, in `.trivyignore`, and in `.grype.yaml`.)*
 
 ---
 
