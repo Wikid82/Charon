@@ -3,7 +3,8 @@ name: Docker Build, Publish & Test
 # This workflow replaced .github/workflows/docker-publish.yml (deleted in commit f640524b on Dec 21, 2025)
 # Enhancements over the previous workflow:
 # - SBOM generation and attestation for supply chain security
-# - CVE-2025-68156 verification for Caddy security patches
+# - CVE-2025-68156 expr-lang/expr floor check on the shipped Go binaries
+#   (scripts/ci/verify-expr-lang-floor.sh, blocking, before signing)
 # - Enhanced PR handling with dedicated scanning
 # - Improved workflow orchestration with supply-chain-verify.yml
 #
@@ -1105,138 +1106,18 @@ jobs:
           path: /tmp/charon-pr-image.tar
           retention-days: 1  # Only needed for workflow duration
 
-      - name: Verify Caddy Security Patches (CVE-2025-68156)
-        timeout-minutes: 2
-        continue-on-error: true
+      # Blocking CVE-2025-68156 check: the expr-lang/expr version embedded in the shipped Go
+      # binaries (caddy, crowdsec, cscli) must be at or above the patched floor. The script
+      # pulls the merged image by digest and inspects copies of the binaries without ever
+      # running the image. Runs before signing so a failure stops the publish.
+      # See scripts/ci/verify-expr-lang-floor.sh.
+      - name: Verify expr-lang/expr patch floor in image binaries (CVE-2025-68156)
+        timeout-minutes: 10
         env:
-          IMAGE_REF: ${{ steps.image-ref.outputs.image_ref }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          echo "🔍 Verifying Caddy binary contains patched expr-lang/expr@v1.17.7..."
-          echo ""
-
-          echo "Using image: $IMAGE_REF"
-
-          echo ""
-          echo "==> Caddy version:"
-          timeout 30s docker run --rm --pull=never "$IMAGE_REF" caddy version || echo "⚠️ Caddy version check timed out or failed"
-
-          echo ""
-          echo "==> Extracting Caddy binary for inspection..."
-          CONTAINER_ID=$(docker create --pull=never "$IMAGE_REF")
-          docker cp "${CONTAINER_ID}:/usr/bin/caddy" ./caddy_binary
-          docker rm "$CONTAINER_ID"
-
-          echo ""
-          echo "==> Checking if Go toolchain is available locally..."
-          if command -v go >/dev/null 2>&1; then
-            echo "✅ Go found locally, inspecting binary dependencies..."
-            go version -m ./caddy_binary > caddy_deps.txt
-
-            echo ""
-            echo "==> Searching for expr-lang/expr dependency:"
-            if grep -i "expr-lang/expr" caddy_deps.txt; then
-              EXPR_VERSION=$(grep "expr-lang/expr" caddy_deps.txt | awk '{print $3}')
-              echo ""
-              echo "✅ Found expr-lang/expr: $EXPR_VERSION"
-
-              # Check if version is v1.17.7 or higher (vulnerable version is v1.16.9)
-              if echo "$EXPR_VERSION" | grep -E "^v1\.(1[7-9]|[2-9][0-9])\.[0-9]+$" >/dev/null; then
-                echo "✅ PASS: expr-lang version $EXPR_VERSION is patched (>= v1.17.7)"
-              else
-                echo "⚠️ WARNING: expr-lang version $EXPR_VERSION may be vulnerable (< v1.17.7)"
-                echo "Expected: v1.17.7 or higher to mitigate CVE-2025-68156"
-                exit 1
-              fi
-            else
-              echo "⚠️ expr-lang/expr not found in binary dependencies"
-              echo "This could mean:"
-              echo "  1. The dependency was stripped/optimized out"
-              echo "  2. Caddy was built without the expression evaluator"
-              echo "  3. Binary inspection failed"
-              echo ""
-              echo "Displaying all dependencies for review:"
-              cat caddy_deps.txt
-            fi
-          else
-            echo "⚠️ Go toolchain not available in CI environment"
-            echo "Cannot inspect binary modules - skipping dependency verification"
-            echo "Note: Runtime image does not require Go as Caddy is a standalone binary"
-          fi
-
-          # Cleanup
-          rm -f ./caddy_binary caddy_deps.txt
-
-          echo ""
-          echo "==> Verification complete"
-
-      - name: Verify CrowdSec Security Patches (CVE-2025-68156)
-        if: success()
-        continue-on-error: true
-        env:
-          IMAGE_REF: ${{ steps.image-ref.outputs.image_ref }}
-        run: |
-          echo "🔍 Verifying CrowdSec binaries contain patched expr-lang/expr@v1.17.7..."
-          echo ""
-
-          echo "Using image: $IMAGE_REF"
-
-          echo ""
-          echo "==> CrowdSec cscli version:"
-          timeout 30s docker run --rm --pull=never "$IMAGE_REF" cscli version || echo "⚠️ CrowdSec version check timed out or failed (may not be installed for this architecture)"
-
-          echo ""
-          echo "==> Extracting cscli binary for inspection..."
-          CONTAINER_ID=$(docker create --pull=never "$IMAGE_REF")
-          docker cp "${CONTAINER_ID}:/usr/local/bin/cscli" ./cscli_binary 2>/dev/null || {
-            echo "⚠️ cscli binary not found - CrowdSec may not be available for this architecture"
-            docker rm "$CONTAINER_ID"
-            exit 0
-          }
-          docker rm "$CONTAINER_ID"
-
-          echo ""
-          echo "==> Checking if Go toolchain is available locally..."
-          if command -v go >/dev/null 2>&1; then
-            echo "✅ Go found locally, inspecting binary dependencies..."
-            go version -m ./cscli_binary > cscli_deps.txt
-
-            echo ""
-            echo "==> Searching for expr-lang/expr dependency:"
-            if grep -i "expr-lang/expr" cscli_deps.txt; then
-              EXPR_VERSION=$(grep "expr-lang/expr" cscli_deps.txt | awk '{print $3}')
-              echo ""
-              echo "✅ Found expr-lang/expr: $EXPR_VERSION"
-
-              # Check if version is v1.17.7 or higher (vulnerable version is v1.17.2)
-              if echo "$EXPR_VERSION" | grep -E "^v1\.(1[7-9]|[2-9][0-9])\.[7-9][0-9]*$|^v1\.17\.([7-9]|[1-9][0-9]+)$" >/dev/null; then
-                echo "✅ PASS: expr-lang version $EXPR_VERSION is patched (>= v1.17.7)"
-              else
-                echo "❌ FAIL: expr-lang version $EXPR_VERSION is vulnerable (< v1.17.7)"
-                echo "⚠️ WARNING: expr-lang version $EXPR_VERSION may be vulnerable (< v1.17.7)"
-                echo "Expected: v1.17.7 or higher to mitigate CVE-2025-68156"
-                exit 1
-              fi
-            else
-              echo "⚠️ expr-lang/expr not found in binary dependencies"
-              echo "This could mean:"
-              echo "  1. The dependency was stripped/optimized out"
-              echo "  2. CrowdSec was built without the expression evaluator"
-              echo "  3. Binary inspection failed"
-              echo ""
-              echo "Displaying all dependencies for review:"
-              cat cscli_deps.txt
-            fi
-          else
-            echo "⚠️ Go toolchain not available in CI environment"
-            echo "Cannot inspect binary modules - skipping dependency verification"
-            echo "Note: Runtime image does not require Go as CrowdSec is a standalone binary"
-          fi
-
-          # Cleanup
-          rm -f ./cscli_binary cscli_deps.txt
-
-          echo ""
-          echo "==> CrowdSec verification complete"
+          set -euo pipefail
+          scripts/ci/verify-expr-lang-floor.sh --image "$IMAGE_REF"
 
       # Trivy `.cache/`-path empirical sanity check (see PR #1232):
       # this is the first commit re-enabling GHA layer caching for these builders since
@@ -1295,7 +1176,7 @@ jobs:
           DIGEST: ${{ steps.merge.outputs.digest }}
           IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          CADDY_VERSION=$(docker run --rm --pull=never "${IMAGE_REF}" caddy version 2>/dev/null || echo "unknown")
+          CADDY_VERSION=$(timeout 30s docker run --rm --pull=never --entrypoint /usr/bin/caddy "${IMAGE_REF}" version 2>/dev/null || echo "unknown")
           {
             echo "## Trivy SARIF Traceability"
             echo ""
