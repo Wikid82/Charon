@@ -669,17 +669,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # renovate: datasource=go depName=github.com/go-jose/go-jose/v4
         _retry go get github.com/go-jose/go-jose/v4@v4.1.9; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/sdk
-        _retry go get go.opentelemetry.io/otel/sdk@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/sdk@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/stdout/stdoutlog
-        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.48.0; \
         # CVE-2026-41889: SQL Injection via placeholder confusion with dollar quoted string literals
         # renovate: datasource=go depName=github.com/jackc/pgx/v5
         _retry go get github.com/jackc/pgx/v5@v5.13.0; \
@@ -906,7 +906,7 @@ RUN set -e; \
     # renovate: datasource=github-tags depName=jackc/pgx
     _retry go get github.com/jackc/pgx/v4@v4.18.3; \
     # renovate: datasource=go depName=go.opentelemetry.io/otel
-    _retry go get go.opentelemetry.io/otel@v1.47.0; \
+    _retry go get go.opentelemetry.io/otel@v1.48.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
     _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.29; \
