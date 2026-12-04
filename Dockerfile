@@ -675,7 +675,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc
         _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/stdout/stdoutlog
-        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.24.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp
         _retry go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp
