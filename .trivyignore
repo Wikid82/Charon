@@ -10,53 +10,6 @@ playwright/.auth/
 # Assessed as dev artifact in QA audits 2026-05-18 and 2026-06-03. Rotate before production use.
 backend/internal/api/routes/keys/hecate-ca.key
 
-# GHSA-jqcq-xjh3-6g23: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# pgproto3/v2 is archived/EOL — no fix will be released. Fix path requires CrowdSec to migrate to pgx/v5.
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# See also: .grype.yaml for full justification
-# exp: 2027-01-01
-GHSA-jqcq-xjh3-6g23
-
-# CVE-2026-32286: pgproto3/v2 buffer overflow in DataRow handling (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# pgproto3/v2 v2.3.3 is the final release — repository archived Jul 12, 2025. No fix will be released.
-# Fix exists only in pgproto3/v3 (used by pgx/v5). Re-verified 2026-07-29: CrowdSec v1.7.8 (current
-# pin, latest stable) AND v1.8.0-rc1 (latest release incl. pre-releases) both still declare
-# `github.com/jackc/pgx/v4 v4.18.3` -> `github.com/jackc/pgproto3/v2 v2.3.3` in go.mod — no migration
-# to pgx/v5 yet. Dockerfile already applies best-effort mitigation (pgx/v4@v4.18.3).
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# See also: .grype.yaml for full justification
-# crowdsecurity/crowdsec go.mod directly). Next review: 2026-09-01. Aligned with the identical
-# root-cause entry GHSA-jqcq-xjh3-6g23 above so the pgproto3/v2 findings review together.
-# exp: 2027-01-01
-CVE-2026-32286
-
-# CVE-2026-41889 / GHSA-j88v-2chj-qfwx: pgx/v4 panic on crafted PostgreSQL wire payload (DoS)
-# Severity: LOW (CVSS 3.7) — Package: github.com/jackc/pgx/v4, embedded in CrowdSec binaries
-# Fix path requires upstream migration to pgx/v5; CrowdSec currently vendors pgx/v4 in bundled components.
-# Charon uses SQLite by default; PostgreSQL wire-protocol path is not reachable in standard deployment.
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# See also: .grype.yaml for full justification
-# exp: 2027-01-01
-CVE-2026-41889
-GHSA-j88v-2chj-qfwx
-
-# CVE-2025-60876: BusyBox wget accepts raw CR/LF/C0 control bytes in the HTTP request-target
-# → request-line splitting / header injection (CWE-284)
-# Severity: MEDIUM (CVSS 6.5) — Packages: busybox / busybox-binsh / busybox-extras /
-# ssl_client 1.37.0-r31 in the Alpine 3.24.1 base image. No upstream fix: Alpine v3.24 still
-# ships busybox 1.37.0-r31. The flaw is in the wget applet acting as an HTTP client; Charon
-# invokes busybox wget only from the Dockerfile HEALTHCHECK and the build-time GeoIP
-# download, both with static, non-attacker-controlled URLs. No runtime path passes user
-# input to busybox wget. EPSS 0.29% (21st pct).
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# See also: .grype.yaml for full justification; SECURITY.md "[MEDIUM] CVE-2025-60876".
-# exp: 2027-01-01
-CVE-2025-60876
-
 # CVE-2026-116587: Go JOSE: DoS when parsing JWKs that contain RSA keys
 # Severity: HIGH
 # No upstream fix or v3 patch available
@@ -64,32 +17,28 @@ CVE-2025-60876
 # exp: 2027-01-01
 CVE-2026-116587
 
-# CVE-2026-116586: Go JOSE: Panics in JSON parsing 
-# Severity: HIGH
-# No upstream fix or v3 patch available
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# exp: 2027-01-01
-CVE-2026-116586
-
-# CVE-2026-116585: Go JOSE: Panics in JSON parsing 
-# Severity: HIGH
-# No upstream fix or v3 patch available
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
-# exp: 2027-01-01
-CVE-2026-116585
-
-# SQLite 3.53.4-r0 (Alpine `sqlite` CLI + `sqlite-libs`) — HIGH, no Alpine fix yet (fixed upstream in 3.54.0)
-# CVE-2026-119373: FTS5 heap buffer overflow in fts5MergeRowidLists()
-# CVE-2026-119374: FTS5 heap buffer overflow in fts5DoSecureDelete()
-# CVE-2026-119379: session-extension heap buffer overflow
+# SQLite 3.54.1-r0 (Alpine `sqlite` CLI + `sqlite-libs`, Alpine 3.25 base) — HIGH, no Alpine fix yet
 # CVE-2026-119586: sqlite3 CLI shell `.recover` command injection
 # Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine packages exist
 # for the operator-run `sqlite3` CLI (scripts/db-recovery.sh, docs/database-maintenance.md), which only
 # touches the operator's own database.
 # See also: .grype.yaml for full justification
-# Review by: 2027-01-01 (re-verified still present 2026-12-02)
+# Review by: 2027-01-01 (re-verified still present 2026-12-04; CVE-2026-119373/119374/119379 fixed
+# upstream in SQLite 3.54.0 and confirmed gone now that Alpine 3.25 ships 3.54.1-r0 — removed below)
 # exp: 2027-01-01
-CVE-2026-119373
-CVE-2026-119374
-CVE-2026-119379
 CVE-2026-119586
+
+# CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755: BusyBox ash/awk heap overflow + use-after-free (DoS)
+# Severity: HIGH — Packages: busybox / busybox-binsh / busybox-extras 1.38.0-r9 (Alpine 3.25 base)
+# No upstream fix: BusyBox has not tagged a release carrying these patches.
+# CVE-2026-38753: use-after-free in awk_sub() (editors/awk.c) via a crafted AWK script.
+# CVE-2026-38754 / CVE-2026-38755: heap overflow in ifsbreakup()/evalcommand() (shell/ash.c) via
+# crafted shell input. busybox provides /bin/sh (ash) at runtime only for the static
+# .docker/docker-entrypoint.sh (no attacker-controlled script content); awk runs only at Docker
+# build time against trusted build output. No runtime path hands untrusted input to either.
+# Review by: 2027-01-01 (added 2026-12-04)
+# See also: .grype.yaml for full justification
+# exp: 2027-01-01
+CVE-2026-38753
+CVE-2026-38754
+CVE-2026-38755

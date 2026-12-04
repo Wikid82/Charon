@@ -60,21 +60,21 @@ weaker, just slower and unpinned. See `docs/ci/toolchain-image.md`.
 
 ## Known Vulnerabilities
 
-Last reviewed: 2026-12-02
+Last reviewed: 2026-12-04
 
 ---
 
-### [HIGH] GHSA-4w3g-jfj2-cw2q / GHSA-vvm8-gf78-28g4 / GHSA-mgcc-cww5-fp2q · go-jose/v3 DoS (bundled Caddy)
+### [HIGH] GHSA-mgcc-cww5-fp2q · go-jose/v3 RSA JWK DoS (bundled Caddy)
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2026-116585 / CVE-2026-116586 / CVE-2026-116587 |
+| **ID** | CVE-2026-116587 |
 | **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-`github.com/go-jose/go-jose/v3` v3.0.5 can panic on crafted JWE/JSON input and consume excessive
-CPU when parsing JWKs with oversized RSA parameters (denial of service).
+`github.com/go-jose/go-jose/v3` v3.0.5 can consume excessive CPU when parsing JWKs with
+oversized RSA parameters (denial of service).
 
 **Where**
 
@@ -85,160 +85,75 @@ CPU when parsing JWKs with oversized RSA parameters (denial of service).
 Charon does not feed untrusted JWE/JWK input to the bundled Caddy's go-jose code in a standard
 deployment. Review 2027-01-01; remove the suppressions once a rebuild scans clean.
 
+*(GHSA-4w3g-jfj2-cw2q / CVE-2026-116585 and GHSA-vvm8-gf78-28g4 / CVE-2026-116586, previously
+listed alongside this entry, were confirmed fixed and removed 2026-12-04.)*
+
 ---
 
-### [HIGH] SQLite 3.53.4 (Alpine `sqlite` CLI) · CVE-2026-119373 / 119374 / 119379 / 119586
+### [HIGH] SQLite 3.54.1 (Alpine `sqlite` CLI) · CVE-2026-119586
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2026-119373, CVE-2026-119374, CVE-2026-119379, CVE-2026-119586 |
+| **ID** | CVE-2026-119586 |
 | **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-Heap buffer overflows in SQLite FTS5 and the session extension, plus command injection in the
-`sqlite3` shell `.recover` command. Fixed upstream in SQLite 3.54.0; Alpine has not packaged it.
+Command injection in the `sqlite3` shell `.recover` command.
 
 **How**
-Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine packages
-exist only for the operator-run `sqlite3` CLI (database recovery), which touches only the
-operator's own database. Review 2027-01-01; remove once Alpine ships sqlite ≥ 3.54.
+Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine package
+exists only for the operator-run `sqlite3` CLI (database recovery), which touches only the
+operator's own database. Review 2027-01-01; remove once Alpine ships a fixed sqlite build.
+
+*(CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 — FTS5 and session-extension heap
+overflows, previously listed alongside this entry — were fixed upstream in SQLite 3.54.0 and
+confirmed gone 2026-12-04 now that Alpine 3.25 ships sqlite 3.54.1-r0. Removed from this file,
+`.trivyignore` and `.grype.yaml`.)*
 
 ---
 
-### [MEDIUM] CVE-2025-60876 · BusyBox wget HTTP Request Smuggling
+### [HIGH] CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755 · BusyBox ash/awk DoS
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2025-60876 |
-| **Severity** | Medium · 6.5 |
+| **ID** | CVE-2026-38753, CVE-2026-38754, CVE-2026-38755 |
+| **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-BusyBox wget through 1.37 accepts raw CR/LF and other C0 control bytes in the HTTP
-request-target, allowing request line splitting and header injection (CWE-284).
+A use-after-free in BusyBox's `awk` applet (`awk_sub()`, `editors/awk.c`) and heap overflows in
+the `ash` shell (`ifsbreakup()` and `evalcommand()`, `shell/ash.c`) allow a denial of service via
+a crafted AWK script or crafted shell input, respectively.
 
 **Who**
 
-- Discovered by: Automated scan (Grype)
-- Reported: 2026-03-24; re-surfaced on the 2026-09-04 nightly scan against the Alpine 3.24.1 base
-- Affects: Container runtime environment; Charon does not invoke busybox wget in application logic
+- Discovered by: Automated scan (Grype) on the Alpine 3.25 toolchain-image rebuild
+- Reported: 2026-12-04
+- Affects: Container runtime environment; Charon does not pass untrusted input to busybox ash/awk
 
 **Where**
 
-- Component: Alpine 3.24.1 base image (`busybox` / `busybox-binsh` / `busybox-extras` /
-  `ssl_client` 1.37.0-r31)
-- Versions affected: All Charon images using an Alpine base with busybox ≤ 1.37.0 (no patched
-  APK published yet)
+- Component: Alpine 3.25 base image (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r9)
+- Versions affected: Busybox 1.38.0-r9 (no patched APK published yet)
 
 **When**
 
-- Discovered: 2026-03-24
-- Disclosed (if public): Public (NVD, 2026-08)
-- Target fix: When Alpine Security publishes a patched busybox APK for the v3.24 branch
+- Discovered: 2026-12-04
+- Disclosed (if public): Public (NVD)
+- Target fix: When Alpine Security publishes a patched busybox APK
 
 **How**
-The flaw is in the `wget` applet acting as an HTTP *client*. Charon invokes busybox wget in
-exactly two places, both with static, non-attacker-controlled URLs: the Dockerfile
-`HEALTHCHECK` (`wget … http://localhost:8080/api/v1/health`) and the build-time GeoLite2
-download. No runtime code path passes user input to busybox wget — Charon's own outbound HTTP
-goes through the Go backend's `net/http`. EPSS 0.29% (21st percentile).
+Both flaws require feeding a crafted shell command or AWK script to busybox's `ash`/`awk`.
+`/bin/sh` (ash) is used at runtime only to run the static `.docker/docker-entrypoint.sh`
+(container `ENTRYPOINT`), whose content and arguments are not attacker-controlled; `awk` is
+invoked only at Docker build time against trusted, locally produced build output. No runtime
+code path hands untrusted shell or AWK source to busybox.
 
 **Planned Remediation**
-Monitor Alpine v3.24 for a patched busybox APK. No immediate action required — the vulnerable
-code path is not exercised. Suppressed in `.trivyignore` and `.grype.yaml`; review 2027-01-01,
-remove both entries once a patched APK ships and a rebuild scans clean.
-
----
-
-### [HIGH] CVE-2026-32286 · pgproto3 DoS via Negative DataRow Field Length
-
-| Field | Value |
-| --- | --- |
-| **ID** | CVE-2026-32286 |
-| **Severity** | High · 7.5 |
-| **Status** | Awaiting Upstream |
-
-**What**
-`github.com/jackc/pgproto3/v2` v2.3.3 — `DataRow.Decode` does not validate field length
-before allocation. A malicious or compromised PostgreSQL server can send a DataRow message
-with a negative field length to trigger a panic or excessive memory allocation, causing denial
-of service (CWE-400).
-
-**Who**
-
-- Discovered by: Automated scan (Trivy image scan)
-- Reported: 2026-05-20
-- Affects: Charon deployments connecting to an untrusted PostgreSQL server (non-default)
-
-**Where**
-
-- Component: `github.com/jackc/pgproto3/v2` v2.3.3 (transitive Go dependency)
-- Versions affected: pgproto3/v2 < patched version
-
-**When**
-
-- Discovered: 2026-05-20
-- Disclosed (if public): Public
-- Target fix: When upstream publishes a patched release
-
-**How**
-Exploitation requires a malicious or compromised PostgreSQL server to send a crafted DataRow
-message. Charon's default installation uses SQLite and does not connect to PostgreSQL. Users
-deploying Charon with a PostgreSQL backend (non-standard configuration) may be exposed if the
-database server is untrusted. EPSS score not yet available.
-
-**Planned Remediation**
-Monitor <https://github.com/jackc/pgproto3> for a fix release. Upgrade the indirect dependency
-once a patched version is available. Pre-existing; not introduced by PR #1031.
-
-Re-verified 2026-07-29 (this entry's original `.trivyignore`/`.grype.yaml` review date had
-lapsed): confirmed directly against upstream `go.mod` files that `jackc/pgproto3` is still
-archived at v2.3.3 (no new tags) and that CrowdSec v1.7.8 — the current pin and latest stable
-release — as well as v1.8.0-rc1 (latest including pre-releases) both still resolve
-`github.com/jackc/pgx/v4 v4.18.3` → `github.com/jackc/pgproto3/v2 v2.3.3`. No migration to
-pgx/v5 has landed upstream. Risk assessment unchanged. Suppression renewed in `.trivyignore` and
-`.grype.yaml`; next review 2027-01-01, aligned with the duplicate-root-cause advisory
-GHSA-jqcq-xjh3-6g23 covering the same underlying bug.
-
----
-
-### [LOW] CVE-2026-41889 · pgx/v4 Panic via Crafted PostgreSQL Wire Payload
-
-| Field | Value |
-| --- | --- |
-| **ID** | CVE-2026-41889 (GHSA-j88v-2chj-qfwx) |
-| **Severity** | Low · 3.7 |
-| **Status** | Awaiting Upstream |
-
-**What**
-`github.com/jackc/pgx/v4` may panic when decoding a crafted PostgreSQL wire payload,
-which can cause a denial-of-service condition in affected clients.
-
-**Who**
-
-- Discovered by: Automated scan (Trivy image scan)
-- Reported: 2026-05-25
-- Affects: Deployments using PostgreSQL-backed CrowdSec code paths (non-default)
-
-**Where**
-
-- Component: `github.com/jackc/pgx/v4` (transitive dependency in bundled CrowdSec components)
-- Versions affected: pgx/v4 prior to upstream remediation
-
-**When**
-
-- Discovered: 2026-05-25
-- Disclosed (if public): Public
-- Target fix: When upstream dependencies migrate to a patched path (pgx/v5)
-
-**How**
-Exploitation requires a crafted PostgreSQL protocol payload delivered to an affected pgx/v4
-decode path. Charon defaults to SQLite, so standard deployments do not expose this path.
-
-**Planned Remediation**
-Track upstream CrowdSec dependency updates and remove suppression once pgx/v4 is no longer
-present in bundled components.
+Monitor Alpine for a patched busybox APK. No immediate action required — the vulnerable code
+paths are not exercised. Suppressed in `.trivyignore` and `.grype.yaml`; review 2027-01-01,
+remove once a patched APK ships and a rebuild scans clean.
 
 ---
 
@@ -560,4 +475,4 @@ We recognize security researchers who help improve Charon:
 
 ---
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-04
