@@ -127,8 +127,9 @@ The message tells you the recomputed key vs the pinned tag. Either:
 
 ### Roll back the whole feature
 
-Revert the single merged commit. The `charon-toolchain` package stays in GHCR
-unreferenced (`container-prune.yml` ages it out). The `Dockerfile` returns to
+Revert the single merged commit. The `charon-toolchain` digests stay in GHCR until the
+weekly prune ages out the ones no ref pins (`container-prune.yml`; see
+`docs/ci/container-prune.md`, "charon-toolchain pins"). The `Dockerfile` returns to
 inline `caddy-builder` / `crowdsec-builder` with `--no-cache-filter`;
 `security-weekly-rebuild.yml` returns to its prior behaviour. Security posture is
 identical to before, and the app image content is byte-identical (same recipe).

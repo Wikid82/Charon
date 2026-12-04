@@ -31,11 +31,13 @@ jobs:
       contents: read
       packages: write   # delete old GHCR image versions
     runs-on: ubuntu-latest
+    # The charon walk took ~20 min (7081 requests) in run 47207334764; leave headroom for growth.
+    timeout-minutes: 60
     if: github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     strategy:
       fail-fast: false
       matrix:
-        image: [charon, orthrus]
+        image: [charon, orthrus, charon-toolchain]
     env:
       OWNER: ${{ github.repository_owner }}
       IMAGE_NAME: ${{ matrix.image }}
@@ -45,6 +47,13 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'pull_request' && 'true' || github.event.inputs.dry_run || 'false' }}
       PROTECTED_REGEX: '["^v?[0-9]+\\.[0-9]+\\.[0-9]+$","^[0-9]+\\.[0-9]+$","^latest$","^main$","^develop$"]'
       PRUNE_UNTAGGED: 'true'
+      # charon-toolchain only: pins from main, development, nightly, open bot bump branches and
+      # every release tag are protected (scripts/ci/collect-toolchain-pins.sh). Its tags are
+      # caddy-crowdsec-<hash>, YYYYMMDD and latest; the default bare-hex build rule would match
+      # the date tags, so the toolchain keeps only the attached and build- prefixes as build class.
+      # Empty values fall back to the script defaults, so charon and orthrus are unchanged.
+      PIN_COLLECTOR: ${{ matrix.image == 'charon-toolchain' && 'scripts/ci/collect-toolchain-pins.sh' || '' }}
+      BUILD_TAG_REGEX: ${{ matrix.image == 'charon-toolchain' && '["^build-","^sha256-"]' || '' }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -55,6 +64,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          # The toolchain pins live in git history and tags; a shallow checkout fails closed.
+          fetch-depth: ${{ matrix.image == 'charon-toolchain' && '0' || '1' }}
 
       - name: Install tools
         run: |
@@ -109,6 +120,7 @@ jobs:
 
   prune-dockerhub:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     strategy:
       fail-fast: false
@@ -254,7 +266,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           for registry in ghcr dockerhub; do
-            for image in charon orthrus; do
+            for image in charon orthrus charon-toolchain; do
+              [[ "$registry" == dockerhub && "$image" == charon-toolchain ]] && continue
               file="prune-summary-${registry}-${image}.env"
               cands=$(read_field "$file" TOTAL_CANDIDATES)
               cands_b=$(read_field "$file" TOTAL_CANDIDATES_BYTES)
