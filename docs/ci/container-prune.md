@@ -1,9 +1,39 @@
 # Container Registry Prune
 
 `.github/workflows/container-prune.yml` runs weekly (Sundays 03:00 UTC, or manually) and
-prunes the `charon` and `orthrus` images on GHCR and Docker Hub using
-`scripts/prune-ghcr.sh` and `scripts/prune-dockerhub.sh` (shared helpers in
-`scripts/lib/prune-common.sh`).
+prunes the `charon` and `orthrus` images on GHCR and Docker Hub, and the `charon-toolchain`
+image on GHCR only, using `scripts/prune-ghcr.sh` and `scripts/prune-dockerhub.sh` (shared
+helpers in `scripts/lib/prune-common.sh`).
+
+## charon-toolchain pins (GHCR only)
+
+`ghcr.io/wikid82/charon-toolchain` (tags `caddy-crowdsec-<hash>`, `YYYYMMDD`, `latest`) is
+consumed by digest from the app `Dockerfile`, so a pruned digest breaks a rebuild of any release
+that pins it. `scripts/ci/collect-toolchain-pins.sh` collects every pin from `origin/main`,
+`origin/development`, `origin/nightly`, each `origin/bot/bump-toolchain-image*` branch and every
+release tag, and it leniently protects every other remote branch (feature, fix and other bot
+branches). Its digests and their `caddy-crowdsec-<hash>` key tags are protected, together with
+everything they reference (platform children, attestations, signatures).
+
+- A release tag whose `Dockerfile` never mentions the toolchain predates it and is skipped
+  (logged). A tag or expected branch that mentions it but has no single well-formed
+  `ARG CHARON_TOOLCHAIN_TAG` / `ARG CHARON_TOOLCHAIN_DIGEST` pair fails closed.
+- Fails closed (no deletions for the toolchain image, exit 1) when the checkout is shallow
+  (`fetch-depth: 0` is set for this matrix entry), a fetch fails, an expected branch is
+  missing, or any pin is absent, duplicated, quoted or malformed.
+- Other remote branches (lenient, never fail the run): a well-formed pin is protected; a branch
+  with no toolchain reference, or no readable `Dockerfile`, is skipped (logged); a branch that
+  mentions the toolchain with an unreadable pin warns and protects every `sha256:` digest its
+  `Dockerfile` mentions for the toolchain.
+- A pinned digest that is not in the GHCR listing is a warning naming the refs that pin it,
+  not a failure, so one stale pin cannot block pruning.
+- Retention otherwise follows the table above: `caddy-crowdsec-*` and `YYYYMMDD` tags are aged
+  (`KEEP_DAYS`, newest `KEEP_LAST_N` shielded). The toolchain job overrides `BUILD_TAG_REGEX`
+  to `["^build-","^sha256-"]`, because the default bare-hex rule would classify date tags as
+  build class.
+- Not covered: pins that exist only in refs that are not on `origin` (local branches, forks,
+  unpushed work). Such a digest can be pruned after `KEEP_DAYS`; a rebuild of that work then needs
+  a rebuild of the toolchain (`toolchain-image.yml`).
 
 ## Retention policy
 
@@ -66,4 +96,6 @@ rights; create a token with **Read, Write, Delete** permission.
   (`/v2/repositories/{ns}/{repo}/images` and `/manifests/{digest}` return 404, and the
   published Hub API spec has neither).
 - GHCR's versions API reports no size, so GHCR runs report counts only.
+- The toolchain image is not on Docker Hub (`toolchain-image.yml` publishes to GHCR only), so
+  it has no Docker Hub prune.
 - Tests: `bats scripts/tests/prune-*.bats` (stub `curl`, no network).
