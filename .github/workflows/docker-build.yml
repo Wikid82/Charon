@@ -137,7 +137,7 @@ jobs:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
       - name: Determine skip condition
         id: skip
@@ -305,7 +305,7 @@ jobs:
           else
             BRANCH_NAME="${TRIGGER_REF#refs/heads/}"
           fi
-          SHORT_SHA="$(echo "${{ env.TRIGGER_HEAD_SHA }}" | cut -c1-7)"
+          SHORT_SHA="$(echo "${TRIGGER_HEAD_SHA}" | cut -c1-7)"
 
           sanitize_tag() {
             local raw="$1"
@@ -514,8 +514,9 @@ jobs:
 
       - name: Assert PR output contract
         if: steps.skip.outputs.skip_build != 'true' && env.TRIGGER_EVENT == 'pull_request'
+        env:
+          IMAGE_REF: ${{ steps.pr_image_ref_output.outputs.image_ref }}
         run: |
-          IMAGE_REF="${{ steps.pr_image_ref_output.outputs.image_ref }}"
           if [[ -z "${IMAGE_REF}" ]]; then
             echo "❌ ERROR: image_ref output contract violated (empty output)"
             exit 1
@@ -586,7 +587,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Download changelog data
@@ -696,7 +697,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Download changelog data
@@ -917,7 +918,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
@@ -940,22 +941,24 @@ jobs:
 
       - name: Create GHCR merged manifest list
         id: merge
+        env:
+          AMD64_DIGEST: ${{ needs.build-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.build-arm64.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           set -euo pipefail
 
-          AMD64_DIGEST="${{ needs.build-amd64.outputs.digest }}"
-          ARM64_DIGEST="${{ needs.build-arm64.outputs.digest }}"
 
           if [[ -z "${AMD64_DIGEST}" || -z "${ARM64_DIGEST}" ]]; then
             echo "::error::Missing per-platform digest(s) — amd64=${AMD64_DIGEST:-<empty>} arm64=${ARM64_DIGEST:-<empty>}"
             exit 1
           fi
 
-          mapfile -t ALL_TAGS <<< "${{ needs.setup.outputs.tags }}"
+          mapfile -t ALL_TAGS <<< "${TAGS}"
           GHCR_TAG_ARGS=()
           for t in "${ALL_TAGS[@]}"; do
             [[ -z "${t}" ]] && continue
-            if [[ "${t}" == ${{ env.GHCR_REGISTRY }}/* ]]; then
+            if [[ "${t}" == "${GHCR_REGISTRY}"/* ]]; then
               GHCR_TAG_ARGS+=(--tag "${t}")
             fi
           done
@@ -967,8 +970,8 @@ jobs:
 
           docker buildx imagetools create \
             "${GHCR_TAG_ARGS[@]}" \
-            "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${AMD64_DIGEST}" \
-            "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${ARM64_DIGEST}"
+            "${GHCR_REGISTRY}/${IMAGE_NAME}@${AMD64_DIGEST}" \
+            "${GHCR_REGISTRY}/${IMAGE_NAME}@${ARM64_DIGEST}"
 
           # GHCR_TAG_ARGS alternates ("--tag" value "--tag" value ...); index 1 is the
           # first tag *value*, used here as the stable reference to resolve the merged
@@ -988,17 +991,19 @@ jobs:
       - name: Create Docker Hub merged manifest list
         id: merge-dockerhub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          AMD64_DIGEST: ${{ needs.build-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.build-arm64.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           set -euo pipefail
 
-          AMD64_DIGEST="${{ needs.build-amd64.outputs.digest }}"
-          ARM64_DIGEST="${{ needs.build-arm64.outputs.digest }}"
 
-          mapfile -t ALL_TAGS <<< "${{ needs.setup.outputs.tags }}"
+          mapfile -t ALL_TAGS <<< "${TAGS}"
           DOCKERHUB_TAG_ARGS=()
           for t in "${ALL_TAGS[@]}"; do
             [[ -z "${t}" ]] && continue
-            if [[ "${t}" == ${{ env.DOCKERHUB_REGISTRY }}/* ]]; then
+            if [[ "${t}" == "${DOCKERHUB_REGISTRY}"/* ]]; then
               DOCKERHUB_TAG_ARGS+=(--tag "${t}")
             fi
           done
@@ -1010,8 +1015,8 @@ jobs:
 
           docker buildx imagetools create \
             "${DOCKERHUB_TAG_ARGS[@]}" \
-            "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${AMD64_DIGEST}" \
-            "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${ARM64_DIGEST}"
+            "${DOCKERHUB_REGISTRY}/${IMAGE_NAME}@${AMD64_DIGEST}" \
+            "${DOCKERHUB_REGISTRY}/${IMAGE_NAME}@${ARM64_DIGEST}"
 
           PRIMARY_TAG="${DOCKERHUB_TAG_ARGS[1]}"
           echo "primary_tag=${PRIMARY_TAG}" >> "$GITHUB_OUTPUT"
@@ -1024,11 +1029,14 @@ jobs:
       # index digests are expected to be byte-identical. Fail closed on mismatch.
       - name: Verify GHCR/Docker Hub digest parity
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          GHCR_PRIMARY_TAG: ${{ steps.merge.outputs.primary_tag }}
+          DOCKERHUB_PRIMARY_TAG: ${{ steps.merge-dockerhub.outputs.primary_tag }}
         run: |
           set -euo pipefail
 
-          GHCR_DIGEST=$(docker buildx imagetools inspect "${{ steps.merge.outputs.primary_tag }}" --format '{{json .Manifest}}' | jq -r '.digest')
-          DOCKERHUB_DIGEST=$(docker buildx imagetools inspect "${{ steps.merge-dockerhub.outputs.primary_tag }}" --format '{{json .Manifest}}' | jq -r '.digest')
+          GHCR_DIGEST=$(docker buildx imagetools inspect "${GHCR_PRIMARY_TAG}" --format '{{json .Manifest}}' | jq -r '.digest')
+          DOCKERHUB_DIGEST=$(docker buildx imagetools inspect "${DOCKERHUB_PRIMARY_TAG}" --format '{{json .Manifest}}' | jq -r '.digest')
 
           echo "GHCR digest:       ${GHCR_DIGEST}"
           echo "Docker Hub digest: ${DOCKERHUB_DIGEST}"
@@ -1044,11 +1052,14 @@ jobs:
       # consumed by the Caddy/CrowdSec verification steps below.
       - name: Resolve merged image reference for verification
         id: image-ref
+        env:
+          SETUP_IMAGE_REF: ${{ needs.setup.outputs.image_ref }}
+          MERGE_DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
-          if [ "${{ env.TRIGGER_EVENT }}" = "pull_request" ]; then
-            IMAGE_REF="${{ needs.setup.outputs.image_ref }}"
+          if [ "${TRIGGER_EVENT}" = "pull_request" ]; then
+            IMAGE_REF="${SETUP_IMAGE_REF}"
           else
-            IMAGE_REF="${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}"
+            IMAGE_REF="${GHCR_REGISTRY}/${IMAGE_NAME}@${MERGE_DIGEST}"
           fi
 
           if [ -z "${IMAGE_REF}" ]; then
@@ -1063,8 +1074,9 @@ jobs:
       # image that the PR scan job will pull and validate.
       - name: Save Docker Image as Artifact
         if: success() && env.TRIGGER_EVENT == 'pull_request'
+        env:
+          IMAGE_REF: ${{ needs.setup.outputs.image_ref }}
         run: |
-          IMAGE_REF="${{ needs.setup.outputs.image_ref }}"
 
           if [[ -z "${IMAGE_REF}" ]]; then
             echo "❌ ERROR: image_ref output contract violated (empty image ref)"
@@ -1096,11 +1108,12 @@ jobs:
       - name: Verify Caddy Security Patches (CVE-2025-68156)
         timeout-minutes: 2
         continue-on-error: true
+        env:
+          IMAGE_REF: ${{ steps.image-ref.outputs.image_ref }}
         run: |
           echo "🔍 Verifying Caddy binary contains patched expr-lang/expr@v1.17.7..."
           echo ""
 
-          IMAGE_REF="${{ steps.image-ref.outputs.image_ref }}"
           echo "Using image: $IMAGE_REF"
 
           echo ""
@@ -1159,11 +1172,12 @@ jobs:
       - name: Verify CrowdSec Security Patches (CVE-2025-68156)
         if: success()
         continue-on-error: true
+        env:
+          IMAGE_REF: ${{ steps.image-ref.outputs.image_ref }}
         run: |
           echo "🔍 Verifying CrowdSec binaries contain patched expr-lang/expr@v1.17.7..."
           echo ""
 
-          IMAGE_REF="${{ steps.image-ref.outputs.image_ref }}"
           echo "Using image: $IMAGE_REF"
 
           echo ""
@@ -1278,15 +1292,16 @@ jobs:
       - name: Record Trivy scan traceability
         if: env.TRIGGER_EVENT != 'pull_request' && steps.trivy-check.outputs.exists == 'true'
         env:
+          DIGEST: ${{ steps.merge.outputs.digest }}
           IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
           CADDY_VERSION=$(docker run --rm --pull=never "${IMAGE_REF}" caddy version 2>/dev/null || echo "unknown")
           {
             echo "## Trivy SARIF Traceability"
             echo ""
-            echo "- Category: ${{ env.TRIVY_SARIF_CATEGORY }}"
+            echo "- Category: ${TRIVY_SARIF_CATEGORY}"
             echo "- Image: ${IMAGE_REF}"
-            echo "- Digest: ${{ steps.merge.outputs.digest }}"
+            echo "- Digest: ${DIGEST}"
             echo "- Caddy version: ${CADDY_VERSION}"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -1309,10 +1324,13 @@ jobs:
 
       - name: Generate SBOM fallback with pinned Syft
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && always()
+        env:
+          PRIMARY_OUTCOME: ${{ steps.sbom_primary.outcome }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ steps.sbom_primary.outcome }}" == "success" ]] && [[ -s sbom.cyclonedx.json ]] && jq -e . sbom.cyclonedx.json >/dev/null 2>&1; then
+          if [[ "${PRIMARY_OUTCOME}" == "success" ]] && [[ -s sbom.cyclonedx.json ]] && jq -e . sbom.cyclonedx.json >/dev/null 2>&1; then
             echo "Primary SBOM generation succeeded with valid JSON; skipping fallback"
             exit 0
           fi
@@ -1339,12 +1357,11 @@ jobs:
           tar -xzf "$TARBALL" syft
           chmod +x syft
 
-          DIGEST="${{ steps.merge.outputs.digest }}"
           if [[ -z "$DIGEST" ]]; then
             echo "::error::Digest from merge step is empty; the merge step did not complete successfully"
             exit 1
           fi
-          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o cyclonedx-json=sbom.cyclonedx.json
+          ./syft "${GHCR_REGISTRY}/${IMAGE_NAME}@${DIGEST}" -o cyclonedx-json=sbom.cyclonedx.json
 
       # Create verifiable attestation for the SBOM
       # (actions/attest-sbom is deprecated; actions/attest supports sbom-path natively)
@@ -1463,17 +1480,20 @@ jobs:
           echo "✅ Docker Hub SBOM attestation verified"
 
       - name: Create summary
+        env:
+          MERGE_DIGEST: ${{ steps.merge.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           {
             echo "## 🎉 Docker Image Built Successfully!"
             echo ""
             echo "### 📦 Image Details"
-            echo "- **GHCR**: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}"
-            echo "- **Docker Hub**: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}"
-            echo "- **Merged digest**: ${{ steps.merge.outputs.digest }}"
+            echo "- **GHCR**: ${GHCR_REGISTRY}/${IMAGE_NAME}"
+            echo "- **Docker Hub**: ${DOCKERHUB_REGISTRY}/${IMAGE_NAME}"
+            echo "- **Merged digest**: ${MERGE_DIGEST}"
             echo "- **Tags**: "
             echo '```'
-            echo "${{ needs.setup.outputs.tags }}"
+            echo "${TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -1516,13 +1536,14 @@ jobs:
 
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Load PR image reference
         id: pr-image
+        env:
+          DIGEST: ${{ needs.merge-and-publish.outputs.digest }}
         run: |
-          DIGEST="${{ needs.merge-and-publish.outputs.digest }}"
 
           if [[ -z "$DIGEST" ]]; then
             echo "❌ ERROR: merge-and-publish digest output is empty; cannot proceed without immutable reference"
@@ -1548,31 +1569,34 @@ jobs:
 
       - name: Inspect PR image metadata
         id: image-metadata
+        env:
+          PR_IMAGE_REF: ${{ steps.pr-image.outputs.image_ref }}
         run: |
-          echo "🔍 Inspecting image metadata for PR #${{ env.TRIGGER_PR_NUMBER }}..."
-          echo "Image: ${{ steps.pr-image.outputs.image_ref }}"
+          echo "🔍 Inspecting image metadata for PR #${TRIGGER_PR_NUMBER}..."
+          echo "Image: ${PR_IMAGE_REF}"
 
           # Pull the immutable digest reference to inspect labels.
-          docker pull "${{ steps.pr-image.outputs.image_ref }}"
+          docker pull "${PR_IMAGE_REF}"
 
-          LABEL_SHA=$(docker inspect "${{ steps.pr-image.outputs.image_ref }}" \
+          LABEL_SHA=$(docker inspect "${PR_IMAGE_REF}" \
             --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 
           echo "Image label SHA: ${LABEL_SHA}"
           echo "label_sha=${LABEL_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Validate image freshness
+        env:
+          LABEL_SHA: ${{ steps.image-metadata.outputs.label_sha }}
         run: |
-          LABEL_SHA="${{ steps.image-metadata.outputs.label_sha }}"
 
           if [[ -z "${LABEL_SHA}" ]]; then
             echo "❌ ERROR: Missing image revision label"
             exit 1
           fi
 
-          if [[ "${LABEL_SHA}" != "${{ env.TRIGGER_HEAD_SHA }}" ]]; then
+          if [[ "${LABEL_SHA}" != "${TRIGGER_HEAD_SHA}" ]]; then
             echo "❌ ERROR: Image SHA mismatch!"
-            echo "  Expected: ${{ env.TRIGGER_HEAD_SHA }}"
+            echo "  Expected: ${TRIGGER_HEAD_SHA}"
             echo "  Got:      ${LABEL_SHA}"
             echo "Image may be stale. Failing closed."
             exit 1
@@ -1660,7 +1684,7 @@ jobs:
           {
             echo "## PR Trivy SARIF Traceability"
             echo ""
-            echo "- Category: ${{ env.TRIVY_SARIF_CATEGORY }}"
+            echo "- Category: ${TRIVY_SARIF_CATEGORY}"
             echo "- Image: ${IMAGE_REF}"
             echo "- Digest: ${IMAGE_REF#*@}"
             echo "- Caddy version: ${CADDY_VERSION}"
@@ -1669,16 +1693,26 @@ jobs:
 
       - name: Create scan summary
         if: always()
+        env:
+          PR_IMAGE_REF: ${{ steps.pr-image.outputs.image_ref }}
+          PR_IMAGE_DIGEST: ${{ steps.pr-image.outputs.digest }}
+          LABEL_SHA_OUTPUT: ${{ steps.image-metadata.outputs.label_sha }}
+          TRIVY_OUTCOME: ${{ steps.trivy-scan.outcome }}
         run: |
+          if [[ "${TRIVY_OUTCOME}" == "success" ]]; then
+            SCAN_STATUS="✅ No critical vulnerabilities"
+          else
+            SCAN_STATUS="❌ Vulnerabilities detected"
+          fi
           {
             echo "## 🔒 PR Image Security Scan"
             echo ""
-            echo "- **Image**: ${{ steps.pr-image.outputs.image_ref }}"
-            echo "- **Image Digest**: ${{ steps.pr-image.outputs.digest }}"
-            echo "- **Image Revision Label SHA**: ${{ steps.image-metadata.outputs.label_sha || 'missing' }}"
-            echo "- **PR**: #${{ env.TRIGGER_PR_NUMBER }}"
-            echo "- **Commit**: ${{ env.TRIGGER_HEAD_SHA }}"
-            echo "- **Scan Status**: ${{ steps.trivy-scan.outcome == 'success' && '✅ No critical vulnerabilities' || '❌ Vulnerabilities detected' }}"
+            echo "- **Image**: ${PR_IMAGE_REF}"
+            echo "- **Image Digest**: ${PR_IMAGE_DIGEST}"
+            echo "- **Image Revision Label SHA**: ${LABEL_SHA_OUTPUT:-missing}"
+            echo "- **PR**: #${TRIGGER_PR_NUMBER}"
+            echo "- **Commit**: ${TRIGGER_HEAD_SHA}"
+            echo "- **Scan Status**: ${SCAN_STATUS}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose unsuppressed PR Trivy blockers
@@ -1793,8 +1827,10 @@ jobs:
 
       - name: Enforce PR Trivy security gate
         if: always()
+        env:
+          TRIVY_OUTCOME: ${{ steps.trivy-scan.outcome }}
         run: |
-          if [[ "${{ steps.trivy-scan.outcome }}" != "success" ]]; then
+          if [[ "${TRIVY_OUTCOME}" != "success" ]]; then
             echo "❌ Blocking merge: PR image has CRITICAL/HIGH vulnerabilities or scan failed"
             exit 1
           fi

@@ -307,20 +307,24 @@ jobs:
 
       - name: Resolve and export image digest
         id: resolve_digest
+        env:
+          BUILD_DIGEST: ${{ steps.build.outputs.digest }}
+          ACTOR: ${{ github.actor }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          DIGEST="${{ steps.build.outputs.digest }}"
+          DIGEST="${BUILD_DIGEST}"
 
           if [[ -z "$DIGEST" ]]; then
             echo "Build action digest empty; querying GHCR registry API..."
             GHCR_TOKEN=$(curl -sf \
-              -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
-              "https://ghcr.io/token?scope=repository:${{ env.IMAGE_NAME }}:pull&service=ghcr.io" \
+              -u "${ACTOR}:${GHCR_READ_TOKEN}" \
+              "https://ghcr.io/token?scope=repository:${IMAGE_NAME}:pull&service=ghcr.io" \
               | jq -r '.token')
             DIGEST=$(curl -sfI \
               -H "Authorization: Bearer ${GHCR_TOKEN}" \
               -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json" \
-              "https://ghcr.io/v2/${{ env.IMAGE_NAME }}/manifests/nightly" \
+              "https://ghcr.io/v2/${IMAGE_NAME}/manifests/nightly" \
               | grep -i '^docker-content-digest:' | awk '{print $2}' | tr -d '\r' || true)
             [[ -n "$DIGEST" ]] && echo "Resolved from GHCR API: ${DIGEST}"
           fi
@@ -335,9 +339,11 @@ jobs:
           echo "Exported digest: ${DIGEST}"
 
       - name: Record nightly image digest
+        env:
+          NIGHTLY_DIGEST: ${{ steps.resolve_digest.outputs.digest }}
         run: |
           echo "## 🧾 Nightly Image Digest" >> "$GITHUB_STEP_SUMMARY"
-          echo "- ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}:nightly@${{ steps.resolve_digest.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ${GHCR_REGISTRY}/${IMAGE_NAME}:nightly@${NIGHTLY_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate SBOM
         id: sbom_primary
@@ -351,10 +357,13 @@ jobs:
 
       - name: Generate SBOM fallback with pinned Syft
         if: always()
+        env:
+          PRIMARY_OUTCOME: ${{ steps.sbom_primary.outcome }}
+          DIGEST: ${{ steps.resolve_digest.outputs.digest }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ steps.sbom_primary.outcome }}" == "success" ]] && [[ -s sbom-nightly.json ]] && jq -e . sbom-nightly.json >/dev/null 2>&1; then
+          if [[ "${PRIMARY_OUTCOME}" == "success" ]] && [[ -s sbom-nightly.json ]] && jq -e . sbom-nightly.json >/dev/null 2>&1; then
             echo "Primary SBOM generation succeeded with valid JSON; skipping fallback"
             exit 0
           fi
@@ -381,12 +390,11 @@ jobs:
           tar -xzf "$TARBALL" syft
           chmod +x syft
 
-          DIGEST="${{ steps.resolve_digest.outputs.digest }}"
           if [[ -z "$DIGEST" ]]; then
             echo "::error::Digest from resolve_digest step is empty; the digest-resolution step did not complete successfully"
             exit 1
           fi
-          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o cyclonedx-json=sbom-nightly.json
+          ./syft "${GHCR_REGISTRY}/${IMAGE_NAME}@${DIGEST}" -o cyclonedx-json=sbom-nightly.json
 
       - name: Verify SBOM artifact
         if: always()
@@ -628,11 +636,13 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Record Orthrus nightly image tags
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
             echo "## 🐕 Orthrus Nightly Image Tags"
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            echo "${TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -666,7 +676,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull nightly image
-        run: docker pull "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}:nightly@${{ needs.build-and-push-nightly.outputs.digest }}"
+        env:
+          DIGEST: ${{ needs.build-and-push-nightly.outputs.digest }}
+        run: docker pull "${GHCR_REGISTRY}/${IMAGE_NAME}:nightly@${DIGEST}"
 
       # Replaces the old /health poll. That endpoint exists only on the emergency server, so
       # the SPA's HTML fallback answered it and the check always passed. The script asserts
