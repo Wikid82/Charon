@@ -91,6 +91,10 @@ pre-commit:
       glob: "agent/**/*.go"
       run: cd agent && go vet ./...
 
+    go-vet-plugins:
+      glob: "plugins/**/*.go"
+      run: cd plugins/powerdns && go vet ./...
+
     golangci-lint-fast:
       glob: "*.go"
       run: scripts/pre-commit-hooks/golangci-lint-fast.sh
