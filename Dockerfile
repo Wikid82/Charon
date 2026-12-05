@@ -45,14 +45,21 @@ ARG ALPINE_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0
 
-# ---- Shared musl Floor ----
-# musl (libc), musl-dev (headers) and musl-utils all come from the same Alpine `musl` aport,
-# so ONE version floor covers every place they are installed: the cross-compile linker sysroots
-# of gosu-builder / backend-builder / crowdsec-inline (CrowdSec and the backend are CGO-linked
-# against it), the toolchain-runtime image, and the final runtime image. It is a minimum-version
-# floor (`>=`): the build always pulls the newest package Alpine publishes and can never install
-# an older one. Renovate (repology, Alpine v3.25 repo) raises the floor once a patched release
-# reaches the branch. The `alpine_3_25` repo in depName must follow the ALPINE_IMAGE branch.
+# ---- Shared musl Floor (Alpine 3.25 runtime branch only) ----
+# musl (libc), musl-dev (headers) and musl-utils all come from the same Alpine `musl` aport.
+# This floor applies ONLY to the stages that run on the Alpine 3.25 branch (ALPINE_IMAGE):
+# the toolchain-runtime image and the final runtime image. It is a minimum-version floor (`>=`):
+# those stages always pull the newest package Alpine publishes and can never install an older one.
+#
+# It must NOT be applied in the GOLANG_IMAGE builder stages (gosu-builder, backend-builder,
+# crowdsec-inline). The golang base is Alpine 3.24, whose repo never publishes a musl above
+# 1.2.6-r3, so `xx-apk add "musl-dev>=${MUSL_VERSION}"` is unsatisfiable there and the build
+# fails. Builder stages install unversioned `musl-dev musl` and take the newest their branch
+# publishes. They are not shipped: the backend and CrowdSec are dynamically linked and run on
+# the runtime image's musl. Enforced by scripts/tests/dockerfile-musl-builder-floor.bats.
+#
+# Renovate (repology, Alpine v3.25 repo) raises the floor once a patched release reaches the
+# branch. The `alpine_3_25` repo in depName must follow the ALPINE_IMAGE branch.
 # MUSL_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=repology depName=alpine_3_25/musl versioning=loose
 ARG MUSL_VERSION=1.2.6-r7
@@ -256,14 +263,15 @@ ARG TARGETOS
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=tianon/gosu
 ARG GOSU_VERSION=1.17
-ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
-# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
+# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl
 
 # Clone and build gosu from source with modern Go
 # Retry: survive transient network failures during clone.
@@ -364,14 +372,15 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 ARG TARGETPLATFORM
 ARG TARGETARCH
 ARG SQLITE_VERSION
-ARG MUSL_VERSION
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
 # Install musl (headers + runtime) and gcc for cross-compilation linker
-# The musl runtime library and gcc crt/libgcc are required by the linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}" sqlite-dev
+# The musl runtime library and gcc crt/libgcc are required by the linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl sqlite-dev
 
 # Ensure the ARM64 musl loader exists for qemu-aarch64 cross-linking
 # Without this, the linker fails with: qemu-aarch64: Could not open '/lib/ld-musl-aarch64.so.1'
@@ -851,14 +860,15 @@ ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
 ARG GRPC_VERSION
-ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
-# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
+# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl
 
 # Clone CrowdSec source
 # Retry: survive transient network failures during clone.
@@ -1034,8 +1044,8 @@ ARG LIBXML2_VERSION=2.13.9-r5
 # the toolchain-runtime stage.
 ARG ZLIB_VERSION
 #
-# musl: minimum-version floor is declared globally (MUSL_VERSION, top of file) and shared with
-# every stage that installs musl.
+# musl: minimum-version floor is declared globally (MUSL_VERSION, top of file). Alpine 3.25 runtime
+# branch only; the GOLANG_IMAGE builder stages do not apply it (see "Shared musl Floor").
 ARG MUSL_VERSION
 # busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
 ARG BUSYBOX_VERSION

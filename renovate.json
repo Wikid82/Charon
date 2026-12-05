@@ -1120,7 +1120,7 @@
       ]
     },
     {
-      "description": "TOOLCHAIN group (C): the shared musl floor (MUSL_VERSION) is the one Alpine apk floor that feeds scripts/toolchain-key.sh (CrowdSec is CGO-linked against it and the toolchain-runtime image installs it), so it joins the toolchain PR instead of dockerfile-non-major. Placed after rule A so it overrides that rule's alpine_*/ exclusion.",
+      "description": "TOOLCHAIN group (C): the shared musl floor (MUSL_VERSION) is the one Alpine apk floor that feeds scripts/toolchain-key.sh (the toolchain-runtime image installs it on the Alpine 3.25 branch), so it joins the toolchain PR instead of dockerfile-non-major. Builder stages on the Alpine 3.24 golang base never apply this floor (scripts/tests/dockerfile-musl-builder-floor.bats). Placed after rule A so it overrides that rule's alpine_*/ exclusion.",
       "matchManagers": [
         "custom.regex"
       ],

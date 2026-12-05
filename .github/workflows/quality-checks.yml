@@ -305,7 +305,7 @@ jobs:
             scripts/lib/dockerfile-stage.sh
 
       - name: bats
-        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats
+        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats scripts/tests/dockerfile-musl-builder-floor.bats
 
   nightly-sequencing-guard-tests:
     name: release-please nightly sequencing guard (bats)

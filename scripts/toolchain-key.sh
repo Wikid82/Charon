@@ -16,7 +16,8 @@
 #      plugins plus the 27 caddy-dns/* DNS-01 provider modules and 2 forced
 #      transitive libdns/* pins, GitHub #1361), the shared musl floor
 #      (MUSL_VERSION) and the shared zlib pin (ZLIB_VERSION) that
-#      toolchain-runtime installs
+#      toolchain-runtime installs (MUSL_VERSION is consumed only there; the
+#      GOLANG_IMAGE builder stages never apply it)
 #   5. the `tonistiigi/xx` pin line (the digest-pinned golang builder base is
 #      the GOLANG_IMAGE ARG, covered by item 4) (N4)
 #   6. the shared OpenSSL-strip script (.docker/scripts/strip-openssl.sh) that the
@@ -45,8 +46,9 @@ set -euo pipefail
 # rev-4: removed sha256 of .trivyignore from the hashed input set. It is a
 # scan-time filter that never changes the built image, so editing it must not
 # force a toolchain rebuild or a pin bump.
-# rev-5: added MUSL_VERSION (the shared musl floor CrowdSec is CGO-linked against)
-# to the hashed input set.
+# rev-5: added MUSL_VERSION to the hashed input set. (Historical: crowdsec-inline no longer
+# applies this Alpine 3.25 floor, since its golang base is Alpine 3.24; the only stage that
+# installs it is toolchain-runtime. See the "Shared musl Floor" block in the Dockerfile.)
 # rev-6: added the `toolchain-runtime` stage body and ZLIB_VERSION (the zlib pin
 # that stage installs) to the hashed input set (GitHub #2083).
 # rev-7: added the shared OpenSSL-strip script (.docker/scripts/strip-openssl.sh)
