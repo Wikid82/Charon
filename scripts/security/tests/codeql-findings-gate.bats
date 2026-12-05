@@ -20,6 +20,9 @@
 #   7. empty results array                  -> exit 0
 #   8. module-relative SARIF path vs. repo-root-relative ignore-list entry
 #      -> exit 0, path normalization regression test (see case 8 below)
+#   9. repo-root-relative Go path under a non-backend go.work module (e.g.
+#      plugins/powerdns/main.go) is NOT rewritten to backend/ and matches its
+#      repo-root-relative suppression -> exit 0 (see case 9 below)
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -130,5 +133,20 @@ setup() {
   # The printed path must be normalized to the repo-root-relative form,
   # not the raw module-relative SARIF path.
   [[ "$output" == *"backend/internal/api/handlers/foo.go:42"* ]]
+  [[ "$output" != *"NEW FINDING"* ]]
+}
+
+@test "case 9: repo-root-relative path under a non-backend go.work module is not rewritten to backend/ and matches its suppression" {
+  # Regression test for the go.work-aware normalization: a staged workspace
+  # scan emits "plugins/powerdns/main.go" (repo-root-relative). The gate must
+  # leave it alone; prefixing it to "backend/plugins/powerdns/main.go" would
+  # miss this suppression and produce a false NEW FINDING.
+  CODEQL_SUPPRESSIONS_FILE="$TESTDATA_DIR/case9-codeql-suppressions.yml" \
+    run "$SCRIPT_UNDER_TEST" "$TESTDATA_DIR/case9-workspace-module-path.sarif" go
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SUPPRESSED (codeql-suppressions.yml"* ]]
+  [[ "$output" == *"plugins/powerdns/main.go:17"* ]]
+  [[ "$output" != *"backend/plugins"* ]]
   [[ "$output" != *"NEW FINDING"* ]]
 }
