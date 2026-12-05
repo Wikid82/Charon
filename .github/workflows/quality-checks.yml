@@ -417,6 +417,36 @@ jobs:
       - name: bats (coverage sharding and merge scripts)
         run: bats scripts/tests/shard-go-packages.bats scripts/tests/go-coverage-scripts.bats scripts/tests/go-test-coverage.bats
 
+  # The security E2E shard balancer (scripts/ci/shard-security-specs.sh) and its self-test were
+  # never run in CI. This job runs both, so a regression in the balancer fails a PR.
+  security-shard-script-tests:
+    permissions:
+      contents: read
+    name: Security shard balancer (self-test)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/shard-security-specs.sh scripts/ci/shard-security-specs.test.sh
+
+      - name: Shard balancer self-test
+        run: bash scripts/ci/shard-security-specs.test.sh
+
   # The Go suite runs as parallel shards (scripts/ci/shard-go-packages.sh). Each
   # shard uploads its coverage profile; `backend-quality` merges them and enforces
   # the coverage gate once, so the required "Backend (Go)" check name is unchanged.

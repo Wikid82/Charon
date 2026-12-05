@@ -75,6 +75,11 @@ CHAIN_SECURITY=(
   tests/security/websocket-connection-token.spec.ts
 )
 
+# Specs that run on shard 1 before the security-tests project starts, in the same container
+# (see the "Shard 1 only" pre-step in .github/workflows/e2e-tests-split.yml). They are not in
+# the manifest, but their runtime is shard 1's, so the balancer and --report count their weight.
+SHARD1_PRESTEP_SPECS=(tests/integration/multi-feature-workflows.spec.ts)
+
 fail() {
   echo "::error title=Security shard assignment::$*" >&2
   exit 1
@@ -94,6 +99,22 @@ weight_of() {
   local count
   count=$(grep -cE '^[[:space:]]*test(\.(only|skip|fixme))?\(' "$ROOT/$1" || true)
   echo $((count > 0 ? count : 1))
+}
+
+# Summed weight of the shard 1 pre-step specs. Fails if one is missing from the tree.
+prestep_weight() {
+  local path total=0
+  for path in "${SHARD1_PRESTEP_SPECS[@]}"; do
+    [[ -f "$ROOT/$path" ]] || fail "shard 1 pre-step spec missing: $path"
+    total=$((total + $(weight_of "$path")))
+  done
+  echo "$total"
+}
+
+# Comma-separated pre-step spec paths, for report output.
+prestep_names() {
+  local IFS=,
+  echo "${SHARD1_PRESTEP_SPECS[*]}"
 }
 
 # Manifest entries without comments or blank lines.
@@ -151,19 +172,25 @@ shard_list() {
 }
 
 report() {
-  local total rows s
+  local total rows s pre
   total="$(manifest_total)"
   validate "$total"
   rows="$(manifest_rows)"
+  pre="$(prestep_weight)"
   for ((s = 1; s <= total; s++)); do
-    awk -v s="$s" '$1 == s {n++; w += $3} END {printf "shard %d: %d specs, weight %d\n", s, n, w}' <<<"$rows"
+    if ((s == 1)); then
+      awk -v s="$s" -v pre="$pre" '$1 == s {n++; w += $3} END {printf "shard %d: %d specs, weight %d (+%d pre-step)\n", s, n, w, pre}' <<<"$rows"
+      echo "shard 1 pre-step: +$pre ($(prestep_names))"
+    else
+      awk -v s="$s" '$1 == s {n++; w += $3} END {printf "shard %d: %d specs, weight %d\n", s, n, w}' <<<"$rows"
+    fi
   done
 }
 
 # Balanced manifest: pinned chain on shard 1, then the remaining specs largest-first onto
 # the lightest shard (lowest index on ties). Deterministic for a given tree.
 generate() {
-  local total="$1" specs_text path w best i sorted
+  local total="$1" specs_text path w best i sorted pre
   local -a specs free rows load
   local -A pinned=()
   [[ "$total" =~ ^[0-9]+$ && "$total" -ge 1 ]] || fail "usage: --generate <total>"
@@ -176,6 +203,9 @@ generate() {
   specs_text="$(discover_specs)"
   mapfile -t specs <<<"$specs_text"
   for ((i = 1; i <= total; i++)); do load[i]=0; done
+  # Shard 1 already carries the pre-step specs' runtime, so seed its load before placing anything.
+  pre="$(prestep_weight)"
+  load[1]=$pre
 
   for path in "${specs[@]}"; do
     w="$(weight_of "$path")"

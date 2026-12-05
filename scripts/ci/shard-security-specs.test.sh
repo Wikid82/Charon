@@ -129,6 +129,83 @@ chain_in_one_shard() {
 }
 check "break-glass chain is pinned to one shard" chain_in_one_shard
 
+# Fixture helpers for the shard 1 pre-step cases. The generator needs the real pinned chain
+# files to exist, so these copy the real security spec trees and add a fake pre-step spec.
+copy_real_specs() {
+  local root="$1"
+  mkdir -p "$root/tests"
+  cp -R "$repo/tests/security-enforcement" "$repo/tests/security" "$root/tests/"
+}
+
+# Writes a spec file at $1 with $2 top-level test() calls (0 writes an empty file).
+make_spec() {
+  local path="$1" count="$2" k
+  mkdir -p "$(dirname "$path")"
+  for ((k = 0; k < count; k++)); do
+    printf "test('case %d', async () => {});\n" "$k"
+  done >"$path"
+}
+
+# Writes the shard 1 pre-step spec with $2 top-level test() calls.
+make_prestep() {
+  make_spec "$1/tests/integration/multi-feature-workflows.spec.ts" "$2"
+}
+
+# Shrinks every spec in the tree to one test, so each pinned chain member weighs 1.
+flatten_specs() {
+  local f
+  while IFS= read -r f; do
+    make_spec "$f" 1
+  done < <(find "$1/tests" -name '*.spec.ts')
+}
+
+generate_run() {
+  SECURITY_SPECS_ROOT="$1" bash "$script" --generate "$2"
+}
+
+report_run() {
+  SECURITY_SPECS_ROOT="$1" SECURITY_SHARD_MANIFEST="$1/manifest.txt" bash "$script" --report
+}
+
+# 13. A pre-step seeds shard 1 so balanced specs stay off it. The real tree cannot show this
+# (its pinned chain already outweighs every other shard), so the fixture flattens the real
+# specs to weight 1 and adds 12 heavy balanced specs. Without seeding, shard 1 takes one of
+# them once shards 2 and 3 pass its 29-weight chain; a 50-weight pre-step keeps it off.
+prestep_seeds_shard_1() {
+  local root="$work/prestep-gen" baseline seeded k
+  copy_real_specs "$root"
+  flatten_specs "$root"
+  for ((k = 1; k <= 12; k++)); do
+    make_spec "$root/tests/security/extra-$k.spec.ts" 10
+  done
+  make_prestep "$root" 0 # empty file: weight_of floors at 1, so this is no seeding
+  baseline="$(generate_run "$root" 3)"
+  make_prestep "$root" 50
+  seeded="$(generate_run "$root" 3)"
+  grep -q '^1 balanced ' <<<"$baseline" || {
+    echo "baseline generate put no balanced spec on shard 1; fixture does not discriminate" >&2
+    return 1
+  }
+  ! grep -q '^1 balanced ' <<<"$seeded"
+}
+check "pre-step weight seeds shard 1 before balanced placement" prestep_seeds_shard_1
+
+# 14. --report prints the pre-step line and the shard 1 total with the pre-step weight.
+make_fixture "$work/report"
+make_prestep "$work/report" 3
+report_prints_prestep() {
+  local out
+  out="$(report_run "$work/report")"
+  grep -qxF "shard 1: 1 specs, weight 2 (+3 pre-step)" <<<"$out" &&
+    grep -qxF "shard 1 pre-step: +3 (tests/integration/multi-feature-workflows.spec.ts)" <<<"$out" &&
+    grep -qxF "shard 2: 1 specs, weight 1" <<<"$out"
+}
+check "report prints the shard 1 pre-step line" report_prints_prestep
+
+# 15. A missing pre-step spec fails generate loudly.
+copy_real_specs "$work/no-prestep"
+check "generate fails when a pre-step spec is missing" expect_failure "pre-step spec missing: tests/integration/multi-feature-workflows.spec.ts" generate_run "$work/no-prestep" 3
+
 echo
 echo "passed: $passed, failed: $failed"
 [[ "$failed" -eq 0 ]]
