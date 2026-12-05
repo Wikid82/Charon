@@ -286,9 +286,14 @@ jobs:
           # This image is an internal build INPUT, not a released artifact — the
           # app image's own provenance/SBOM is generated separately and is
           # unaffected. rewrite-timestamp + SOURCE_DATE_EPOCH stabilise layer
-          # mtimes. Intended result: identical key => identical manifest-list
-          # digest. Known gap: cached vs --no-cache --pull builds still differ
-          # (#2112), which is why the bump jobs re-resolve the tag before writing.
+          # mtimes but NOT file contents. apk-tools 3 wrote a wall-clock line to
+          # /var/log/apk.log on every apk add/del, which made identical recipes
+          # produce different digests (#2112). Rule: every apk call in
+          # toolchain-runtime and .docker/scripts/strip-openssl.sh must pass
+          # --no-logfile; strip-openssl.sh fails the build if the log exists.
+          # Intended result: identical key => identical manifest-list digest,
+          # except when Alpine publishes newer packages that match the >= floors.
+          # The bump jobs still re-resolve the tag before writing.
           # shellcheck disable=SC2086  # NO_CACHE is an intentional word-split flag list
           docker buildx build \
             --target toolchain-runtime \

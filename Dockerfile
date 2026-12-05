@@ -997,7 +997,9 @@ ARG MUSL_VERSION
 ARG BUSYBOX_VERSION
 # Pin zlib and floor musl/busybox so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
+# --no-logfile is REQUIRED on every apk call in this stage: apk-tools 3 otherwise writes a wall-clock
+# timestamp into /var/log/apk.log, which breaks build reproducibility (#2112). See strip-openssl.sh.
+RUN apk add --no-cache --no-logfile --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
 # Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
 # The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
 RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
@@ -1061,10 +1063,10 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG SQLITE_VERSION
 
-RUN apk add --no-cache \
+RUN apk add --no-cache --no-logfile \
     bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
