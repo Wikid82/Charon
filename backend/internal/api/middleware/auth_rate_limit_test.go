@@ -572,7 +572,7 @@ func TestAuthRateLimiter_LimitExemptClassPanics(t *testing.T) {
 // accountPasswordHarness serves one password re-check route. The signed-in user
 // id comes from the X-Test-User header, and the route answers 401 when the
 // check is allowed (a wrong password in these tests) and nothing else.
-func accountPasswordHarness(t *testing.T, cfg config.AuthRateLimitConfig) (*AuthRateLimiter, *throttleClock, *gin.Engine) {
+func accountPasswordHarness(t *testing.T, cfg config.AuthRateLimitConfig) (*throttleClock, *gin.Engine) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	clock := newThrottleClock()
@@ -597,7 +597,7 @@ func accountPasswordHarness(t *testing.T, cfg config.AuthRateLimitConfig) (*Auth
 		}
 		c.Status(http.StatusUnauthorized)
 	})
-	return lim, clock, r
+	return clock, r
 }
 
 func passwordCheck(r *gin.Engine, remote string, headers map[string]string) int {
@@ -612,7 +612,7 @@ func passwordCheck(r *gin.Engine, remote string, headers map[string]string) int 
 }
 
 func TestAuthRateLimiter_AccountBudgetSharedAcrossAddresses(t *testing.T) {
-	_, _, r := accountPasswordHarness(t, smallBudget(10, 60))
+	_, r := accountPasswordHarness(t, smallBudget(10, 60))
 	account := map[string]string{"X-Test-User": "7"}
 	for i := range 10 {
 		remote := fmt.Sprintf("192.0.2.%d:4000", i+1)
@@ -623,7 +623,7 @@ func TestAuthRateLimiter_AccountBudgetSharedAcrossAddresses(t *testing.T) {
 }
 
 func TestAuthRateLimiter_AccountBudgetSeparatePerAccount(t *testing.T) {
-	_, _, r := accountPasswordHarness(t, smallBudget(2, 60))
+	_, r := accountPasswordHarness(t, smallBudget(2, 60))
 	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.1:1", map[string]string{"X-Test-User": "7"}))
 	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.2:1", map[string]string{"X-Test-User": "7"}))
 	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.3:1", map[string]string{"X-Test-User": "7"}))
@@ -631,7 +631,7 @@ func TestAuthRateLimiter_AccountBudgetSeparatePerAccount(t *testing.T) {
 }
 
 func TestAuthRateLimiter_SameAddressSharedAcrossAccounts(t *testing.T) {
-	_, _, r := accountPasswordHarness(t, smallBudget(2, 60))
+	_, r := accountPasswordHarness(t, smallBudget(2, 60))
 	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, peerA, map[string]string{"X-Test-User": "7"}))
 	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, peerA, map[string]string{"X-Test-User": "8"}))
 	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, peerA, map[string]string{"X-Test-User": "9"}),
@@ -639,7 +639,7 @@ func TestAuthRateLimiter_SameAddressSharedAcrossAccounts(t *testing.T) {
 }
 
 func TestAuthRateLimiter_AccountBudgetRefillsAfterWindow(t *testing.T) {
-	_, clock, r := accountPasswordHarness(t, smallBudget(1, 60))
+	clock, r := accountPasswordHarness(t, smallBudget(1, 60))
 	account := map[string]string{"X-Test-User": "7"}
 	assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, "192.0.2.1:1", account))
 	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.2:1", account))
@@ -649,7 +649,7 @@ func TestAuthRateLimiter_AccountBudgetRefillsAfterWindow(t *testing.T) {
 }
 
 func TestAuthRateLimiter_AccountBudgetSkipsEmergencyBypass(t *testing.T) {
-	_, _, r := accountPasswordHarness(t, smallBudget(1, 60))
+	_, r := accountPasswordHarness(t, smallBudget(1, 60))
 	account := map[string]string{"X-Test-User": "7", "X-Test-Bypass": "1"}
 	for i := range 3 {
 		assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, fmt.Sprintf("192.0.2.%d:1", i+1), account))
@@ -659,7 +659,7 @@ func TestAuthRateLimiter_AccountBudgetSkipsEmergencyBypass(t *testing.T) {
 func TestAuthRateLimiter_AccountBudgetOffWhenDisabled(t *testing.T) {
 	cfg := smallBudget(1, 60)
 	cfg.Disabled = true
-	_, _, r := accountPasswordHarness(t, cfg)
+	_, r := accountPasswordHarness(t, cfg)
 	account := map[string]string{"X-Test-User": "7"}
 	for i := range 3 {
 		assert.Equal(t, http.StatusUnauthorized, passwordCheck(r, fmt.Sprintf("192.0.2.%d:1", i+1), account))
@@ -668,7 +668,7 @@ func TestAuthRateLimiter_AccountBudgetOffWhenDisabled(t *testing.T) {
 
 func TestAuthRateLimiter_AccountRefusalCountedAsAccountClass(t *testing.T) {
 	before := testutil.ToFloat64(metrics.AuthRateLimitedCounter("account"))
-	_, _, r := accountPasswordHarness(t, smallBudget(1, 60))
+	_, r := accountPasswordHarness(t, smallBudget(1, 60))
 	account := map[string]string{"X-Test-User": "7"}
 	passwordCheck(r, "192.0.2.1:1", account)
 	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.2:1", account))

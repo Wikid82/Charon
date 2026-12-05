@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -566,7 +567,7 @@ func TestValidateRedirectTarget_DNSFailure(t *testing.T) {
 		t.Error("expected error for DNS resolution failure")
 	}
 	// Verify the error is DNS-related
-	if err != nil && !contains(err.Error(), "DNS resolution failed") {
+	if err != nil && !strings.Contains(err.Error(), "DNS resolution failed") {
 		t.Errorf("expected DNS resolution failure error, got: %v", err)
 	}
 }
@@ -678,7 +679,7 @@ func TestSafeDialer_DNSResolutionFailure(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for DNS resolution failure")
 	}
-	if err != nil && !contains(err.Error(), "DNS resolution failed") {
+	if err != nil && !strings.Contains(err.Error(), "DNS resolution failed") {
 		t.Errorf("expected DNS resolution failure error, got: %v", err)
 	}
 }
@@ -729,7 +730,7 @@ func TestNewSafeHTTPClient_TooManyRedirects(t *testing.T) {
 	if err == nil {
 		t.Error("expected error for too many redirects")
 	}
-	if err != nil && !contains(err.Error(), "too many redirects") {
+	if err != nil && !strings.Contains(err.Error(), "too many redirects") {
 		t.Logf("Got redirect error: %v", err)
 	}
 }
@@ -868,20 +869,6 @@ func TestNewSafeHTTPClient_RedirectValidation(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("expected status 200, got %d", resp.StatusCode)
 	}
-}
-
-// Helper function for error message checking
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || s != "" && containsSubstr(s, substr))
-}
-
-func containsSubstr(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
 
 // PR-3: IsRFC1918 unit tests
@@ -1037,7 +1024,7 @@ func TestSafeDialer_AllowRFC1918_ValidationLoopSkipsRFC1918(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a connection error, got nil")
 	}
-	if contains(err.Error(), "connection to private IP blocked") {
+	if strings.Contains(err.Error(), "connection to private IP blocked") {
 		t.Errorf("AllowRFC1918 should prevent private-IP blocking message; got: %v", err)
 	}
 }
@@ -1057,7 +1044,7 @@ func TestSafeDialer_AllowRFC1918_BlocksLinkLocal(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for link-local address, got nil")
 	}
-	if !contains(err.Error(), "connection to private IP blocked") {
+	if !strings.Contains(err.Error(), "connection to private IP blocked") {
 		t.Errorf("expected link-local to be blocked; got: %v", err)
 	}
 }
@@ -1078,7 +1065,7 @@ func TestSafeDialer_AllowRFC1918_BlocksLoopbackWithoutAllowLocalhost(t *testing.
 	if err == nil {
 		t.Fatal("expected an error for loopback without AllowLocalhost, got nil")
 	}
-	if !contains(err.Error(), "connection to private IP blocked") {
+	if !strings.Contains(err.Error(), "connection to private IP blocked") {
 		t.Errorf("expected loopback to be blocked; got: %v", err)
 	}
 }
@@ -1097,7 +1084,7 @@ func TestNewSafeHTTPClient_AllowRFC1918_BlocksSSRFMetadata(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected metadata endpoint to be blocked, got nil")
 	}
-	if !contains(err.Error(), "connection to private IP blocked") {
+	if !strings.Contains(err.Error(), "connection to private IP blocked") {
 		t.Errorf("expected metadata endpoint blocking error; got: %v", err)
 	}
 }
@@ -1305,7 +1292,7 @@ func TestWithKeepAlive_StillBlocksLinkLocalAndMetadata(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: expected SSRF block even with keep-alive enabled, got nil error", target)
 		}
-		if !contains(err.Error(), "connection to private IP blocked") {
+		if !strings.Contains(err.Error(), "connection to private IP blocked") {
 			t.Errorf("%s: expected private-IP block error, got: %v", target, err)
 		}
 	}
