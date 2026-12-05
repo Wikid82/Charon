@@ -307,6 +307,31 @@ jobs:
             --output "${OUT}" \
             .
 
+      # Determinism canary (GitHub #2112): rebuild only the toolchain-runtime
+      # stage twice, export each build to a local OCI tarball, and fail when the
+      # two index digests differ. --no-cache-filter re-runs just the apk/strip
+      # RUN layers in both builds; the Go compile stages reuse the cache the
+      # build step above just wrote. Nothing is pushed, so fork PRs run it too.
+      - name: Determinism canary (rebuild runtime stage twice, compare digests)
+        if: steps.plan.outputs.should_build == 'true'
+        env:
+          KEY: ${{ needs.toolchain-key.outputs.key }}
+        run: |
+          set -euo pipefail
+          for run in a b; do
+            docker buildx build \
+              --target toolchain-runtime \
+              --platform linux/amd64,linux/arm64 \
+              --provenance=false --sbom=false \
+              --no-cache-filter toolchain-runtime \
+              --cache-from type=gha,scope=toolchain \
+              --build-arg "CHARON_TOOLCHAIN_TAG=${KEY}" \
+              --output "type=oci,dest=${RUNNER_TEMP}/canary-${run}.tar,rewrite-timestamp=true" \
+              .
+            sleep 2
+          done
+          bash scripts/ci/toolchain-determinism-canary.sh "${RUNNER_TEMP}/canary-a.tar" "${RUNNER_TEMP}/canary-b.tar"
+
       - name: Resolve published manifest-list digest
         id: digest
         if: steps.trust.outputs.same_repo == 'true'
