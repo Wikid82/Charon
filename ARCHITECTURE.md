@@ -2233,7 +2233,7 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
    - Cosign v3.1.6 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
    - Signing and verification are in `scripts/ci/cosign-ci.sh`, shared by the image and release workflows
    - Verification pins the exact, case-sensitive identity of the building workflow (`docker-build.yml` on `main`, or `nightly-build.yml` for nightly images); regexps must be anchored
-   - Build-origin records (SLSA provenance) are not published; tracked in #2152
+   - Build-origin records (SLSA provenance, Build L2: GitHub-hosted runner with signed provenance) are attached to images built after this change ships, on the GHCR copy only (`docker-build.yml`, verified in the same workflow). They are not on the Docker Hub copy, the nightly image, or older releases
 
 **Verification Example:**
 

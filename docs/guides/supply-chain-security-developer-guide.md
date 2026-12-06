@@ -124,7 +124,7 @@ Task: "Security: Full Supply Chain Audit"
 
 ### 3. security-slsa-provenance
 
-**Purpose:** Generate and verify SLSA provenance attestation
+**Purpose:** Generate and verify SLSA provenance attestation for a binary you build locally. This is a developer helper. It does not produce the build record that release images carry; that record comes from the GitHub Docker build (see [Release Process](#release-process)).
 
 **Usage:**
 
@@ -360,7 +360,7 @@ Releases are automated. Do not tag, build, sign, or upload release files by hand
 ### How a Release Happens
 
 1. release-please (`.github/workflows/release-please.yml`) opens a release pull request on `main`. Merging it creates a **draft** GitHub Release and its `vX.Y.Z` tag.
-2. The Docker build on `main` builds the image, attests its SBOM, and signs it on GHCR and Docker Hub. It then checks each signature and attestation against the workflow identity.
+2. The Docker build on `main` builds the image, attests its SBOM and build provenance, and signs it on GHCR and Docker Hub. Build provenance is attached to the GHCR copy only; the Docker Hub copy has none. The build then checks each signature and attestation against the workflow identity.
 3. `release-assets.yml` waits for the image, signs the SBOM blob with keyless Cosign under `release-assets.yml@refs/heads/main`, uploads it to the draft, verifies the uploaded copies, and only then publishes the release.
 
 Never publish a draft by hand. Releases are immutable once published, so assets cannot be added afterwards. To recover a stuck draft, dispatch `release-assets.yml` from `main` with `mode=publish` and the version.
@@ -377,7 +377,14 @@ cosign verify ghcr.io/wikid82/charon:X.Y.Z \
 gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z --repo Wikid82/Charon \
   --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
   --predicate-type https://cyclonedx.org/bom
+
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
+  ghcr.io/wikid82/charon:X.Y.Z
 ```
+
+The build provenance check (`slsaprovenance1`, predicate `https://slsa.dev/provenance/v1`) works only for release images built after the build record was introduced. Older images have none, and the Docker Hub copy never has one. Verify it against the GHCR copy. The [User Guide](supply-chain-security-user-guide.md#step-2b-check-the-build-record-newer-images-only) shows the same check for end users.
 
 Release assets (the signed SBOM file and its `.sigstore.json` bundle) are checked with `cosign verify-blob` and `gh release verify-asset`, as shown in the User Guide.
 
