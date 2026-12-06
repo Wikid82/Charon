@@ -497,3 +497,56 @@ func TestManager_ForwardAuthCookieDomainValue(t *testing.T) {
 	m.SetForwardAuthCookieDomain(func() string { return "example.com" })
 	assert.Equal(t, "example.com", m.forwardAuthCookieDomainValue())
 }
+
+// A terminal route replaces the rest of its handler chain with an empty handler (modules/caddyhttp/routes.go in Caddy
+// v2.11), so the upstream never runs. No handler the gateway adds may contain one: the cookie removal subroute in
+// particular must fall through to the upstream.
+func TestForwardAuth_NoTerminalRouteInGeneratedChains(t *testing.T) {
+	hosts := []models.ProxyHost{
+		gatewayHost(models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000}),
+		siblingHost(models.Location{Path: "/api", ForwardHost: "10.0.0.9", ForwardPort: 9000}),
+	}
+	cfg := generateWithOpts(t, hosts, append(gatewayOpts(t, true), WithForwardAuthCookieDomain("example.com"))...)
+
+	for _, domain := range []string{gatewayDomain, "sibling.example.com"} {
+		routes := routesFor(cfg, domain)
+		require.NotEmpty(t, routes, "routes for %s", domain)
+		for _, r := range routes {
+			raw, err := json.Marshal(r.Handle)
+			require.NoError(t, err)
+			assert.NotContains(t, string(raw), `"terminal":true`,
+				"a terminal route inside the handler chain of %s ends the request before the upstream", domain)
+		}
+	}
+	for name, handlers := range map[string][]Handler{
+		"cookieRemoval":         cookieRemoval(),
+		"identityHeaderRemoval": {identityHeaderRemoval()},
+		"verifyHandler":         {(&generateConfigOptions{selfHop: &selfHopConfig{port: "8080", secret: testHopSecret(t)}}).verifyHandler()},
+	} {
+		raw, err := json.Marshal(handlers)
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), `"terminal":true`, name)
+	}
+}
+
+// The verify handle_response follows Caddy's own forward_auth directive (modules/caddyhttp/reverseproxy/forwardauth):
+// a 2xx entry whose matcher requires each identity header to be present, and a 2xx fall-through entry with no routes.
+// reverse_proxy runs a 2xx entry with no routes as a no-op, so the chain continues. Routes that run after an entry
+// match fall through to the rest of the chain, because none is terminal.
+func TestForwardAuth_HandleResponseMatchesUpstreamShape(t *testing.T) {
+	entries := verifyHandlerOf(t, mainRouteFor(t, generateWithOpts(t, []models.ProxyHost{gatewayHost()}, gatewayOpts(t, true)...)).Handle)["handle_response"].([]any)
+	require.Len(t, entries, 2)
+
+	copyEntry := asMap(t, entries[0])
+	match := asMap(t, copyEntry["match"])
+	assert.Equal(t, []any{float64(2)}, match["status_code"])
+	headers := asMap(t, match["headers"])
+	for _, name := range forwardAuthIdentityHeaders {
+		assert.Equal(t, []any{}, headers[name], "%s must be present (empty list means exists)", name)
+	}
+	require.NotEmpty(t, copyEntry["routes"], "the copy entry runs its header routes")
+
+	fallback := asMap(t, entries[1])
+	assert.Equal(t, map[string]any{"status_code": []any{float64(2)}}, fallback["match"])
+	assert.NotContains(t, fallback, "routes", "a 2xx answer without the identity headers continues with no routes")
+}

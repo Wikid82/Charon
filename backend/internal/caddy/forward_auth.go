@@ -125,11 +125,12 @@ func cookieRemoval() []Handler {
 				"match": []map[string]any{{
 					"header_regexp": map[string]any{"Cookie": map[string]any{"pattern": forwardAuthEmptyCookiePattern}},
 				}},
+				// Not terminal: a terminal route replaces the rest of the chain with an empty handler, so the upstream
+				// would never run for a request whose only cookie was the gateway cookie.
 				"handle": []map[string]any{{
 					"handler": "headers",
 					"request": map[string]any{"delete": []string{"Cookie"}},
 				}},
-				"terminal": true,
 			}},
 		},
 	}
