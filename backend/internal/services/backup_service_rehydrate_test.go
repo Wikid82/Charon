@@ -328,7 +328,10 @@ func TestBackupService_RehydrateLiveDatabase_MidLoopFailure_RollsBackAtomically(
 	assert.Equal(t, []string{"old-second"}, secondValues, "second_table must retain its pre-rehydrate row, not be left empty")
 }
 
-func TestBackupService_RunScheduledBackup_CreateBackupAndCleanupHooks(t *testing.T) {
+// TestBackupService_RunScheduledBackup_StubbedCreateSkipsPrune proves pruning
+// lives in backup creation (GitHub #2127): a stubbed create never prunes, so
+// the scheduled path must not call cleanupOld on its own.
+func TestBackupService_RunScheduledBackup_StubbedCreateSkipsPrune(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
@@ -350,5 +353,5 @@ func TestBackupService_RunScheduledBackup_CreateBackupAndCleanupHooks(t *testing
 
 	service.RunScheduledBackup()
 	require.Equal(t, 1, createCalls)
-	require.Equal(t, 1, cleanupCalls)
+	require.Equal(t, 0, cleanupCalls)
 }

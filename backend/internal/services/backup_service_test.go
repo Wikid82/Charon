@@ -487,23 +487,20 @@ func TestRunScheduledBackup_CleanupFails(t *testing.T) {
 	service := NewBackupService(cfg, nil, nil)
 	defer service.Stop() // Prevent goroutine leaks
 
-	createCalled := false
-	cleanupCalled := false
-	service.createBackupOpts = func(opts BackupOptions) (*models.BackupRecord, error) {
-		createCalled = true
-		return &models.BackupRecord{Filename: "backup_2026-01-01_00-00-00.zip"}, nil
-	}
+	cleanupCalls := 0
 	service.cleanupOld = func(keep int) (int, error) {
-		cleanupCalled = true
+		cleanupCalls++
 		assert.Equal(t, DefaultBackupRetention, keep)
 		return 0, fmt.Errorf("forced cleanup failure")
 	}
 
-	// Should not panic when cleanup fails.
+	// A prune failure is logged, not returned: the backup itself must survive.
 	service.RunScheduledBackup()
 
-	assert.True(t, createCalled)
-	assert.True(t, cleanupCalled)
+	assert.Equal(t, 1, cleanupCalls)
+	backups, err := service.ListBackups()
+	require.NoError(t, err)
+	assert.Len(t, backups, 1, "the scheduled backup must exist even though pruning failed")
 }
 
 // TestRunScheduledBackup_EncryptionEnabled_ProducesEncryptedBackup is the
