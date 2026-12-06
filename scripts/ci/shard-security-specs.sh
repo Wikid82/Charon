@@ -46,33 +46,14 @@ CHAIN_ENFORCEMENT=(
   tests/security-enforcement/zzzz-break-glass-recovery.spec.ts
 )
 
-# tests/security/ specs that make real backend calls without setting their own admin
-# whitelist. They run after the bypass in the serial order, so they depend on it. This is a
-# static over-approximation: it cannot see UI page loads gated by Cerberus, so the
-# unpinned tests/security/ specs still need CI confirmation.
+# tests/security/ specs that stay on shard 1 with the chain above. Verified empirically: each
+# was run alone in a freshly rebuilt container with no chain spec beforehand. 21 of the 22
+# previously pinned specs passed every time, so they are balanced like any other spec.
+# crowdsec-import.spec.ts stays pinned because its "shows the load-check message" test failed
+# in 2 of 3 fresh standalone runs (the mocked refusal text never became visible), so its
+# standalone behaviour is not established either way.
 CHAIN_SECURITY=(
-  tests/security/acl-integration.spec.ts
-  tests/security/audit-logs.spec.ts
-  tests/security/crowdsec-background-install.spec.ts
-  tests/security/crowdsec-diagnostics.spec.ts
-  tests/security/crowdsec-dashboard.spec.ts
-  tests/security/crowdsec-export-redaction.spec.ts
-  tests/security/crowdsec-file-editor.spec.ts
-  tests/security/crowdsec-first-enable.spec.ts
-  tests/security/crowdsec-hub-items.spec.ts
-  tests/security/crowdsec-hub-offline.spec.ts
-  tests/security/crowdsec-hub-preset-apply.spec.ts
   tests/security/crowdsec-import.spec.ts
-  tests/security/crowdsec-key-robustness.spec.ts
-  tests/security/crowdsec-preset-apply.spec.ts
-  tests/security/crowdsec-security-toggle-busy.spec.ts
-  tests/security/crowdsec-ui-states.spec.ts
-  tests/security/emergency-operations.spec.ts
-  tests/security/geoip-database-card.spec.ts
-  tests/security/self-proxy-requests.spec.ts
-  tests/security/suite-integration.spec.ts
-  tests/security/system-settings-feature-toggles.spec.ts
-  tests/security/websocket-connection-token.spec.ts
 )
 
 # Specs that run on shard 1 before the security-tests project starts, in the same container

@@ -170,7 +170,8 @@ report_run() {
 # 13. A pre-step seeds shard 1 so balanced specs stay off it. The real tree cannot show this
 # (its pinned chain already outweighs every other shard), so the fixture flattens the real
 # specs to weight 1 and adds 12 heavy balanced specs. Without seeding, shard 1 takes one of
-# them once shards 2 and 3 pass its 29-weight chain; a 50-weight pre-step keeps it off.
+# them once shards 2 and 3 pass its chain weight. The fixture's free weight is about 180, so a
+# 200-weight pre-step puts shard 1 out of reach of every balanced spec.
 prestep_seeds_shard_1() {
   local root="$work/prestep-gen" baseline seeded k
   copy_real_specs "$root"
@@ -180,7 +181,7 @@ prestep_seeds_shard_1() {
   done
   make_prestep "$root" 0 # empty file: weight_of floors at 1, so this is no seeding
   baseline="$(generate_run "$root" 3)"
-  make_prestep "$root" 50
+  make_prestep "$root" 200
   seeded="$(generate_run "$root" 3)"
   grep -q '^1 balanced ' <<<"$baseline" || {
     echo "baseline generate put no balanced spec on shard 1; fixture does not discriminate" >&2
