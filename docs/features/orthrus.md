@@ -425,6 +425,8 @@ Every time your proxy opens a connection to a name, Charon checks each address t
 
 Names listed in the container's own hosts file are read from that file, and the rule for ports Charon keeps still applies to the addresses they point to.
 
+If a site fails with a "no such host" message for a name that does exist, see [A Site Fails with "no such host" for a Forward Target Name](../troubleshooting/forward-target-refused-name.md).
+
 **Hosts saved before a rule applied:** A host whose target is refused, or whose agent port has changed, is left out of the generated configuration, so its site is not served. Charon writes a warning to the log that names the host, and the host list shows **Not in the active configuration** next to it. Edit the forward target to bring the host back.
 
 **Advanced configuration (administrators):** Upstreams in a host's advanced configuration get the same checks. Charon refuses these:

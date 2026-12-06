@@ -31,6 +31,16 @@ func TestNormalizeAccessList_CountryCodes(t *testing.T) {
 	}
 }
 
+func TestNormalizeAccessList_ExcludeLocalNetwork(t *testing.T) {
+	geo := &models.AccessList{Type: "geo_whitelist", ExcludeLocalNetwork: true}
+	NormalizeAccessList(geo)
+	assert.True(t, geo.ExcludeLocalNetwork)
+
+	ip := &models.AccessList{Type: "whitelist", ExcludeLocalNetwork: true}
+	NormalizeAccessList(ip)
+	assert.False(t, ip.ExcludeLocalNetwork)
+}
+
 func TestAccessListService_ProposedUpdate_ReturnsNormalizedCountryCodes(t *testing.T) {
 	service := NewAccessListService(setupTestDB(t))
 	acl := &models.AccessList{Name: "Geo", Type: "geo_whitelist", CountryCodes: "US", Enabled: true}

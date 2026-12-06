@@ -13,6 +13,7 @@ You do not need to be a developer to follow it. Copy each command into a termina
 - **Cosign**: the free tool that checks signatures. Think of it as the seal inspector.
 - **Identity**: the name on the seal, showing which automated build made the image. Charon's identity is written with capital letters (`Wikid82/Charon`). Copy it exactly. A lowercase version will fail on purpose.
 - **SBOM** (parts list): a list of every software part inside the image, like the ingredient list on a food package.
+- **Build record** (provenance): a note from the build system saying where and how the image was made, like a factory label on a product.
 - **Image tag**: the label on the image, such as `latest` or `0.51.11`. Version tags have no `v` in front (use `0.51.11`, not `v0.51.11`).
 
 ---
@@ -94,6 +95,38 @@ cosign verify ghcr.io/wikid82/charon:nightly \
 
 ---
 
+## Step 2b: Check the Build Record (Newer Images Only)
+
+The build record shows where the image was made. Only images built after this change ships have one, on the GitHub copy (`ghcr.io`). Older versions, including `0.51.11`, do not, and that is expected.
+
+Replace `X.Y.Z` with a version released after this change ships.
+
+```bash
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
+  ghcr.io/wikid82/charon:X.Y.Z
+```
+
+**Expected result:** The command ends without an error. It may print a long block of text; you can ignore it.
+
+If the command reports that no matching attestation was found, the version is older than the build record. Pick a newer version.
+
+### Another Way: Use GitHub's Check
+
+This needs the `gh` tool from Step 1.
+
+```bash
+gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z \
+  --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+  --predicate-type https://slsa.dev/provenance/v1
+```
+
+**Expected result:** The command ends without an error message. It does not save a file.
+
+---
+
 ## Step 3: Read the Parts List (SBOM) from the Image
 
 This saves the parts list to a file called `charon-sbom.cdx.json`. It works for the GitHub copy (`ghcr.io`) of version `0.51.11`. Use the same version as in Step 2. Docker Hub copies only have a parts list once they are built after this change ships.
@@ -166,14 +199,14 @@ gh release verify v0.51.11 -R Wikid82/Charon
 
 ## What Is Not Available Yet
 
-These items are not published yet. Do not expect them to work until the release or build named below has happened.
+These items only appear after the release or build named below has happened. Do not expect them to work before then.
 
 | Item | When it appears |
 | --- | --- |
 | Parts list (SBOM) on the Docker Hub copy of an image | Images built after this change ships. Older Docker Hub images only carry the old attached parts list, which the commands above do not read. |
 | Parts list (SBOM) on the nightly image | The first nightly build after this change ships. |
 | Parts list file on a GitHub Release (Step 4) | The first release made after this change ships. |
-| Build-origin record (SLSA provenance) | Not planned for this release. Tracked in [#2152](https://github.com/Wikid82/Charon/issues/2152). |
+| Build record (SLSA provenance, Step 2b) | Images built after this change ships, on the GitHub copy (`ghcr.io`) only. Not the Docker Hub copy, the nightly image, or older releases. |
 
 Older tools and commands you may find on the internet, such as `cosign download sbom` or `cosign attach sbom`, are no longer used by Charon. Use the steps above.
 

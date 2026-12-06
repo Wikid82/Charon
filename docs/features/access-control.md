@@ -104,6 +104,7 @@ When you edit a country list as an admin, Charon shows a small grey note under t
 Addresses on your own network do not belong to any country, so the country database cannot place them. These are:
 
 - your home network, such as `192.168.1.20` or `10.0.0.5`;
+- a link-local address, such as `169.254.10.20`, which a device gives itself when it cannot reach a network server;
 - Docker's internal networks, such as `172.17.0.5`;
 - this machine itself, at the address `127.0.0.1`;
 - IPv6 local addresses, the internal IPv6 addresses your network uses.

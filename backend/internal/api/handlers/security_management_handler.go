@@ -20,7 +20,13 @@ const codeManagementListUnknown = "management_list_unknown"
 type ManagementAccessHandler struct {
 	db      *gorm.DB
 	aclMode string
+	geoip   *services.GeoIPService
 	cerb    CacheInvalidator
+}
+
+// SetGeoIPService sets the GeoIP service the lock-out guard decides country lists with.
+func (h *ManagementAccessHandler) SetGeoIPService(geoipSvc *services.GeoIPService) {
+	h.geoip = geoipSvc
 }
 
 // NewManagementAccessHandler creates the handler. cerb may be nil.
@@ -69,7 +75,7 @@ func (h *ManagementAccessHandler) Put(c *gin.Context) {
 		return
 	}
 
-	guard := newManagementGuard(h.db, h.aclMode)
+	guard := newManagementGuard(h.db, h.aclMode, h.geoip)
 	st, err := guard.current(callerAddress(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check management access"})

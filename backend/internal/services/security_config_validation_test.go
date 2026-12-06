@@ -20,6 +20,7 @@ func TestValidateAdminWhitelist(t *testing.T) {
 		{name: "mixed entries with spaces", whitelist: " 10.0.0.0/8 , 192.0.2.1 ", wantErr: nil},
 		{name: "empty entries are skipped", whitelist: "10.0.0.0/8,,", wantErr: nil},
 		{name: "non-address entry is refused", whitelist: "not-an-ip", wantErr: ErrInvalidAdminCIDR},
+		{name: "prefix without an address is refused", whitelist: "foo/24", wantErr: ErrInvalidAdminCIDR},
 		{name: "one bad entry refuses the list", whitelist: "10.0.0.0/8,999.1.1.1", wantErr: ErrInvalidAdminCIDR},
 		{name: "malformed prefix is refused", whitelist: "10.0.0.0/99", wantErr: ErrInvalidAdminCIDR},
 	}

@@ -866,7 +866,7 @@ jobs:
   # manifest list (twice — once per registry, since `imagetools create` requires source
   # and target to live in the same registry), then performs everything the old combined
   # job did after its build step: PR artifact save, Caddy/CrowdSec CVE verification,
-  # Trivy scan, SBOM generation+attestation, Cosign signing (of the merged digest), and
+  # Trivy scan, SBOM generation+attestation, SLSA build provenance (GHCR), Cosign signing (of the merged digest), and
   # the step summary.
   merge-and-publish:
     needs: [setup, build-amd64, build-arm64, smoke-whats-new]
@@ -887,8 +887,8 @@ jobs:
       contents: read
       packages: write
       security-events: write
-      id-token: write      # Required for SBOM attestation
-      attestations: write  # Required for SBOM attestation
+      id-token: write      # Required for keyless Cosign signing and SBOM/build provenance attestation
+      attestations: write  # Required for SBOM and build provenance attestation (actions/attest)
 
     outputs:
       # GHCR's index digest is canonical — scan-pr-image only ever scans GHCR.
@@ -1268,6 +1268,27 @@ jobs:
           sbom-path: sbom.cyclonedx.json
           push-to-registry: true
 
+      # SLSA build provenance for the GHCR copy (no sbom-path: this is the build attestation,
+      # not an SBOM). Docker Hub gets no provenance. Verified by "Verify build provenance (GHCR)".
+      # Same transient OIDC retry policy as the SBOM attestation above.
+      - name: Attest build provenance
+        id: attest-provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (retry)
+        if: steps.attest-provenance.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true
+
       # Install Cosign for keyless signing
       - name: Install Cosign
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
@@ -1359,6 +1380,19 @@ jobs:
           scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
             --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
           echo "✅ Docker Hub SBOM attestation verified"
+
+      # Proves the build provenance attested above is present on the GHCR copy and was produced
+      # by this workflow. This is the only in-job proof: PR runs skip attestation entirely.
+      - name: Verify build provenance (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type slsaprovenance1 --predicate-type https://slsa.dev/provenance/v1
+          echo "✅ GHCR build provenance verified"
 
       - name: Create summary
         env:

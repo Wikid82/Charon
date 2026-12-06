@@ -46,12 +46,24 @@ type SettingsHandler struct {
 	DataRoot      string
 	// aclMode is the static access-control mode of the configuration, used by the management lock-out guard.
 	aclMode string
+	// geoip decides country lists in the management lock-out guard. Set with SetGeoIPService.
+	geoip *services.GeoIPService
 }
 
 // WithACLMode sets the static access-control mode the management lock-out guard reads when no runtime switch is stored.
 func (h *SettingsHandler) WithACLMode(mode string) *SettingsHandler {
 	h.aclMode = mode
 	return h
+}
+
+// SetGeoIPService sets the GeoIP service the management lock-out guard decides country lists with.
+func (h *SettingsHandler) SetGeoIPService(geoipSvc *services.GeoIPService) {
+	h.geoip = geoipSvc
+}
+
+// managementGuard returns the lock-out guard for this handler.
+func (h *SettingsHandler) managementGuard() managementGuard {
+	return newManagementGuard(h.DB, h.aclMode, h.geoip)
 }
 
 // WithCrowdsecLifecycle wires the CrowdSec lifecycle that the settings API drives. A typed-nil handler is not wired.
@@ -395,7 +407,7 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid admin_whitelist: %v", err)})
 			return
 		}
-		if refuseAdminAllowList(c, h.DB, h.aclMode, req.Value) {
+		if refuseAdminAllowList(c, h.managementGuard(), req.Value) {
 			return
 		}
 	}
@@ -403,7 +415,7 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 	// The module switches are written through the shared module writer, with the same proxy apply and restore as the
 	// toggle routes.
 	if req.Key == models.SecurityACLEnabledSettingKey {
-		if on, recognised := models.ParseModuleSettingValue(req.Value); recognised && on && !allowACLEnable(c, newManagementGuard(h.DB, h.aclMode)) {
+		if on, recognised := models.ParseModuleSettingValue(req.Value); recognised && on && !allowACLEnable(c, h.managementGuard()) {
 			return
 		}
 	}
@@ -612,7 +624,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	}
 
 	adminWhitelist, hasAdminWhitelist := updates["security.admin_whitelist"]
-	if hasAdminWhitelist && refuseAdminAllowList(c, h.DB, h.aclMode, adminWhitelist) {
+	if hasAdminWhitelist && refuseAdminAllowList(c, h.managementGuard(), adminWhitelist) {
 		return
 	}
 
@@ -632,7 +644,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	}
 
 	// Turning the ACL on from an address the admin allow-list excludes is refused before any write.
-	if on, found := switchValues[models.SecurityACLEnabledSettingKey]; found && on && !allowACLEnable(c, newManagementGuard(h.DB, h.aclMode)) {
+	if on, found := switchValues[models.SecurityACLEnabledSettingKey]; found && on && !allowACLEnable(c, h.managementGuard()) {
 		return
 	}
 

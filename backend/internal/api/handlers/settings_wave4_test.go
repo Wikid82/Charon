@@ -175,7 +175,7 @@ func TestSettingsHandlerWave4_UpdateSetting_GenericSaveError(t *testing.T) {
 	require.Contains(t, w.Body.String(), "Failed to save setting")
 }
 
-func TestSettingsHandlerWave4_PatchConfig_InvalidAdminWhitelistFromSync(t *testing.T) {
+func TestSettingsHandlerWave4_PatchConfig_InvalidAdminWhitelistRefusedBeforeSync(t *testing.T) {
 	db := setupSettingsWave3DB(t)
 	h := NewSettingsHandler(db)
 	attachDeterministicSecurityService(t, h, db)

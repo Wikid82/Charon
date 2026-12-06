@@ -3,7 +3,7 @@
 # agentskills.io specification v1.0
 name: "security-slsa-provenance"
 version: "1.0.0"
-description: "Generate and verify SLSA provenance attestations for build transparency"
+description: "Local developer helper: generate and verify a SLSA provenance file for a binary you build yourself. Not the release pipeline; release images get their build record from the GitHub Docker build"
 author: "Charon Project"
 license: "MIT"
 tags:
@@ -80,6 +80,8 @@ Generate and verify SLSA (Supply-chain Levels for Software Artifacts) provenance
 ## Overview
 
 SLSA provenance provides verifiable metadata about how an artifact was built, including the source repository, build platform, dependencies, and build parameters. This skill generates provenance documents, verifies them against policy, and inspects provenance metadata.
+
+This skill is a local developer helper. It does not produce the build record attached to Charon's release images. Those records come from the GitHub Docker build on `main` (see the Supply Chain Security Developer Guide, Release Process).
 
 SLSA Level 2+ compliance ensures that:
 - Builds are executed on isolated, ephemeral systems

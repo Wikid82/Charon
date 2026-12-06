@@ -114,7 +114,7 @@ run_ci() {
 }
 
 @test "attest rejects a predicate type that is not on the allowlist" {
-  run_ci attest --image "$DIGEST_REF" --predicate "$PREDICATE" --type slsaprovenance1
+  run_ci attest --image "$DIGEST_REF" --predicate "$PREDICATE" --type spdx
   [ "$status" -eq 2 ]
   [ "$(cs_call_count)" -eq 0 ]
 }
@@ -187,6 +187,15 @@ run_ci() {
     --type cyclonedx --predicate-type https://cyclonedx.org/bom
   [ "$status" -eq 0 ]
   [ "$(cs_calls)" = "verify-attestation $IMAGE --certificate-identity $IDENT --certificate-oidc-issuer $ISSUER --type cyclonedx" ]
+}
+
+@test "verify-attestation accepts --type slsaprovenance1 for build provenance" {
+  cs_stdout "$(cs_attestation_line https://slsa.dev/provenance/v1)"
+  run_ci verify-attestation --image "$IMAGE" --identity "$IDENT" \
+    --type slsaprovenance1 --predicate-type https://slsa.dev/provenance/v1
+  [ "$status" -eq 0 ]
+  [ "$output" = "verified https://slsa.dev/provenance/v1 attestation on $IMAGE" ]
+  [ "$(cs_calls)" = "verify-attestation $IMAGE --certificate-identity $IDENT --certificate-oidc-issuer $ISSUER --type slsaprovenance1" ]
 }
 
 @test "sign-blob requires an existing file" {

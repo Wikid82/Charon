@@ -367,7 +367,7 @@ func (h *AccessListHandler) guardListEdit(c *gin.Context, id uint, updates *mode
 	if err != nil {
 		return true // the save reports the same error with its own answer
 	}
-	guard := newManagementGuard(h.db, h.aclMode)
+	guard := newManagementGuard(h.db, h.aclMode, h.service.GetGeoIPService())
 	st, err := guard.current(callerAddress(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check management access"})

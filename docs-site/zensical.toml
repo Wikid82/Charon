@@ -57,6 +57,7 @@ nav = [
     "troubleshooting/go-gopls.md",
     "troubleshooting/release-please-skips.md",
     "troubleshooting/proxy-admin-address.md",
+    "troubleshooting/forward-target-refused-name.md",
   ] },
   { "Reference" = [
     "api.md",

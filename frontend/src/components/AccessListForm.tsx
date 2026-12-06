@@ -510,10 +510,11 @@ export function AccessListForm({
                 <span id="access-list-admit-local-label" className="block text-sm font-medium text-gray-300">
                   {t('accessLists.form.admitLocalNetwork.label')}
                 </span>
-                <p className="text-xs text-gray-500">{t('accessLists.form.admitLocalNetwork.help')}</p>
+                <p id="access-list-admit-local-help" className="text-xs text-gray-500">{t('accessLists.form.admitLocalNetwork.help')}</p>
               </div>
               <Switch
                 aria-labelledby="access-list-admit-local-label"
+                aria-describedby="access-list-admit-local-help"
                 checked={!formData.exclude_local_network}
                 onCheckedChange={(on) => setFormData({ ...formData, exclude_local_network: !on })}
                 data-testid="access-list-admit-local-network"

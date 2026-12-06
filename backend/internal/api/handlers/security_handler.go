@@ -372,7 +372,7 @@ func (h *SecurityHandler) UpdateConfig(c *gin.Context) {
 	if update.Name != nil && *update.Name != "" {
 		name = *update.Name
 	}
-	if update.AdminWhitelist != nil && refuseAdminAllowList(c, h.db, h.cfg.ACLMode, *update.AdminWhitelist) {
+	if update.AdminWhitelist != nil && refuseAdminAllowList(c, newManagementGuard(h.db, h.cfg.ACLMode, h.geoipSvc), *update.AdminWhitelist) {
 		return
 	}
 	saved, snapshot, err := h.svc.ApplyUpdate(auditActor(c), name, update)
@@ -1151,7 +1151,7 @@ func (h *SecurityHandler) toggleSecurityModule(c *gin.Context, settingKey string
 		return
 	}
 
-	if settingKey == models.SecurityACLEnabledSettingKey && enabled && !allowACLEnable(c, newManagementGuard(h.db, h.cfg.ACLMode)) {
+	if settingKey == models.SecurityACLEnabledSettingKey && enabled && !allowACLEnable(c, newManagementGuard(h.db, h.cfg.ACLMode, h.geoipSvc)) {
 		return
 	}
 

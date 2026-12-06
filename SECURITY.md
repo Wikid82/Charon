@@ -290,8 +290,8 @@ gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon
 ```
 
 Release-asset SBOM files and their checks are described in the User Guide; they apply to releases
-made after they were introduced. Build-origin records (SLSA provenance) are not published yet
-(see #2152).
+made after they were introduced. Build-origin records (SLSA provenance) are attached to release images
+built after this change ships, on the GHCR copy only. Older releases and the nightly image do not have one.
 
 ### Transparency Log (Rekor)
 
