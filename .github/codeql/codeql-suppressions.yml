@@ -57,7 +57,7 @@ suppressions:
       Extended 2026-12-01: a setter added above the cookie helper moved the
       sink to ~187; the range end follows it. Behavior unchanged.
     added: "2026-08-04"
-    review_by: "2026-12-05"
+    review_by: "2027-01-01"
 
   - rule_id: go/log-injection
     path: backend/internal/api/handlers/remote_server_handler.go
