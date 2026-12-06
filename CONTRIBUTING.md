@@ -285,6 +285,17 @@ make build-offline
 
 Releases are created as drafts and published by CI after the signed SBOM is attached. Never publish a draft by hand. To recover a stuck draft, dispatch `release-assets.yml` from `main` with `mode=publish` and the version. See the [Developer Guide](docs/guides/supply-chain-security-developer-guide.md#release-process) for details.
 
+### Large inline heredocs in workflows
+
+`actionlint` (v1.7.12) checks the shell code in workflow `run:` steps with ShellCheck. On a large quoted heredoc (`cat > file << 'EOF'`), that check can hang indefinitely. The `ignore:` list in `.github/actionlint.yaml` does not prevent the hang, and the ShellCheck check can only be turned off for the whole repository.
+
+Keep large literal content out of workflow files:
+
+1. Save the content as its own checked-in file.
+2. Copy that file into place with `cp` in the workflow step.
+
+Precedent: commit `a73a3863` moved a large inline HTML page out of `docs.yml` into a checked-in file.
+
 ## Coding Standards
 
 ### Go Backend
