@@ -187,6 +187,10 @@ codeql:
     4-parity-check:
       run: scripts/ci/check-codeql-parity.sh
 
+    scanner-module-coverage:
+      glob: "{go.work,Makefile,lefthook.yml,.github/workflows/quality-checks.yml,scripts/pre-commit-hooks/*.sh}"
+      run: scripts/ci/check-scanner-module-coverage.sh
+
 
 # ============================================================
 # MANUAL: testing
