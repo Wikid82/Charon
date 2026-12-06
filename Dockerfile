@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-7e1cfb7f785fe894
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:858437c44a216b1a7257815525d7dad3df91a76541e82a07aa5aa6dcaa97c476
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-7d29a7bf5ae3a6a4
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:8c8032f41bff83bca8afe854c75437ff70cb2626b9ae51f9454bccdd2c142e42
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -997,7 +997,9 @@ ARG MUSL_VERSION
 ARG BUSYBOX_VERSION
 # Pin zlib and floor musl/busybox so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
+# --no-logfile is REQUIRED on every apk call in this stage: apk-tools 3 otherwise writes a wall-clock
+# timestamp into /var/log/apk.log, which breaks build reproducibility (#2112). See strip-openssl.sh.
+RUN apk add --no-cache --no-logfile --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
 # Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
 # The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
 RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
@@ -1061,10 +1063,10 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG SQLITE_VERSION
 
-RUN apk add --no-cache \
+RUN apk add --no-cache --no-logfile \
     bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 

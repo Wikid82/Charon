@@ -25,6 +25,9 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     -ldflags="-s -w -X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildDate=${BUILD_DATE}" \
     -o orthrus-agent .
 
+# No HEALTHCHECK: the scratch image has no shell or probe binary, so a real
+# check needs a dedicated probe subcommand in the agent. Tracked as a follow-up.
+# nosemgrep: dockerfile.lang.config.missing-healthcheck.missing-healthcheck
 FROM scratch
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
@@ -39,4 +42,5 @@ COPY --from=builder /build/orthrus-agent /orthrus-agent
 # PUID defaults to 65532 and PGID defaults to 65532. Set PGID to the host
 # docker group GID so the dropped process can open the Docker socket.
 # Setting PUID=0 or PGID=0 is refused unless ORTHRUS_ALLOW_ROOT=true.
+# nosemgrep: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
 ENTRYPOINT ["/orthrus-agent"]

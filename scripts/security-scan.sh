@@ -23,37 +23,49 @@ if ! command -v govulncheck &> /dev/null; then
     go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 fi
 
-# Run govulncheck on backend Go code
-echo "📦 Scanning Go dependencies for vulnerabilities..."
-cd "$REPO_ROOT/backend"
+# Run govulncheck in every go.work module (backend, agent, plugins/powerdns).
+# shellcheck source=lib/go-work-modules.sh
+source "$SCRIPT_DIR/lib/go-work-modules.sh"
+MODULES_LIST="$(go_work_modules "$REPO_ROOT")"
+mapfile -t MODULES <<<"$MODULES_LIST"
 
-# Run govulncheck and capture output
-VULN_OUTPUT=$(govulncheck ./... 2>&1) || true
+TOTAL_HIGH_COUNT=0
+for module in "${MODULES[@]}"; do
+    echo "📦 Scanning Go dependencies for vulnerabilities in $module..."
 
-# Check for actual vulnerabilities (not just "No vulnerabilities found")
-if echo "$VULN_OUTPUT" | grep -q "Vulnerability"; then
-    echo -e "${RED}❌ Vulnerabilities found in Go dependencies:${NC}"
-    echo "$VULN_OUTPUT"
+    # Run govulncheck and capture output
+    VULN_OUTPUT=$(cd "$REPO_ROOT/$module" && govulncheck ./... 2>&1) || true
 
-    # Count HIGH/CRITICAL vulnerabilities
-    HIGH_COUNT=$(echo "$VULN_OUTPUT" | grep -c "Severity: HIGH\|CRITICAL" || true)
+    # Check for actual vulnerabilities (not just "No vulnerabilities found")
+    if echo "$VULN_OUTPUT" | grep -q "Vulnerability"; then
+        echo -e "${RED}❌ Vulnerabilities found in $module Go dependencies:${NC}"
+        echo "$VULN_OUTPUT"
 
-    if [ "$HIGH_COUNT" -gt 0 ]; then
-        echo -e "${RED}Found $HIGH_COUNT HIGH/CRITICAL vulnerabilities. Please fix before committing.${NC}"
-        exit 1
+        # Count HIGH/CRITICAL vulnerabilities
+        HIGH_COUNT=$(echo "$VULN_OUTPUT" | grep -c "Severity: HIGH\|CRITICAL" || true)
+        TOTAL_HIGH_COUNT=$((TOTAL_HIGH_COUNT + HIGH_COUNT))
+
+        if [ "$HIGH_COUNT" -eq 0 ]; then
+            echo -e "${YELLOW}⚠️  Found vulnerabilities in $module, but none are HIGH/CRITICAL. Consider fixing.${NC}"
+            # Don't fail for lower severity - just warn
+        fi
     else
-        echo -e "${YELLOW}⚠️  Found vulnerabilities, but none are HIGH/CRITICAL. Consider fixing.${NC}"
-        # Don't fail for lower severity - just warn
+        echo -e "${GREEN}✅ No known vulnerabilities in $module Go dependencies${NC}"
     fi
-else
-    echo -e "${GREEN}✅ No known vulnerabilities in Go dependencies${NC}"
+done
+
+if [ "$TOTAL_HIGH_COUNT" -gt 0 ]; then
+    echo -e "${RED}Found $TOTAL_HIGH_COUNT HIGH/CRITICAL vulnerabilities across Go modules. Please fix before committing.${NC}"
+    exit 1
 fi
 
 cd "$REPO_ROOT"
 
-# Check for outdated dependencies with known CVEs (quick check)
+# Check for outdated dependencies with known CVEs (quick check).
+# Backend-only by design: the outdated-package check is a quick signal for the
+# main shipped module; agent and plugins/powerdns are covered by govulncheck above.
 echo ""
-echo "📋 Checking for outdated security-sensitive packages..."
+echo "📋 Checking for outdated security-sensitive packages (backend only)..."
 
 # Check key packages - only show those with updates available (indicated by [...])
 cd "$REPO_ROOT/backend"

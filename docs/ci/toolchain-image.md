@@ -25,12 +25,25 @@ every CI image build.
 
 The build sets `--provenance=false --sbom=false`, a **fixed**
 `SOURCE_DATE_EPOCH` (`1700000000`), and `rewrite-timestamp=true`, intended so
-that an unchanged recipe (same `toolchain-key.sh` output) reproduces an
-**identical** manifest-list digest. **Known gap:** a layer-cached build and a
-`--no-cache --pull` build of the same key currently produce *different*
-digests ([#2112](https://github.com/Wikid82/Charon/issues/2112)). The toolchain
-image is an internal build *input* — the app image's own provenance/SBOM
-attestations (in `docker-build.yml`) are separate and unaffected.
+that an unchanged recipe reproduces an identical manifest-list digest.
+
+The digest is a function of the key **plus** the Alpine package set that the
+version floors (`>=`) on `musl`, `musl-utils` and `busybox` resolve to at build
+time. A forced `--no-cache --pull` rebuild therefore legitimately moves the
+digest when Alpine publishes newer builds that match those floors, and only
+then. A layer-cached build and a forced rebuild of the same key with the same
+package set produce the same digest.
+
+Earlier builds were not reproducible because apk-tools 3 writes a wall-clock
+timestamp into `/var/log/apk.log` on every `apk add`/`apk del`
+([#2112](https://github.com/Wikid82/Charon/issues/2112)). Every `apk` call in
+the `toolchain-runtime` stage and in `.docker/scripts/strip-openssl.sh` must
+pass `--no-logfile`. The strip script fails the build if the log still exists.
+A reproducibility canary (added in the next commit of the #2112 fix) rebuilds
+the image on every build and proves this.
+
+The toolchain image is an internal build *input* — the app image's own
+provenance/SBOM attestations (in `docker-build.yml`) are separate and unaffected.
 
 ## Concurrent publishers
 

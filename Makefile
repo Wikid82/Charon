@@ -1,4 +1,4 @@
-.PHONY: help plugin-powerdns plugin-powerdns-smoke install test build run clean docker-build docker-run build-offline release go-check gopls-logs lint-backend lint-agent lint-fast lint-staticcheck-only lint-markdown security-local
+.PHONY: help plugin-powerdns plugin-powerdns-smoke install test build run clean docker-build docker-run build-offline release go-check gopls-logs lint-backend lint-agent lint-plugins lint-fast lint-staticcheck-only lint-markdown security-local
 
 # Default target
 help:
@@ -21,6 +21,7 @@ help:
 	@echo "  local-patch-report     - Generate local patch coverage report"
 	@echo "  plugin-powerdns        - Build and test the PowerDNS plugin"
 	@echo "  plugin-powerdns-smoke  - plugin.Open smoke test against a fresh PowerDNS plugin build"
+	@echo "  lint-plugins           - golangci-lint (full config) on the PowerDNS plugin"
 	@echo ""
 	@echo "Security targets:"
 	@echo "  security-scan          - Quick security scan (govulncheck on Go deps)"
@@ -208,6 +209,11 @@ lint-agent:
 	@echo "Running golangci-lint (full config, shared from backend/) on agent..."
 	@# renovate: datasource=github-releases depName=golangci/golangci-lint
 	docker run --rm -v $(PWD):/app -w /app/agent golangci/golangci-lint:v2.15.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../backend/.golangci.yml ./...
+
+lint-plugins:
+	@echo "Running golangci-lint (full config, shared from backend/) on plugins/powerdns..."
+	@# renovate: datasource=github-releases depName=golangci/golangci-lint
+	docker run --rm -v $(PWD):/app -w /app/plugins/powerdns golangci/golangci-lint:v2.15.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../../backend/.golangci.yml ./...
 
 lint-fast:
 	@echo "Running fast linters (staticcheck, govet, errcheck, ineffassign, unused) — backend + agent..."

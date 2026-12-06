@@ -25,6 +25,18 @@ var ErrBlockedAddress = errors.New("destination address is not allowed")
 // Tests that replace it must not call t.Parallel(): the swap is process-wide.
 var lookupIPAddr = net.DefaultResolver.LookupIPAddr
 
+// LookupHostIPs resolves host through the package lookup seam. It returns a
+// wrapped ctx.Err() without starting a lookup when ctx is already done, so a
+// dead context can never race a fast resolver and "succeed". The returned
+// error wraps the context error (errors.Is works). It does not reject empty
+// results; callers keep their own empty-result and policy handling.
+func LookupHostIPs(ctx context.Context, host string) ([]net.IPAddr, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("DNS resolution aborted: %w", err)
+	}
+	return lookupIPAddr(ctx, host)
+}
+
 // privateBlocks holds pre-parsed CIDR blocks for private/reserved IP ranges.
 // These are parsed once at package initialization for performance.
 var (
@@ -599,7 +611,7 @@ func safeDialer(opts *ClientOptions) func(ctx context.Context, network, addr str
 		policy := opts.policy()
 
 		// Resolve DNS with context timeout
-		ips, err := lookupIPAddr(ctx, host)
+		ips, err := LookupHostIPs(ctx, host)
 		if err != nil {
 			return nil, fmt.Errorf("DNS resolution failed for %s: %w", host, err)
 		}
@@ -658,7 +670,7 @@ func validateRedirectTarget(req *http.Request, opts *ClientOptions) error {
 	defer cancel()
 
 	policy := opts.policy()
-	ips, err := lookupIPAddr(ctx, host)
+	ips, err := LookupHostIPs(ctx, host)
 	if err != nil {
 		return fmt.Errorf("DNS resolution failed for redirect target %s: %w", host, err)
 	}

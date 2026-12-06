@@ -189,6 +189,66 @@ jobs:
         run: |
           shellcheck --severity=error scripts/waf_integration.sh scripts/cerberus_integration.sh scripts/setup_code_integration.sh scripts/crowdsec_decision_integration.sh scripts/rate_limit_integration.sh scripts/security_headers_integration.sh scripts/coraza_integration.sh scripts/debug_rate_limit.sh scripts/integration-test.sh scripts/crowdsec_integration.sh scripts/verify_crowdsec_app_config.sh
 
+  scanner-module-coverage-guard:
+    name: Scanner module coverage guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Enforce every go.work module is covered by each scanner
+        run: |
+          bash scripts/ci/check-scanner-module-coverage.sh
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (scanner module coverage guard)
+        run: |
+          shellcheck --severity=error scripts/ci/check-scanner-module-coverage.sh
+
+      - name: bats (scanner module coverage guard)
+        run: bats scripts/tests/check-scanner-module-coverage.bats
+
+  suppression-expiry-guard:
+    name: Vulnerability suppression expiry guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (suppression expiry guard)
+        run: |
+          shellcheck --severity=error scripts/ci/check-suppression-expiry.sh
+
+      - name: Enforce vulnerability suppression review dates
+        run: |
+          bash scripts/ci/check-suppression-expiry.sh
+
+      - name: bats (suppression expiry guard)
+        run: bats scripts/tests/check-suppression-expiry.bats
+
   container-prune-tests:
     name: Container registry prune scripts (bats)
     runs-on: ubuntu-latest
@@ -302,10 +362,11 @@ jobs:
             scripts/toolchain-key.sh \
             scripts/verify-toolchain-pin.sh \
             scripts/ci/resolve-toolchain-digest.sh \
-            scripts/lib/dockerfile-stage.sh
+            scripts/lib/dockerfile-stage.sh \
+            scripts/ci/toolchain-determinism-canary.sh
 
       - name: bats
-        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats scripts/tests/dockerfile-musl-builder-floor.bats
+        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats scripts/tests/dockerfile-musl-builder-floor.bats scripts/tests/toolchain-determinism-canary.bats
 
   nightly-sequencing-guard-tests:
     name: release-please nightly sequencing guard (bats)
@@ -417,6 +478,36 @@ jobs:
       - name: bats (coverage sharding and merge scripts)
         run: bats scripts/tests/shard-go-packages.bats scripts/tests/go-coverage-scripts.bats scripts/tests/go-test-coverage.bats
 
+  # The security E2E shard balancer (scripts/ci/shard-security-specs.sh) and its self-test were
+  # never run in CI. This job runs both, so a regression in the balancer fails a PR.
+  security-shard-script-tests:
+    permissions:
+      contents: read
+    name: Security shard balancer (self-test)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/shard-security-specs.sh scripts/ci/shard-security-specs.test.sh
+
+      - name: Shard balancer self-test
+        run: bash scripts/ci/shard-security-specs.test.sh
+
   # The Go suite runs as parallel shards (scripts/ci/shard-go-packages.sh). Each
   # shard uploads its coverage profile; `backend-quality` merges them and enforces
   # the coverage gate once, so the required "Backend (Go)" check name is unchanged.
@@ -514,6 +605,16 @@ jobs:
         run: |
           make plugin-powerdns
           make plugin-powerdns-smoke
+
+      # Full lint for the bundled PowerDNS plugin module (go.work member). Uses
+      # the same shared config as backend/ and agent/ (not duplicated).
+      - name: Run golangci-lint (plugins/powerdns, full config)
+        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        with:
+          # renovate: datasource=github-releases depName=golangci/golangci-lint
+          version: v2.15.0
+          working-directory: plugins/powerdns
+          args: --config ../../backend/.golangci.yml --timeout=10m
 
       - name: Upload test output artifact
         if: always()
