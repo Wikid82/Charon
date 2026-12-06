@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { CircleHelp, AlertCircle, Check, X, Loader2, Copy, Info, AlertTriangle, RefreshCw } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback, useId } from 'react'
 import { toast } from 'react-hot-toast'
@@ -5,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { parse } from 'tldts'
 
 import { connectionTestErrorMessage, permissionsErrorMessage } from '../api/errorBody'
+import { getFeatureFlags } from '../api/featureFlags'
 import { testProxyHostConnection, type ProxyHost, type ApplicationPreset  } from '../api/proxyHosts'
 import { syncMonitors } from '../api/uptime'
 import { useAuth } from '../hooks/useAuth'
@@ -290,6 +292,14 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const { user } = useAuth()
   // Standard users can edit the rest of a host but not its DNS provider or advanced Caddy config.
   const isAdmin = user?.role === 'admin'
+  const { data: featureFlags } = useQuery({
+    queryKey: ['feature-flags'],
+    queryFn: getFeatureFlags,
+    staleTime: 1000 * 60 * 5, // 5 minutes
+  })
+  // Uptime option follows Settings > Features; treat missing/loading flags as enabled (matches Layout).
+  const uptimeFeatureEnabled = featureFlags?.['feature.uptime.enabled'] !== false
+  const showUptimeOption = isAdmin && uptimeFeatureEnabled
   const idPrefix = useId()
   const fieldId = (name: string) => `${idPrefix}-${name}`
   type ProxyHostFormState = Omit<Partial<ProxyHost>, 'access_list_id' | 'security_header_profile_id' | 'certificate_id' | 'proxy_group_id'> & {
@@ -610,7 +620,7 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
       const res = await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
 
       // if user asked to add uptime, request server to sync monitors (never for standard users)
-      if (isAdmin && addUptime) {
+      if (showUptimeOption && addUptime) {
         try {
           await syncMonitors({ interval: uptimeInterval, max_retries: uptimeMaxRetries })
           toast.success('Requested uptime monitor creation')
@@ -1520,8 +1530,8 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
             </label>
           </div>
 
-          {/* Uptime option: administrators only, because monitor sync is an admin-only endpoint */}
-          {isAdmin && (
+          {/* Uptime option: administrators only (monitor sync is admin-only) and gated by feature.uptime.enabled */}
+          {showUptimeOption && (
             <div className="border-t border-gray-800 pt-4">
               <label className="flex items-center gap-3">
                 <input
