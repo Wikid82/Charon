@@ -114,7 +114,8 @@ Charon also protects these values from tampering:
 - Any copy of these headers that the visitor sent is thrown away first. Your app
   only ever sees the values Charon sets.
 - Charon's sign-in cookie is removed before the request reaches your app, so your
-  app never receives it.
+  app never receives it. This also holds for every other app on the cookie domain,
+  even one without the sign-in switch on.
 
 Your app still has to be set up to trust these headers. Some apps have a setting
 called "trust a reverse proxy header" or "external authentication." Only turn that

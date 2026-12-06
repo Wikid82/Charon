@@ -33,6 +33,9 @@ type Claims struct {
 	UserID         uint   `json:"user_id"`
 	Role           string `json:"role"`
 	SessionVersion uint   `json:"session_version"`
+	// CookieDomain is set on forward-auth tokens only: the sign-in gateway cookie domain the token was issued under.
+	// Verify refuses a token whose domain no longer matches the configured one. Session tokens leave it empty.
+	CookieDomain string `json:"cookie_domain,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -330,9 +333,9 @@ func deriveForwardAuthKey(secret string) ([]byte, error) {
 }
 
 // GenerateForwardAuthToken issues a forward-auth token for the user. It carries the same
-// claims and 24h lifetime as a session token, plus the forward-auth audience, and is signed
-// with the derived key.
-func (s *AuthService) GenerateForwardAuthToken(user *models.User) (string, error) {
+// claims and 24h lifetime as a session token, plus the forward-auth audience and the cookie
+// domain it was issued under, and is signed with the derived key.
+func (s *AuthService) GenerateForwardAuthToken(user *models.User, cookieDomain string) (string, error) {
 	key, err := deriveForwardAuthKey(s.config.JWTSecret)
 	if err != nil {
 		return "", err
@@ -341,6 +344,7 @@ func (s *AuthService) GenerateForwardAuthToken(user *models.User) (string, error
 		UserID:         user.ID,
 		Role:           string(user.Role),
 		SessionVersion: user.SessionVersion,
+		CookieDomain:   cookieDomain,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			Issuer:    "charon",

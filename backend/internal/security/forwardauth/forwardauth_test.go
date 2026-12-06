@@ -15,3 +15,32 @@ func TestContractConstants(t *testing.T) {
 		t.Fatalf("HKDFInfo = %q", HKDFInfo)
 	}
 }
+
+func TestHostWithinCookieDomain(t *testing.T) {
+	cases := []struct {
+		name   string
+		host   string
+		domain string
+		want   bool
+	}{
+		{"apex", "example.com", "example.com", true},
+		{"subdomain", "app.example.com", "example.com", true},
+		{"deep subdomain", "a.b.example.com", "example.com", true},
+		{"wildcard host", "*.example.com", "example.com", true},
+		{"trailing dot and case", "App.Example.COM.", "example.com", true},
+		{"sibling suffix is not within", "notexample.com", "example.com", false},
+		{"parent is not within", "com", "example.com", false},
+		{"other domain", "other.org", "example.com", false},
+		{"unicode name matches punycode domain", "bücher.example", "xn--bcher-kva.example", true},
+		{"empty domain matches nothing", "example.com", "", false},
+		{"empty host matches nothing", "", "example.com", false},
+		{"invalid name matches nothing", "bad name.example.com", "example.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HostWithinCookieDomain(tc.host, tc.domain); got != tc.want {
+				t.Fatalf("HostWithinCookieDomain(%q, %q) = %v, want %v", tc.host, tc.domain, got, tc.want)
+			}
+		})
+	}
+}

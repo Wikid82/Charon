@@ -79,7 +79,7 @@ func (h *AuthHandler) Verify(c *gin.Context) {
 	// Read the generation before the lookups, so an invalidation that lands while they run is not cached over.
 	generation := h.decisions.generation()
 	user, _, err := h.authService.AuthenticateForwardAuthToken(raw)
-	if err != nil {
+	if err != nil || !h.tokenMatchesCookieDomain(claims) {
 		h.refuseInvalidCookie(c, origin)
 		return
 	}
@@ -92,6 +92,20 @@ func (h *AuthHandler) Verify(c *gin.Context) {
 	h.decisions.put(key, decision, generation)
 	setGatewayIdentity(c, decision)
 	c.Status(http.StatusOK)
+}
+
+// tokenMatchesCookieDomain reports whether a forward-auth token was issued under the cookie domain configured now. A
+// domain change therefore ends every session issued under the old one, and so does a token issued before the claim
+// existed. A missing or unreadable domain refuses the token.
+func (h *AuthHandler) tokenMatchesCookieDomain(claims *services.Claims) bool {
+	if h.forwardAuth == nil {
+		return false
+	}
+	domain, err := h.forwardAuth.CookieDomain()
+	if err != nil || domain == "" {
+		return false
+	}
+	return claims.CookieDomain == domain
 }
 
 // refuseInvalidCookie charges a gateway cookie that did not verify, then answers as for a missing cookie. A throttled
@@ -241,7 +255,7 @@ func (h *AuthHandler) ForwardAuthSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
-	token, err := h.authService.GenerateForwardAuthToken(user)
+	token, err := h.authService.GenerateForwardAuthToken(user, status.CookieDomain)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
 		return

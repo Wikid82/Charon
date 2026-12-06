@@ -109,10 +109,16 @@ func TestForwardAuthDecisionCache_WriteHooksInvalidateOnlyGatewayTables(t *testi
 	key := forwardAuthDecisionKey{userID: 1, host: "app.example.com"}
 
 	g.handler.decisions.put(key, forwardAuthDecision{email: "a"}, g.handler.decisions.generation())
-	require.NoError(t, g.db.Create(&models.Setting{Key: "unrelated.key", Value: "v", Category: "general", Type: "string"}).Error)
+	require.NoError(t, g.db.Exec("CREATE TABLE unrelated_rows (id INTEGER PRIMARY KEY)").Error)
+	require.NoError(t, g.db.Table("unrelated_rows").Create(map[string]any{"id": 1}).Error)
 	_, ok := g.handler.decisions.get(key)
 	assert.True(t, ok, "writes to unrelated tables keep the cache")
 
+	require.NoError(t, g.db.Create(&models.Setting{Key: "unrelated.key", Value: "v", Category: "general", Type: "string"}).Error)
+	_, ok = g.handler.decisions.get(key)
+	assert.False(t, ok, "a settings write invalidates the cache, because the cookie domain binds gateway tokens")
+
+	g.handler.decisions.put(key, forwardAuthDecision{email: "a"}, g.handler.decisions.generation())
 	seedForwardAuthHost(t, g.db, "other.example.com", false)
 	_, ok = g.handler.decisions.get(key)
 	assert.False(t, ok, "a proxy host write invalidates the cache")

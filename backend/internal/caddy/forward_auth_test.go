@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 )
 
@@ -408,4 +409,91 @@ func TestForwardAuth_RunsAfterExploitBlock(t *testing.T) {
 	require.GreaterOrEqual(t, verify, 0)
 	assert.Less(t, exploit, verify, "exploit probes are refused before Charon is asked")
 	assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, handle))
+}
+
+// gatewayCookieStrip is the search pattern of the gateway cookie removal, as it appears in the generated JSON.
+const gatewayCookieStrip = forwardauth.CookieName + `=[^;]*`
+
+// mainRouteOf returns the route of domain that has no path matcher, as mainRouteFor does for the gateway host.
+func mainRouteOf(t *testing.T, cfg *Config, domain string) *Route {
+	t.Helper()
+	for _, r := range routesFor(cfg, domain) {
+		if len(r.Match) == 0 || len(r.Match[0].Path) == 0 {
+			return r
+		}
+	}
+	t.Fatalf("no main route for %s", domain)
+	return nil
+}
+
+// countGatewayCookieStrips counts the gateway cookie removals in a handler chain.
+func countGatewayCookieStrips(t *testing.T, handle []Handler) int {
+	t.Helper()
+	raw, err := json.Marshal(handle)
+	require.NoError(t, err)
+	return bytes.Count(raw, []byte(gatewayCookieStrip))
+}
+
+// siblingHost is a plain host under the cookie domain: it has no gateway check, but browsers send it the gateway cookie.
+func siblingHost(locations ...models.Location) models.ProxyHost {
+	return models.ProxyHost{
+		UUID: "sibling-host", DomainNames: "sibling.example.com", Enabled: true,
+		ForwardHost: "10.0.0.8", ForwardPort: 8000, Locations: locations,
+	}
+}
+
+func TestForwardAuth_CookieDomainStripsOnSiblingHosts(t *testing.T) {
+	host := siblingHost(models.Location{Path: "/api", ForwardHost: "10.0.0.9", ForwardPort: 9000})
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, WithForwardAuthCookieDomain("example.com"))
+
+	routes := routesFor(cfg, "sibling.example.com")
+	require.Len(t, routes, 2, "main route plus one route for the location")
+	for _, r := range routes {
+		assert.Equal(t, 1, countGatewayCookieStrips(t, r.Handle), "every route of a host under the cookie domain strips the cookie")
+		assert.Equal(t, -1, verifyIndex(t, r.Handle), "a plain host gets no gateway check")
+	}
+}
+
+func TestForwardAuth_CookieDomainLeavesOutsideHostsByteIdentical(t *testing.T) {
+	outside := siblingHost()
+	outside.UUID = "outside-host"
+	outside.DomainNames = "other.org"
+
+	without := generateWithOpts(t, []models.ProxyHost{outside})
+	with := generateWithOpts(t, []models.ProxyHost{outside}, WithForwardAuthCookieDomain("example.com"))
+
+	assert.Equal(t, asMap(t, mainRouteOf(t, without, "other.org")), asMap(t, mainRouteOf(t, with, "other.org")),
+		"a host outside the cookie domain keeps the same configuration")
+	assert.Equal(t, 0, countGatewayCookieStrips(t, mainRouteOf(t, with, "other.org").Handle))
+}
+
+func TestForwardAuth_CookieDomainUnsetAddsNothing(t *testing.T) {
+	host := siblingHost()
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, WithForwardAuthCookieDomain(""))
+	assert.Equal(t, 0, countGatewayCookieStrips(t, mainRouteOf(t, cfg, "sibling.example.com").Handle))
+}
+
+func TestForwardAuth_GatewayHostUnderCookieDomainStripsOnce(t *testing.T) {
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, append(gatewayOpts(t, true), WithForwardAuthCookieDomain("example.com"))...)
+	assert.Equal(t, 1, countGatewayCookieStrips(t, mainRouteFor(t, cfg).Handle), "the gateway check already strips the cookie")
+}
+
+func TestForwardAuth_GatewayHostFailClosedUnderCookieDomainStillStrips(t *testing.T) {
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, append(gatewayOpts(t, false), WithForwardAuthCookieDomain("example.com"))...)
+	assert.Equal(t, 1, countGatewayCookieStrips(t, mainRouteFor(t, cfg).Handle), "a host without the check strips the cookie in its refusal chain")
+}
+
+func TestForwardAuth_CookieScopedHost(t *testing.T) {
+	scoped := &generateConfigOptions{forwardAuthCookieDomain: "example.com"}
+	assert.True(t, scoped.cookieScopedHost([]string{"other.org", "app.example.com"}), "any name under the domain scopes the host")
+	assert.False(t, scoped.cookieScopedHost([]string{"other.org", "notexample.com"}))
+	assert.False(t, (&generateConfigOptions{}).cookieScopedHost([]string{"app.example.com"}), "no domain scopes nothing")
+}
+
+func TestManager_ForwardAuthCookieDomainValue(t *testing.T) {
+	assert.Empty(t, (&Manager{}).forwardAuthCookieDomainValue(), "without a source there is no domain")
+
+	m := &Manager{}
+	m.SetForwardAuthCookieDomain(func() string { return "example.com" })
+	assert.Equal(t, "example.com", m.forwardAuthCookieDomainValue())
 }

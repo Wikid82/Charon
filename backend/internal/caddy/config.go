@@ -634,14 +634,21 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// The sign-in gateway check follows the exploit block and every other security pre-handler, so refused requests
 		// never reach Charon. It precedes the advanced handlers and the upstream. A host that enabled the gateway but cannot
 		// get the check fails closed instead.
+		gatewayCheckBuilt := false
 		if host.ForwardAuthEnabled {
 			faHandlers, reason := resolvedOpts.forwardAuthHandlers()
 			report.ForwardAuth.record(reason == "", reason)
 			if reason == "" {
 				handlers = append(handlers, faHandlers...)
+				gatewayCheckBuilt = true
 			} else {
 				handlers = appendStaged(handlers, stageForwardAuth, forwardAuthUnavailableHandler())
 			}
+		}
+		// A host under the gateway cookie domain strips the cookie even without the check, so a sibling app never receives
+		// it. A gateway host with its check built already strips it there.
+		if !gatewayCheckBuilt && resolvedOpts.cookieScopedHost(uniqueDomains) {
+			handlers = append(handlers, cookieRemoval()...)
 		}
 
 		// Pipeline order for every route of this host: stage log field, header pair, then security

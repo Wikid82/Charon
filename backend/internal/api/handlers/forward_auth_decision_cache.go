@@ -17,9 +17,11 @@ const (
 	forwardAuthDecisionMaxEntries = 10000
 )
 
-// forwardAuthWriteTables are the tables whose writes can change a gateway decision: the user (enabled flag and session
-// version), the user's host permissions, and the proxy host (domains and the gateway flag).
+// forwardAuthWriteTables are the tables whose writes can change a gateway decision: the settings (the cookie domain a
+// token is bound to), the user (enabled flag and session version), the user's host permissions, and the proxy host
+// (domains and the gateway flag).
 var forwardAuthWriteTables = map[string]bool{
+	"settings":             true,
 	"users":                true,
 	"user_permitted_hosts": true,
 	"proxy_hosts":          true,

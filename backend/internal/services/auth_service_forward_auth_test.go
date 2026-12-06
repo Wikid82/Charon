@@ -12,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const forwardAuthTestSecret = "forward-auth-test-secret"
+const forwardAuthTestSecret = "forward-auth-test-secret" // #nosec G101 -- test fixture
+
+// forwardAuthTestDomain is the cookie domain the service tests issue tokens under.
+const forwardAuthTestDomain = "example.com"
 
 // newForwardAuthTestService returns a service with one enabled user and a session token for that user.
 func newForwardAuthTestService(t *testing.T) (*AuthService, *models.User, string) {
@@ -85,7 +88,7 @@ func TestAuthService_ValidateToken_RejectsAudienceToken(t *testing.T) {
 func TestAuthService_GenerateForwardAuthToken_RoundTrip(t *testing.T) {
 	service, user, _ := newForwardAuthTestService(t)
 
-	token, err := service.GenerateForwardAuthToken(user)
+	token, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
 	require.NoError(t, err)
 
 	authUser, claims, err := service.AuthenticateForwardAuthToken(token)
@@ -100,7 +103,7 @@ func TestAuthService_GenerateForwardAuthToken_RoundTrip(t *testing.T) {
 
 func TestAuthService_ForwardAuthToken_RejectedBySessionPath(t *testing.T) {
 	service, user, _ := newForwardAuthTestService(t)
-	token, err := service.GenerateForwardAuthToken(user)
+	token, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
 	require.NoError(t, err)
 
 	_, _, err = service.AuthenticateToken(token)
@@ -147,14 +150,14 @@ func TestAuthService_ForwardAuthToken_RejectsNonHS256(t *testing.T) {
 
 func TestAuthService_ForwardAuthToken_RejectsStaleOrDisabledUser(t *testing.T) {
 	service, user, _ := newForwardAuthTestService(t)
-	token, err := service.GenerateForwardAuthToken(user)
+	token, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
 	require.NoError(t, err)
 
 	require.NoError(t, service.InvalidateSessions(user.ID))
 	_, _, err = service.AuthenticateForwardAuthToken(token)
 	assert.Error(t, err, "a bumped session version must end the gateway session")
 
-	fresh, err := service.GenerateForwardAuthToken(user)
+	fresh, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
 	require.NoError(t, err)
 	require.NoError(t, service.db.Model(&models.User{}).Where("id = ?", user.ID).Update("enabled", false).Error)
 	_, _, err = service.AuthenticateForwardAuthToken(fresh)
@@ -198,7 +201,7 @@ func forwardAuthTokenFor(t *testing.T, secret string, claims *Claims) string {
 
 func TestAuthService_ParseForwardAuthToken_VerifiesWithoutDatabase(t *testing.T) {
 	service, user, session := newForwardAuthTestService(t)
-	token, err := service.GenerateForwardAuthToken(user)
+	token, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
 	require.NoError(t, err)
 
 	claims, err := service.ParseForwardAuthToken(token)
@@ -216,4 +219,23 @@ func TestAuthService_ParseForwardAuthToken_VerifiesWithoutDatabase(t *testing.T)
 
 	_, err = service.ParseForwardAuthToken("not-a-token")
 	assert.Error(t, err)
+}
+
+func TestAuthService_ForwardAuthToken_CarriesCookieDomain(t *testing.T) {
+	service, user, _ := newForwardAuthTestService(t)
+	token, err := service.GenerateForwardAuthToken(user, forwardAuthTestDomain)
+	require.NoError(t, err)
+
+	claims, err := service.ParseForwardAuthToken(token)
+	require.NoError(t, err)
+	assert.Equal(t, forwardAuthTestDomain, claims.CookieDomain)
+}
+
+func TestAuthService_SessionToken_HasNoCookieDomain(t *testing.T) {
+	_, _, session := newForwardAuthTestService(t)
+
+	claims := &Claims{}
+	_, _, err := jwt.NewParser().ParseUnverified(session, claims)
+	require.NoError(t, err)
+	assert.Empty(t, claims.CookieDomain, "session tokens must not carry the gateway cookie domain")
 }

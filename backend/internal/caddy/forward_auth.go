@@ -134,3 +134,14 @@ func cookieRemoval() []Handler {
 		},
 	}
 }
+
+// cookieScopedHost reports whether a host with these domain names sits under the sign-in gateway cookie domain. The
+// browser sends the gateway cookie to such a host, so the host strips it before the upstream sees the request.
+func (o *generateConfigOptions) cookieScopedHost(domains []string) bool {
+	if o.forwardAuthCookieDomain == "" {
+		return false
+	}
+	return slices.ContainsFunc(domains, func(name string) bool {
+		return forwardauth.HostWithinCookieDomain(name, o.forwardAuthCookieDomain)
+	})
+}

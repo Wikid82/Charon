@@ -18,6 +18,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/Wikid82/charon/backend/internal/utils"
 )
 
@@ -25,6 +26,8 @@ const (
 	testPublicURL    = "https://charon.example.com"
 	testClientAddr   = "203.0.113.20"
 	testLoopbackPeer = "127.0.0.1:40000"
+	// testCookieDomain is the sign-in gateway cookie domain the fixture stores. Tokens minted for the fixture carry it.
+	testCookieDomain = "example.com"
 )
 
 // stubVerifyCharger replaces the sign-in throttle in Verify tests. It records calls and answers allow.
@@ -61,6 +64,8 @@ func newGatewayFixture(t testing.TB) *gatewayFixture {
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
 	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	handler.SetForwardAuth(services.NewForwardAuthService(db))
+	require.NoError(t, db.Create(&models.Setting{Key: services.ForwardAuthCookieDomainKey, Value: testCookieDomain, Category: "security", Type: "string"}).Error)
 	r.GET("/verify", handler.Verify)
 	r.HEAD("/verify", handler.Verify)
 	r.POST("/verify", handler.Verify)
@@ -123,11 +128,11 @@ func (g *gatewayFixture) send(in gatewayRequest) *httptest.ResponseRecorder {
 
 func forwardCookie(token string) *http.Cookie {
 	// Request-side cookie: browsers never send attributes back, so the flags below only keep scanners quiet.
-	return &http.Cookie{Name: forwardauth.CookieName, Value: token, HttpOnly: true, Secure: true}
+	return &http.Cookie{Name: forwardauth.CookieName, Value: token, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
 }
 
 func sessionCookie(token string) *http.Cookie {
-	return &http.Cookie{Name: "auth_token", Value: token, HttpOnly: true, Secure: true}
+	return &http.Cookie{Name: "auth_token", Value: token, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode}
 }
 
 func seedForwardAuthUser(t testing.TB, db *gorm.DB, mode models.PermissionMode, permitted ...*models.ProxyHost) *models.User {
@@ -447,7 +452,7 @@ func TestForwardAuth_LookupFailuresDeny(t *testing.T) {
 // mustForwardToken issues a gateway token for user.
 func mustForwardToken(t testing.TB, handler *AuthHandler, user *models.User) string {
 	t.Helper()
-	token, err := handler.authService.GenerateForwardAuthToken(user)
+	token, err := handler.authService.GenerateForwardAuthToken(user, testCookieDomain)
 	require.NoError(t, err)
 	return token
 }
@@ -462,4 +467,45 @@ func merge(base, extra map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+func TestForwardAuth_TokenFromAnotherCookieDomainIsRefused(t *testing.T) {
+	t.Parallel()
+	g := newGatewayFixture(t)
+	seedForwardAuthHost(t, g.db, "app.example.com", true)
+	user := seedForwardAuthUser(t, g.db, models.PermissionModeAllowAll)
+	host := map[string]string{"X-Forwarded-Host": "app.example.com"}
+	current := forwardCookie(mustForwardToken(t, g.handler, user))
+
+	otherDomain, err := g.handler.authService.GenerateForwardAuthToken(user, "old.example")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, g.hop(http.MethodGet, host, forwardCookie(otherDomain)).Code,
+		"a token issued under another cookie domain is refused")
+
+	noDomain, err := g.handler.authService.GenerateForwardAuthToken(user, "")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, g.hop(http.MethodGet, host, forwardCookie(noDomain)).Code,
+		"a token without the cookie domain claim is refused")
+
+	assert.Equal(t, http.StatusOK, g.hop(http.MethodGet, host, current).Code, "a token for the configured domain passes")
+}
+
+func TestForwardAuth_CookieDomainChangeEndsCachedSessions(t *testing.T) {
+	t.Parallel()
+	g := newGatewayFixture(t)
+	seedForwardAuthHost(t, g.db, "app.example.com", true)
+	user := seedForwardAuthUser(t, g.db, models.PermissionModeAllowAll)
+	cookie := forwardCookie(mustForwardToken(t, g.handler, user))
+	host := map[string]string{"X-Forwarded-Host": "app.example.com"}
+
+	require.Equal(t, http.StatusOK, g.hop(http.MethodGet, host, cookie).Code, "the decision is cached")
+	require.NoError(t, g.db.Model(&models.Setting{}).Where("key = ?", services.ForwardAuthCookieDomainKey).
+		Update("value", "other.test").Error)
+	assert.Equal(t, http.StatusUnauthorized, g.hop(http.MethodGet, host, cookie).Code,
+		"the cookie domain change ends the session before the cache TTL")
+}
+
+func TestAuthHandler_TokenMatchesCookieDomain_WithoutServiceRefuses(t *testing.T) {
+	t.Parallel()
+	assert.False(t, (&AuthHandler{}).tokenMatchesCookieDomain(&services.Claims{CookieDomain: testCookieDomain}))
 }

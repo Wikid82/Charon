@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 	"github.com/Wikid82/charon/backend/internal/utils"
 )
@@ -158,7 +159,7 @@ func (s *ForwardAuthService) statusIn(db *gorm.DB) (ForwardAuthStatus, error) {
 	case publicURL == "":
 		problems = append(problems, ForwardAuthProblem{Code: ForwardAuthCodePublicURLMissing,
 			Message: "Set the public URL in System Settings."})
-	case domainValid && !hostWithinDomain(originHost(publicURL), domain):
+	case domainValid && !forwardauth.HostWithinCookieDomain(originHost(publicURL), domain):
 		problems = append(problems, ForwardAuthProblem{Code: ForwardAuthCodePublicURLOutsideCookieDomain,
 			Message: "The public URL must be on the cookie domain."})
 	}
@@ -231,7 +232,7 @@ func validateDomainAgainstState(tx *gorm.DB, domain string) error {
 		return &ForwardAuthDomainMismatchError{Hosts: outside}
 	}
 	publicURL, _ := utils.GetConfiguredPublicURL(tx)
-	if publicURL != "" && !hostWithinDomain(originHost(publicURL), domain) {
+	if publicURL != "" && !forwardauth.HostWithinCookieDomain(originHost(publicURL), domain) {
 		return fmt.Errorf("%w: the public URL host must be on the cookie domain", ErrInvalidCookieDomain)
 	}
 	return nil
@@ -265,7 +266,7 @@ func (s *ForwardAuthService) CheckHostWrite(tx *gorm.DB, host *models.ProxyHost,
 			return &ForwardAuthRefusedError{Code: ForwardAuthRefusedIPDomain,
 				Message: "The sign-in gateway cannot protect an IP address. Use a domain name."}
 		}
-		if domainUsable && !hostWithinDomain(bare, status.CookieDomain) {
+		if domainUsable && !forwardauth.HostWithinCookieDomain(bare, status.CookieDomain) {
 			return &ForwardAuthRefusedError{Code: ForwardAuthRefusedDomainOutside,
 				Message: "This domain is outside the cookie domain set on the Security page."}
 		}
@@ -380,24 +381,10 @@ func normalizeCookieDomain(raw string) (string, error) {
 	return ascii, nil
 }
 
-// hostWithinDomain reports whether name is domain or a subdomain of it. Both are compared in punycode. A leading
-// "*." wildcard is ignored. An empty domain matches nothing.
-func hostWithinDomain(name, domain string) bool {
-	if domain == "" {
-		return false
-	}
-	bare := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(name), "*."), ".")
-	ascii, err := idna.Lookup.ToASCII(strings.ToLower(bare))
-	if err != nil || ascii == "" {
-		return false
-	}
-	return ascii == domain || strings.HasSuffix(ascii, "."+domain)
-}
-
 // allNamesWithin reports whether every name in a comma-separated domain list is within domain.
 func allNamesWithin(domainNames, domain string) bool {
 	for _, name := range splitDomainNames(domainNames) {
-		if !hostWithinDomain(name, domain) {
+		if !forwardauth.HostWithinCookieDomain(name, domain) {
 			return false
 		}
 	}
@@ -481,4 +468,10 @@ func writeSettingRow(tx *gorm.DB, key, value, category string) error {
 		return fmt.Errorf("write setting %s: %w", key, err)
 	}
 	return nil
+}
+
+// CookieDomain returns the stored sign-in gateway cookie domain, or an empty string when none is set. Verify reads it
+// to refuse tokens issued under an earlier domain. It reads one setting row, unlike Status.
+func (s *ForwardAuthService) CookieDomain() (string, error) {
+	return readSettingValue(s.db, ForwardAuthCookieDomainKey)
 }

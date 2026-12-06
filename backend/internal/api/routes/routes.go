@@ -1314,6 +1314,15 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 			status, err := forwardAuthService.Status()
 			return err == nil && status.Ready
 		})
+		// Hosts under the cookie domain strip the gateway cookie whether or not the gateway check is built. A read error leaves
+		// the domain unset for that apply.
+		caddyManager.SetForwardAuthCookieDomain(func() string {
+			domain, err := forwardAuthService.CookieDomain()
+			if err != nil {
+				return ""
+			}
+			return domain
+		})
 		proxyHostHandler.SetForwardAuth(forwardAuthService)
 		authHandler.SetForwardAuth(forwardAuthService)
 		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)

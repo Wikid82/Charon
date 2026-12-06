@@ -452,3 +452,29 @@ func requireRefusal(t *testing.T, err error, code string) {
 	assert.Equal(t, code, refused.Code)
 	assert.NotEmpty(t, refused.Message)
 }
+
+func TestForwardAuthService_CookieDomain(t *testing.T) {
+	db := setupForwardAuthTestDB(t)
+	service := NewForwardAuthService(db)
+
+	domain, err := service.CookieDomain()
+	require.NoError(t, err)
+	assert.Empty(t, domain, "no cookie domain is stored yet")
+
+	setForwardAuthSetting(t, db, ForwardAuthCookieDomainKey, "example.com")
+	domain, err = service.CookieDomain()
+	require.NoError(t, err)
+	assert.Equal(t, "example.com", domain)
+}
+
+func TestForwardAuthService_CookieDomain_ReadFailureIsWrapped(t *testing.T) {
+	db := setupForwardAuthTestDB(t)
+	service := NewForwardAuthService(db)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	_, err = service.CookieDomain()
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "read setting")
+}
