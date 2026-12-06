@@ -19,11 +19,14 @@ const (
 // ForwardAuthHandler serves the sign-in gateway settings: the cookie domain and the readiness report.
 type ForwardAuthHandler struct {
 	service *services.ForwardAuthService
+	// caddyManager re-applies the proxy configuration when the cookie domain changes, because readiness decides which
+	// gateway hosts get the check. Nil applies nothing.
+	caddyManager CaddyConfigManager
 }
 
-// NewForwardAuthHandler creates the settings handler.
-func NewForwardAuthHandler(service *services.ForwardAuthService) *ForwardAuthHandler {
-	return &ForwardAuthHandler{service: service}
+// NewForwardAuthHandler creates the settings handler. caddyManager is applied after every cookie domain change.
+func NewForwardAuthHandler(service *services.ForwardAuthService, caddyManager CaddyConfigManager) *ForwardAuthHandler {
+	return &ForwardAuthHandler{service: service, caddyManager: caddyManager}
 }
 
 // forwardAuthSettingsRequest is the PUT body. The field is a pointer so a missing field is refused rather than read
@@ -42,7 +45,8 @@ func (h *ForwardAuthHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, status)
 }
 
-// Put saves the cookie domain. An empty value clears it.
+// Put saves the cookie domain. An empty value clears it. The proxy configuration is re-applied so the readiness change
+// reaches Caddy; a refused apply restores the previous cookie domain and answers 500.
 func (h *ForwardAuthHandler) Put(c *gin.Context) {
 	var req forwardAuthSettingsRequest
 	if !bindJSON(c, &req) {
@@ -52,9 +56,21 @@ func (h *ForwardAuthHandler) Put(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "cookie_domain is required", "error_code": codeInvalidCookieDomain})
 		return
 	}
+	previous, err := h.service.Status()
+	if err != nil {
+		respondInternalError(c, "Could not save the sign-in gateway settings.", err)
+		return
+	}
 	status, err := h.service.SetCookieDomain(*req.CookieDomain)
 	if err != nil {
 		respondForwardAuthSettingsError(c, err)
+		return
+	}
+	if applyErr := applyOrRestore(c.Request.Context(), h.caddyManager, func() error {
+		_, restoreErr := h.service.SetCookieDomain(previous.CookieDomain)
+		return restoreErr
+	}); applyErr != nil {
+		respondProxyApplyFailed(c, applyErr, nil)
 		return
 	}
 	c.JSON(http.StatusOK, status)

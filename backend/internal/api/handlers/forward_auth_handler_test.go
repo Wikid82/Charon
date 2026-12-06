@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,6 +22,12 @@ import (
 // a configured public URL and proxy hosts.
 func setupForwardAuthHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB) {
 	t.Helper()
+	return setupForwardAuthHandlerTestWith(t, nil)
+}
+
+// setupForwardAuthHandlerTestWith is setupForwardAuthHandlerTest with a proxy manager that is applied after each cookie domain change.
+func setupForwardAuthHandlerTestWith(t *testing.T, mgr CaddyConfigManager) (*gin.Engine, *gorm.DB) {
+	t.Helper()
 	db := OpenTestDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
@@ -30,7 +37,7 @@ func setupForwardAuthHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB) {
 	))
 	svc := services.NewForwardAuthService(db)
 	svc.SetDeployment(true, "8080")
-	h := NewForwardAuthHandler(svc)
+	h := NewForwardAuthHandler(svc, mgr)
 
 	r := gin.New()
 	attachTestAdminRole(r)
@@ -183,4 +190,35 @@ func TestForwardAuthGet_StoreFailureIsInternalError(t *testing.T) {
 
 	w := doForwardAuthRequest(t, r, http.MethodGet, "")
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// A cookie domain change re-applies the proxy configuration, because readiness decides which hosts get the check.
+func TestForwardAuthPut_AppliesProxyConfig(t *testing.T) {
+	t.Parallel()
+	mgr := &wave4CaddyManager{}
+	r, db := setupForwardAuthHandlerTestWith(t, mgr)
+	setHandlerTestSetting(t, db, utils.PublicURLSettingKey, "https://portal.example.com")
+
+	w := doForwardAuthRequest(t, r, http.MethodPut, `{"cookie_domain":"example.com"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, 1, mgr.calls)
+}
+
+// A refused apply restores the previous cookie domain, so the stored state matches what Caddy runs.
+func TestForwardAuthPut_RefusedApplyRestoresPreviousDomain(t *testing.T) {
+	t.Parallel()
+	mgr := &wave4CaddyManager{err: errors.New("caddy refused")}
+	r, db := setupForwardAuthHandlerTestWith(t, mgr)
+	setHandlerTestSetting(t, db, utils.PublicURLSettingKey, "https://portal.example.com")
+	setHandlerTestSetting(t, db, services.ForwardAuthCookieDomainKey, "example.com")
+
+	w := doForwardAuthRequest(t, r, http.MethodPut, `{"cookie_domain":"portal.example.com"}`)
+	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Equal(t, 1, mgr.calls)
+
+	get := doForwardAuthRequest(t, r, http.MethodGet, "")
+	require.Equal(t, http.StatusOK, get.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(get.Body.Bytes(), &body))
+	assert.Equal(t, "example.com", body["cookie_domain"])
 }

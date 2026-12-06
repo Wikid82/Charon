@@ -38,6 +38,13 @@ func (s *selfHopConfig) isSelfUpstream(dial string) bool {
 	return s.local.IsLocalHost(host)
 }
 
+// dialAddress is the address a request to Charon's own API is dialled on: the loopback
+// address and the API's listen port. Requests that must reach the API from Caddy (the
+// forward-auth check) use it, so no other address is hard-coded.
+func (s *selfHopConfig) dialAddress() string {
+	return net.JoinHostPort("127.0.0.1", s.port)
+}
+
 // selfHopHeaders are the request headers set on a self upstream. They are set
 // (never added), so a client-supplied value cannot survive. The client address
 // is the connecting peer as the proxy sees it; scheme and host are included so

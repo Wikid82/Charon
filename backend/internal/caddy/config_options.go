@@ -38,6 +38,8 @@ type generateConfigOptions struct {
 	geoIPAvailable bool
 	// trustedProxies is the operator-configured proxy-layer trust list; nil keeps the legacy static ranges.
 	trustedProxies []string
+	// forwardAuthReady is true when the sign-in gateway prerequisites are met; see WithForwardAuth.
+	forwardAuthReady bool
 }
 
 // resolveGenerateConfigOptions applies opts in order and returns the
@@ -117,4 +119,11 @@ func WithTrustedProxies(ranges []string) GenerateConfigOption {
 	return func(o *generateConfigOptions) {
 		o.trustedProxies = append([]string(nil), ranges...)
 	}
+}
+
+// WithForwardAuth reports whether the sign-in gateway prerequisites are met (cookie domain, public URL, single-container
+// deployment). Hosts that enabled the gateway get the forward-auth check only when ready is true; otherwise they fail
+// closed. Without this option the gateway is not ready.
+func WithForwardAuth(ready bool) GenerateConfigOption {
+	return func(o *generateConfigOptions) { o.forwardAuthReady = ready }
 }

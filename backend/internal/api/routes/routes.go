@@ -1309,9 +1309,14 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// service, configured with this deployment, so a split deployment refuses the gateway.
 		forwardAuthService := services.NewForwardAuthService(db)
 		forwardAuthService.SetDeployment(cfg.SingleContainer, cfg.HTTPPort)
+		// Generated configs carry the gateway check only while the prerequisites hold. A read error counts as not ready.
+		caddyManager.SetForwardAuthReady(func() bool {
+			status, err := forwardAuthService.Status()
+			return err == nil && status.Ready
+		})
 		proxyHostHandler.SetForwardAuth(forwardAuthService)
 		authHandler.SetForwardAuth(forwardAuthService)
-		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService)
+		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)
 		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
 		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)

@@ -1,0 +1,411 @@
+package caddy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+)
+
+const gatewayDomain = "app.example.com"
+
+// gatewayHost is an enabled host with the sign-in gateway on, reached through a plain upstream.
+func gatewayHost(locations ...models.Location) models.ProxyHost {
+	return models.ProxyHost{
+		UUID: "gw-host", DomainNames: gatewayDomain, Enabled: true, ForwardAuthEnabled: true,
+		ForwardHost: "10.0.0.5", ForwardPort: 3000, Locations: locations,
+	}
+}
+
+// gatewayOpts returns the options of a gateway-capable deployment: self-hop configured and readiness as given.
+func gatewayOpts(t *testing.T, ready bool) []GenerateConfigOption {
+	t.Helper()
+	return []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080"), WithForwardAuth(ready)}
+}
+
+// routesFor returns every route of the server whose match names domain, in generated order.
+func routesFor(cfg *Config, domain string) []*Route {
+	var out []*Route
+	for _, r := range cfg.Apps.HTTP.Servers["charon_server"].Routes {
+		for _, m := range r.Match {
+			if slices.Contains(m.Host, domain) {
+				out = append(out, r)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// mainRouteFor returns the route of domain that has no path matcher.
+func mainRouteFor(t *testing.T, cfg *Config) *Route {
+	t.Helper()
+	for _, r := range routesFor(cfg, gatewayDomain) {
+		if len(r.Match) == 0 || len(r.Match[0].Path) == 0 {
+			return r
+		}
+	}
+	t.Fatalf("no main route for %s", gatewayDomain)
+	return nil
+}
+
+// asMap normalises a handler to its JSON form, so tests read the same shape Caddy receives.
+func asMap(t *testing.T, v any) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(raw, &out))
+	return out
+}
+
+// handlerNames lists the handler of each entry in order.
+func handlerNames(t *testing.T, handle []Handler) []string {
+	t.Helper()
+	names := make([]string, 0, len(handle))
+	for _, h := range handle {
+		name, _ := asMap(t, h)["handler"].(string)
+		names = append(names, name)
+	}
+	return names
+}
+
+// stageOrder lists the stage values of the vars handlers in order.
+func stageOrder(t *testing.T, handle []Handler) []string {
+	t.Helper()
+	var stages []string
+	for _, h := range handle {
+		m := asMap(t, h)
+		if m["handler"] != "vars" {
+			continue
+		}
+		if s, ok := m[accessLogStageKey].(string); ok {
+			stages = append(stages, s)
+		}
+	}
+	return stages
+}
+
+// verifyIndex returns the position of the forward-auth sub-request in handle, or -1.
+func verifyIndex(t *testing.T, handle []Handler) int {
+	t.Helper()
+	for i, h := range handle {
+		m := asMap(t, h)
+		if m["handler"] == "reverse_proxy" {
+			if _, ok := m["rewrite"]; ok {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// verifyHandlerOf returns the forward-auth sub-request of handle in JSON form.
+func verifyHandlerOf(t *testing.T, handle []Handler) map[string]any {
+	t.Helper()
+	i := verifyIndex(t, handle)
+	require.GreaterOrEqual(t, i, 0, "no forward-auth sub-request in route")
+	return asMap(t, handle[i])
+}
+
+func TestForwardAuth_MainRouteShape(t *testing.T) {
+	opts := gatewayOpts(t, true)
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, opts...)
+	route := mainRouteFor(t, cfg)
+
+	assert.Equal(t, []string{"log_append", "vars", "headers", "reverse_proxy", "headers", "subroute", "vars", "reverse_proxy"},
+		handlerNames(t, route.Handle), "forward-auth chain sits between the security pre-handlers and the upstream")
+	assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
+
+	verify := verifyHandlerOf(t, route.Handle)
+	assert.Equal(t, []any{map[string]any{"dial": "127.0.0.1:8080"}}, verify["upstreams"])
+	assert.Equal(t, map[string]any{"method": "GET", "uri": forwardAuthVerifyPath}, verify["rewrite"])
+
+	request, ok := verify["headers"].(map[string]any)["request"].(map[string]any)
+	require.True(t, ok)
+	set, ok := request["set"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, []any{hopSecretOf(t, opts)}, set[selfhop.HeaderSecret])
+	assert.Equal(t, []any{"{http.request.host}"}, set["X-Forwarded-Host"], "the verify host comes from the request, through the self-hop")
+	assert.Equal(t, []any{"{http.request.method}"}, set["X-Forwarded-Method"])
+	assert.Equal(t, []any{"{http.request.uri}"}, set["X-Forwarded-Uri"])
+	assert.Equal(t, []any{"Authorization"}, request["delete"], "a client bearer token never reaches the check")
+
+	responses, ok := verify["handle_response"].([]any)
+	require.True(t, ok)
+	require.Len(t, responses, 2, "a copy entry and a fallback entry")
+	assert.Equal(t, map[string]any{"status_code": []any{float64(2)}}, responses[1].(map[string]any)["match"], "only a 2xx answer continues")
+}
+
+// hopSecretOf reads the hop secret back out of the options, so a test can compare the header value.
+func hopSecretOf(t *testing.T, opts []GenerateConfigOption) string {
+	t.Helper()
+	resolved := resolveGenerateConfigOptions(opts)
+	require.NotNil(t, resolved.selfHop)
+	return resolved.selfHop.secret.Reveal()
+}
+
+func TestForwardAuth_IdentityHeadersRemovedBeforeAndCopiedAfterTheCheck(t *testing.T) {
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, gatewayOpts(t, true)...)
+	handle := mainRouteFor(t, cfg).Handle
+
+	before := asMap(t, handle[verifyIndex(t, handle)-1])
+	assert.Equal(t, "headers", before["handler"])
+	assert.Equal(t, map[string]any{"delete": []any{"X-Forwarded-User", "X-Forwarded-Groups", "X-Forwarded-Name"}}, before["request"],
+		"client-supplied identity headers are removed before Charon is asked")
+
+	verify := verifyHandlerOf(t, handle)
+	responses := verify["handle_response"].([]any)
+	assert.Equal(t, map[string]any{
+		"status_code": []any{float64(2)},
+		"headers":     map[string]any{"X-Forwarded-User": []any{}, "X-Forwarded-Groups": []any{}, "X-Forwarded-Name": []any{}},
+	}, responses[0].(map[string]any)["match"], "copy only when Charon answers all three identity headers")
+	assert.NotContains(t, responses[1].(map[string]any), "routes", "a 2xx without them continues with no identity header")
+	copyOps := verify["handle_response"].([]any)[0].(map[string]any)["routes"].([]any)[0].(map[string]any)["handle"].([]any)[0].(map[string]any)
+	assert.Equal(t, "headers", copyOps["handler"])
+	assert.Equal(t, map[string]any{"set": map[string]any{
+		"X-Forwarded-User":   []any{"{http.reverse_proxy.header.X-Forwarded-User}"},
+		"X-Forwarded-Groups": []any{"{http.reverse_proxy.header.X-Forwarded-Groups}"},
+		"X-Forwarded-Name":   []any{"{http.reverse_proxy.header.X-Forwarded-Name}"},
+	}}, copyOps["request"], "identity headers come from Charon's answer only")
+}
+
+func TestForwardAuth_PlacedAfterAccessList(t *testing.T) {
+	acl := models.AccessList{ID: 7, Name: "Office", Enabled: true, Type: "whitelist", IPRules: `[{"cidr":"10.1.1.0/24"}]`}
+	host := gatewayHost()
+	host.AccessListID = &acl.ID
+	host.AccessList = &acl
+
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
+	handle := mainRouteFor(t, cfg).Handle
+
+	assert.Equal(t, []string{stageAccessList, stageForwardAuth, stageUpstream}, stageOrder(t, handle))
+	aclIndex := slices.IndexFunc(handle, func(h Handler) bool { return asMap(t, h)["handler"] == "subroute" })
+	require.GreaterOrEqual(t, aclIndex, 0, "the access list handler is present")
+	assert.Less(t, aclIndex, verifyIndex(t, handle), "the access list refuses before Charon is asked")
+}
+
+func TestForwardAuth_LocationRoutesGetTheCheck(t *testing.T) {
+	host := gatewayHost(
+		models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000},
+		models.Location{Path: "/static", ForwardHost: "10.0.0.7", ForwardPort: 5000},
+	)
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
+
+	routes := routesFor(cfg, gatewayDomain)
+	require.Len(t, routes, 3, "main route plus one route per location")
+	main := mainRouteFor(t, cfg)
+	for _, r := range routes {
+		assert.GreaterOrEqual(t, verifyIndex(t, r.Handle), 0, "every route of the host runs the check")
+	}
+	assert.Equal(t, verifyHandlerOf(t, main.Handle), verifyHandlerOf(t, routes[0].Handle), "locations use the same check as the main route")
+}
+
+func TestForwardAuth_FailsClosedWhenNotBuilt(t *testing.T) {
+	disabledHost := gatewayHost()
+	disabledHost.ForwardAuthEnabled = false
+
+	tests := []struct {
+		name       string
+		opts       func(t *testing.T) []GenerateConfigOption
+		host       models.ProxyHost
+		wantReason string
+		wantCount  ModuleEnforcement
+	}{
+		{
+			name:       "not ready",
+			opts:       func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
+			host:       gatewayHost(),
+			wantReason: ReasonForwardAuthNotReady,
+			wantCount:  ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNotReady},
+		},
+		{
+			name: "no self-hop configured (split deployment)",
+			opts: func(_ *testing.T) []GenerateConfigOption { return []GenerateConfigOption{WithForwardAuth(true)} },
+			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
+			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
+		},
+		{
+			name: "self-hop without a secret",
+			opts: func(_ *testing.T) []GenerateConfigOption {
+				return []GenerateConfigOption{WithSelfHop(nil, "8080"), WithForwardAuth(true)}
+			},
+			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
+			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
+		},
+		{
+			name:      "host without the gateway is not counted",
+			opts:      func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
+			host:      disabledHost,
+			wantCount: ModuleEnforcement{},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var report EnforcementReport
+			opts := append(tc.opts(t), WithEnforcementSink(func(r EnforcementReport) { report = r }))
+			cfg := generateWithOpts(t, []models.ProxyHost{tc.host}, opts...)
+			require.NoError(t, Validate(cfg))
+
+			assert.Equal(t, tc.wantCount, report.ForwardAuth)
+			if tc.host.ForwardAuthEnabled {
+				route := mainRouteFor(t, cfg)
+				assert.Equal(t, -1, verifyIndex(t, route.Handle), "no check reaches the upstream path")
+				assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
+				assert.Contains(t, handlerNames(t, route.Handle), "static_response", "the refusal replaces the check")
+			}
+		})
+	}
+}
+
+func TestForwardAuth_FailClosedOnLocationRoutes(t *testing.T) {
+	host := gatewayHost(models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000})
+	var report EnforcementReport
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, append(gatewayOpts(t, false), WithEnforcementSink(func(r EnforcementReport) { report = r }))...)
+
+	for _, r := range routesFor(cfg, gatewayDomain) {
+		assert.Equal(t, -1, verifyIndex(t, r.Handle))
+		assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, r.Handle))
+	}
+	assert.Equal(t, 1, report.ForwardAuth.Eligible, "the host counts once, however many routes it has")
+}
+
+func TestForwardAuth_PlainHostIsUnchanged(t *testing.T) {
+	plain := gatewayHost()
+	plain.ForwardAuthEnabled = false
+
+	without := generateWithOpts(t, []models.ProxyHost{plain}, WithSelfHop(testHopSecret(t), "8080"))
+	with := generateWithOpts(t, []models.ProxyHost{plain}, gatewayOpts(t, true)...)
+
+	assert.Equal(t, asMap(t, mainRouteFor(t, without)), asMap(t, mainRouteFor(t, with)),
+		"a host without the gateway gets no check and no stage change")
+	assert.NotContains(t, stageOrder(t, mainRouteFor(t, with).Handle), stageForwardAuth)
+}
+
+func TestForwardAuth_CookieRemovalRegexps(t *testing.T) {
+	strip := regexp.MustCompile(forwardAuthCookieStripPattern)
+	leading := regexp.MustCompile(forwardAuthCookieLeadingPattern)
+	empty := regexp.MustCompile(forwardAuthEmptyCookiePattern)
+	apply := func(v string) string { return leading.ReplaceAllString(strip.ReplaceAllString(v, ""), "") }
+
+	tests := []struct {
+		name, in, want string
+	}{
+		{"alone", "charon_fwd_auth=abc", ""},
+		{"first", "charon_fwd_auth=abc; a=1", "a=1"},
+		{"middle", "a=1; charon_fwd_auth=abc; b=2", "a=1; b=2"},
+		{"last", "a=1; charon_fwd_auth=abc", "a=1"},
+		{"no space after separator", "a=1;charon_fwd_auth=abc;b=2", "a=1;b=2"},
+		{"similar name is kept", "xcharon_fwd_auth=1", "xcharon_fwd_auth=1"},
+		{"similar name kept beside ours", "a=1; xcharon_fwd_auth=1; charon_fwd_auth=abc", "a=1; xcharon_fwd_auth=1"},
+		{"no cookie of ours", "a=1; b=2", "a=1; b=2"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := apply(tc.in)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, got == "", empty.MatchString(got), "an empty result is the one the delete rule catches")
+		})
+	}
+	assert.False(t, empty.MatchString("a=1"), "a cookie left behind keeps the header")
+}
+
+func TestForwardAuth_CookieRemovalHandlersAreGenerated(t *testing.T) {
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, gatewayOpts(t, true)...)
+	handle := mainRouteFor(t, cfg).Handle
+	i := verifyIndex(t, handle)
+	require.GreaterOrEqual(t, i, 0)
+
+	replace := asMap(t, handle[i+1])
+	assert.Equal(t, "headers", replace["handler"])
+	ops := replace["request"].(map[string]any)["replace"].(map[string]any)["Cookie"].([]any)
+	require.Len(t, ops, 2)
+	assert.Equal(t, forwardAuthCookieStripPattern, ops[0].(map[string]any)["search_regexp"])
+	assert.Equal(t, forwardAuthCookieLeadingPattern, ops[1].(map[string]any)["search_regexp"])
+
+	subroute := asMap(t, handle[i+2])
+	assert.Equal(t, "subroute", subroute["handler"])
+	route := subroute["routes"].([]any)[0].(map[string]any)
+	assert.Equal(t, map[string]any{"header_regexp": map[string]any{"Cookie": map[string]any{"pattern": forwardAuthEmptyCookiePattern}}},
+		route["match"].([]any)[0])
+	assert.Equal(t, map[string]any{"handler": "headers", "request": map[string]any{"delete": []any{"Cookie"}}},
+		route["handle"].([]any)[0])
+}
+
+func TestForwardAuth_VerifyDialUsesSelfHopAddress(t *testing.T) {
+	hop := &selfHopConfig{port: "9090"}
+	assert.Equal(t, "127.0.0.1:9090", hop.dialAddress())
+
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(testHopSecret(t), "9090"), WithForwardAuth(true))
+	verify := verifyHandlerOf(t, mainRouteFor(t, cfg).Handle)
+	assert.Equal(t, []any{map[string]any{"dial": hop.dialAddress()}}, verify["upstreams"])
+}
+
+func TestForwardAuth_GeneratedConfigPassesValidation(t *testing.T) {
+	for _, ready := range []bool{true, false} {
+		cfg := generateWithOpts(t, []models.ProxyHost{
+			gatewayHost(models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000}),
+		}, gatewayOpts(t, ready)...)
+		require.NoError(t, Validate(cfg), "ready=%v", ready)
+	}
+}
+
+func TestForwardAuth_UnavailableHandlerIsTerminalRefusal(t *testing.T) {
+	h := asMap(t, forwardAuthUnavailableHandler())
+	assert.Equal(t, "static_response", h["handler"])
+	assert.Equal(t, float64(503), h["status_code"])
+}
+
+// The manager reads readiness at every apply: without a source a gateway host fails closed, and a source that turns
+// ready changes the next generated config.
+func TestManager_ApplyConfig_ForwardAuthReadinessSource(t *testing.T) {
+	m, client, db, _ := newHopManager(t)
+	m.SetSelfHop(testHopSecret(t), "8080")
+	require.NoError(t, db.Create(&models.ProxyHost{UUID: "gw-host", DomainNames: gatewayDomain, ForwardHost: "10.0.0.5",
+		ForwardPort: 3000, Enabled: true, ForwardAuthEnabled: true}).Error)
+
+	require.NoError(t, m.ApplyConfig(context.Background()))
+	require.Len(t, client.loaded, 1)
+	assert.Equal(t, -1, verifyIndex(t, mainRouteFor(t, client.loaded[0]).Handle), "no source means not ready")
+
+	ready := false
+	m.SetForwardAuthReady(func() bool { return ready })
+	ready = true
+	require.NoError(t, m.ApplyConfig(context.Background()))
+	require.Len(t, client.loaded, 2)
+	assert.GreaterOrEqual(t, verifyIndex(t, mainRouteFor(t, client.loaded[1]).Handle), 0, "ready source adds the check")
+}
+
+func TestManager_ForwardAuthIsReady_NilSourceIsNotReady(t *testing.T) {
+	m := &Manager{}
+	assert.False(t, m.forwardAuthIsReady())
+}
+
+// Exploit probes are refused by BlockExploits before the gateway check, so a probe that carries a valid gateway cookie
+// never reaches Charon's verify. The check still precedes the advanced handlers and the upstream.
+func TestForwardAuth_RunsAfterExploitBlock(t *testing.T) {
+	host := gatewayHost()
+	host.BlockExploits = true
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
+	handle := mainRouteFor(t, cfg).Handle
+
+	exploitJSON, err := json.Marshal(BlockExploitsHandler())
+	require.NoError(t, err)
+	exploit := slices.IndexFunc(handle, func(h Handler) bool {
+		raw, marshalErr := json.Marshal(h)
+		return marshalErr == nil && bytes.Equal(raw, exploitJSON)
+	})
+	require.GreaterOrEqual(t, exploit, 0, "the exploit block is in the route")
+	verify := verifyIndex(t, handle)
+	require.GreaterOrEqual(t, verify, 0)
+	assert.Less(t, exploit, verify, "exploit probes are refused before Charon is asked")
+	assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, handle))
+}

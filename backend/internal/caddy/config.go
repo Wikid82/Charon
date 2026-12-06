@@ -631,6 +631,19 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			handlers = append(handlers, BlockExploitsHandler())
 		}
 
+		// The sign-in gateway check follows the exploit block and every other security pre-handler, so refused requests
+		// never reach Charon. It precedes the advanced handlers and the upstream. A host that enabled the gateway but cannot
+		// get the check fails closed instead.
+		if host.ForwardAuthEnabled {
+			faHandlers, reason := resolvedOpts.forwardAuthHandlers()
+			report.ForwardAuth.record(reason == "", reason)
+			if reason == "" {
+				handlers = append(handlers, faHandlers...)
+			} else {
+				handlers = appendStaged(handlers, stageForwardAuth, forwardAuthUnavailableHandler())
+			}
+		}
+
 		// Pipeline order for every route of this host: stage log field, header pair, then security
 		// pre-handlers, then the remaining host handlers and the upstream mark and reverse proxy.
 		prefixHandlers := append(append([]Handler{stageLogHandler()}, headerHandlers...), securityHandlers...)
