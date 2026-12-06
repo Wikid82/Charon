@@ -1079,6 +1079,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		caddyManager.SetGeoIPState(geoIPProxyState(geoipSvc))
 		// The management access check decides country lists on Charon's own interface with the same database.
 		cerb.SetGeoIPService(geoipSvc)
+		settingsHandler.SetGeoIPService(geoipSvc)
 
 		// Security Status
 		securityHandler := handlers.NewSecurityHandlerWithDeps(cfg.Security, db, caddyManager, cerb).WithCrowdsecLifecycle(crowdsecHandler)
@@ -1118,11 +1119,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		securityAdmin.DELETE("/waf/exclusions/:rule_id", securityHandler.DeleteWAFExclusion)
 		// Proxy-layer trust list: read by management, changed by administrators only.
 		trustedProxyHandler := handlers.NewTrustedProxyHandler(db, caddyManager, cfg.Security.TrustedProxies, cfg.Security.ACLMode)
+		trustedProxyHandler.SetGeoIPService(geoipSvc)
 		management.GET("/security/trusted-proxies", trustedProxyHandler.Get)
 		securityAdmin.PUT("/trusted-proxies", trustedProxyHandler.Put)
 		securityAdmin.DELETE("/trusted-proxies", trustedProxyHandler.Delete)
 		// Access lists that protect Charon's own interface: read by management, changed by administrators only.
 		managementAccessHandler := handlers.NewManagementAccessHandler(db, cfg.Security.ACLMode, cerb)
+		managementAccessHandler.SetGeoIPService(geoipSvc)
 		management.GET("/security/management-access", managementAccessHandler.Get)
 		securityAdmin.PUT("/management-access", managementAccessHandler.Put)
 

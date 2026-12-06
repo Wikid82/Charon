@@ -32,11 +32,22 @@ const (
 type managementGuard struct {
 	db      *gorm.DB
 	aclMode string
+	// geoip is the GeoIP service the proxy decides country lists with. Without it country lists fail open, so a
+	// lock-out through a country list would not be refused. nil is safe: country lists then fail open as before.
+	geoip *services.GeoIPService
 }
 
-// newManagementGuard returns the guard for db. aclMode is the static access-control mode of the configuration.
-func newManagementGuard(db *gorm.DB, aclMode string) managementGuard {
-	return managementGuard{db: db, aclMode: aclMode}
+// newManagementGuard returns the guard for db. aclMode is the static access-control mode of the configuration, and
+// geoip the GeoIP service the country lists are decided with.
+func newManagementGuard(db *gorm.DB, aclMode string, geoip *services.GeoIPService) managementGuard {
+	return managementGuard{db: db, aclMode: aclMode, geoip: geoip}
+}
+
+// accessService returns the access-list service the guard judges with, wired to the guard's GeoIP service.
+func (g managementGuard) accessService() *services.AccessListService {
+	svc := services.NewAccessListService(g.db)
+	svc.SetGeoIPService(g.geoip)
+	return svc
 }
 
 // managementState is the access state the guard judges: the stored state with the part under review replaced.
@@ -59,7 +70,7 @@ func (g managementGuard) current(clientAddr string) (managementState, error) {
 		clientAddr: clientAddr,
 		aclOn:      services.ACLEnabled(services.SettingGetter(g.db), config.SecurityConfig{ACLMode: g.aclMode}),
 		lists:      lists,
-		admin:      services.NewAccessListService(g.db).AdminWhitelistRanges(),
+		admin:      g.accessService().AdminWhitelistRanges(),
 	}, nil
 }
 
@@ -70,7 +81,7 @@ func (g managementGuard) refuses(c *gin.Context, st managementState) bool {
 	if middleware.IsEmergencyBypass(c) || !st.aclOn || len(st.lists) == 0 {
 		return false
 	}
-	verdict, err := services.NewAccessListService(g.db).EvaluateManagement(st.lists, st.clientAddr, st.admin, st.override)
+	verdict, err := g.accessService().EvaluateManagement(st.lists, st.clientAddr, st.admin, st.override)
 	var listErr *services.ManagementListError
 	switch {
 	case err == nil && verdict.Allowed:
@@ -108,8 +119,7 @@ func callerAddressUnder(c *gin.Context, trusted []netip.Prefix) string {
 
 // refuseAdminAllowList judges a proposed admin allow-list before it is saved. It returns true when the change was
 // refused and the response written.
-func refuseAdminAllowList(c *gin.Context, db *gorm.DB, aclMode, proposed string) bool {
-	guard := newManagementGuard(db, aclMode)
+func refuseAdminAllowList(c *gin.Context, guard managementGuard, proposed string) bool {
 	st, err := guard.current(callerAddress(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check management access"})
@@ -127,7 +137,7 @@ func (h *SecurityHandler) geoipChangeContext(c *gin.Context) context.Context {
 	if middleware.IsEmergencyBypass(c) || h.db == nil {
 		return ctx
 	}
-	guard := newManagementGuard(h.db, h.cfg.ACLMode)
+	guard := newManagementGuard(h.db, h.cfg.ACLMode, h.geoipSvc)
 	st, err := guard.current(callerAddress(c))
 	if err != nil {
 		return services.WithCandidateGuard(ctx, func(string) error { return err })

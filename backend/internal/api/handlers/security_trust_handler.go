@@ -40,6 +40,13 @@ type TrustedProxyHandler struct {
 	// apiLayer is the CHARON_TRUSTED_PROXIES list read at start. It is shown read-only and also seeds the proxy layer
 	// until a list is saved.
 	apiLayer []string
+	// geoip decides country lists in the lock-out guard. Set with SetGeoIPService.
+	geoip *services.GeoIPService
+}
+
+// SetGeoIPService sets the GeoIP service the lock-out guard decides country lists with.
+func (h *TrustedProxyHandler) SetGeoIPService(geoipSvc *services.GeoIPService) {
+	h.geoip = geoipSvc
 }
 
 // NewTrustedProxyHandler creates the trusted-proxy handler. caddy may be nil, in which case a saved list is stored
@@ -223,7 +230,7 @@ func nonNilStrings(s []string) []string {
 // management list. It returns true when the change was refused and the response written.
 func (h *TrustedProxyHandler) refuseTrustChange(c *gin.Context, stored *string) bool {
 	trust := security.EffectiveTrustedProxies(stored, h.apiLayer)
-	guard := newManagementGuard(h.db, h.aclMode)
+	guard := newManagementGuard(h.db, h.aclMode, h.geoip)
 	st, err := guard.current(callerAddressUnder(c, parseTrustedRanges(trust.Ranges)))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check management access"})
