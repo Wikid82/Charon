@@ -253,12 +253,12 @@ func TestCheckLiveness(t *testing.T) {
 	dir := t.TempDir()
 
 	fresh := filepath.Join(dir, "fresh")
-	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o666))
+	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o600))
 	require.NoError(t, os.Chtimes(fresh, now.Add(-5*time.Second), now.Add(-5*time.Second)))
 	assert.NoError(t, checkLiveness(fresh, now))
 
 	stale := filepath.Join(dir, "stale")
-	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o666))
+	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o600))
 	require.NoError(t, os.Chtimes(stale, now.Add(-2*time.Minute), now.Add(-2*time.Minute)))
 	assert.Error(t, checkLiveness(stale, now))
 
@@ -270,11 +270,11 @@ func TestRunHealthcheckExitCodes(t *testing.T) {
 	dir := t.TempDir()
 
 	fresh := filepath.Join(dir, "fresh")
-	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o666))
+	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o600))
 	assert.Equal(t, 0, runHealthcheck(fresh))
 
 	stale := filepath.Join(dir, "stale")
-	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o666))
+	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o600))
 	old := time.Now().Add(-time.Hour)
 	require.NoError(t, os.Chtimes(stale, old, old))
 	assert.Equal(t, 1, runHealthcheck(stale))
@@ -306,7 +306,7 @@ func TestRunLivenessToucherWritesUntilCancelled(t *testing.T) {
 	}()
 
 	require.Eventually(t, func() bool {
-		content, err := os.ReadFile(path)
+		content, err := os.ReadFile(path) // #nosec G304 -- path is this test's t.TempDir() fixture
 		return err == nil && len(content) > 0
 	}, 2*time.Second, time.Millisecond)
 
