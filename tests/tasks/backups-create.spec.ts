@@ -556,12 +556,11 @@ test.describe('Backups Page - Creation and List', () => {
   });
 
   // =========================================================================
-  // Retention After Manual Backup (1 test, fixme until the retention fix lands)
+  // Retention After Manual Backup (1 test)
   // =========================================================================
   test.describe('Retention After Manual Backup', () => {
     // Specified for GitHub #2127: retention must apply after every backup, not only scheduled ones.
-    // Enabled in slice 4 once manual backups apply the configured retention count.
-    test.fixme(
+    test(
       'keeps only the configured number of backups after a manual backup',
       async ({ page, adminUser }) => {
         await loginUser(page, adminUser);

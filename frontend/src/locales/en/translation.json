@@ -1235,6 +1235,7 @@
     "createBackup": "Create Backup",
     "createSuccess": "Backup created successfully",
     "createFailed": "Failed to create backup: {{error}}",
+    "createRetentionNotice": "Older backups beyond your retention count are removed.",
     "restoreBackup": "Restore Backup",
     "restore": "Restore",
     "restoreSuccess": "Backup restored successfully. Please restart the container.",

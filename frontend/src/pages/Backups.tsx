@@ -285,6 +285,9 @@ export default function Backups() {
             <DialogTitle>{t('backups.createBackup')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 px-6 pb-2">
+            <p data-testid="backup-create-retention-notice" className="text-sm text-content-secondary">
+              {t('backups.createRetentionNotice')}
+            </p>
             <div className="flex items-center gap-3">
               <Switch
                 id="backup-create-encrypt"
