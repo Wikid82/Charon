@@ -184,7 +184,21 @@
     "noSecurityProfile": "Ninguno (Eliminar Perfil)",
     "removeSecurityHeadersWarning": "Esto eliminará el perfil de cabeceras de seguridad de todos los hosts seleccionados, lo que podría reducir su postura de seguridad.",
     "notInActiveConfig": "No está en la configuración activa",
-    "notInActiveConfigHint": "Su destino de reenvío no está permitido y necesita otra dirección."
+    "notInActiveConfigHint": "Su destino de reenvío no está permitido y necesita otra dirección.",
+    "forwardAuth": {
+      "toggleLabel": "Requerir inicio de sesión en Charon",
+      "toggleHelp": "Los visitantes deben iniciar sesión en Charon antes de llegar a este host. Solo pasan los usuarios con acceso a este host.",
+      "notReadyPrefix": "No disponible todavía: {{reason}}",
+      "openSecurity": "Configura la puerta de inicio de sesión en la página de Seguridad",
+      "adminOnly": "Solo los administradores pueden activar Requerir inicio de sesión en Charon.",
+      "userAccessHint": "Los usuarios necesitan acceso a este host en Usuarios > Permisos.",
+      "errors": {
+        "notReady": "Requerir inicio de sesión en Charon aún no está disponible. Completa la configuración de la puerta de inicio de sesión en la página de Seguridad.",
+        "ipDomain": "Requerir inicio de sesión en Charon no se puede usar con una dirección IP como dominio.",
+        "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
+        "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -750,6 +764,35 @@
       "resetDone": "Lista guardada borrada. Ahora se aplica la del entorno o el valor predeterminado.",
       "loadError": "No se pudo cargar la lista de proxies de confianza.",
       "docsLink": "Cómo configurar los proxies de confianza"
+    },
+    "forwardAuth": {
+      "title": "Puerta de inicio de sesión",
+      "description": "Requiere un inicio de sesión en Charon antes de que los visitantes lleguen a los hosts proxy seleccionados. Actívalo por host en la configuración de cada host proxy.",
+      "ready": "Lista",
+      "notReady": "No lista",
+      "protectedHosts": "Hosts protegidos: {{count}}",
+      "publicUrl": "URL pública: {{url}}",
+      "publicUrlNone": "No establecida",
+      "fieldLabel": "Dominio de cookies",
+      "fieldHint": "El dominio principal que comparten Charon y las aplicaciones protegidas, por ejemplo example.com. Cada host protegido debe estar bajo él. Déjalo vacío para desactivar la puerta de inicio de sesión.",
+      "save": "Guardar dominio de cookies",
+      "saved": "Dominio de cookies guardado.",
+      "saveFailed": "No se pudo guardar el dominio de cookies.",
+      "loadError": "No se pudo cargar la configuración de la puerta de inicio de sesión.",
+      "problemsTitle": "Necesario antes de que los hosts puedan requerir inicio de sesión",
+      "adminOnly": "Solo los administradores pueden cambiar la puerta de inicio de sesión.",
+      "problems": {
+        "cookieDomainMissing": "Establece un dominio de cookies, el dominio principal que comparten Charon y tus aplicaciones.",
+        "cookieDomainInvalid": "El dominio de cookies no es válido. Usa un nombre de dominio simple como example.com.",
+        "publicUrlMissing": "Establece la URL pública de Charon en la configuración del sistema. Los visitantes son enviados allí para iniciar sesión.",
+        "publicUrlOutsideCookieDomain": "La URL pública de Charon debe estar bajo el dominio de cookies.",
+        "splitDeploymentUnsupported": "Charon y Caddy se ejecutan en contenedores separados. La puerta de inicio de sesión necesita la implementación de contenedor único."
+      },
+      "errors": {
+        "invalidCookieDomain": "Ese dominio de cookies no es válido. Usa un nombre de dominio simple como example.com.",
+        "hostsEnabled": "Desactiva Requerir inicio de sesión en Charon en todos los hosts proxy antes de borrar el dominio de cookies.",
+        "domainMismatch": "Estos hosts proxy con inicio de sesión activo no están bajo el dominio de cookies: {{hosts}}."
+      }
     }
   },
   "accessLists": {

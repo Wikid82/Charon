@@ -184,7 +184,21 @@
     "noSecurityProfile": "无（移除配置文件）",
     "removeSecurityHeadersWarning": "这将从所有选定的主机中移除安全标头配置文件，可能降低其安全态势。",
     "notInActiveConfig": "不在当前生效的配置中",
-    "notInActiveConfigHint": "其转发目标不被允许，需要使用其他地址。"
+    "notInActiveConfigHint": "其转发目标不被允许，需要使用其他地址。",
+    "forwardAuth": {
+      "toggleLabel": "需要 Charon 登录",
+      "toggleHelp": "访问者必须先登录 Charon 才能访问此主机。只有拥有此主机访问权限的用户才能通过。",
+      "notReadyPrefix": "暂不可用：{{reason}}",
+      "openSecurity": "在安全页面中设置登录网关",
+      "adminOnly": "只有管理员可以开启“需要 Charon 登录”。",
+      "userAccessHint": "用户需要在“用户 > 权限”中获得此主机的访问权限。",
+      "errors": {
+        "notReady": "“需要 Charon 登录”暂不可用。请在安全页面完成登录网关设置。",
+        "ipDomain": "“需要 Charon 登录”不能用于以 IP 地址作为域名的主机。",
+        "outsideCookieDomain": "此主机的域名必须位于登录网关的 Cookie 域之下。",
+        "selfUpstream": "“需要 Charon 登录”无法保护转发到 Charon 自身的主机。"
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -750,6 +764,35 @@
       "resetDone": "已清除保存的列表。现在将应用环境变量中的列表或默认设置。",
       "loadError": "无法加载受信任的代理列表。",
       "docsLink": "如何设置受信任的代理"
+    },
+    "forwardAuth": {
+      "title": "登录网关",
+      "description": "在访问者访问选定的代理主机之前，要求先登录 Charon。请在各代理主机设置中按主机开启。",
+      "ready": "就绪",
+      "notReady": "未就绪",
+      "protectedHosts": "受保护的主机：{{count}}",
+      "publicUrl": "公共 URL：{{url}}",
+      "publicUrlNone": "未设置",
+      "fieldLabel": "Cookie 域",
+      "fieldHint": "Charon 与受保护应用共享的上级域名，例如 example.com。每个受保护主机都必须位于其下。留空即可关闭登录网关。",
+      "save": "保存 Cookie 域",
+      "saved": "Cookie 域已保存。",
+      "saveFailed": "无法保存 Cookie 域。",
+      "loadError": "无法加载登录网关设置。",
+      "problemsTitle": "主机要求登录前需要完成的设置",
+      "adminOnly": "只有管理员可以更改登录网关。",
+      "problems": {
+        "cookieDomainMissing": "请设置 Cookie 域，即 Charon 与您的应用共享的上级域名。",
+        "cookieDomainInvalid": "Cookie 域无效。请使用普通域名，例如 example.com。",
+        "publicUrlMissing": "请在系统设置中设置 Charon 的公共 URL。访问者会被引导至该地址登录。",
+        "publicUrlOutsideCookieDomain": "Charon 的公共 URL 必须位于 Cookie 域之下。",
+        "splitDeploymentUnsupported": "Charon 与 Caddy 运行在不同的容器中。登录网关需要单容器部署。"
+      },
+      "errors": {
+        "invalidCookieDomain": "该 Cookie 域无效。请使用普通域名，例如 example.com。",
+        "hostsEnabled": "清除 Cookie 域之前，请先在所有代理主机上关闭“需要 Charon 登录”。",
+        "domainMismatch": "以下已开启登录的代理主机不在 Cookie 域之下：{{hosts}}。"
+      }
     }
   },
   "accessLists": {
