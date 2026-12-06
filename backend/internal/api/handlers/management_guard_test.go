@@ -444,3 +444,29 @@ func TestManagementAccessPut_CountryListUsesGeoIP(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, uuids, "a refused choice is not stored")
 }
+
+// TestTrustChange_CountryListUsesGeoIP: a trust list change is judged against the country management list with the
+// GeoIP service the handler carries. With it, a caller outside the list is refused; without it, the list fails open.
+func TestTrustChange_CountryListUsesGeoIP(t *testing.T) {
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.Setting{Key: "security.acl.management_lists", Value: `["geo-guard"]`, Category: "security", Type: "json"}).Error)
+	const body = `{"proxies":["10.0.0.0/8"]}`
+
+	t.Run("with GeoIP a caller outside the country list is refused", func(t *testing.T) {
+		h := NewTrustedProxyHandler(db, nil, nil, "enabled")
+		h.SetGeoIPService(guardCountryService(t))
+		r := guardRouter(t, http.MethodPut, "/security/trusted-proxies", h.Put)
+
+		w := guardDo(t, r, http.MethodPut, "/security/trusted-proxies", body)
+		require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Equal(t, codeManagementLockout, guardCode(t, w))
+	})
+	t.Run("without GeoIP the country list fails open", func(t *testing.T) {
+		h := NewTrustedProxyHandler(db, nil, nil, "enabled")
+		r := guardRouter(t, http.MethodPut, "/security/trusted-proxies", h.Put)
+
+		w := guardDo(t, r, http.MethodPut, "/security/trusted-proxies", body)
+		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	})
+}
