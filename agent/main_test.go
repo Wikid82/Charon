@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -220,5 +224,116 @@ func TestParseAllowInsecureWS(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
+	}
+}
+
+func TestWantsHealthcheck(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "single dash", args: []string{"-healthcheck"}, want: true},
+		{name: "double dash", args: []string{"--healthcheck"}, want: true},
+		{name: "absent", args: []string{"-log-level", "debug"}, want: false},
+		{name: "empty", args: nil, want: false},
+		{name: "not alone among other args", args: []string{"-log-level", "debug", "--healthcheck", "-agent-id", "x"}, want: false},
+		{name: "substring is not a match", args: []string{"-healthchecker"}, want: false},
+		{name: "flag value equal to the token is not a match", args: []string{"-auth-key", "-healthcheck"}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, wantsHealthcheck(tc.args))
+		})
+	}
+}
+
+func TestCheckLiveness(t *testing.T) {
+	now := time.Now()
+	dir := t.TempDir()
+
+	fresh := filepath.Join(dir, "fresh")
+	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o666))
+	require.NoError(t, os.Chtimes(fresh, now.Add(-5*time.Second), now.Add(-5*time.Second)))
+	assert.NoError(t, checkLiveness(fresh, now))
+
+	stale := filepath.Join(dir, "stale")
+	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o666))
+	require.NoError(t, os.Chtimes(stale, now.Add(-2*time.Minute), now.Add(-2*time.Minute)))
+	assert.Error(t, checkLiveness(stale, now))
+
+	missing := filepath.Join(dir, "missing")
+	assert.Error(t, checkLiveness(missing, now))
+}
+
+func TestRunHealthcheckExitCodes(t *testing.T) {
+	dir := t.TempDir()
+
+	fresh := filepath.Join(dir, "fresh")
+	require.NoError(t, os.WriteFile(fresh, []byte("1"), 0o666))
+	assert.Equal(t, 0, runHealthcheck(fresh))
+
+	stale := filepath.Join(dir, "stale")
+	require.NoError(t, os.WriteFile(stale, []byte("1"), 0o666))
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(stale, old, old))
+	assert.Equal(t, 1, runHealthcheck(stale))
+
+	assert.Equal(t, 1, runHealthcheck(filepath.Join(dir, "missing")))
+}
+
+func TestTouchLiveness(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "healthy")
+	require.NoError(t, touchLiveness(path))
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), info.ModTime(), 5*time.Second)
+
+	assert.Error(t, touchLiveness(filepath.Join(t.TempDir(), "no-such-dir", "healthy")))
+}
+
+func TestRunLivenessToucherWritesUntilCancelled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "healthy")
+	log := logrus.New()
+	log.SetOutput(io.Discard)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		runLivenessToucher(ctx, log, path, time.Millisecond)
+		close(done)
+	}()
+
+	require.Eventually(t, func() bool {
+		content, err := os.ReadFile(path)
+		return err == nil && len(content) > 0
+	}, 2*time.Second, time.Millisecond)
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("runLivenessToucher did not stop after context cancellation")
+	}
+}
+
+func TestRunLivenessToucherSurvivesWriteFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "no-such-dir", "healthy")
+	log := logrus.New()
+	log.SetOutput(io.Discard)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		runLivenessToucher(ctx, log, path, time.Millisecond)
+		close(done)
+	}()
+	time.Sleep(10 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("runLivenessToucher did not stop after context cancellation")
 	}
 }

@@ -18,12 +18,92 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/sirupsen/logrus"
 
 	"github.com/Wikid82/charon/agent/leash"
 	"github.com/Wikid82/charon/agent/privdrop"
 )
+
+// Liveness protocol. The running agent rewrites livenessFilePath every
+// livenessTouchInterval; the Docker HEALTHCHECK runs `orthrus-agent -healthcheck`,
+// which fails once the file is older than livenessStaleAfter. The scratch image
+// has no shell, so this binary is its own probe.
+const (
+	// livenessFilePath is pre-created at build time with mode 0666 (see Dockerfile):
+	// PUID/PGID are operator-chosen at runtime, so any uid must be able to write it.
+	livenessFilePath      = "/orthrus-healthy"
+	livenessTouchInterval = 15 * time.Second
+	livenessStaleAfter    = 3 * livenessTouchInterval
+	healthcheckFlag       = "-healthcheck"
+	healthcheckLongFlag   = "--healthcheck"
+)
+
+// wantsHealthcheck reports whether args (os.Args[1:]) invoke healthcheck mode.
+// It checks only the first argument, since the Docker HEALTHCHECK and the
+// generated install snippets always invoke this binary with -healthcheck as
+// its sole argument; checking only that position (rather than scanning every
+// arg) avoids a false match when some other flag's value happens to equal
+// "-healthcheck".
+func wantsHealthcheck(args []string) bool {
+	return len(args) == 1 && (args[0] == healthcheckFlag || args[0] == healthcheckLongFlag)
+}
+
+// checkLiveness returns an error unless path exists and was modified within
+// livenessStaleAfter of now.
+func checkLiveness(path string, now time.Time) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("liveness file %s: %w", path, err)
+	}
+	if age := now.Sub(info.ModTime()); age > livenessStaleAfter {
+		return fmt.Errorf("liveness file %s is stale: last touched %s ago (limit %s)", path, age.Round(time.Second), livenessStaleAfter)
+	}
+	return nil
+}
+
+// runHealthcheck is the -healthcheck mode body. It returns the process exit code
+// and prints a one-line reason to stderr on failure.
+func runHealthcheck(path string) int {
+	if err := checkLiveness(path, time.Now()); err != nil {
+		fmt.Fprintf(os.Stderr, "orthrus healthcheck: unhealthy: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// touchLiveness writes the current unix timestamp to path. os.WriteFile truncates an
+// existing file, so only write permission on the file itself is required.
+func touchLiveness(path string) error {
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	if err := os.WriteFile(path, []byte(ts), 0o666); err != nil { //nolint:gosec // G306: the liveness file is intentionally world-writable so any PUID/PGID can update it
+		return fmt.Errorf("write liveness file %s: %w", path, err)
+	}
+	return nil
+}
+
+// runLivenessToucher touches path immediately and then every interval until ctx is
+// done. A failed write is logged, never fatal: the Docker healthcheck is the signal.
+func runLivenessToucher(ctx context.Context, log *logrus.Logger, path string, interval time.Duration) {
+	touch := func() {
+		if err := touchLiveness(path); err != nil {
+			log.WithError(err).Warn("orthrus: cannot update liveness file; docker healthcheck may fail")
+		}
+	}
+	touch()
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			touch()
+		}
+	}
+}
 
 // authKeySource records where the agent key came from. It is logged; the key is not.
 type authKeySource string
@@ -53,6 +133,12 @@ func resolveAuthKey(fileSet bool, fileKey, envKey, flagKey string) (string, auth
 }
 
 func main() {
+	// Healthcheck mode runs before key-file reads and privilege drop so that
+	// `docker exec`/HEALTHCHECK stays cheap and side-effect-free.
+	if wantsHealthcheck(os.Args[1:]) {
+		os.Exit(runHealthcheck(livenessFilePath))
+	}
+
 	log := logrus.New()
 
 	// Read the key file before dropping root: a root-owned or 0600 secret is only
@@ -143,6 +229,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	go runLivenessToucher(ctx, log, livenessFilePath, livenessTouchInterval)
 
 	l := leash.New(leash.Config{
 		ServerURL:  svrURL,

@@ -25,13 +25,21 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     -ldflags="-s -w -X main.version=${VERSION} -X main.gitCommit=${GIT_COMMIT} -X main.buildDate=${BUILD_DATE}" \
     -o orthrus-agent .
 
-# No HEALTHCHECK: the scratch image has no shell or probe binary, so a real
-# check needs a dedicated probe subcommand in the agent. Tracked as a follow-up.
-# nosemgrep: dockerfile.lang.config.missing-healthcheck.missing-healthcheck
+# Pre-create the liveness file the agent touches (see livenessFilePath in main.go).
+# 0666 is deliberate: PUID/PGID are chosen by the operator at runtime, so no
+# fixed owner can be set at build time. The file holds only a timestamp.
+RUN touch /build/orthrus-healthy && chmod 0666 /build/orthrus-healthy
+
 FROM scratch
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /build/orthrus-agent /orthrus-agent
+COPY --from=builder --chmod=0666 /build/orthrus-healthy /orthrus-healthy
+
+# The agent touches /orthrus-healthy every 15s; "-healthcheck" fails if it is older
+# than 45s. Exec form because the scratch image has no shell.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["/orthrus-agent", "-healthcheck"]
 
 # No USER directive: the process starts as root so it can read the mounted
 # Docker socket, then drops to PUID/PGID inside the binary (see

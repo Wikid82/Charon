@@ -64,6 +64,13 @@ services:
       # Read-only access to the host Docker socket (DOCKER_SOCK in your .env). The agent is read-only by default;
       # write access is an explicit per-agent opt-in in Charon (see docs/features/orthrus.md).
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
