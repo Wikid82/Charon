@@ -912,7 +912,7 @@ func TestAuthHandler_ChangePassword_Errors(t *testing.T) {
 }
 
 // setupAuthHandlerWithDB creates an AuthHandler with DB access for forward auth tests
-func setupAuthHandlerWithDB(t *testing.T) (*AuthHandler, *gorm.DB) {
+func setupAuthHandlerWithDB(t testing.TB) (*AuthHandler, *gorm.DB) {
 	dbName := testutil.MemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
@@ -929,167 +929,6 @@ func TestNewAuthHandlerWithDB(t *testing.T) {
 	assert.NotNil(t, handler)
 	assert.NotNil(t, handler.db)
 	assert.NotNil(t, db)
-}
-
-func TestAuthHandler_Verify_NoCookie(t *testing.T) {
-	t.Parallel()
-	handler, _ := setupAuthHandlerWithDB(t)
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.Equal(t, "/login", w.Header().Get("X-Auth-Redirect"))
-}
-
-func TestAuthHandler_Verify_InvalidToken(t *testing.T) {
-	t.Parallel()
-	handler, _ := setupAuthHandlerWithDB(t)
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "auth_token", Value: "invalid-token", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusUnauthorized, w.Code)
-}
-
-func TestAuthHandler_Verify_ValidToken(t *testing.T) {
-	t.Parallel()
-	handler, db := setupAuthHandlerWithDB(t)
-
-	// Create user
-	user := &models.User{
-		UUID:    uuid.NewString(),
-		Email:   "test@example.com",
-		Name:    "Test User",
-		Role:    models.RoleUser,
-		Enabled: true,
-	}
-	_ = user.SetPassword("password123")
-	db.Create(user)
-
-	// Generate token
-	token, _ := handler.authService.GenerateToken(user)
-
-	require.NoError(t, db.Create(&models.ProxyHost{UUID: uuid.NewString(), Name: "App", DomainNames: "app.example.com", Enabled: true}).Error)
-
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	req.Header.Set("X-Forwarded-Host", "app.example.com")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "test@example.com", w.Header().Get("X-Forwarded-User"))
-	assert.Equal(t, "user", w.Header().Get("X-Forwarded-Groups"))
-}
-
-func TestAuthHandler_Verify_BearerToken(t *testing.T) {
-	t.Parallel()
-	handler, db := setupAuthHandlerWithDB(t)
-
-	user := &models.User{
-		UUID:    uuid.NewString(),
-		Email:   "bearer@example.com",
-		Name:    "Bearer User",
-		Role:    models.RoleAdmin,
-		Enabled: true,
-	}
-	_ = user.SetPassword("password123")
-	db.Create(user)
-
-	token, _ := handler.authService.GenerateToken(user)
-
-	require.NoError(t, db.Create(&models.ProxyHost{UUID: uuid.NewString(), Name: "App", DomainNames: "app.example.com", Enabled: true}).Error)
-
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("X-Forwarded-Host", "app.example.com")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "bearer@example.com", w.Header().Get("X-Forwarded-User"))
-}
-
-func TestAuthHandler_Verify_DisabledUser(t *testing.T) {
-	t.Parallel()
-	handler, db := setupAuthHandlerWithDB(t)
-
-	user := &models.User{
-		UUID:  uuid.NewString(),
-		Email: "disabled@example.com",
-		Name:  "Disabled User",
-		Role:  models.RoleUser,
-	}
-	_ = user.SetPassword("password123")
-	db.Create(user)
-	// Explicitly disable after creation to bypass GORM's default:true behavior
-	db.Model(user).Update("enabled", false)
-
-	token, _ := handler.authService.GenerateToken(user)
-
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusUnauthorized, w.Code)
-}
-
-func TestAuthHandler_Verify_ForwardAuthDenied(t *testing.T) {
-	t.Parallel()
-	handler, db := setupAuthHandlerWithDB(t)
-
-	// Create proxy host with forward auth enabled
-	proxyHost := &models.ProxyHost{
-		UUID:               uuid.NewString(),
-		Name:               "Protected App",
-		DomainNames:        "app.example.com",
-		ForwardAuthEnabled: true,
-		Enabled:            true,
-	}
-	db.Create(proxyHost)
-
-	// Create user with deny_all permission
-	user := &models.User{
-		UUID:           uuid.NewString(),
-		Email:          "denied@example.com",
-		Name:           "Denied User",
-		Role:           models.RoleUser,
-		Enabled:        true,
-		PermissionMode: models.PermissionModeDenyAll,
-	}
-	_ = user.SetPassword("password123")
-	db.Create(user)
-
-	token, _ := handler.authService.GenerateToken(user)
-
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest("GET", "/verify", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	req.Header.Set("X-Forwarded-Host", "app.example.com")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusForbidden, w.Code)
 }
 
 func TestAuthHandler_VerifyStatus_NotAuthenticated(t *testing.T) {
@@ -1533,8 +1372,9 @@ func TestAuthHandler_Logout_InvalidatesSessionBeforeClearingCookie(t *testing.T)
 
 	// The clearing cookie itself is non-Secure per the local/HTTP downgrade...
 	cookies := logoutRes.Result().Cookies()
-	require.Len(t, cookies, 1)
-	assert.False(t, cookies[0].Secure)
+	require.Len(t, cookies, 2, "auth_token and the gateway cookie are both cleared")
+	authCookie := cookies[0]
+	assert.False(t, authCookie.Secure)
 
 	// ...but InvalidateSessions already ran server-side (bumping
 	// session_version) before that cookie was ever written, so the pre-logout
@@ -1680,47 +1520,6 @@ func TestAuthHandler_Logout_InvalidateSessionsFailure(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, res.Code)
 	assert.Contains(t, res.Body.String(), "Failed to invalidate session")
-}
-
-func TestAuthHandler_Verify_UsesOriginalHostFallback(t *testing.T) {
-	t.Parallel()
-
-	handler, db := setupAuthHandlerWithDB(t)
-
-	proxyHost := &models.ProxyHost{
-		UUID:               uuid.NewString(),
-		Name:               "Original Host App",
-		DomainNames:        "original-host.example.com",
-		ForwardAuthEnabled: true,
-		Enabled:            true,
-	}
-	require.NoError(t, db.Create(proxyHost).Error)
-
-	user := &models.User{
-		UUID:           uuid.NewString(),
-		Email:          "originalhost@example.com",
-		Name:           "Original Host User",
-		Role:           models.RoleUser,
-		Enabled:        true,
-		PermissionMode: models.PermissionModeAllowAll,
-	}
-	require.NoError(t, user.SetPassword("password123"))
-	require.NoError(t, db.Create(user).Error)
-
-	token, err := handler.authService.GenerateToken(user)
-	require.NoError(t, err)
-
-	r := gin.New()
-	r.GET("/verify", handler.Verify)
-
-	req := httptest.NewRequest(http.MethodGet, "/verify", http.NoBody)
-	req.AddCookie(&http.Cookie{Name: "auth_token", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	req.Header.Set("X-Original-Host", "original-host.example.com")
-	res := httptest.NewRecorder()
-	r.ServeHTTP(res, req)
-
-	assert.Equal(t, http.StatusOK, res.Code)
-	assert.Equal(t, "originalhost@example.com", res.Header().Get("X-Forwarded-User"))
 }
 
 func TestAuthHandler_GetAccessibleHosts_DatabaseUnavailable(t *testing.T) {

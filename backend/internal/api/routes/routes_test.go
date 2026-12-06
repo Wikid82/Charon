@@ -1731,6 +1731,7 @@ var userOKMutationAllowlist = map[string]string{
 	"POST /api/v1/auth/logout":                                         "ends the caller's own session",
 	"POST /api/v1/auth/refresh":                                        "refreshes the caller's own session",
 	"POST /api/v1/auth/change-password":                                "caller changes their own password",
+	"POST /api/v1/auth/forward-auth/session":                           "caller mints their own sign-in gateway cookie",
 	"POST /api/v1/user/profile":                                        "caller updates their own profile",
 	"POST /api/v1/user/api-key":                                        "caller regenerates their own API key",
 	"POST /api/v1/changelog/ack":                                       "caller acknowledges the changelog for themselves",

@@ -195,3 +195,25 @@ func forwardAuthTokenFor(t *testing.T, secret string, claims *Claims) string {
 	}
 	return signTestToken(t, jwt.SigningMethodHS256, key, claims)
 }
+
+func TestAuthService_ParseForwardAuthToken_VerifiesWithoutDatabase(t *testing.T) {
+	service, user, session := newForwardAuthTestService(t)
+	token, err := service.GenerateForwardAuthToken(user)
+	require.NoError(t, err)
+
+	claims, err := service.ParseForwardAuthToken(token)
+	require.NoError(t, err)
+	assert.Equal(t, user.ID, claims.UserID)
+	assert.Equal(t, user.SessionVersion, claims.SessionVersion)
+
+	_, err = service.ParseForwardAuthToken(session)
+	assert.Error(t, err, "session tokens are not gateway tokens")
+
+	sessionKeyed := signTestToken(t, jwt.SigningMethodHS256, []byte(forwardAuthTestSecret), &Claims{UserID: user.ID,
+		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}})
+	_, err = service.ParseForwardAuthToken(sessionKeyed)
+	assert.Error(t, err, "a session-keyed token without the audience is not a gateway token")
+
+	_, err = service.ParseForwardAuthToken("not-a-token")
+	assert.Error(t, err)
+}

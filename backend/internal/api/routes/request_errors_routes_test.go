@@ -30,7 +30,7 @@ import (
 // changing, so a new bind site is always walked by TestRegister_EveryBindSiteAnswersAMalformedRequestPlainly.
 var bindHandlerMethods = []string{
 	"AccessListHandler.Create", "AccessListHandler.TestIP", "AccessListHandler.Update",
-	"AuthHandler.ChangePassword", "AuthHandler.Login",
+	"AuthHandler.ChangePassword", "AuthHandler.ForwardAuthSession", "AuthHandler.Login",
 	"BackupHandler.UpdateSettings",
 	"BackupRemoteHandler.Create", "BackupRemoteHandler.TestDraft", "BackupRemoteHandler.Update",
 	"CredentialHandler.Create", "CredentialHandler.Update",
@@ -41,6 +41,7 @@ var bindHandlerMethods = []string{
 	"DomainHandler.Create",
 	"EmergencyHandler.GenerateToken", "EmergencyHandler.UpdateTokenExpiration",
 	"FeatureFlagsHandler.UpdateFlags",
+	"ForwardAuthHandler.Put",
 	"HecateHandler.Create", "HecateHandler.RotateCredentials", "HecateHandler.Update",
 	"ImportHandler.Commit", "ImportHandler.DetectImports", "ImportHandler.Upload", "ImportHandler.UploadMulti",
 	"JSONImportHandler.Cancel", "JSONImportHandler.Commit", "JSONImportHandler.Upload",

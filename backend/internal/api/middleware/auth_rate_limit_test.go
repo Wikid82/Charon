@@ -132,8 +132,9 @@ func TestAuthRouteClass(t *testing.T) {
 	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodPost, "/api/v1/auth/change-password"))
 	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodPost, "/api/v1/auth/refresh"))
 	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodGet, "/api/v1/auth/status"))
+	assert.Equal(t, AuthRateLimitSession, AuthRouteClass(http.MethodPost, "/api/v1/auth/forward-auth/session"))
+	assert.Equal(t, AuthRateLimitVerify, AuthRouteClass(http.MethodGet, "/api/v1/auth/verify"), "verify is never charged per request")
 	for _, r := range [][2]string{
-		{http.MethodGet, "/api/v1/auth/verify"},
 		{http.MethodGet, "/api/v1/auth/me"},
 		{http.MethodPost, "/api/v1/auth/logout"},
 		{http.MethodGet, "/api/v1/auth/accessible-hosts"},
@@ -564,8 +565,11 @@ func TestAuthRateLimiter_LimitSkipsWhenDisabledOrBypassed(t *testing.T) {
 func TestAuthRateLimiter_LimitExemptClassPanics(t *testing.T) {
 	lim, err := NewAuthRateLimiter(smallBudget(1, 1), nil)
 	require.NoError(t, err)
-	assert.PanicsWithValue(t, "middleware: the exempt class has no budget to charge", func() {
+	assert.PanicsWithValue(t, "middleware: the exempt and verify classes have no per-request budget to charge", func() {
 		lim.Limit(AuthRateLimitExempt)
+	})
+	assert.PanicsWithValue(t, "middleware: the exempt and verify classes have no per-request budget to charge", func() {
+		lim.Limit(AuthRateLimitVerify)
 	})
 }
 
@@ -673,4 +677,71 @@ func TestAuthRateLimiter_AccountRefusalCountedAsAccountClass(t *testing.T) {
 	passwordCheck(r, "192.0.2.1:1", account)
 	assert.Equal(t, http.StatusTooManyRequests, passwordCheck(r, "192.0.2.2:1", account))
 	assert.InDelta(t, before+1, testutil.ToFloat64(metrics.AuthRateLimitedCounter("account")), 0)
+}
+
+// verifyRouteHarness mounts the gateway check route the way the auth group does, so Middleware classifies it.
+func verifyRouteHarness(t *testing.T, lim *AuthRateLimiter, charge func(c *gin.Context) bool) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	require.NoError(t, r.SetTrustedProxies(nil))
+	r.GET("/api/v1/auth/verify", lim.Middleware(), func(c *gin.Context) {
+		if c.GetHeader("X-Bad-Cookie") != "" && !charge(c) {
+			return
+		}
+		c.Status(http.StatusOK)
+	})
+	return r
+}
+
+func TestAuthRateLimiter_VerifyIsNeverChargedPerRequest(t *testing.T) {
+	clock := newThrottleClock()
+	lim, err := NewAuthRateLimiter(smallBudget(1, 1), nil, WithAuthRateLimitClock(clock.Now))
+	require.NoError(t, err)
+	r := verifyRouteHarness(t, lim, func(*gin.Context) bool { return true })
+
+	for range 20 {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", http.NoBody)
+		req.RemoteAddr = peerA
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+	}
+}
+
+func TestAuthRateLimiter_ChargeFailedVerifySpendsSessionBudget(t *testing.T) {
+	clock := newThrottleClock()
+	lim, err := NewAuthRateLimiter(smallBudget(5, 2), nil, WithAuthRateLimitClock(clock.Now))
+	require.NoError(t, err)
+	r := verifyRouteHarness(t, lim, lim.ChargeFailedVerify)
+
+	bad := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", http.NoBody)
+		req.RemoteAddr = peerA
+		req.Header.Set("X-Bad-Cookie", "1")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+	assert.Equal(t, http.StatusOK, bad())
+	assert.Equal(t, http.StatusOK, bad())
+	assert.Equal(t, http.StatusTooManyRequests, bad(), "failed cookies draw on the session budget")
+
+	// The sign-in budget is separate and still has its full allowance.
+	assert.True(t, lim.login.Allow(ratelimit.ClientKey("203.0.113.10")).Allowed)
+	clock.Advance(time.Minute)
+	assert.Equal(t, http.StatusOK, bad(), "the session budget refills")
+}
+
+func TestAuthRateLimiter_ChargeFailedVerifyDisabledAllows(t *testing.T) {
+	cfg := smallBudget(1, 1)
+	cfg.Disabled = true
+	lim, err := NewAuthRateLimiter(cfg, nil)
+	require.NoError(t, err)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/auth/verify", http.NoBody)
+	c.Request.RemoteAddr = peerA
+	for range 5 {
+		require.True(t, lim.ChargeFailedVerify(c))
+	}
 }

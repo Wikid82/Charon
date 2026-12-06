@@ -527,6 +527,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
 	authHandler.SetPasswordAttemptGuard(authRateLimiter)
+	authHandler.SetVerifyFailureCharger(authRateLimiter)
 
 	// Cross-origin check for cookie sessions. It trusts the configured public address (read from the database here and
 	// on every public address save, never per request), so a proxy that rewrites Host does not refuse its own page.
@@ -555,6 +556,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.POST("/change-password", authHandler.ChangePassword)
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
 	authSession.GET("/check-host/:hostId", authHandler.CheckHostAccess)
+	authSession.POST("/forward-auth/session", authHandler.ForwardAuthSession)
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
@@ -1308,6 +1310,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		forwardAuthService := services.NewForwardAuthService(db)
 		forwardAuthService.SetDeployment(cfg.SingleContainer, cfg.HTTPPort)
 		proxyHostHandler.SetForwardAuth(forwardAuthService)
+		authHandler.SetForwardAuth(forwardAuthService)
 		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService)
 		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
 		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)

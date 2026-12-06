@@ -354,13 +354,12 @@ func (s *AuthService) GenerateForwardAuthToken(user *models.User) (string, error
 	return signed, nil
 }
 
-// AuthenticateForwardAuthToken verifies a forward-auth token against the derived key and
-// the forward-auth audience, then applies the same user checks as AuthenticateToken: the
-// account must be enabled and the session version must be current.
-func (s *AuthService) AuthenticateForwardAuthToken(tokenString string) (*models.User, *Claims, error) {
+// ParseForwardAuthToken checks a forward-auth token's signature, algorithm, audience and expiry against the derived
+// key. It reads no database rows, so a caller can use the claims as a cache key before it pays for a user lookup.
+func (s *AuthService) ParseForwardAuthToken(tokenString string) (*Claims, error) {
 	key, err := deriveForwardAuthKey(s.config.JWTSecret)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims,
@@ -369,10 +368,20 @@ func (s *AuthService) AuthenticateForwardAuthToken(tokenString string) (*models.
 		jwt.WithAudience(forwardauth.Audience),
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if !token.Valid {
-		return nil, nil, errors.New("invalid token")
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
+// AuthenticateForwardAuthToken verifies a forward-auth token (see ParseForwardAuthToken), then applies the same user
+// checks as AuthenticateToken: the account must be enabled and the session version must be current.
+func (s *AuthService) AuthenticateForwardAuthToken(tokenString string) (*models.User, *Claims, error) {
+	claims, err := s.ParseForwardAuthToken(tokenString)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	user, err := s.GetUserByID(claims.UserID)
