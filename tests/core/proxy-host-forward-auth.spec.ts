@@ -551,7 +551,8 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
         .catch(() => null);
 
       await page.getByLabel(/email/i).fill(fixtures.passthroughUser.email);
-      await page.getByLabel(/password/i).fill(fixtures.passthroughUser.password);
+      // The field, not the "Show password" button, which the label query also matches.
+      await page.locator('input[type="password"]').fill(fixtures.passthroughUser.password);
       await page.getByRole("button", { name: /sign in/i }).click();
 
       const response = await (await sessionRequest).response();
@@ -582,7 +583,8 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       await page.goto(`/login?rd=${encodeURIComponent(foreignRd)}`);
       await waitForLoadingComplete(page);
       await page.getByLabel(/email/i).fill(fixtures.passthroughUser.email);
-      await page.getByLabel(/password/i).fill(fixtures.passthroughUser.password);
+      // The field, not the "Show password" button, which the label query also matches.
+      await page.locator('input[type="password"]').fill(fixtures.passthroughUser.password);
       await page.getByRole("button", { name: /sign in/i }).click();
 
       // A passthrough user lands on /passthrough (RequireRole), not on the dashboard.
