@@ -67,8 +67,7 @@ func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 	svc := NewBackupService(&config.Config{DatabasePath: dbPath}, nil, nil)
 	defer svc.Stop()
 
-	backupFile, err := svc.CreateBackup()
-	require.NoError(t, err)
+	backupFile := createManualBackupForTest(t, svc)
 
 	require.NoError(t, db.Where("1 = 1").Delete(&models.User{}).Error)
 	var countAfterDelete int64

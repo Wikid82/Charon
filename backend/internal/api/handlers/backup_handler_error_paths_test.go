@@ -25,8 +25,7 @@ func TestBackupHandler_Delete_DBWritesFail_StillReturns200WithWarnings(t *testin
 	router, svc, db, tmpDir := setupBackupTestWithDB(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 
 	target := models.RemoteStorageTarget{Name: "NAS", Type: "sftp", ConfigJSON: "{}"}
 	require.NoError(t, db.Create(&target).Error)

@@ -41,7 +41,7 @@ func TestBackupServiceWave7_CreateBackup_SnapshotFailureForNonSQLiteDB(t *testin
 		DatabaseName: "charon.db",
 	}
 
-	_, err := svc.CreateBackup()
+	_, err := svc.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 	require.Error(t, err)
 	// Deliberate behavior change from the pre-flight
 	// integrity check (PR #1136, Async Backup/Restore

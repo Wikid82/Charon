@@ -17,15 +17,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// TestCreateBackup_V2Format_IncludesManifestAndCrowdsec is the Commit 3
-// successor to the former Commit 2 "byte compatible" regression test: now
-// that CreateBackupWithOptions wires the manifest and crowdsec/** into
-// archive creation (spec §3.2), CreateBackup() (its thin v1-signature
-// wrapper) produces a full format-v2 archive — charon.db + caddy/** +
-// crowdsec/** + manifest.json written last — while still returning just a
-// filename, keeping the certificate handler's BackupServiceInterface
-// satisfied.
-func TestCreateBackup_V2Format_IncludesManifestAndCrowdsec(t *testing.T) {
+// TestManualBackup_V2Format_IncludesManifestAndCrowdsec checks that a manual
+// backup taken through CreateBackupWithOptions produces a full format-v2
+// archive — charon.db + caddy/** + crowdsec/** + manifest.json written last
+// (spec §3.2).
+func TestManualBackup_V2Format_IncludesManifestAndCrowdsec(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
@@ -58,8 +54,7 @@ func TestCreateBackup_V2Format_IncludesManifestAndCrowdsec(t *testing.T) {
 	svc := NewBackupService(cfg, settingsDB, cryptotest.SingleKey(encSvc))
 	defer svc.Stop()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 	assert.True(t, strings.HasSuffix(filename, ".zip"), "unencrypted filenames end in .zip, got %s", filename)
 
 	zipPath := filepath.Join(svc.BackupDir, filename)

@@ -200,7 +200,7 @@ type BackupService struct {
 	restoreFixups []restoreFixup
 
 	// CrowdSecDir is the source directory backed up into the archive's
-	// crowdsec/** entries (spec §3.2). Wiring into CreateBackup happens in
+	// crowdsec/** entries (spec §3.2). Wiring into the create path happens in
 	// Commit 3; this commit only threads the field through the constructor.
 	CrowdSecDir string
 
@@ -791,7 +791,7 @@ type BackupOptions struct {
 	// UploadToRemote controls whether CreateBackupWithOptions fires the
 	// remote-upload hook for this backup. nil means "default to the
 	// pre-existing unconditional-upload behavior" (true) — preserves every
-	// existing caller (CreateBackup's "manual" wrapper, RunScheduledBackup,
+	// existing caller (manual jobs, RunScheduledBackup,
 	// RestoreBackupSafe's S1 pre_restore step) unchanged without needing to
 	// touch them (spec §12.2.2).
 	UploadToRemote *bool
@@ -845,17 +845,6 @@ func (s *BackupService) resolveAutomaticBackupOptions(kind string) (BackupOption
 	return s.resolveBackupPassphrase(opts)
 }
 
-// CreateBackup creates an unencrypted, manual-type format-v2 archive of the
-// database, caddy/, and crowdsec/ directories, and returns just its filename.
-// It is a thin wrapper over CreateBackupWithOptions.
-func (s *BackupService) CreateBackup() (string, error) {
-	record, err := s.CreateBackupWithOptions(BackupOptions{Type: "manual"})
-	if err != nil {
-		return "", err
-	}
-	return record.Filename, nil
-}
-
 // CreateAutomaticBackup takes a backup Charon creates on its own behalf
 // (kind is stored as the record Type, e.g. "pre_delete") and applies the same
 // encryption and remote-upload resolution as RunScheduledBackup, so a safety
@@ -903,8 +892,8 @@ func (s *BackupService) CreateBackupWithOptions(opts BackupOptions) (*models.Bac
 // fireRemoteUploadIfEnabled fires s.remoteUploadHook for record in a
 // tracked goroutine, gated on opts.UploadToRemote (spec §12.2.2): nil or
 // true fires (preserves the pre-existing unconditional-upload behavior for
-// every caller that never sets the field — CreateBackup()'s legacy
-// wrapper, RunScheduledBackup), explicit false skips. Shared by
+// every caller that never sets the field — RunScheduledBackup and the
+// synchronous create path), explicit false skips. Shared by
 // CreateBackupWithOptions (the synchronous legacy/scheduled path, fired
 // after s.mu.Unlock()) and runCreateBackupJob (the async manual-create job
 // path — fired here instead, since that path never calls
@@ -1494,6 +1483,39 @@ func (s *BackupService) DeleteBackup(filename string) error {
 		return fmt.Errorf("invalid filename: path traversal attempt detected")
 	}
 	return os.Remove(path)
+}
+
+// DeleteBackupAndRecords removes the archive filename from BackupDir and, when
+// a database is attached, its BackupRecord and BackupRemoteCopy rows in one
+// transaction. File-removal errors are returned unwrapped so callers can
+// classify them with os.IsNotExist. Record cleanup is best-effort: a failure
+// is logged and does not fail the call, since the archive is already gone.
+func (s *BackupService) DeleteBackupAndRecords(filename string) error {
+	if err := s.DeleteBackup(filename); err != nil {
+		return err
+	}
+	if s.db == nil {
+		return nil
+	}
+
+	var record models.BackupRecord
+	if err := s.db.Where("filename = ?", filename).First(&record).Error; err != nil {
+		return nil
+	}
+	// The copy rows and the record go together, so a failure leaves neither half behind.
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("backup_record_id = ?", record.ID).Delete(&models.BackupRemoteCopy{}).Error; err != nil {
+			return fmt.Errorf("delete backup remote copy rows: %w", err)
+		}
+		if err := tx.Delete(&record).Error; err != nil {
+			return fmt.Errorf("delete backup record: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		logger.Log().WithError(err).Warn("failed to delete backup record")
+	}
+	return nil
 }
 
 // GetBackupPath returns the full path to a backup file (for downloading)

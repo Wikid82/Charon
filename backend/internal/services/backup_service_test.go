@@ -58,8 +58,7 @@ func TestBackupService_CreateAndList(t *testing.T) {
 	defer service.Stop() // Prevent goroutine leaks
 
 	// Test Create
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 	assert.FileExists(t, filepath.Join(service.BackupDir, filename))
 
@@ -177,7 +176,7 @@ func TestBackupService_CreateBackup_Errors(t *testing.T) {
 		service := NewBackupService(cfg, nil, nil)
 		defer service.Stop() // Prevent goroutine leaks
 
-		_, err := service.CreateBackup()
+		_, err := service.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 		assert.Error(t, err)
 	})
 
@@ -196,7 +195,7 @@ func TestBackupService_CreateBackup_Errors(t *testing.T) {
 			BackupDir: backupDir,
 		}
 
-		_, err := service.CreateBackup()
+		_, err := service.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 		assert.Error(t, err)
 	})
 }
@@ -381,8 +380,7 @@ func TestBackupService_GetLastBackupTime(t *testing.T) {
 		defer service.Stop() // Prevent goroutine leaks
 
 		// Create a backup
-		_, err := service.CreateBackup()
-		require.NoError(t, err)
+		createManualBackupForTest(t, service)
 
 		lastBackup, err := service.GetLastBackupTime()
 		require.NoError(t, err)
@@ -680,8 +678,7 @@ func TestCreateBackup_CaddyDirMissing(t *testing.T) {
 	defer service.Stop() // Prevent goroutine leaks
 
 	// Should succeed with warning logged
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 
 	// Verify backup contains DB but not caddy/
@@ -708,8 +705,7 @@ func TestCreateBackup_CaddyDirUnreadable(t *testing.T) {
 	defer service.Stop() // Prevent goroutine leaks
 
 	// Should succeed with warning logged about caddy dir
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 }
 
@@ -1213,8 +1209,7 @@ func TestCreateBackup_ZipWriterCloseError(t *testing.T) {
 	defer service.Stop()
 
 	// Create a backup successfully
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 
 	// Verify the zip is valid by opening it
@@ -1345,14 +1340,13 @@ func TestBackupService_FullCycle(t *testing.T) {
 	defer service.Stop()
 
 	// Create backup
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 
 	// Modify files
 	_ = os.WriteFile(filepath.Join(caddyDir, "config.json"), []byte(`{"modified": true}`), 0o600) // #nosec G306 -- test fixture
 
 	// Restore backup
-	err = applyBackupArchive(service, filename)
+	err := applyBackupArchive(service, filename)
 	require.NoError(t, err)
 
 	caddyContent, _ := os.ReadFile(filepath.Join(caddyDir, "config.json")) // #nosec G304 -- test fixture path

@@ -80,8 +80,7 @@ func TestBackupHandler_Delete_RecordRemovalFailureStillSucceeds(t *testing.T) {
 	router, svc, db, tmpDir := setupBackupTestWithDB(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 	require.NoError(t, db.Exec("CREATE TRIGGER refuse_record_delete BEFORE DELETE ON backup_records BEGIN SELECT RAISE(ABORT, 'refused by test'); END;").Error)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/backups/"+filename, http.NoBody)
