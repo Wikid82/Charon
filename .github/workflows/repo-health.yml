@@ -41,6 +41,10 @@ jobs:
         run: |
           bash scripts/repo_health_check.sh
 
+      - name: Check vulnerability suppression review dates
+        run: |
+          bash scripts/ci/check-suppression-expiry.sh
+
       - name: Upload health output
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

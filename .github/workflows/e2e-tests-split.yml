@@ -301,8 +301,9 @@ jobs:
   # Within a shard, specs run serially to avoid cross-test contamination from global state changes.
   # Specs are assigned to shards by scripts/ci/shard-security-specs.sh from the committed manifest
   # (scripts/ci/security-shard-manifest.txt), not by Playwright --shard. The break-glass chain
-  # (emergency-reset, zzz-*, zzzz-break-glass-recovery, and the bypass-dependent tests/security specs)
-  # stays in one shard so its ordering holds. See the shard-1 note in the multi-feature step.
+  # (emergency-reset, zzz-*, zzzz-break-glass-recovery) and the pinned tests/security/crowdsec-import
+  # spec stay in one shard so their ordering holds. Other tests/security specs were verified to pass
+  # standalone in a fresh container and are balanced across shards. See the shard-1 note in the multi-feature step.
   # ==================================================================================
 
   e2e-chromium-security:

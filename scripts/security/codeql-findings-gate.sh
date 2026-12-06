@@ -21,22 +21,26 @@
 # blocking (or on usage/tooling errors).
 #
 # Path normalization: local pre-commit scans
-# (scripts/pre-commit-hooks/codeql-{go,js}-scan.sh) scope `codeql database
-# create` with --source-root=backend / --source-root=frontend respectively
-# (deliberately — scanning the full repo root locally can pick up stray
-# untracked directories such as leftover .claude/worktrees/** and produce
-# false findings; CI never has this problem since its checkout only
-# contains tracked files). This means locally-produced SARIF paths are
-# module-relative (e.g. "internal/api/handlers/auth_handler.go"), while
+# (scripts/pre-commit-hooks/codeql-{go,js}-scan.sh) analyse a clean staged
+# copy of the code, not the live working tree. The Go scan stages every
+# go.work module directory (tracked plus untracked-but-not-ignored files) and
+# its SARIF paths are repo-root-relative (e.g. "agent/...",
+# "plugins/powerdns/...", "backend/..."), the same as CI. The JS scan still
+# uses --source-root=frontend and emits frontend-relative paths. Results
+# whose paths are relative to the backend module (SARIF from before the
+# staged-copy change, or a legacy local scan) are still accepted: a Go path
+# that is not under any go.work module directory is treated as
+# backend-relative and gets the "backend/" prefix.
 # CI-produced SARIF paths (confirmed against real historical CI alerts via
 # `gh api repos/:owner/:repo/code-scanning/alerts`) are repo-root-relative
 # (e.g. "backend/internal/api/handlers/auth_handler.go") — the same
 # convention .github/codeql/codeql-suppressions.yml's `path:` field uses.
 # Without normalization, an ignore-list entry that correctly matches CI
 # would never match a local scan of the identical finding. This script
-# normalizes every result's path to the repo-root-relative form (derived
-# from the language-label argument) before matching OR printing, so one
-# ignore-list entry works identically against local and CI SARIF alike.
+# normalizes every result's path to the repo-root-relative form before
+# matching OR printing, so one ignore-list entry works identically against
+# local and CI SARIF alike. Go module directories come from
+# scripts/lib/go-work-modules.sh so the list is never hardcoded here.
 #
 # Env overrides (used by scripts/security/tests/codeql-findings-gate.bats
 # to point at fixture ignore-lists instead of the real repo file):
@@ -49,6 +53,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# shellcheck source=../lib/go-work-modules.sh
+source "$ROOT_DIR/scripts/lib/go-work-modules.sh"
 
 SARIF_FILE="${1:-}"
 LANG_LABEL="${2:-}"
@@ -63,21 +70,27 @@ if [[ -z "$SARIF_FILE" || -z "$LANG_LABEL" ]]; then
     exit 2
 fi
 
-# Module prefix a local scan's --source-root scopes results under, keyed by
-# language label. Matches scripts/pre-commit-hooks/codeql-go-scan.sh's
-# --source-root=backend and codeql-js-scan.sh's --source-root=frontend.
-# Accepts both the labels the pre-commit wrapper uses ("go", "js") and the
-# labels .github/workflows/codeql.yml's matrix uses ("go",
-# "javascript-typescript"), plus common synonyms, so callers don't need to
-# agree on one exact spelling. Unknown labels normalize to a no-op (empty
-# prefix) rather than guessing.
+# Language label classification. Accepts both the labels the pre-commit
+# wrapper uses ("go", "js") and the labels .github/workflows/codeql.yml's
+# matrix uses ("go", "javascript-typescript"), plus common synonyms, so
+# callers don't need to agree on one exact spelling.
+lang_label_lc() {
+    tr '[:upper:]' '[:lower:]' <<<"$1"
+}
+
+is_go_label() {
+    case "$(lang_label_lc "$1")" in
+        go | golang) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Module prefix a local JS scan's --source-root scopes results under
+# (codeql-js-scan.sh uses --source-root=frontend). Unknown labels normalize
+# to a no-op (empty prefix) rather than guessing. Go is handled separately
+# by normalize_result_path because its paths are already repo-root-relative.
 module_prefix_for_lang() {
-    local lang_lc
-    lang_lc="$(tr '[:upper:]' '[:lower:]' <<<"$1")"
-    case "$lang_lc" in
-        go | golang)
-            printf 'backend/'
-            ;;
+    case "$(lang_label_lc "$1")" in
         js | javascript | typescript | ts | javascript-typescript)
             printf 'frontend/'
             ;;
@@ -87,20 +100,50 @@ module_prefix_for_lang() {
     esac
 }
 
+# go.work module directories (repo-root-relative), loaded once for Go labels.
+GO_MODULES=()
+if is_go_label "$LANG_LABEL"; then
+    if ! GO_MODULE_LIST="$(go_work_modules "$ROOT_DIR")"; then
+        echo "ERROR: could not read go.work module list from $ROOT_DIR" >&2
+        exit 2
+    fi
+    mapfile -t GO_MODULES <<<"$GO_MODULE_LIST"
+fi
+
+# True when a repo-root-relative path sits inside one of the go.work modules.
+path_is_under_go_module() {
+    local path="$1" module
+    for module in "${GO_MODULES[@]}"; do
+        if [[ -n "$module" && "$path" == "$module/"* ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Normalize a SARIF result path to the repo-root-relative form
-# .github/codeql/codeql-suppressions.yml's entries use: prepend the
-# module prefix unless the path is already prefixed with it (CI's SARIF
-# already is; a local scan's SARIF isn't). Idempotent either way.
+# .github/codeql/codeql-suppressions.yml's entries use. Idempotent.
+#   Go:  already under a go.work module (staged scans, CI) -> unchanged;
+#        otherwise a legacy backend-relative path -> prefixed "backend/".
+#   JS:  prefix "frontend/" unless already present.
 normalize_result_path() {
-    local path="$1" prefix="$2"
+    local path="$1"
+    if is_go_label "$LANG_LABEL"; then
+        if path_is_under_go_module "$path"; then
+            printf '%s' "$path"
+        else
+            printf 'backend/%s' "$path"
+        fi
+        return
+    fi
+    local prefix
+    prefix="$(module_prefix_for_lang "$LANG_LABEL")"
     if [[ -n "$prefix" && "$path" != "$prefix"* ]]; then
         printf '%s%s' "$prefix" "$path"
     else
         printf '%s' "$path"
     fi
 }
-
-MODULE_PREFIX="$(module_prefix_for_lang "$LANG_LABEL")"
 
 if [[ ! -f "$SARIF_FILE" ]]; then
     echo "ERROR: SARIF file not found: $SARIF_FILE" >&2
@@ -210,7 +253,7 @@ suppressed_count=0
 while IFS= read -r result; do
     rule_id="$(jq -r '.ruleId' <<<"$result")"
     path="$(jq -r '.path' <<<"$result")"
-    path="$(normalize_result_path "$path" "$MODULE_PREFIX")"
+    path="$(normalize_result_path "$path")"
     line="$(jq -r '.line' <<<"$result")"
     level="$(jq -r '.level' <<<"$result")"
     natively_suppressed="$(jq -r '.nativelySuppressed' <<<"$result")"

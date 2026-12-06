@@ -63,6 +63,11 @@ pre-commit:
     block-data-backups:
       run: bash scripts/pre-commit-hooks/block-data-backups-commit.sh
 
+    # Fails when a vulnerability suppression's review date has passed (CLAUDE.md "Vulnerability Suppression Hygiene").
+    suppression-expiry:
+      glob: "{.grype.yaml,.trivyignore,SECURITY.md}"
+      run: bash scripts/ci/check-suppression-expiry.sh
+
     # Rejects citations of the per-feature plan file (see CLAUDE.md, "Citing Plans and Specs").
     current-spec-citation-guard:
       glob: "**/*"
@@ -90,6 +95,10 @@ pre-commit:
     go-vet-agent:
       glob: "agent/**/*.go"
       run: cd agent && go vet ./...
+
+    go-vet-plugins:
+      glob: "plugins/**/*.go"
+      run: cd plugins/powerdns && go vet ./...
 
     golangci-lint-fast:
       glob: "*.go"
@@ -182,6 +191,10 @@ codeql:
 
     4-parity-check:
       run: scripts/ci/check-codeql-parity.sh
+
+    scanner-module-coverage:
+      glob: "{go.work,Makefile,lefthook.yml,.github/workflows/quality-checks.yml,scripts/pre-commit-hooks/*.sh}"
+      run: scripts/ci/check-scanner-module-coverage.sh
 
 
 # ============================================================

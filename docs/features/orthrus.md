@@ -128,6 +128,13 @@ services:
       - orthrus_auth_key
     volumes:
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
@@ -187,6 +194,13 @@ services:
       - orthrus_auth_key
     volumes:
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
@@ -447,6 +461,7 @@ Use a plain address and port instead, such as `192.168.1.20:8080`.
 | Agent stays **Pending** | Snippet not run yet | Run it on the remote machine |
 | Agent shows **Offline** | Agent process stopped | Restart the agent service or container |
 | Agent goes **Offline** after reboot | Not set to start automatically | Make sure the Compose file has `restart: always` (the install snippet includes it) |
+| Agent shows **Online** in Charon but seems stuck | The agent is running but has stopped responding | Run `docker ps`. If the orthrus container says `(unhealthy)`, restart it. The install snippet adds this health check |
 | Agent stops and says the key is not set yet | The key file is empty | Paste your key into `orthrus_auth_key`, then restart the agent |
 | Agent stops and mentions the key file | The file is missing, is a folder, or is much larger than a key | Check that `orthrus_auth_key` sits next to `docker-compose.yml` and holds only the key. See [Keep the Auth Key in a File](#keep-the-auth-key-in-a-file) |
 | Agent stops and says to set only one key setting | Both `ORTHRUS_AUTH_KEY_FILE` and `ORTHRUS_AUTH_KEY` are set | Remove the one you don't use |

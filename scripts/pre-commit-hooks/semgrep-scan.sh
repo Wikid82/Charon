@@ -36,7 +36,7 @@ fi
 if [ "$#" -gt 0 ]; then
   TARGETS=("$@")
 else
-  TARGETS=(Dockerfile backend frontend/src scripts .github/workflows)
+  TARGETS=(Dockerfile backend agent plugins frontend/src scripts .github/workflows)
 fi
 
 if [ -n "${SEMGREP_SARIF_OUTPUT:-}" ]; then

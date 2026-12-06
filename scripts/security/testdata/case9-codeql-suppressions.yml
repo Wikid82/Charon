@@ -1,0 +1,15 @@
+# Fixture ignore-list for scripts/security/tests/codeql-findings-gate.bats
+# case 9: the entry is keyed with the repo-root-relative path of a Go file in
+# the plugins/powerdns go.work module, matching the path the staged-copy local
+# scan now emits (and CI emits). Before go.work-aware normalization the gate
+# rewrote every Go path to "backend/...", so this entry would never match.
+suppressions:
+  - rule_id: go/example-workspace-module-rule
+    path: plugins/powerdns/main.go
+    line: 17
+    reason: >
+      Fixture entry exercising workspace-module path handling: a repo-root
+      relative path under a non-backend go.work module must not be prefixed
+      with backend/ and must still match this suppression.
+    added: "2026-12-05"
+    review_by: "2099-01-01"

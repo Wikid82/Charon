@@ -11,6 +11,7 @@ GO_PRECOMMIT_SCRIPT="scripts/pre-commit-hooks/codeql-go-scan.sh"
 JS_PRECOMMIT_SCRIPT="scripts/pre-commit-hooks/codeql-js-scan.sh"
 FINDINGS_CHECK_SCRIPT="scripts/pre-commit-hooks/codeql-check-findings.sh"
 SHARED_GATE_SCRIPT="scripts/security/codeql-findings-gate.sh"
+SKILL_CODEQL_SCRIPT=".claude/skills/security-scan-codeql-scripts/run.sh"
 
 fail() {
   local message="$1"
@@ -59,6 +60,17 @@ grep -Fq 'codeql/go-queries:codeql-suites/go-security-and-quality.qls' "$GO_PREC
 ! grep -Fq 'codeql/go-queries:codeql-suites/go-security-experimental.qls' "$GO_PRECOMMIT_SCRIPT" || fail "Go pre-commit script must NOT use go-security-experimental suite"
 grep -Fq 'codeql/javascript-queries:codeql-suites/javascript-security-and-quality.qls' "$JS_PRECOMMIT_SCRIPT" || fail "JS pre-commit script must use javascript-security-and-quality suite"
 ! grep -Fq 'codeql/javascript-queries:codeql-suites/javascript-security-experimental.qls' "$JS_PRECOMMIT_SCRIPT" || fail "JS pre-commit script must NOT use javascript-security-experimental suite"
+
+# Local Go scan must cover every go.work module (GitHub #1483), not only
+# backend. It stages the go.work modules from the shared module list, copies
+# tracked plus untracked-but-not-ignored files (--exclude-standard), and must
+# never regress to the backend-only --source-root scan. The skill's Go branch
+# must delegate to the same script rather than running its own scan.
+grep -Fq 'go-work-modules.sh' "$GO_PRECOMMIT_SCRIPT" || fail "Go pre-commit script must source scripts/lib/go-work-modules.sh to enumerate every go.work module"
+grep -Fq -- '--exclude-standard' "$GO_PRECOMMIT_SCRIPT" || fail "Go pre-commit script must stage untracked-but-not-ignored files (git ls-files --exclude-standard) so uncommitted edits are scanned"
+! grep -Fq -- '--source-root=backend' "$GO_PRECOMMIT_SCRIPT" || fail "Go pre-commit script must NOT use --source-root=backend (scans only the backend module; use the staged go.work workspace copy)"
+grep -Fq "$GO_PRECOMMIT_SCRIPT" "$SKILL_CODEQL_SCRIPT" || fail "$SKILL_CODEQL_SCRIPT must delegate its Go scan to $GO_PRECOMMIT_SCRIPT instead of duplicating it"
+! grep -Fq -- '--source-root=backend' "$SKILL_CODEQL_SCRIPT" || fail "$SKILL_CODEQL_SCRIPT must NOT contain --source-root=backend (Go scan must cover every go.work module)"
 
 # Findings-gate blocking logic must live in exactly one place
 # (scripts/security/codeql-findings-gate.sh), referenced by both the local
