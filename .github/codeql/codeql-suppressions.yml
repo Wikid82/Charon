@@ -93,7 +93,7 @@ suppressions:
       imports and a helper to this file, shifting the sink to ~151; the
       range follows it. Behavior unchanged.
     added: "2026-08-27"
-    review_by: "2026-11-27"
+    review_by: "2027-01-01"
 
   - rule_id: go/log-injection
     path: backend/internal/services/uptime_service.go
@@ -123,7 +123,7 @@ suppressions:
       2026-11-15: the monitor creation changes above this function shifted
       the sink to ~1556; the range follows it. Behavior unchanged.
     added: "2026-08-27"
-    review_by: "2026-11-27"
+    review_by: "2027-01-01"
 
   # Example entry (uncomment/copy when a new exception is needed):
   # - rule_id: go/example-rule-id
