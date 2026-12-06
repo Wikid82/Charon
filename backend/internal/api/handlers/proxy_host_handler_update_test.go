@@ -34,6 +34,7 @@ func setupUpdateTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&models.SecurityHeaderProfile{},
 		&models.Notification{},
 		&models.NotificationProvider{},
+		&models.Setting{}, // the sign-in gateway reads its settings when a host turns it on
 	))
 
 	ns := services.NewNotificationService(db, nil)
@@ -407,7 +408,7 @@ func TestProxyHostUpdate_EnableStandardHeaders_False(t *testing.T) {
 	assert.False(t, *updated.EnableStandardHeaders)
 }
 
-// TestProxyHostUpdate_ForwardAuthEnabled tests updating forward_auth_enabled from false to true.
+// TestProxyHostUpdate_ForwardAuthEnabled tests that turning forward_auth_enabled on is refused without a configured gateway.
 func TestProxyHostUpdate_ForwardAuthEnabled(t *testing.T) {
 	t.Parallel()
 	router, db := setupUpdateTestRouter(t)
@@ -442,12 +443,13 @@ func TestProxyHostUpdate_ForwardAuthEnabled(t *testing.T) {
 	resp := httptest.NewRecorder()
 	router.ServeHTTP(resp, req)
 
-	require.Equal(t, http.StatusOK, resp.Code)
+	// The sign-in gateway is not configured, so the write is refused and the flag stays off (#1395).
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	assert.Contains(t, resp.Body.String(), "forward_auth_not_ready")
 
-	// Verify forward_auth_enabled is now true
 	var updated models.ProxyHost
 	require.NoError(t, db.First(&updated, "uuid = ?", host.UUID).Error)
-	assert.True(t, updated.ForwardAuthEnabled)
+	assert.False(t, updated.ForwardAuthEnabled)
 }
 
 // TestProxyHostUpdate_WAFDisabled tests updating waf_disabled from false to true.

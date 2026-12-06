@@ -34,11 +34,27 @@ type CertificateCacheInvalidator interface {
 type ProxyHostService struct {
 	db          *gorm.DB
 	certService CertificateCacheInvalidator
+	// forwardAuth enforces the sign-in gateway prerequisites on writes that enable it.
+	forwardAuth *ForwardAuthService
 }
 
 // NewProxyHostService creates a new proxy host service.
 func NewProxyHostService(db *gorm.DB) *ProxyHostService {
-	return &ProxyHostService{db: db}
+	return &ProxyHostService{db: db, forwardAuth: NewForwardAuthService(db)}
+}
+
+// SetForwardAuth wires the sign-in gateway service that checks forward-auth eligibility on writes. Until it is set the
+// service uses a fail-closed default, so a gateway cannot be enabled without start-up configuration.
+func (s *ProxyHostService) SetForwardAuth(fa *ForwardAuthService) {
+	s.forwardAuth = fa
+}
+
+// gateway returns the sign-in gateway service, or a fail-closed default when the service was built without one.
+func (s *ProxyHostService) gateway() *ForwardAuthService {
+	if s.forwardAuth == nil {
+		return NewForwardAuthService(s.db)
+	}
+	return s.forwardAuth
 }
 
 // SetCertificateService wires an optional certificate cache invalidator.
@@ -206,6 +222,9 @@ func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, e
 		return err
 	}
 	if err := refuseListenerHostTargets(tx, host, v, storedLocations); err != nil {
+		return err
+	}
+	if err := s.gateway().CheckHostWrite(tx, host, excludeID); err != nil {
 		return err
 	}
 	if err := ensureCertificateExists(tx, host.CertificateID); err != nil {
