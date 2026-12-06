@@ -3,9 +3,12 @@
 #
 # Subcommands (flags are required unless noted):
 #   sign                --image <ref>@sha256:<64 hex>
-#   attest              --image <digest ref> --predicate <file> --type cyclonedx|spdxjson
+#   attest              --image <digest ref> --predicate <file> --type <t>
 #   verify              --image <ref> (--identity <id> | --identity-regexp ^...$)
 #   verify-attestation  --image <ref> (--identity | --identity-regexp) --type <t> --predicate-type <uri>
+#                       <t> is cyclonedx, spdxjson or slsaprovenance1. Release workflows only
+#                       attest SBOMs with attest; slsaprovenance1 is for verification, because
+#                       build provenance is attested by actions/attest in docker-build.yml.
 #   sign-blob           --file <file> --bundle <file>
 #   verify-blob         --file <file> --bundle <file> (--identity | --identity-regexp)
 #   identity-for-tag    --tag <tag> --repo <owner/name> [--ref refs/heads/<branch>]
@@ -39,7 +42,9 @@ readonly BUNDLE_MEDIA_TYPE="application/vnd.dev.sigstore.bundle.v0.3+json"
 readonly DIGEST_REF_RE='^[^@[:space:]]+@sha256:[0-9a-f]{64}$'
 readonly REPO_RE='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
 readonly RELEASE_TAG_RE='^[0-9]+\.[0-9]+(\.[0-9]+)?$'
-readonly ATTESTATION_TYPES="cyclonedx spdxjson"
+# Predicate types accepted by --type. slsaprovenance1 is the SLSA build provenance
+# attestation written by actions/attest and verified after release pushes.
+readonly ATTESTATION_TYPES="cyclonedx spdxjson slsaprovenance1"
 
 die_usage() {
   echo "cosign-ci: $*" >&2
