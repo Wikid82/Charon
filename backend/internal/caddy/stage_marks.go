@@ -5,13 +5,14 @@ const accessLogStageKey = "charon_stage"
 
 // Stage values written to accessLogStageKey. Each names the handler group that answered a request.
 const (
-	stageDecision   = "address_block"
-	stageCrowdSec   = "crowdsec"
-	stageWAF        = "waf"
-	stageRateLimit  = "rate_limit"
-	stageAccessList = "access_list"
-	stageCustom     = "custom"   // handlers from the host's advanced configuration, other than "waf"
-	stageUpstream   = "upstream" // the reverse proxy; anything answered here comes from the upstream
+	stageDecision    = "address_block"
+	stageCrowdSec    = "crowdsec"
+	stageWAF         = "waf"
+	stageRateLimit   = "rate_limit"
+	stageAccessList  = "access_list"
+	stageForwardAuth = "forward_auth" // sign-in gateway check against Charon's verify endpoint
+	stageCustom      = "custom"       // handlers from the host's advanced configuration, other than "waf"
+	stageUpstream    = "upstream"     // the reverse proxy; anything answered here comes from the upstream
 )
 
 // stageLogHandler appends the stage variable to the access log entry. It is the first handler of every proxy host route.

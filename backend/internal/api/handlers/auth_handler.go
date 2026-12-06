@@ -159,6 +159,21 @@ func isLocalRequest(c *gin.Context, trustedProxies security.TrustedProxyMatcher)
 //   - SameSite: Lax for any local/private-network request (regardless of scheme),
 //     Strict otherwise (public HTTPS only)
 func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProxies security.TrustedProxyMatcher) {
+	setCookie(c, name, value, maxAge, cookieOptions{}, trustedProxies)
+}
+
+// cookieOptions holds the settings that differ between auth cookies. The zero value
+// keeps the host-only, request-derived defaults that the management session cookie uses.
+type cookieOptions struct {
+	// Domain scopes the cookie. Empty means host-only (the current host).
+	Domain string
+	// SameSite overrides the request-derived SameSite mode. Zero means derive it from the request.
+	SameSite http.SameSite
+}
+
+// setCookie sets an auth cookie. Secure, HttpOnly and Path follow the rules described on
+// setSecureCookie. Domain and SameSite come from opts unless opts leaves them unset.
+func setCookie(c *gin.Context, name, value string, maxAge int, opts cookieOptions, trustedProxies security.TrustedProxyMatcher) {
 	scheme := requestScheme(c, trustedProxies)
 	secure := true
 	sameSite := http.SameSiteStrictMode
@@ -172,9 +187,9 @@ func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProx
 			secure = false
 		}
 	}
-
-	// Use the host without port for domain
-	domain := ""
+	if opts.SameSite != 0 {
+		sameSite = opts.SameSite
+	}
 
 	c.SetSameSite(sameSite)
 
@@ -185,13 +200,13 @@ func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProx
 	// the full truth table and threat-model justification.
 	// codeql[go/cookie-secure-not-set]
 	c.SetCookie(
-		name,   // name
-		value,  // value
-		maxAge, // maxAge in seconds
-		"/",    // path
-		domain, // domain (empty = current host)
-		secure, // secure
-		true,   // httpOnly (no JS access)
+		name,        // name
+		value,       // value
+		maxAge,      // maxAge in seconds
+		"/",         // path
+		opts.Domain, // domain (empty = current host)
+		secure,      // secure
+		true,        // httpOnly (no JS access)
 	)
 }
 

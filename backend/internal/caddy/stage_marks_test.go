@@ -71,3 +71,10 @@ func functionalHandlers(handle []Handler) []Handler {
 	}
 	return out
 }
+
+func TestStageForwardAuthMarkNamesForwardAuthStage(t *testing.T) {
+	h := stageMark(stageForwardAuth)
+
+	assert.Equal(t, "vars", h["handler"])
+	assert.Equal(t, "forward_auth", h[accessLogStageKey])
+}
