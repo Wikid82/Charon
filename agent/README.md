@@ -78,6 +78,10 @@ All environment variables have equivalent CLI flags:
 
 Environment variables take precedence over flags. For the auth key, the order is `ORTHRUS_AUTH_KEY_FILE`, then `ORTHRUS_AUTH_KEY`, then `--auth-key`. Setting both `ORTHRUS_AUTH_KEY_FILE` and `ORTHRUS_AUTH_KEY` is an error.
 
+### Health Check Mode (`-healthcheck`)
+
+`/orthrus-agent -healthcheck` is a quick check, not a way to start the agent. It checks whether the agent is still running, exits right away with `0` (healthy) or `1` (unhealthy, with a short reason), and never connects to Charon. You don't need to run it yourself: the Docker image and the install snippets run it automatically every 30 seconds. `docker ps` then shows whether the container is `(healthy)` or `(unhealthy)`.
+
 ## Security
 
 **Muzzle filter**: The agent only proxies a curated allowlist of read-only Docker API endpoints to Charon. All `POST`, `DELETE`, `PUT`, and `PATCH` requests are rejected with `403 Forbidden` before they reach the Docker socket. Allowed endpoints:
