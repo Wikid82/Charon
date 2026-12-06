@@ -681,5 +681,17 @@ describe('AccessListForm', () => {
 
       expect(mockSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'geo_blacklist', exclude_local_network: false }));
     });
+
+    it('describes the switch with the id of its help text', async () => {
+      render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+
+      await user.selectOptions(screen.getByLabelText(/Type/i), 'geo_whitelist');
+
+      const helpText = screen.getByText(/Addresses on your own network/i);
+      const describedBy = screen.getByRole('checkbox', { name: SWITCH_NAME }).getAttribute('aria-describedby');
+
+      expect(helpText.id).not.toBe('');
+      expect(describedBy).toBe(helpText.id);
+    });
   });
 });
