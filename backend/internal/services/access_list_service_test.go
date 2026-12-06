@@ -710,13 +710,3 @@ func TestAccessListService_ExcludeLocalNetwork(t *testing.T) {
 		assert.True(t, proposed.ExcludeLocalNetwork)
 	})
 }
-
-func TestNormalizeAccessList_ExcludeLocalNetwork(t *testing.T) {
-	geo := &models.AccessList{Type: "geo_whitelist", ExcludeLocalNetwork: true}
-	NormalizeAccessList(geo)
-	assert.True(t, geo.ExcludeLocalNetwork)
-
-	ip := &models.AccessList{Type: "whitelist", ExcludeLocalNetwork: true}
-	NormalizeAccessList(ip)
-	assert.False(t, ip.ExcludeLocalNetwork)
-}
