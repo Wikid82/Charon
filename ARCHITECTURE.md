@@ -209,6 +209,9 @@ graph TB
 │   │   │   └── data/changelog.json     # Build-time generated changelog data (see "Release Workflow")
 │   │   ├── network/            # Outbound address rules: guarded dialers, safe HTTP clients, upstream name answerer
 │   │   │   └── upstreamdns/            # Loopback DNS answerer for forward target names (filters each answer)
+│   │   ├── security/           # Shared security helpers (client address, trusted proxies, self-hop)
+│   │   │   ├── forwardauth/            # Sign-in gateway identifiers: cookie name, token audience, signing-key label
+│   │   │   └── selfhop/                # Verified Caddy-to-Charon self-hop secret and request origin
 │   │   └── utils/              # Helper functions
 │   ├── pkg/                    # Public reusable packages
 │   │   └── safehttp/           # Validated outbound HTTP helpers for in-tree and community DNS provider plugins
@@ -1244,6 +1247,27 @@ Changes made from a signed-in browser are refused when the request comes from an
 - **Refresh:** a change to the Application URL takes effect immediately. A backup restore that applies live refreshes the check straight after the rehydrate (`BackupService` → `BrowserOriginGuard.Refresh`); a restore that finishes at the next start takes effect after that restart.
 - **Refusal:** the request is rejected with `403`. Operators see this in the troubleshooting note in `docs/configuration/public-url.md`.
 - **Scope of the trusted origin:** only the configured Application URL is trusted; no wildcard or other origins are added.
+
+### Sign-In Gateway (Require Charon Sign-In)
+
+A proxy host with **Require Charon sign-in** on is protected by Charon's own login, not by the upstream app. It is the forward-auth gateway for GitHub #1395.
+
+- **Settings and readiness:** the cookie domain lives in the `settings` table, set through `GET`/`PUT /api/v1/security/forward-auth` (`services.ForwardAuthService`). The gateway is *ready* only when the cookie domain is a registrable domain (public suffixes and IP literals are refused), the public URL sits under it, and Caddy and the API share one container (`SetDeployment`). Until then, no host can turn the switch on, and a stored host fails closed.
+- **Per-host eligibility:** `CheckHostWrite` refuses a gateway host that is an IP address, is outside the cookie domain, or forwards to Charon's own API port. Already-enabled hosts are only checked for their own domains and upstreams, so unrelated edits still save.
+- **Cookie:** `POST /api/v1/auth/forward-auth/session` issues `charon_fwd_auth` for the signed-in user. It is a separate JWT from the management session: its audience is `charon-forward-auth`, its signing key is an HKDF derivation of the JWT secret (label `charon forward-auth v1`), and it is scoped to the cookie domain. Management tokens are rejected at the gateway and gateway tokens are rejected by the management API. It is not `__Secure-`-prefixed so it also works over plain HTTP on a local network.
+- **Check:** `GET /api/v1/auth/verify` accepts only the verified Caddy self-hop (`selfhop`), reads only the gateway cookie, and resolves the host from the hop. It answers `200` with `X-Forwarded-User`, `X-Forwarded-Groups` (role) and `X-Forwarded-Name`; `302` to the sign-in page for browser page loads; `401` for other callers without a valid cookie; `403` for an unknown host or a user without access to it. Decisions are cached per user, session version and host, and any logout or permission change bumps the generation so stale allows are not reused. Invalid cookies are charged to the auth `session` budget (`ChargeFailedVerify`).
+- **Caddy pipeline:** for each route of a gateway host (`internal/caddy/config.go`, `forward_auth.go`), the order is:
+  1. stage log field and header pair;
+  2. security pre-handlers (ACL, WAF, CrowdSec, rate limit and the other Cerberus handlers, as today);
+  3. `BlockExploits`, when enabled;
+  4. the forward-auth stage: delete client-supplied identity headers, run the `reverse_proxy` sub-request to the self-hop verify path, copy the three identity headers only from a `2xx` answer, then strip `charon_fwd_auth` from the `Cookie` header;
+  5. the host's advanced handlers (`advanced_config`);
+  6. the upstream stage mark and `reverse_proxy` to the app.
+
+  A gateway host whose check cannot be built (no readiness or no self-hop secret) gets a fail-closed `503` in place of step 4, and the upstream is never reached. The Caddy generation report counts these hosts (`ReasonForwardAuthNotReady`, `ReasonForwardAuthNoSelfHop`).
+- **Data plane during database maintenance (exception):** most proxy routes keep serving while the database is being optimized. A gateway host is the exception: its check needs the database to verify the account, so it answers `503` until maintenance ends. This is deliberate: it fails closed instead of admitting an unverified visitor.
+- **Legacy flags:** an older `forward_auth_enabled` flag that was stored but never enforced is reset once per database by `services.ResetLegacyForwardAuthFlags`, which logs a warning and writes a `SecurityAudit` row per host. Restored backups from before the reset run the reset again (restore fix-up `forward_auth_legacy_reset`).
+- **Known scope (v1):** Caddy-only. Nginx or Traefik external forward-auth integrations are not supported, and there is no path or CIDR bypass list.
 
 ### Emergency Break-Glass Protocol
 

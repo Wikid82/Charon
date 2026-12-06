@@ -154,6 +154,25 @@ accounts go through **Settings → Users**.
 
 ---
 
+## Signing In to Protected Apps
+
+When an administrator turns on **Require Charon sign-in** for an app (see
+[Require Charon Sign-In](forward-auth.md)), people reach that app by signing in to
+Charon first. How that works depends on the account:
+
+- **Administrator:** can open every protected app.
+- **Standard user:** can open a protected app only if an administrator has given
+  them access to that app's proxy host. Otherwise they see an "Access denied"
+  page. Their other Charon permissions do not change.
+- **Passthrough:** a Charon account that exists only to reach protected apps. It
+  has no access to the Charon management screens, so signing in shows the app, not
+  the Charon menu.
+
+A signed-in browser stays signed in to protected apps for up to 24 hours, the same
+as a Charon session. Signing out of Charon also ends access to protected apps.
+
+---
+
 ## Related
 
 - [How Charon Keeps You Safe](./security.md) — the bigger security picture
