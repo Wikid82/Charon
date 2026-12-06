@@ -207,7 +207,8 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
 
     const run = `fa-${Date.now()}`;
     const cookieDomain = `${run}.example.test`;
-    const publicUrl = `http://portal.${cookieDomain}:${proxyPort}`;
+    // `.origin` drops a default port, matching the form the backend stores and redirects to.
+    const publicUrl = new URL(`http://portal.${cookieDomain}:${proxyPort}`).origin;
     previousPublicUrl = await readSetting(management, "app.public_url");
 
     // app.public_url is shared state; the restore in afterAll puts the previous value back.
@@ -573,7 +574,7 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       const foreignRd = "https://evil.example.org/steal";
       const foreignRequests: string[] = [];
       page.on("request", (request) => {
-        if (request.url().includes("evil.example.org")) {
+        if (new URL(request.url()).hostname === "evil.example.org") {
           foreignRequests.push(request.url());
         }
       });
