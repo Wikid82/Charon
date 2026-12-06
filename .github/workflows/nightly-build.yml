@@ -108,8 +108,11 @@ jobs:
 
   trigger-nightly-validation:
     name: Trigger Nightly Validation Workflows
-    needs: sync-development-to-nightly
-    if: needs.sync-development-to-nightly.outputs.has_changes == 'true'
+    # Waits for the image build: supply-chain-verify resolves the `nightly` tag, so
+    # dispatching it while the build is still running verifies the previous image.
+    # always() keeps the other validations dispatching when the build fails.
+    needs: [sync-development-to-nightly, build-and-push-nightly]
+    if: always() && needs.sync-development-to-nightly.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -122,6 +125,8 @@ jobs:
 
       - name: Dispatch Missing Nightly Validation Workflows
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          IMAGE_BUILD_RESULT: ${{ needs.build-and-push-nightly.result }}
         with:
           script: |
             const owner = context.repo.owner;
@@ -138,9 +143,15 @@ jobs:
             const workflows = [
               { id: 'e2e-tests-split.yml' },
               { id: 'codecov-upload.yml', inputs: { run_backend: 'true', run_frontend: 'true' } },
-              { id: 'supply-chain-verify.yml' },
               { id: 'codeql.yml' },
             ];
+
+            // Verifies the pushed image, so it only makes sense once the build succeeded.
+            if (process.env.IMAGE_BUILD_RESULT === 'success') {
+              workflows.push({ id: 'supply-chain-verify.yml' });
+            } else {
+              core.warning(`Skipping supply-chain-verify.yml: image build result was '${process.env.IMAGE_BUILD_RESULT}'`);
+            }
 
             core.info('Skipping security-pr.yml: PR-only workflow intentionally excluded from nightly non-PR dispatch');
 
