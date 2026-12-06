@@ -135,6 +135,21 @@ services:
       - playwright-network
 
   # =============================================================================
+  # Upstream Headers - Forwarded Header Echo (Forward Auth E2E, GitHub #1395)
+  # =============================================================================
+  # Upstream for tests/core/proxy-host-forward-auth.spec.ts. /cgi-bin/h echoes the HTTP_* headers the proxy
+  # forwarded and the request body length (see e2e/header-echo.cgi). Nothing is published to the host.
+  upstream-headers:
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    container_name: charon-playwright-upstream-headers
+    restart: "no"
+    command: ["sh", "-c", "mkdir -p /www/cgi-bin && exec httpd -f -p 8080 -h /www"]
+    volumes:
+      - ./e2e/header-echo.cgi:/www/cgi-bin/h:ro
+    networks:
+      - playwright-network
+
+  # =============================================================================
   # CrowdSec - Security Testing Service (Optional Profile)
   # =============================================================================
   crowdsec:
