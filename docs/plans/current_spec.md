@@ -1,660 +1,794 @@
-# Cosign v3.1.6: Signed Release Assets, SBOM Attestations, and Verification That Runs
+# CI Reliability Bundle: Flaky DNS Test, Toolchain Determinism, Security Shard Balance, Scanner Coverage, Suppression Expiry
 
-Status: REVISION 3. It folds in supervisor review 1 (B1, B2, S1–S4, nits), review 2 (R1–R5) and the user's decision on #2147
-(option B: draft release → sign → upload → publish; immutable releases stay on). Date: 2026-12-03.
-Base: `development` + `e08734ba6` (Cosign v3.1.6 pin). Branch: `chore/cosign-v3` → one PR into `development`.
-No worktrees.
+Status: DRAFT (revision 2), for supervisor re-review. Date: 2026-12-05.
+Base: `development` at `2fa7ae8fd`. No worktrees.
 
-Closes **#2147** and **#2148**. Related: **#2150** (now rated **critical**, separate hotfix PR into `main`, ships
-first; §7), **#2151**, **#2152**.
+Revision 2 addresses supervisor review 1:
 
-Previous spec archived at `docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md`
-(PR #1873).
+- **B1:** label-anchored date parsing for `.trivyignore` and case-insensitive parsing for `SECURITY.md`, with the
+  bats cases the review asked for (§3.5).
+- **S1:** the old commit 7 is split into commit 8 (run the scanners locally and fix findings) and commit 9 (CI
+  wiring plus coverage guard).
+- **S2:** the old F3 is now commit 2. The old F5 is an orchestrator step (§6). F4 is re-rated medium.
+- **S3:** the `network` package lookup seam gets the same `ctx.Err()` fix and becomes the single shared helper
+  (§2.1, §3.1).
+- **S4:** `:latest` is published from same-repo PR builds. Flagged in §2.2 and listed as follow-up F6.
+- **S5:** pin-bot fallback and rollback wording corrected (§2.2, §6).
+- **Nits:** 8 grype entries, a strict `.trivyignore` line classifier, the canary rollback wording, and a narrower
+  CodeQL staging set.
 
-Workflow rule for every new or changed step: trigger context (`github.*`, `needs.*`, `steps.*`, `inputs.*`) reaches
-shell code only through `env:`. Never put `${{ }}` inside `run:`.
+Commits are renumbered 1-10.
+
+| | |
+| --- | --- |
+| **Branch** | `fix/ci-reliability-bundle` |
+| **PR title** | `fix(ci): harden CI reliability, scanner coverage and build determinism` |
+| **PR target** | `development` (medium/large fix per CLAUDE.md branching strategy; never commit directly to `development`) |
+| **Closes** | #1483, #1506, #2091, #2112, #2119 |
+| **Related, not closed** | #1979 (suppression list drift), #2110 (stale pin, race fixed separately) |
+
+Commit prefix rule for this PR: every commit is `fix(ci): <subject>`. None of these changes are user-facing and none is
+a security fix, so the `(security)` scope is **not** used.
+
+Previous spec (Cosign v3, PR #2164, merged) archived to
+`docs/plans/archive/2026-12-03_cosign-v3-signed-release-assets-2164_spec.md`.
 
 ---
 
 ## 1. Introduction
 
-Make every Cosign/Sigstore use in the repo work as intended under Cosign v3.1.6, and prove it:
+Five CI and tooling issues, all our own findings, bundled into one PR with one ordered commit (or two) per issue.
 
-1. **#2147**: every release gets a CycloneDX SBOM plus its Sigstore bundle (`.sigstore.json`) as release assets.
-   They are signed and verified while the release is still a **draft**, and the release is published only after
-   that. Releases stay immutable.
-2. **#2148**: `cosign attach sbom` is replaced with SBOM attestations on GHCR and Docker Hub, for release/dev and
-   nightly images.
-3. **Sweep**: every verification runs where it can fail, uses exact identities, and has no
-   `continue-on-error`, `|| echo` or `--insecure-ignore-tlog` escape. The user docs show commands that work.
+| Issue | Sev. | One-line goal |
+| --- | --- | --- |
+| #1506 | medium | `TestResolveAllowedIP_Timeout` never flakes again. Every SSRF-guarded DNS lookup (`utils` and `network`) refuses to start on a dead context, and the sibling non-asserting timeout subtest is fixed |
+| #2112 | medium | Two builds of the same toolchain key produce the same digest; a CI canary proves it on every build |
+| #2091 | medium | Security E2E shard 1 stops carrying about 2.8 times the load of shards 2 and 3 |
+| #1483 | low | Every Go module in `go.work` (`backend`, `agent`, `plugins/powerdns`) is covered by every scanner, locally and in CI |
+| #2119 | low | CI fails, naming the entry, when a `.grype.yaml` / `.trivyignore` / `SECURITY.md` suppression passes its review date |
 
-Out of scope, filed: registry prune (#2150, its own PR, first), Orthrus signing (#2151), signed SLSA provenance
-(#2152).
+Phase 1 (Playwright specs first) does not apply: no user-facing behaviour changes. #2091 changes how existing
+security specs are scheduled, and its validation is a CI run of the existing specs (section 3.3.2).
 
 ---
 
-## 2. Research Findings
+## 2. Research Findings (verified against the current tree, not the issue text)
 
-### 2.1 How images, releases and signatures are produced today
+### 2.1 #1506: flaky `TestResolveAllowedIP_Timeout`
+
+- Test: `backend/internal/utils/url_testing_security_test.go:130-145`. It builds
+  `context.WithTimeout(ctx, 1*time.Nanosecond)` and calls `resolveAllowedIP(ctx, "example.com", false)`.
+- Code: `backend/internal/utils/url_testing.go:20-57`. `resolveAllowedIP` goes straight to
+  `net.DefaultResolver.LookupIPAddr(ctx, host)` with **no up-front `ctx.Err()` check**.
+- Root cause: the stdlib resolver runs the lookup in a singleflight goroutine and then `select`s between
+  `ctx.Done()` and the result channel. When a fast resolver (CI runner cache) has already answered, both cases are
+  ready and Go picks one at random, so the call sometimes returns IPs with a nil error. A 1 ns deadline is also not
+  guaranteed to have expired at the moment `WithTimeout` checks it. The test is racy by construction.
+- The second assertion (lines 141-144) only calls `t.Logf`, so a wrong error type can never fail the test.
+- Same anti-pattern in `TestSSRFSafeDialer_ContextCancellation` (lines 200-215): `t.Logf` instead of a failure.
+- `ssrfSafeDialer` (`url_testing.go:62-95`) duplicates the same "lookup, wrap `DNS resolution failed: %w`, reject
+  empty" block as `resolveAllowedIP`, and has the same missing `ctx.Err()` check. That is the second occurrence, so
+  CLAUDE.md's DRY rule applies.
+- `contains` / `containsSubstring` helpers (lines 309-320) reimplement `strings.Contains`.
+- `backend/internal/network/safeclient.go` has the same pattern a third time. A package-level seam
+  `var lookupIPAddr = net.DefaultResolver.LookupIPAddr` (line 26) is called directly at line 602 (safe dialer) and
+  line 661 (redirect check), with no `ctx.Err()` check. `utils` already imports `network` (`network.AddressPolicy`).
+  The fix therefore belongs in `network`, as one exported helper that `utils` reuses (§3.1).
+- `backend/internal/network/safeclient_test.go:874-884` has its own duplicate `contains` / `containsSubstr`
+  helper, used at lines 569, 681 and 732 (among others).
+- Other `time.Nanosecond` uses: `internal/crowdsec/console_enroll_test.go:315` sleeps 1 ms after creating the
+  context, which is deterministic. `internal/security/url_validator_test.go:268-278` (`WithTimeout(1ns)`) asserts
+  nothing (`_ = err`) and makes a real DNS call to `example.com`. It is the same anti-pattern as #1506, so it is
+  fixed in commit 2.
+
+### 2.2 #2112: toolchain image not reproducible (ROOT CAUSE FOUND)
+
+I diffed the two published indexes from the issue directly in GHCR (`regctl`):
+
+| | layer cache build `sha256:c16eaa2f…` | `--no-cache --pull` build `sha256:0112e111…` |
+| --- | --- | --- |
+| amd64 layers | `881fc932` **`b7357cfd`** `6c958b9f` `70102b8c` `c3337831` `4bf6d9e8` | `881fc932` **`708ee2ad`** `6c958b9f` `70102b8c` `c3337831` `4bf6d9e8` |
+| arm64 layers | `b90627b8` **`f3ac3a82`** `63e379d2` `d61152da` `76a9eb90` `4bf6d9e8` | `b90627b8` **`936a906f`** `63e379d2` `d61152da` `76a9eb90` `4bf6d9e8` |
+
+On both architectures **only layer 2** differs: the `toolchain-runtime` `apk add` layer. Both blobs are 66117 bytes
+and their tar listings match exactly (all mtimes clamped to `2023-11-14 22:13:20`, which is `SOURCE_DATE_EPOCH`).
+After extracting both, the only differing file is `var/log/apk.log`:
 
 ```text
-push main (release PR merged)
- ├─ release-please.yml  → tag vX.Y.Z + published GitHub Release (GITHUB_TOKEN; no assets; immutable once published)
- │                        GITHUB_TOKEN events start no workflows → no `release`/tag-triggered runs anywhere
- └─ docker-build.yml    → setup: detect-release-commit.sh → is_release, version X.Y.Z
-     build-amd64/arm64 → merge-and-publish: index digest D on GHCR + Docker Hub (parity-checked)
-       ├ syft SBOM (CycloneDX) → actions/attest (GHCR referrer + GitHub attestation API)
-       ├ cosign sign GHCR@D, docker.io@D
-       └ cosign attach sbom docker.io@D (deprecated, #2148)
- workflow_run "Docker Build" → supply-chain-verify.yml (main's copy): verify-sbom runs; release-gated jobs never run
-nightly-build.yml (schedule, main's copy) → index D → SPDX SBOM → cosign sign ×2 → cosign attach sbom docker.io@D
+< Running `apk add --no-cache --upgrade zlib=1.4-r0 musl>=1.2.6-r3 musl-utils>=1.2.6-r3` at 2026-12-01 12:05:54
+> Running `apk add --no-cache --upgrade zlib=1.4-r0 musl>=1.2.6-r3 musl-utils>=1.2.6-r3` at 2026-12-01 12:07:47
 ```
 
-### 2.2 Verified facts
+- **Root cause:** apk-tools 3 writes a wall-clock timestamp into `/var/log/apk.log` on every `apk add`/`apk del`.
+  `rewrite-timestamp=true` only clamps file *mtimes*, not file *contents*. So any two builds that execute that `RUN`
+  differ, cached or not. The cache vs `--no-cache` framing in the issue was a coincidence: both runs missed the
+  cache for that step.
+- Ruled out by the same diff: the Go builds (caddy, crowdsec, cscli layers are byte-identical across cache and
+  no-cache), `-trimpath`/`-buildvcs`, mtimes, and multi-arch index ordering (identical children apart from the apk
+  layer).
+- Verified locally against the pinned `alpine:3.25.0@sha256:6944…` (apk-tools 3.0.11): `apk add --no-cache
+  --no-logfile zlib` exits 0 and leaves `/var/log` empty. Without `--no-logfile`, `/var/log/apk.log` is created.
+- The current recipe has a second writer that did not exist on 2026-12-01: `.docker/scripts/strip-openssl.sh` runs
+  `apk del --no-cache ssl_client apk-tools …` in its own `RUN`, which also appends a timestamped line.
+- Expected, not a bug: `toolchain-runtime` uses `--upgrade` with `>=` floors for `musl`/`musl-utils`/`busybox`. A
+  forced (`--no-cache --pull`) rebuild therefore picks up newer Alpine packages when Alpine publishes them, and the
+  digest moves. That is the purpose of the security rebuild. After this fix the digest moves **only** when package
+  content actually changes. The docs must say so.
+- The concurrency race (#2110) is already fixed on `development`: `toolchain-image.yml:141-148` has the per-key
+  `toolchain-publish-<key>` lock and the bump jobs re-resolve the tag. The comment at `toolchain-image.yml:290-291`
+  and `docs/ci/toolchain-image.md:28-33` still describe #2112 as a known gap and must be updated.
+- Side effect to expect: changing the `toolchain-runtime` stage body and `strip-openssl.sh` changes the
+  `scripts/toolchain-key.sh` output.
+  - **On the PR run** (the first push containing commit 3), `toolchain-image.yml` builds and publishes the new key.
+    The `sync-pin-on-pr` job then pushes a pin commit onto the PR branch. The orchestrator must pull that commit
+    before adding later commits.
+  - **Pin-bot token fallback.** The pin push uses the `TOOLCHAIN_BOT_TOKEN` secret, a PAT, so the pushed commit
+    re-triggers checks. If the secret is missing, the job falls back to `GITHUB_TOKEN` and warns
+    (`toolchain-image.yml:487-490`). The commit is still pushed, but **checks do not re-trigger**. Someone must re-run
+    `verify-toolchain-pin` (and any other required checks) by hand on the new head.
+  - **On merge**, the push run on `development` finds `:<key>` already published by the PR run. The plan step sets
+    `should_build=false` (`toolchain-image.yml:244-251`) and reuses the digest, so merging does not rebuild.
+- Existing behaviour, not introduced by this plan: the build step (`toolchain-image.yml:271-278`) adds
+  `${TOOLCHAIN_IMAGE}:latest` whenever `SAME_REPO == true`, and that includes **same-repo PR builds**. Once commit 3's
+  PR run builds, `:latest` briefly points at the unmerged recipe until the next `development`/`main` build.
+  Consumers pin by digest, so nothing breaks. But `:latest` is not a trustworthy "merged recipe" pointer. This plan
+  does not change it; it is follow-up F6 (§7).
 
-All checks used a checksum-verified Cosign v3.1.6 binary and read-only calls against published artifacts.
+### 2.3 #2091: security shard imbalance
 
-| # | Check | Result |
-| --- | ------- | -------- |
-| E1 | `verify-blob --help` | No `--signature`/`--certificate`; has `--bundle`, `--certificate-identity[-regexp]`. |
-| E2 | `attach sbom` / `download sbom` help | Both print a deprecation `WARNING` and say to use SBOM attestations instead. |
-| E3 | `attest --type` | `... \| spdxjson \| cyclonedx \| ... \| slsaprovenance1 \| custom` |
-| E4 | `cosign verify` `ghcr.io \| docker.io/wikid82/charon:{latest,0.51.11,nightly,dev}` | All verify |
-| E5 | Signer SANs | Release/`latest`: `https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main`; `dev`: `…@refs/heads/development`; scheduled nightly: `…/nightly-build.yml@refs/heads/main` |
-| E6 | Image tags | `charon:v0.51.11` → `MANIFEST_UNKNOWN`; `charon:0.51.11` exists |
-| E7 | Releases | `v0.51.11` has 0 assets; there has never been a `supply-chain-verify` run with `event=release` |
-| E8 | `cosign tree` | GHCR release: signature + CycloneDX attestation referrers. Docker Hub: signature referrer + legacy `.sbom` tag. GHCR `nightly`: signature only |
-| E9 | Referrers API | GHCR 404 (fallback tag `sha256-<d>`); Docker Hub 200 (native) |
-| E10 | Attestations | `cosign verify-attestation --type cyclonedx` (exact identity) on GHCR 0.51.11 OK; `gh attestation verify` OK for both registries (looked up by digest) |
-| E11 | Predicate size | 1,715,236-byte CycloneDX bundle accepted by public Rekor v1 (`dsse` 0.0.1) |
-| E12 | Doc identity strings | Lower-case `Wikid82/charon` regexps FAIL (the SAN is case-sensitive); `'.*'` accepts any GitHub signer; `cosign verify <img>` with no identity errors in v3 |
-| E13 | Provenance | `verify-attestation --type slsaprovenance` → no match; only unsigned BuildKit provenance exists |
-| E14 | `verify-blob --bundle` | Against Sigstore's own bundle: OK. Wrong identity and tampered blob both rejected |
-| E15 | Offline key path (netns, no network) | `sign-blob --key --signing-config <empty>` + `verify-blob --key --insecure-ignore-tlog` OK |
-| E16 | Cosign v2.6.6 | Verifies v3-made image signatures |
-| E17 | Signature loss | GHCR `0.51.1`, `0.51.0`, `0.50.0`: `no signatures found`; Docker Hub `0.50.0` OK; prune run 46219307087 deleted 114 `sha256-*` tags |
-| E18 | GitHub API path | `gh attestation verify oci://ghcr.io/wikid82/charon:0.51.0 --repo Wikid82/Charon --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --predicate-type https://cyclonedx.org/bom` OK, even after the prune |
-| E19 | Orthrus | `no signatures found` |
-| E20 | Immutable releases | `GET /repos/Wikid82/Charon/immutable-releases` → `{"enabled":true}`. `gh release verify v0.51.11` → `✓ verified` (GitHub's release attestation already exists) |
-| E21 | release-please in the pinned action | `step-security/release-please-action@26a11e19…` (v4.4.1) bundles release-please ^17.3. The bundled config schema has `draft` and `force-tag-creation`. Bundled `createRelease`: when `forceTag`, it first calls `git.createRef refs/tags/<tag>` at the release SHA (a 422 "already exists" is ignored), then `repos.createRelease({draft})` |
-| E22 | release-please previous-release lookup | The bundled release iterator keeps only releases where `tagCommit` exists (`.filter(release => !!release.tagCommit)`), and drafts are included. A draft **without** a tag is invisible, and the next release PR would then walk past it (upstream docs say the changelog can include the whole history). With `force-tag-creation` the tag exists at once, so a draft is found like a published release |
-| E23 | Consumers of "latest release" / tags | `backend/internal/services/update_service.go:43` calls `…/releases/latest`; the public API never returns drafts, so the update notice appears only after publish. `scripts/generate-changelog.sh:156,182` and `scripts/ci/detect-release-commit.sh:106,169` use git **tags** (`force-tag-creation` keeps today's tag timing). Nothing reads release bodies. No `release`/tag-triggered workflow exists. `caddy-major-monitor.yml` lists upstream Caddy releases (unrelated). There is no auto-versioning workflow; the mention in `weekly-nightly-promotion.yml:439` is stale text (nit, untouched) |
-| E24 | 0.48.0 index children | amd64, arm64 and the BuildKit attestation manifest all return 200 today |
-| E25 | merge-and-publish duration | Last 5 main runs took 3m43s–5m43s against `timeout-minutes: 10` |
+`bash scripts/ci/shard-security-specs.sh --report` today:
 
-### 2.3 Findings
+```text
+shard 1: 30 specs, weight 424   (CHAIN_ENFORCEMENT 135 + CHAIN_SECURITY 289)
+shard 2: 18 specs, weight 150
+shard 3: 17 specs, weight 152
+```
 
-| ID | Where (file:line) | Evidence | Sev | Fix |
-| ---- | ------------------- | ---------- | ----- | ----- |
-| F1 (#2147) | `supply-chain-verify.yml:805-899` | Release-gated, so it never runs (E7). No assets (E7). Removed v2 flags (E1). `RELEASE_TAG` unset (`:826-829`). `\|\| exit 0` + `continue-on-error` + it never fails (`:831-898`). Unanchored regexp. Releases are immutable (E20), so assets cannot be added after publish | medium | Commit 4 |
-| F2 (#2148) | `docker-build.yml:1415-1421`; `nightly-build.yml:448-454` | Deprecated attach (E2); nightly has no attestation (E8) | low | Commit 3 |
-| F3 | `supply-chain-verify.yml:697-803` | Never runs; wrong `v` tag (E6); ignore-tlog fallback (`:738-751`); Docker Hub step can't fail (`:753-762`); placeholder provenance step; unanchored regexps | medium | Commit 5 |
-| F4 | `docker-build.yml:1379-1413`; `nightly-build.yml:413-446` | Signed but never verified; four copied retry loops with `${{ }}` in `run:` | low | Commits 2, 5 |
-| F5 | `supply-chain-verify.yml:20-26` | Unneeded `id-token`/`attestations: write` | low | Commit 5 |
-| F6 | `supply-chain-verify.yml:108-143` | Dispatch tag mapping is wrong for branches; a missing image only warns | low | Commit 5 |
-| F7 | `renovate.json:290-305` | Cosign regex captures the `v` while `extractVersion` strips it, unlike the Syft/CodeQL trackers. Likely to write `3.1.7` without the `v` | medium | Commit 1 |
-| F8 | `SECURITY.md:355`; user guide `:47,74,104,215,236`; dev guide `:320-321,426`; `features/supply-chain-security.md:51` | Failing or match-all identities (E12) | medium | Commit 6 |
-| F9 | same docs + `ARCHITECTURE.md:2233,2246`, instructions `:1288` | No-identity verify; `v1.0.0` tags; `download sbom` on GHCR; non-existent assets; unpinned, unchecksummed installs | medium | Commit 6 |
-| F10 | `SECURITY.md`, features, user guide, `ARCHITECTURE.md`, `README.md:257`, `docs/features.md:452` | Claims signed SLSA provenance / L3 (E13) | medium | Commit 6 removes the claims; #2152 |
-| F11 | `security-sign-cosign.SKILL.md:169,175,309`; `run.sh:178,219` | Unanchored example identities | low | Commit 6 |
-| F12 | `containerization-docker-best-practices.instructions.md:435,438` | `-key` is deprecated | low | Commit 6 |
-| F13 | `docker-build.yml:880` | `merge-and-publish` `timeout-minutes: 10`, already up to 5m43s (E25); this PR adds a Docker Hub attest and four verify calls with retries | low | Commits 3, 5 (raise to 20) |
-| F14 | `scripts/prune-ghcr.sh:142-150`, `scripts/lib/prune-common.sh:13`, `container-prune.yml` (matrix charon + orthrus) | (a) `^sha256-` tags pruned after 7 days → release signatures/attestations lost (E17). (b) Every untagged version older than `KEEP_DAYS` (30) is deleted with **no reference check**: per-arch children, BuildKit attestation manifests and referrer manifests of kept, protected indexes. 0.48.0 (2026-11-13) children are alive today (E24) and fall past 30 days at the 2026-12-13 run | **critical** | #2150, hotfix PR into `main`, first |
-| F15 | `orthrus-build.yml` | Unsigned (E19) | medium | #2151 |
+Shard 1 also runs `tests/integration/multi-feature-workflows.spec.ts` (14 tests) before the security project
+(`e2e-tests-split.yml:489-497`, and the equivalent firefox/webkit blocks). Total security weight is 726, so the ideal
+load is about 242 per shard.
 
-None of these is an exploitable vulnerability in Charon. F14 destroys integrity evidence and release images; it opens
-no attack path.
+- `CHAIN_ENFORCEMENT` (8 specs) is a real ordered dependency chain (emergency reset, whitelist blocking, security
+  UI, break-glass recovery). It must stay pinned.
+- `CHAIN_SECURITY` (22 specs) is, in the script's own words, "a static over-approximation". It pins every
+  `tests/security/` spec that calls the backend without setting its own admin whitelist.
+- In a fresh shard container, `security-shard.setup.ts` runs `/emergency/security-reset`, so Cerberus starts
+  **disabled**. A spec that only "needs the bypass" because Cerberus is ON does not need it in a fresh container
+  where Cerberus is OFF. Many `CHAIN_SECURITY` specs are therefore likely to pass on shards 2 and 3.
+- Ordering trap: within a shard, Playwright runs files in path order. `tests/security-enforcement/…` sorts before
+  `tests/security/…` (`-` is 0x2D, `/` is 0x2F). So an unpinned `tests/security/` spec on shard 2 or 3 runs **after**
+  that shard's balanced enforcement specs, not in a pristine container. Passing alone in a fresh container is
+  necessary but not sufficient. The final proof is a CI run of the real shard lists.
+- Security E2E jobs are skipped on `pull_request` events (`e2e-tests-split.yml:313`:
+  `github.event_name != 'pull_request'`). PR CI therefore does **not** exercise this change. Validation needs a
+  `workflow_dispatch` of `E2E Tests` on the branch.
+- `scripts/ci/shard-security-specs.test.sh` (134-line self-test) is **not run by any workflow**. Wire it into
+  `quality-checks.yml` in this PR.
+- The `--generate` balancer seeds shard 1 with only the pinned weight. It does not count the multi-feature pre-step.
+
+### 2.4 #1483: Go workspace coverage per scanner
+
+`go.work` uses `./agent`, `./backend`, `./plugins/powerdns`. Only `backend/` (and `frontend/`) are first-class in
+most local tooling. Verified coverage matrix (before this PR):
+
+| Scanner | Where | backend | agent | plugins/powerdns |
+| --- | --- | --- | --- | --- |
+| CodeQL Go | CI `codeql.yml` (repo-root autobuild via `go.work`) | yes | yes | yes |
+| CodeQL Go | local `scripts/pre-commit-hooks/codeql-go-scan.sh` (`--source-root=backend`) | yes | **no** | **no** |
+| CodeQL Go | skill `.claude/skills/security-scan-codeql-scripts/run.sh:202` (`backend`) | yes | **no** | **no** |
+| golangci-lint full (incl. gosec) | CI `quality-checks.yml` backend-quality / agent-quality | yes | yes | **no** |
+| golangci-lint full | `make lint-backend` / `make lint-agent` | yes | yes | **no** |
+| golangci-lint fast | pre-commit `golangci-lint-fast.sh` (`for module in backend agent`) | yes | yes | **no** |
+| go vet | pre-commit `go-vet` / `go-vet-agent` | yes | yes | **no** |
+| Semgrep | pre-commit (staged files, any path) | yes | yes | yes |
+| Semgrep | CI full scan `semgrep-scan.sh` default `TARGETS=(Dockerfile backend frontend/src scripts .github/workflows)` | yes | **no** | **no** |
+| govulncheck | local `scripts/security-scan.sh` (`cd backend`); not run in any workflow | yes | **no** | **no** |
+| GORM scanner | `scripts/scan-gorm-security.sh` `SCAN_DIR=backend` | yes | N/A, no `gorm.io` in `agent/go.mod` | N/A, no `gorm.io` in plugin `go.mod` |
+| Trivy image / Grype SBOM | CI on shipped images | shipped | agent image (orthrus) | N/A: plugin is not in the image (Dockerfile only creates an empty `/app/plugins`) |
+| Trivy fs | skill `security-scan-trivy` (repo root) | yes | yes | yes |
+| Plugin build + tests | CI `quality-checks.yml:509-516` (`make plugin-powerdns`, `-smoke`) | n/a | n/a | yes |
+
+Notes:
+
+- `scripts/security/codeql-findings-gate.sh:24-37` documents why local scans use `--source-root=backend`: a
+  repo-root scan picks up untracked directories such as `.claude/worktrees/**`, which exist on the dev host right
+  now and are git-ignored (`.gitignore:349`). The gate then prefixes Go result paths with `backend/` (line 74-78) to
+  match CI's repo-root-relative paths. A plain switch to `--source-root=.` would be wrong twice: it would scan
+  worktree junk, and it would rewrite `agent/…` paths to `backend/agent/…`.
+- CodeQL autobuild in the plugin module writes `plugins/powerdns/go.sum`, which is already git-ignored
+  (`.gitignore:357`). Scanning a staged copy keeps it out of the working tree entirely.
+- `plugins/powerdns` builds in workspace mode with `backend`'s `go.sum`, so golangci-lint run from
+  `plugins/powerdns` resolves without a committed plugin `go.sum`.
+
+### 2.5 #2119: suppression review dates nobody checks
+
+Re-verified 2026-12-05. The past-due entries the issue lists (as of 2026-12-01) were already cleaned up on
+2026-12-04 (Alpine 3.25 bump, go-jose re-add, PR #2166). Today:
+
+- `.grype.yaml`: 8 `ignore` entries (CVE-2026-119586 appears twice, for `sqlite` and `sqlite-libs`). Every one has
+  `expiry: "2027-01-01"`. Block comments also contain free-text dates (`Review: 2026-12-04 — …`, `Re-added
+  2026-12-04`). The checker reads only the structured `expiry` field, never comments.
+- `.trivyignore`: 7 vulnerability IDs in 4 comment blocks. Every block has `# exp: 2027-01-01` and a
+  `# Review by: 2027-01-01 …` line. Some `Review by:` lines carry a **second, bracketed date**, for example
+  `# Review by: 2027-01-01 (re-verified still present 2026-12-02)` and
+  `# Review by: 2027-01-01 (re-verified still present 2026-12-04; CVE-… fixed upstream …)`. A parser that takes the
+  earliest date on the line would wrongly read 2026-12-02 and fail today. Dates must be taken only from the token
+  directly after the label (§3.5). There are also 3 non-vulnerability path entries (`.cache/`, `playwright/.auth/`,
+  `backend/internal/api/routes/keys/hecate-ca.key`), which carry no dates and must be classified as paths.
+- `SECURITY.md` "Known Vulnerabilities": 3 level-3 entries. Two use `Review 2027-01-01;` (capitalised). The BusyBox
+  entry uses lowercase `review 2027-01-01,` (`SECURITY.md:158`). The same bodies also contain other dates that are
+  not review dates: `- Reported: 2026-12-04` (line 135), `- Discovered: 2026-12-04` (line 145), and
+  `(2026-12-04 correction: …)`. Above the first entry is `Last reviewed: 2026-12-04` (line 63), which must not be
+  read as an entry date.
+- `audit-ci.json` and `frontend/audit-ci.json`: empty allowlists, and the format has no date field.
+- Grype has no native expiry field (the issue confirms this). `expiry:` is documentation only.
+- So the "review past-due entries" half of #2119 is **already done**. The remaining work is the checker. Without
+  it, every entry lapses again on 2027-01-01 with no signal. This PR does not add, extend or edit any suppression
+  entry, so CLAUDE.md's Suppression Hygiene re-scan is **not triggered**. If the implementer does touch an entry,
+  the full hygiene audit applies (section 3.5).
 
 ---
 
-## 3. Priorities & Ordering
+## 3. Technical Specifications
 
-1. **#2150 / F14 (critical) first, as its own hotfix PR into `main`.**
-   - **Stopgap: DONE.** With the user's approval, `container-prune.yml` was disabled and #2150 was labelled critical
-     on 2026-12-03. The 2026-12-06 and 2026-12-13 runs therefore will not happen.
-   - Keep the workflow disabled until the §7 fix is on `main`. A regex-only change would **not** have been enough,
-     because untagged children would still be deleted.
-2. **This PR**, in commit order: the Renovate pin fix, then a no-behavior-change foundation, then #2148, #2147, the
-   verification fixes, and docs. It has no `feat` commit.
-3. **#2152, #2151** (medium) come after; both reuse `scripts/ci/cosign-ci.sh`.
+### 3.1 #1506: deterministic context handling in DNS resolution
 
----
+**Shared seam: `backend/internal/network/safeclient.go`.** `network` already owns the test seam `lookupIPAddr` and
+`utils` already imports `network`, so the single helper lives there:
 
-## 4. Technical Specifications
-
-### 4.1 `scripts/ci/cosign-ci.sh` (Commit 2)
-
-Bash, `set -euo pipefail`. Exit codes: 0 ok, 1 cosign failure after retries, 2 usage or guard error. Environment
-seams: `COSIGN_BIN` (default `cosign`), `COSIGN_CI_ATTEMPTS` (3), `COSIGN_CI_RETRY_DELAY` (15), `COSIGN_CI_ISSUER`
-(`https://token.actions.githubusercontent.com`).
-
-| Subcommand | Arguments | Runs | Guards |
-| ------------ | ----------- | ------ | -------- |
-| `sign` | `--image <ref>@sha256:<64hex>` | `cosign sign --yes` (retry) | Digest-pinned (`^[^@[:space:]]+@sha256:[0-9a-f]{64}$`) |
-| `attest` | `--image <digest ref> --predicate F --type cyclonedx\|spdxjson` | `cosign attest --yes --type T --predicate F` (retry) | Digest-pinned; F non-empty valid JSON; type allowlisted; logs F's byte size |
-| `verify` | `--image R` + one of `--identity X` / `--identity-regexp ^…$` | `cosign verify … --certificate-oidc-issuer $ISSUER` (retry) | Exactly one identity flag; regexp anchored at both ends; never `--insecure-ignore-tlog` |
-| `verify-attestation` | as `verify` + `--type T --predicate-type URI` | `cosign verify-attestation`, then each output line `.payload \| @base64d \| .predicateType` | Empty output or no line matching `URI` → 1 |
-| `sign-blob` | `--file F --bundle B` | `cosign sign-blob --yes --bundle B F` (retry) | F exists; B afterwards has `mediaType == application/vnd.dev.sigstore.bundle.v0.3+json` |
-| `verify-blob` | `--file F --bundle B` + identity | `cosign verify-blob F --bundle B …` (retry) | Both files exist; identity rules as `verify` |
-| `identity-for-tag` | `--tag T --ref R --repo O/R` | prints `identity=…` or `identity_regexp=…` | Mapping below; unknown tag and no `refs/heads/*` ref → 2 |
-
-Mapping (base `https://github.com/<Repo>/.github/workflows/`):
-
-| Tag | Output |
-| ----- | -------- |
-| `latest`, `main`, `X.Y.Z`, `X.Y` | `identity=<base>docker-build.yml@refs/heads/main` |
-| `dev`, `development` | `identity=<base>docker-build.yml@refs/heads/development` |
-| `nightly`, `nightly-*` | `identity_regexp=^https://github\.com/<escaped Repo>/\.github/workflows/nightly-build\.yml@refs/heads/(main\|nightly)$` |
-| other + `--ref refs/heads/<b>` | `identity=<base>docker-build.yml@refs/heads/<b>` |
-
-Inline (same-job) image verification uses `SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}`,
-which is the SAN for a non-reusable workflow (E5). Release-asset verification never uses it; see §4.4.
-
-Commit 2 also repoints the bare spec citations in comments: `docker-build.yml:451,453,834` and
-`nightly-build.yml:219,279,631` become `§4.x of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md`.
-Sections 4.4, 4.5, 4.7 and 4.10 exist there.
-
-### 4.2 Tests: `scripts/tests/cosign-ci.bats` + `scripts/tests/helpers/cosign_fixture.bash`
-
-A stub `cosign` records argv into `$BATS_TEST_TMPDIR/calls`; its exit codes and stdout are scripted.
-`COSIGN_CI_RETRY_DELAY=0`. Cases:
-
-1. Tag ref rejected (exit 2, no call). Digest ref signed with `--yes`.
-2. Retry: fail, fail, succeed → 0 (3 calls). Always failing → 1 after N calls.
-3. `attest`: missing, empty or invalid predicate, or a type not on the allowlist → 2. Otherwise exact argv.
-4. `verify`: zero or two identity flags → 2. Unanchored regexp → 2. Default issuer passed. Never
-   `--insecure-ignore-tlog`.
-5. `verify-attestation`: empty output → 1; wrong `predicateType` → 1; one matching line among several → 0.
-6. `sign-blob`: no bundle created → 1; wrong `mediaType` → 1; valid bundle → 0.
-7. `verify-blob`: missing file or bundle → 2; argv includes `--bundle`.
-8. `identity-for-tag`: every mapping row, plus regex-escaping of a `.` in the repo name.
-
-CI: a new `cosign-ci-tests` job in `quality-checks.yml`, cloned from the prune bats job (`:193-219`): shellcheck,
-then bats.
-
-### 4.3 #2148: SBOM attestations (Commit 3)
-
-`docker-build.yml` `merge-and-publish`:
-
-- Replace `Attach SBOM to Docker Hub` with `cosign-ci.sh attest --image docker.io/${IMAGE_NAME}@${DIGEST}
-  --predicate sbom.cyclonedx.json --type cyclonedx`, under the same `if:`.
-- Keep `actions/attest` for GHCR. Its GitHub-API copy is the source for the release asset (§4.4) and survives
-  registry pruning (E18).
-- Add `Verify SBOM attestations` on GHCR, and on Docker Hub when `HAS_DOCKERHUB_TOKEN`, with
-  `--predicate-type https://cyclonedx.org/bom --identity "$SIGNER_IDENTITY"`.
-- Raise `timeout-minutes` from 10 to 20 (F13).
-
-`nightly-build.yml` `build-and-push-nightly`:
-
-- Add `attestations: write`.
-- SBOM switches to CycloneDX (D3): `sbom-action format: cyclonedx-json`, fallback `-o cyclonedx-json=…`, and the
-  check `.bomFormat=="CycloneDX" and (.components|type=="array")`. Grype is unaffected.
-- Add `actions/attest` for GHCR (same pin, plus one retry). Replace the Docker Hub attach with `cosign-ci.sh attest`.
-- Add the same verification step.
-
-Consumers of the attached SBOM: no workflow, script, skill or Make target reads `.sbom` tags or calls
-`download sbom`. The prune bats use `sha256-abcdef.sbom` only as fixture text. The one doc command is fixed in
-Commit 6.
-
-Size: the predicate is about 1.7 MB and the same `dsse` kind is already accepted (E11). `attest` logs the size and
-has no fallback.
-
-Multi-arch: everything targets index digest D, which has the same value on both registries (parity is enforced at
-`docker-build.yml:1022-1037`).
-
-### 4.4 #2147: draft → sign → upload → publish (Commit 4)
-
-#### 4.4.1 release-please config
-
-`release-please-config.json`, under `packages["."]`:
-
-```json
-"draft": true,
-"force-tag-creation": true
+```go
+// LookupHostIPs resolves host through the package lookup seam. It returns a
+// wrapped ctx.Err() without starting a lookup when ctx is already done, so a
+// dead context can never race a fast resolver and "succeed". The returned
+// error wraps the context error (errors.Is works). It does not reject empty
+// results; callers keep their own empty-result and policy handling.
+func LookupHostIPs(ctx context.Context, host string) ([]net.IPAddr, error)
 ```
 
-What this does, per the bundled source (E21, E22) and the consumers found (E23):
+Behaviour:
 
-| Concern | Effect |
-| --------- | -------- |
-| Tag | Created at the release SHA by `git.createRef` before the draft, the same moment as today. Made with `GITHUB_TOKEN`, so it starts no workflows (none listen for tags anyway) |
-| Next-release detection | The draft has a tag, so the release iterator returns it. The changelog and version boundary are unchanged, including while a draft is stuck |
-| Release PR labels | Unchanged: the PR is still labelled `autorelease: tagged` when the draft is created, so release-please never re-creates it. If a run dies between tag and release, the re-run ignores the existing tag (422) and creates the release |
-| `detect-release-commit.sh` / `generate-changelog.sh` / What's New | They use git tags and the manifest, so nothing changes |
-| Update checker (`update_service.go:43`, `/releases/latest`) | It sees the new version only after publish. Users are never told about a release before its signed SBOM exists. A stuck draft means no update notice (visible; see §4.4.4) |
-| Images | Unchanged: version tags are pushed by docker-build regardless of release state, as today |
-| Release attestation (immutable) | GitHub makes it at publish and covers the assets uploaded while in draft, so `gh release verify-asset` works for the SBOM and the bundle |
-| `make_latest` | Set explicitly at publish to `legacy` (date and semver), so publishing an older stuck draft late never steals "latest" |
+1. `if err := ctx.Err(); err != nil { return nil, fmt.Errorf("DNS resolution aborted: %w", err) }`
+2. `return lookupIPAddr(ctx, host)`. The seam is unchanged, so `safeclient_policy_test.go`'s seam swap keeps
+   working.
 
-#### 4.4.2 New reusable workflow `.github/workflows/release-assets.yml`
+Call sites switched to `LookupHostIPs`, each keeping its current wrapping text so existing message assertions still
+match:
 
-The SBOM comes from GitHub's attestation API (the exact `actions/attest` predicate, verified against
-`docker-build.yml@refs/heads/main`). This removes any dependency on artifact retention, so recovery is possible at
-any time.
+| File:line | Caller | Wrapping kept |
+| --- | --- | --- |
+| `network/safeclient.go:602` | safe dialer | `DNS resolution failed for %s: %w` |
+| `network/safeclient.go:661` | redirect check | `DNS resolution failed for redirect target %s: %w` |
+| `utils/url_testing.go:35` | `resolveAllowedIP` (hostname path only; the IP-literal fast path needs no context) | `DNS resolution failed: %w` |
+| `utils/url_testing.go:73` | `ssrfSafeDialer` | `DNS resolution failed: %w` |
+
+Messages stay `"DNS resolution failed…"` only when the lookup itself errors. The aborted case wraps as
+`DNS resolution failed: DNS resolution aborted: context canceled`, which still satisfies
+`errors.Is(err, context.Canceled)` and the existing substring checks.
+
+`utils`: delete the now-redundant lookup code in both functions. `utils` behaviour is otherwise unchanged. The only
+new export is `network.LookupHostIPs`.
+
+Not changed: `internal/security/url_validator.go:321-324`. It uses `(&net.Resolver{}).LookupIP` with a fresh
+`context.Background()`-derived timeout, so it never receives a dead caller context. A different resolver API
+(`LookupIP`, `"ip"` network) would widen the commit, so it stays as is.
+
+**`backend/internal/network/safeclient_test.go` and a new `network/lookup_test.go`**
+
+- Delete `contains` / `containsSubstr` (lines 874-884); replace every call site with `strings.Contains`.
+- New `TestLookupHostIPs_ContextAlreadyDone`, table-driven over a canceled context and a past-deadline context.
+  Swap the seam to a stub that calls `t.Fatal` if invoked, proving the lookup never starts. Assert
+  `errors.Is(err, context.Canceled)` and `errors.Is(err, context.DeadlineExceeded)` respectively. No `t.Parallel()`,
+  because the seam is process-wide (as the seam comment requires).
+- New `TestLookupHostIPs_LiveContextUsesSeam`: the stub returns a fixed address, and the result is passed through.
+
+**`backend/internal/utils/url_testing_security_test.go`**
+
+| Test | Change |
+| --- | --- |
+| `TestResolveAllowedIP_Timeout` | Rename to `TestResolveAllowedIP_ContextAlreadyDone`, table-driven: (a) `context.WithCancel` then `cancel()` before the call gives `errors.Is(err, context.Canceled)`; (b) `context.WithDeadline(ctx, time.Now().Add(-time.Second))` gives `errors.Is(err, context.DeadlineExceeded)`. Both use `t.Fatalf` on mismatch. No network is touched because the check fires first. |
+| new `TestResolveAllowedIP_IPLiteralIgnoresContext` | A canceled context plus the public literal `"8.8.8.8"` still returns the IP. This pins the fast-path contract. |
+| `TestSSRFSafeDialer_ContextCancellation` | Replace the `t.Logf` fallback with `if !errors.Is(err, context.Canceled) { t.Fatalf(...) }`. |
+| `contains` / `containsSubstring` | Delete; replace call sites with `strings.Contains`. |
+
+Validation (commit 1):
+`cd backend && go test ./internal/utils/ ./internal/network/ -run 'ResolveAllowedIP|SSRFSafeDialer|LookupHostIPs' -count=50 -race`
+must be 50/50 green. Then `go test ./internal/utils/... ./internal/network/...`.
+
+**Commit 2: `backend/internal/security/url_validator_test.go:268-278`** (`TestValidateExternalURL_Options/WithTimeout`)
+
+Replace the non-asserting `ValidateExternalURL("https://example.com", WithTimeout(1*time.Nanosecond))` call. It
+discards `err` and makes a real DNS call. Assert the option deterministically instead: apply `WithTimeout(5 *
+time.Second)` to a zero `ValidationConfig` and assert `cfg.Timeout == 5*time.Second`. Keep the sibling "Multiple
+options" subtest as is (localhost, no DNS). No production change. Validation:
+`go test ./internal/security/ -run TestValidateExternalURL_Options -count=20 -race`.
+
+### 3.2 #2112: toolchain image determinism
+
+#### 3.2.1 Fix (commit 3)
+
+| File | Change |
+| --- | --- |
+| `Dockerfile` `toolchain-runtime` (line ~990) | `RUN apk add --no-cache --no-logfile --upgrade "zlib=…" "musl>=…" "musl-utils>=…" "busybox>=…"` |
+| `.docker/scripts/strip-openssl.sh` | `apk del --no-cache --no-logfile ssl_client apk-tools libapk libssl3 libcrypto3`; then a guard: `[ ! -e /var/log/apk.log ] \|\| { echo "ERROR: /var/log/apk.log present (non-reproducible)"; exit 1; }`. Update the header comment to explain why. |
+| `Dockerfile` final runtime stage (lines ~1054-1057) | Add `--no-logfile` to both `apk add` calls for consistency. The app image is not required to be reproducible, but the shared script's guard runs in that stage too, so it must not find a log left by an earlier `apk add`. |
+| `.github/workflows/toolchain-image.yml:283-291` | Replace the "Known gap … (#2112)" comment with the root cause (`apk.log` content) and the `--no-logfile` rule. |
+| `docs/ci/toolchain-image.md` "Determinism" | Remove the known-gap paragraph. Explain: the digest is a function of the key **plus** the Alpine package set the floors resolve to. A forced rebuild legitimately moves the digest when Alpine ships newer `musl`/`busybox`/… builds, and only then. Mention the canary (3.2.2). |
+
+Constraint for every future `apk` call in `toolchain-runtime` or `strip-openssl.sh`: it must pass `--no-logfile`.
+The guard in `strip-openssl.sh` and the canary enforce this.
+
+Expected key churn: `scripts/toolchain-key.sh` hashes the `toolchain-runtime` body and `strip-openssl.sh`, so the
+key changes. No `SCHEMA_VERSION` bump is needed.
+
+#### 3.2.2 Canary (commit 4)
+
+New script **`scripts/ci/toolchain-determinism-canary.sh`**
+
+```text
+Usage: toolchain-determinism-canary.sh <oci-tar-a> <oci-tar-b>
+Exit:  0 identical index digest; 1 digests differ (with a diagnosis); 2 usage/tooling error
+```
+
+- Extracts `index.json` from each OCI-layout tarball (`tar -xOf … index.json`), takes the top-level manifest
+  digest, and compares them.
+- On mismatch it prints, per platform child: the layer digest lists side by side, and for each differing layer
+  index, the per-file `sha256sum` diff of the two layer tarballs. This is the same diagnosis that found the `apk.log`
+  cause. Output uses `::error title=Toolchain determinism::…` with the differing file paths named.
+- Dependencies: `bash`, `tar`, `jq`, `sha256sum`, `gzip`. No registry access.
+
+New bats test **`scripts/tests/toolchain-determinism-canary.bats`**. It builds tiny synthetic OCI layouts in
+`$BATS_TEST_TMPDIR` (one platform, two layers, using `tar`, `gzip`, `jq` and computed digests). Cases:
+
+1. identical layouts exit 0;
+2. one layer file content differs: exit 1, and the output names the file path (for example `var/log/apk.log`);
+3. a missing tar argument exits 2;
+4. a tarball without `index.json` exits 2.
+
+New step in **`.github/workflows/toolchain-image.yml`** `build-toolchain` job, right after
+"Build toolchain image", with `if: steps.plan.outputs.should_build == 'true'`. It runs for same-repo and fork builds
+alike because it never pushes.
 
 ```yaml
-name: Release Assets
-on:
-  workflow_call:
-    inputs:
-      version: { type: string, required: true }   # X.Y.Z (release-please `version` output)
-      publish: { type: boolean, required: true }
-  workflow_dispatch:
-    inputs:
-      version: { type: string, required: true }
-      mode:    { type: choice, options: [dry-run, publish], default: dry-run }
-  schedule:
-    - cron: '30 10 * * *'   # daily stuck-draft detector only (job `stuck-drafts`)
-permissions: {}
+- name: Determinism canary (rebuild runtime stage twice, compare digests)
+  env:
+    KEY: ${{ needs.toolchain-key.outputs.key }}
+  run: |
+    set -euo pipefail
+    for run in a b; do
+      docker buildx build \
+        --target toolchain-runtime \
+        --platform linux/amd64,linux/arm64 \
+        --provenance=false --sbom=false \
+        --no-cache-filter toolchain-runtime \
+        --cache-from type=gha,scope=toolchain \
+        --build-arg "CHARON_TOOLCHAIN_TAG=${KEY}" \
+        --output "type=oci,dest=${RUNNER_TEMP}/canary-${run}.tar,rewrite-timestamp=true" \
+        .
+      sleep 2   # guarantee the two runs straddle a wall-clock second
+    done
+    bash scripts/ci/toolchain-determinism-canary.sh "${RUNNER_TEMP}/canary-a.tar" "${RUNNER_TEMP}/canary-b.tar"
 ```
 
-**Concurrency.** It is set at job level on `sign` and `publish`:
-`group: release-assets-${{ inputs.version }}`, `cancel-in-progress: false`. The group key depends only on the
-version, so the release-please caller and a manual recovery dispatch for the same version are serialised and never
-cancel each other. Different versions run in parallel. The `stuck-drafts` job has no version and uses no group.
+Design notes:
 
-**Signer identity.** For a reusable workflow, the certificate SAN is the *called* workflow's ref (`job_workflow_ref`).
-The only callers are `release-please.yml`, which runs only on pushes to `main`, and a dispatch from `main`. Both
-therefore sign as `https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main`. That is
-the documented, hard-coded identity. For both a call and a dispatch, `github.ref` is `refs/heads/main`, which is what
-the R2 guard below checks.
+- `--no-cache-filter toolchain-runtime` forces the `apk` and `strip` `RUN`s (the nondeterministic class) to run
+  again in both canary builds. The Go compile stages come from the cache the main build just wrote, so the canary
+  costs about 1 to 2 minutes, not a full rebuild.
+- The canary compares two local OCI exports, not the pushed digest. Registry and OCI exporters may differ in index
+  annotations, and a self-consistent pair is the property we need.
+- No `${{ }}` in `run:` (all through `env:`), as the workflow already does.
+- Add `scripts/ci/toolchain-determinism-canary.sh` to the `toolchain-key-tests` job in `quality-checks.yml`
+  (shellcheck list plus `bats scripts/tests/toolchain-determinism-canary.bats`).
 
-#### Why release-please.yml calls it (and docker-build does not)
+Out of scope: a full `--no-cache` double build that also proves Go compile determinism. The 2026-12-01 diff already
+shows the compile layers are reproducible. This is a follow-up issue (section 7).
 
-The release only exists once release-please has run. If a release is deferred by `guard-nightly-sequencing`, it is
-created on a later push to `main`, and that push is not a release commit for docker-build. Calling from docker-build
-would therefore:
+### 3.3 #2091: security shard rebalancing (cheaper fix; fixture work deferred)
 
-- always leave a deferred release stuck as a draft, and
-- turn the release commit's docker-build run red on the wait timeout, which also makes `supply-chain-verify`'s
-  `workflow_run` path skip it.
+Scope decision: do the cheaper fix from the issue (empirically unpin, regenerate with `--generate 3`) and make the
+generator aware of the shard-1 pre-step. Do **not** build the per-spec admin-whitelist fixture in this PR. It touches
+up to 22 spec files and their setup semantics, which is a test refactor, not a CI fix. Any spec that still has to
+stay pinned after triage becomes the scope of a follow-up issue (section 7).
 
-Calling from `release-please.yml` only when `release_created == 'true'` covers both the normal and the deferred case
-with one caller. It also leaves `docker-build.yml` untouched by #2147. The cost is that the caller has to wait for the
-image and its SBOM attestation, because docker-build runs in parallel and takes about 20–30 minutes. That wait is
-cheap and bounded. Keeping a second, non-failing docker-build caller would add a second path to reason about and
-nothing else, so it is dropped.
+#### 3.3.1 Script changes (commit 5, no assignment change yet)
 
-**Job `sign`** (`if: github.event_name != 'schedule'`, so the daily cron runs only `stuck-drafts`; `timeout-minutes: 110`; `permissions: contents: read, id-token: write, attestations: read, packages: read`; output
-`asset`):
+`scripts/ci/shard-security-specs.sh`:
 
-1. Harden runner, checkout (`persist-credentials: false`), install Cosign v3.1.6 (the pinned installer).
-2. **Validate:**
-   - `version` must match `^[0-9]+\.[0-9]+\.[0-9]+$`, else exit 2.
-   - Publish mode (`inputs.publish == true`, or dispatch `mode == publish`) requires `github.ref ==
-     'refs/heads/main'`.
-   - Set `EXPECTED_IDENTITY`. Publish mode: the hard-coded constant above. Dry-run:
-     `https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release-assets.yml@${GITHUB_REF}`.
-3. **Wait for the image and its SBOM attestation.** Poll every 60 s, for up to 90 min (step-level `timeout-minutes: 90`, inside the 110-min job):
-   - Resolve the digest: `docker buildx imagetools inspect ghcr.io/wikid82/charon:${VERSION} --format '{{json
-     .Manifest}}' | jq -r .digest`. Validate it against `^sha256:[0-9a-f]{64}$`.
-   - Fetch the attestation: `gh attestation verify oci://ghcr.io/wikid82/charon@${DIGEST} --repo Wikid82/Charon
-     --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --source-ref refs/heads/main
-     --predicate-type https://cyclonedx.org/bom --format json`.
+- New constant `SHARD1_PRESTEP_SPECS=(tests/integration/multi-feature-workflows.spec.ts)`. Comment it: these run on
+  shard 1 before the security project, in the same container (see `e2e-tests-split.yml`).
+- `generate`: seed `load[1]` with the summed `weight_of` of `SHARD1_PRESTEP_SPECS` before placing balanced specs.
+  Fail if a pre-step file is missing.
+- `report`: print one extra line, `shard 1 pre-step: +<w> (tests/integration/multi-feature-workflows.spec.ts)`, and
+  include the pre-step in shard 1's printed total as `weight <security> (+<pre> pre-step)`. Keep the line format
+  greppable.
+- Keep `CHAIN_ENFORCEMENT` and the `pinned` validation unchanged.
 
-   The step succeeds as soon as both succeed. docker-build pushes the version tag in `merge-and-publish` and attests
-   later in the same job, so the attestation check is what proves the image is complete. In the deferred case the
-   image already exists, and the step returns at once.
+`scripts/ci/shard-security-specs.test.sh`: add cases for (a) the generator seeding shard 1 with the pre-step weight
+(fixture tree with a fake pre-step spec), (b) `--report` printing the pre-step line, and (c) a missing pre-step file
+failing `--generate`.
 
-   On timeout: `::error::Image charon:${VERSION} or its SBOM attestation not found after 90 min; check the
-   docker-build run for this release commit, then dispatch release-assets.yml from main with version=${VERSION}
-   mode=publish.` Exit 1.
-4. **Write the SBOM:**
-   - Pick the newest attestation by `.verificationResult.statement.predicate.metadata.timestamp`.
-   - Write its `.predicate` to `charon-${VERSION}-sbom.cyclonedx.json` and check it is CycloneDX JSON.
-5. `cosign-ci.sh sign-blob --file A --bundle A.sigstore.json`.
-6. `cosign-ci.sh verify-blob --file A --bundle A.sigstore.json --identity "$EXPECTED_IDENTITY"`.
-7. Upload artifact `release-assets-${VERSION}` (A + bundle, retention 30 days).
+`.github/workflows/quality-checks.yml`: new step or job `security-shard-script-tests` that runs
+`shellcheck --severity=error scripts/ci/shard-security-specs.sh scripts/ci/shard-security-specs.test.sh` and
+`bash scripts/ci/shard-security-specs.test.sh`. Today the self-test never runs in CI.
 
-**Job `publish`** (`permissions: contents: write`), with:
+#### 3.3.2 Empirical triage and rebalance (commit 6)
 
-```yaml
-needs: sign
-if: github.ref == 'refs/heads/main' &&
-    (inputs.publish == true || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish'))
-```
+Procedure. The implementer is `playwright-dev` (triage) with `devops` (script/manifest). All commands run in the
+foreground.
 
-The `github.ref` check (R2) is a second guard, in addition to the step-2 validation in `sign`.
+1. **Fresh-container triage (local, necessary condition).** For each of the 22 `CHAIN_SECURITY` specs:
+   recreate the E2E stack with a fresh volume (`.claude/skills/scripts/skill-runner.sh docker-rebuild-e2e` once,
+   then a `docker compose … down -v && up -d` per spec), then
+   `npx playwright test <spec> --project=security-tests`. Record pass or fail in a scratch table (not committed).
+   Locally `security-tests` uses Firefox. A run that reports zero tests is a failure.
+2. Move every passing spec out of `CHAIN_SECURITY`. If none remain, delete the array and its comment, and change
+   `generate` to pin only `CHAIN_ENFORCEMENT`. Otherwise keep the residual list with a one-line reason per spec
+   (`fails without bypass: <symptom>`).
+3. Regenerate: `bash scripts/ci/shard-security-specs.sh --generate 3 > scripts/ci/security-shard-manifest.txt`.
+   Check with `--report`. Target: the heaviest shard, pre-step included, is at most 1.3 times the lightest.
+   With `CHAIN_SECURITY` empty the expected split is about 149 / 288 / 289 before rebalancing and about 255 / 243 /
+   242 after, so the target is reachable.
+4. **CI confirmation (sufficient condition, orchestrator runs it).** Push the branch, then run
+   `gh workflow run e2e-tests-split.yml --ref fix/ci-reliability-bundle -f test_category=security -f browser=all`.
+   This is CI, so the full cross-browser run is allowed. PR events skip these jobs. All 9 security jobs must pass.
+   If an unpinned spec fails in its new shard (for example it runs after a balanced enforcement spec that leaves
+   state behind), re-pin only that spec, regenerate, and re-dispatch. At most 2 iterations; then stop and report.
+5. Record before and after shard durations from the dispatch run in the PR description.
 
-1. Harden runner, checkout, install Cosign, download the artifact.
-2. **Look up the release:** `gh release view "v${VERSION}" --json isDraft,isImmutable,assets,databaseId`. `gh`
-   resolves drafts for a token with push access. A short retry (5× at 10 s) absorbs API lag; when called from
-   release-please, the draft already exists.
-3. Act on the release state:
+Update the comment blocks in `e2e-tests-split.yml` (lines ~299-305, and the shard-1 notes at ~468-497 plus the
+firefox/webkit copies) and the manifest header so they no longer say the bypass-dependent `tests/security` specs are
+pinned (or so they list the residual ones).
 
-| State | Action |
-| ------- | -------- |
-| not found | `::error::Release vX not found. Dispatch release-assets.yml from main with version=X mode=publish once it exists.` Exit 1 |
-| draft | Upload A and B with `gh release upload --clobber`. Download them again from the draft and run `verify-blob` with the **hard-coded** identity. Publish with `gh api -X PATCH repos/$REPO/releases/$ID -f draft=false -f make_latest=legacy`. Then run step 4 |
-| published, both assets present | Skip upload (idempotent re-run) and run step 4 |
-| published, assets missing | `::error::` "vX was published without signed assets and is immutable; assets cannot be added. Consumers can use the image SBOM attestation (`gh attestation verify …`)." Exit 1 |
+### 3.4 #1483: every Go workspace module, every scanner
 
-4. **Public round-trip:**
-   - `gh release download "v${VERSION}" -p "charon-${VERSION}-sbom.cyclonedx.json*"`, then `cosign-ci.sh
-     verify-blob` with the hard-coded identity.
-   - `gh release verify "v${VERSION}"` and `gh release verify-asset "v${VERSION}" <each asset>`. These check
-     GitHub's immutable-release attestation.
+#### 3.4.1 Shared module list (DRY)
 
-**Job `stuck-drafts`** (`if: github.event_name == 'schedule'`; `permissions: contents: read`): runs `gh release list
---json tagName,isDraft,createdAt --limit 50`. Any draft older than **2 h** (longer than the 110-min sign job, so a draft whose caller is still waiting is never flagged) gets an
-`::error::` naming it and the recovery dispatch command, and the job fails. It runs daily, alongside the immediate red
-release-please run when a caller fails (R3).
-
-**Caller in `release-please.yml`** (the only caller):
-
-- Give the action step `id: release`, and add job outputs to `release-please`:
-  `release_created: ${{ steps.release.outputs.release_created }}` and
-  `version: ${{ steps.release.outputs.version }}`. For the root path `.`, the bundled `outputReleases` sets
-  unprefixed `release_created`, `tag_name` and `version`.
-- New job:
-
-```yaml
-release-assets:
-  needs: release-please
-  if: needs.release-please.outputs.release_created == 'true'
-  permissions: { contents: write, id-token: write, attestations: read, packages: read }
-  uses: ./.github/workflows/release-assets.yml
-  with: { version: '${{ needs.release-please.outputs.version }}', publish: true }
-```
-
-The callee jobs narrow these permissions: `sign` has no `contents: write`, and `publish` has no `id-token`.
-`release-please.yml` runs only on pushes to `main`, so `github.ref` is always `refs/heads/main` here.
-
-`docker-build.yml` is **not** changed by Commit 4, and `merge-and-publish` uploads no SBOM artifact.
-
-**`release-please.yml` must never gain `concurrency` with `cancel-in-progress: true`.** The next push to `main`
-would cancel a caller that is still waiting up to 90 min for the image, or is part-way through publishing, and leave a
-draft behind. Commit 4 adds a one-line comment above the new job:
-`# Do not add cancel-in-progress to this workflow: it would cancel release-assets mid-wait/mid-publish and strand the draft.`
-The Commit 4 gate asserts with `yq` that `release-please.yml` has no `cancel-in-progress: true`.
-
-**`supply-chain-verify.yml`:** delete `verify-release-artifacts` (`:805-899`).
-
-**`renovate.json`:** add `release-assets\.yml` to the Cosign manager's `managerFilePatterns`.
-
-#### 4.4.3 Failure modes and recovery (all idempotent)
-
-| Failure | State left | Recovery |
-| --------- | ------------ | ---------- |
-| docker-build for the release commit failed, or did not mark it as a release | Draft; `sign` times out after 90 min; release-please run red | Fix or re-run docker-build, then re-run the failed jobs or dispatch from main with `mode=publish` |
-| `sign` fails (Fulcio/Rekor/attestation API) | Draft, tag, images published; no assets | Re-run failed jobs. Or dispatch from main with `mode=publish` |
-| `publish` fails before upload | Draft, no assets | Same |
-| Upload partial / round-trip fails | Draft with some or all assets (mutable) | Re-run; `--clobber` replaces them |
-| PATCH publish fails | Draft with verified assets | Re-run; the draft branch re-uploads, re-verifies and publishes |
-| Release deferred by `guard-nightly-sequencing` | None: the release is created on a later push, and the same run's `release_created` starts the caller, which finds the image already built | Nothing to do |
-| Human publishes a draft manually first | Published without assets, immutable | Cannot be repaired; the job fails with guidance. Procedure documented: never publish drafts by hand |
-
-Any draft that is left behind is flagged by the caller's red run straight away, and by the daily `stuck-drafts` job.
-
-### 4.5 Verification that actually runs (Commit 5)
-
-- docker-build and nightly: a `Verify signatures` step after signing runs `cosign-ci.sh verify` on GHCR, and on
-  Docker Hub when it has a token, with `--identity "$SIGNER_IDENTITY"`.
-- `supply-chain-verify.yml`:
-  - Remove the `release:` trigger and the `verify-docker-image` job.
-  - Workflow `permissions`: `contents: read, packages: read, security-events: write, pull-requests: write`.
-  - Add a dispatch input `tag`. A dispatch from a branch other than main, development or nightly with no input
-    fails. A missing image fails on dispatch.
-  - New job `verify-signatures` (needs `verify-sbom`, `image_exists == 'true'`, `contents: read, packages: read`):
-    `identity-for-tag`; resolve D once; `verify` + `verify-attestation --type cyclonedx` on **both** registries;
-    write a summary table.
-  - `verify-sbom` exports `tag`.
-- `merge-and-publish` `timeout-minutes: 20`, if not already set in Commit 3.
-
-### 4.6 Docs (Commit 6, `docs-writer`)
+New **`scripts/lib/go-work-modules.sh`**, sourced, not executed:
 
 ```bash
-# Image (release/latest)
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
-# Nightly: --certificate-identity-regexp='^https://github\.com/Wikid82/Charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$'
-# SBOM from the registry
-cosign verify-attestation --type cyclonedx <same identity flags> ghcr.io/wikid82/charon:0.51.11 \
-  | head -n1 | jq -r .payload | base64 -d | jq .predicate > charon-sbom.cdx.json
-# SBOM via the GitHub API (works even when registry referrers are gone)
-gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --predicate-type https://cyclonedx.org/bom
-# Release asset (releases made after this PR)
-gh release download vX.Y.Z -R Wikid82/Charon -p 'charon-*-sbom.cyclonedx.json*'
-cosign verify-blob charon-X.Y.Z-sbom.cyclonedx.json --bundle charon-X.Y.Z-sbom.cyclonedx.json.sigstore.json \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
-gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R Wikid82/Charon
+# go_work_modules [root] -> prints the go.work `use` directories (no leading ./), one per line, sorted.
+go_work_modules()
 ```
 
-Files to change:
+It is implemented with `go work edit -json "$root/go.work" | jq -r '.Use[].DiskPath | ltrimstr("./")' | sort`. If
+`go` is unavailable it falls back to an `awk` parse of the `use ( … )` block, because some CI jobs (Semgrep
+container) have no Go toolchain. Bats test `scripts/tests/go-work-modules.bats` covers block form, single-line
+`use ./x` form, and the fallback parser with `PATH` stripped of `go`.
 
-- `SECURITY.md`
-- `docs/features/supply-chain-security.md`
-- `docs/guides/supply-chain-security-user-guide.md`
-- `docs/guides/supply-chain-security-developer-guide.md`
-- `ARCHITECTURE.md` and `.github/instructions/ARCHITECTURE.instructions.md`
-- `README.md:257` and `docs/features.md:452`: remove the provenance claims and point to #2152.
-- `.claude/skills/security-sign-cosign.SKILL.md` and `run.sh`: anchored identities.
-- `containerization-docker-best-practices.instructions.md`: `--key`.
-- `CONTRIBUTING.md` (release section): "Releases are created as drafts and published by CI after the signed SBOM is
-  attached. Never publish a draft by hand. To recover a stuck draft, dispatch `release-assets.yml` from `main` with
-  `mode=publish`."
+#### 3.4.2 Local CodeQL Go scan on the whole workspace (commit 7)
 
-Also: pinned and checksummed install; the "Cosign v3 required" statement; the Docker Hub `.sbom` change.
+`scripts/pre-commit-hooks/codeql-go-scan.sh`:
+
+1. **Stage a clean source copy of the Go workspace only.** Include tracked files plus untracked-not-ignored files
+   (so uncommitted edits are scanned), limited to `go.work`, `go.work.sum` and the `go.work` module directories. This
+   excludes ignored paths (`.claude/worktrees/**`, build output, the plugin `go.sum`) and avoids copying
+   `frontend/node_modules`-scale trees. `git ls-files` runs against the repo root explicitly (`git -C "$ROOT"`,
+   where `ROOT` is `git rev-parse --show-toplevel`), so the script works from any working directory:
+
+   ```bash
+   ROOT="$(git rev-parse --show-toplevel)"
+   STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+   mapfile -t MODULES < <(go_work_modules "$ROOT")
+   git -C "$ROOT" ls-files -z --cached --others --exclude-standard -- go.work go.work.sum "${MODULES[@]}" \
+     | (cd "$ROOT" && while IFS= read -r -d '' f; do [ -e "$f" ] && printf '%s\0' "$f"; done) \
+     | tar -C "$ROOT" --null -T - -cf - | tar -xf - -C "$STAGE"
+   ```
+
+   The existence filter drops tracked-but-deleted files. `.github/codeql/` is not staged; config and extension packs
+   are passed by absolute `$ROOT` path (steps 2-3). Go files outside `go.work` modules (for example
+   `scripts/ci/check_muzzle_allowlist_parity.go`, run via `go run`) are not built by autobuild in CI either, so the
+   extraction-parity baseline is unaffected. `git worktree` is **not** an option: CLAUDE.md forbids worktrees, and
+   this copy needs no git metadata.
+2. `codeql database create "$ROOT/codeql-db-go" --language=go --source-root="$STAGE"`, with
+   `--codescanning-config` given as an absolute repo path, as in CI. Autobuild picks up `go.work`.
+3. Analyse with the absolute `--additional-packs="$ROOT/.github/codeql/extensions"`. The output stays
+   `$ROOT/codeql-results-go.sarif`.
+4. Extraction-parity baseline: sum `GoFiles + CgoFiles` over **every** module from `go_work_modules`
+   (`(cd "$STAGE/$m" && go list -json ./...)`). Keep the existing drift error message.
+5. SARIF paths are now repo-root-relative (`backend/…`, `agent/…`, `plugins/powerdns/…`), the same as CI.
+
+`scripts/security/codeql-findings-gate.sh`: for Go, normalise only paths that are **not** already under a
+`go.work` module directory. Prepend `backend/` only to legacy module-relative paths, so case 8 and old SARIF still
+work. Source the module list from `scripts/lib/go-work-modules.sh`. Update the header comment (lines 24-41).
+`scripts/security/tests/codeql-findings-gate.bats`: add case 9, a Go SARIF result at `plugins/powerdns/main.go` that
+must **not** be rewritten to `backend/plugins/…` and must match a fixture suppression keyed by the repo-root path.
+Add `scripts/security/testdata/case9-*.{sarif,yml}`.
+
+`.claude/skills/security-scan-codeql-scripts/run.sh:202`: the Go branch delegates to
+`scripts/pre-commit-hooks/codeql-go-scan.sh` instead of its own `--source-root=backend` scan (DRY). The implementer
+must check that the skill's downstream result handling still finds `codeql-results-go.sarif`.
+
+`scripts/ci/check-codeql-parity.sh`: new assertions so this cannot drift back. The Go pre-commit script must
+contain `go-work-modules.sh` and `--exclude-standard`, and must **not** contain `--source-root=backend`.
+
+`.github/codeql/codeql-config.yml` needs no change. CI already scans the repo root.
+
+#### 3.4.3 Lint, vet, Semgrep, govulncheck, plus a coverage guard (commits 8 and 9)
+
+The work is split in two (supervisor S1). Any pre-existing findings are surfaced and fixed first, as a reviewable
+unit, before CI starts enforcing on them.
+
+- **Commit 8 (`backend-dev`, local tooling plus fixes):** the local-tool rows below (`golangci-lint-fast.sh`,
+  `lefthook.yml`, `Makefile` `lint-plugins`, `semgrep-scan.sh` targets, `security-scan.sh`, GORM header). Then run
+  `make lint-agent lint-plugins`, `bash scripts/pre-commit-hooks/semgrep-scan.sh` and `bash scripts/security-scan.sh`
+  in the foreground, and fix every finding in `agent/` and `plugins/powerdns/` in the same commit. The Semgrep target
+  change is in this commit, so CI's Semgrep job enforces it on the next push. That is why the findings must be fixed
+  here.
+- **Commit 9 (`devops`, CI wiring plus guard):** the `quality-checks.yml` golangci-lint step for `plugins/powerdns`,
+  plus `check-scanner-module-coverage.sh`, its bats test, and its CI and lefthook wiring.
+
+| File | Change |
+| --- | --- |
+| `scripts/pre-commit-hooks/golangci-lint-fast.sh` | Replace `for module in backend agent` with the module list from `go_work_modules`. Each module still uses `--config "$ROOT_DIR/.golangci-fast.yml"`. The `git add -u -- "$module/*.go"` re-stage line works unchanged for `plugins/powerdns`. |
+| `lefthook.yml` | Add `go-vet-plugins` (`glob: "plugins/**/*.go"`, `run: cd plugins/powerdns && go vet ./...`). Extend the `golangci-lint-fast` glob comment if needed. |
+| `Makefile` | New target `lint-plugins` with the same docker invocation as `lint-agent`, `-w /app/plugins/powerdns`, `--config ../../backend/.golangci.yml`. Add it to `.PHONY` and `help`. |
+| `.github/workflows/quality-checks.yml` | Step in `backend-quality` after "Build and test PowerDNS plugin": `Run golangci-lint (plugins/powerdns, full config)`, using the same pinned `step-security/golangci-lint-action` and version as the backend/agent steps, `working-directory: plugins/powerdns`, `args: --config ../../backend/.golangci.yml --timeout=10m`. |
+| `scripts/pre-commit-hooks/semgrep-scan.sh` | Default `TARGETS` adds `agent` and `plugins`: `(Dockerfile backend agent plugins frontend/src scripts .github/workflows)`. `agent/Dockerfile` is covered through `agent`. |
+| `scripts/security-scan.sh` | Run `govulncheck ./...` in every `go_work_modules` module. Aggregate the results and fail if any module has a HIGH/CRITICAL hit, keeping the current semantics. The outdated-package check stays backend-only and is documented as such. |
+| `scripts/scan-gorm-security.sh` | No scan change. Document in its header that GORM lives only in `backend` (guarded below). |
+
+New guard **`scripts/ci/check-scanner-module-coverage.sh`**, with grep and structural assertions in the style of
+`check-semgrep-parity.sh`. For every module `m` from `go_work_modules`:
+
+1. `quality-checks.yml` contains a golangci-lint step with `working-directory: $m`.
+2. `Makefile` has a `lint-*` target that runs in `/app/$m`.
+3. `semgrep-scan.sh` default `TARGETS` contains `$m` or its top-level directory.
+4. `golangci-lint-fast.sh` and `codeql-go-scan.sh` source `go-work-modules.sh` (structural, once).
+5. GORM guard: no module other than `backend` lists `gorm.io/` in its `go.mod`. If one does, fail with
+   "extend scripts/scan-gorm-security.sh SCAN_DIR".
+
+Failure format: `::error title=Scanner module coverage::<scanner> does not cover <module>`. Bats test
+`scripts/tests/check-scanner-module-coverage.bats` uses fixture repos (a passing tree, a missing lint step, a missing
+Semgrep target, a GORM import in a non-backend module). Wire it into `quality-checks.yml` next to
+`codecov-trigger-parity-guard` (shellcheck plus run plus bats), and into lefthook `pre-commit` with
+`glob: "{go.work,Makefile,lefthook.yml,.github/workflows/quality-checks.yml,scripts/pre-commit-hooks/*.sh}"`.
+
+Gate risk: the first full golangci-lint (gosec) and Semgrep runs over `plugins/powerdns` and `agent` may report
+existing findings. These block CI, so they are **fixed in commit 8** per the Definition of Done, not filed. If a
+Semgrep or gosec finding is security-relevant, **stop and report to the orchestrator** before fixing. It may need a
+private advisory and a separate `(security)` fix per CLAUDE.md.
+
+CLAUDE.md update (orchestrator step, not a dev-agent task; supervisor S2): after commit 8 lands, the main session
+adds `make lint-plugins` to CLAUDE.md Definition of Done step 5, next to `make lint-agent`, e.g. "(and
+`make lint-agent` if `agent/` changed, `make lint-plugins` if `plugins/` changed)". Only the main session edits
+CLAUDE.md. It is committed as part of commit 9 or as a separate `docs:` commit in this PR, at the orchestrator's
+choice.
+
+### 3.5 #2119: suppression expiry check (commit 10)
+
+New **`scripts/ci/check-suppression-expiry.sh`**
+
+```text
+Usage: check-suppression-expiry.sh [--root <dir>]
+Env:   TODAY=YYYY-MM-DD   (override for tests; default: date -u +%F)
+       WARN_DAYS=N        (default 14; ::warning for entries due within N days)
+Exit:  0 all entries current; 1 at least one entry past due or undated; 2 usage/parse error
+```
+
+| Source | Parse rule | Entry name in messages |
+| --- | --- | --- |
+| `.grype.yaml` | `yq -o=json '.ignore'` (mikefarah/kislyuk dual syntax, like `codeql-findings-gate.sh:118-136`). Read only the structured `expiry` field; comments are never parsed. Every entry **must** have `expiry`; missing means fail ("undated"). | `.grype.yaml: <vulnerability> [<package.name>]` |
+| `.trivyignore` | Line-classified block parse (rules below). | `.trivyignore:<line>: <ID>` |
+| `SECURITY.md` | Section parse (rules below). | `SECURITY.md: <heading text>` |
+
+**`.trivyignore` rules** (B1):
+
+- A block is a run of `#` comment lines followed by one or more entry lines. A blank line or a new comment run
+  after entry lines starts a new block.
+- **Date extraction is label-anchored.** Only these two regexes yield dates, and only the **first** date directly
+  after the label is captured:
+  `^#[[:space:]]*exp:[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})` and
+  `^#[[:space:]]*[Rr]eview by:[[:space:]]*([0-9]{4}-[0-9]{2}-[0-9]{2})`.
+  Any other date on the line (such as `(re-verified still present 2026-12-02)`) and dates on other comment lines are
+  ignored. If both labels appear, the block's due date is the earlier of the two **captured** dates.
+- Every non-comment, non-blank line is classified strictly:
+  - **Path entry** if it contains `/` (for example `.cache/`, `backend/…/hecate-ca.key`). No date required.
+  - **Vulnerability entry** if it matches
+    `^(CVE-[0-9]{4}-[0-9]{4,}|GHSA(-[0-9a-z]{4}){3}|GO-[0-9]{4}-[0-9]{4,}|AVD-[A-Z]+-[0-9]+)$`. The block must
+    yield a date, otherwise fail ("undated").
+  - **Anything else:** exit 2 with `unrecognized .trivyignore entry at line N: <text>`, so a new ID form is never
+    silently skipped.
+
+**`SECURITY.md` rules** (B1):
+
+- Scope: from the `## Known Vulnerabilities` line to the next level-2 heading. The section preamble before the first
+  `^###` heading (which holds `Last reviewed: 2026-12-04`) is **not** an entry and is never parsed for dates.
+- Each `^###` heading starts an entry, whose body runs to the next `^###` or the section end.
+- Review date: the first case-insensitive match in the body of
+  `\breview([[:space:]]+by)?:?[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})`. With `grep -oiE`/`awk` this matches
+  `Review 2027-01-01;`, `review 2027-01-01,` and `Review by: 2027-01-01`. It does **not** match
+  `Last reviewed: …` (the word boundary plus the following whitespace exclude `reviewed`). It also does not match
+  `- Reported: 2026-12-04`, `- Discovered: 2026-12-04` or `(2026-12-04 correction: …)`, because only a date
+  directly after the `review` label counts.
+- An entry with no match fails ("undated").
+
+- Past due means `date < TODAY`. A past-due entry prints
+  `::error title=Suppression review overdue::<entry> review date <date> has passed; re-verify per CLAUDE.md "Vulnerability Suppression Hygiene" and re-date or remove it`.
+- Due within `WARN_DAYS` prints `::warning title=Suppression review due soon::…`.
+- Dates are compared as ISO strings after a strict `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` check. A malformed date exits 2
+  with the entry named.
+- `audit-ci.json` files: no date field exists. The script only notes when an allowlist is non-empty
+  (`::notice`), and does not fail.
+
+Bats test **`scripts/tests/check-suppression-expiry.bats`**, with fixture roots under `$BATS_TEST_TMPDIR`:
+
+1. all current: exit 0;
+2. grype past due: exit 1, names the vulnerability and package;
+3. grype entry without `expiry`: exit 1, "undated";
+4. grype comment containing an old free-text date while `expiry` is current: exit 0 (comments are not parsed);
+5. trivy block with `exp:` past due: exit 1, names line and ID;
+6. trivy block where the `Review by:` captured date is earlier than `exp:`: the earlier captured date wins;
+7. **trivy `Review by: 2027-01-01 (re-verified still present 2026-12-02)` with `TODAY=2026-12-05`: exit 0**. The
+   bracketed date is ignored. This is the regression case for B1;
+8. trivy `Review by:` with a bracketed **later** date (`2026-11-01 (next check 2027-06-01)`, `TODAY=2026-12-05`):
+   exit 1, because the label-anchored date is due;
+9. trivy path entry without a date: classified as a path, exit 0;
+10. trivy unrecognized entry line (for example `FOO-123`): exit 2, names the line;
+11. trivy `AVD-DS-0001` entry without a date: exit 1, "undated";
+12. SECURITY.md entry with lowercase `review 2027-01-01,`: exit 0 and parses 2027-01-01;
+13. SECURITY.md entry with `Review by: 2026-11-01` past due: exit 1, names the heading;
+14. **SECURITY.md entry whose body has `- Reported: 2026-01-01` and `- Discovered: 2026-01-01` and
+    `review 2027-01-01`, with `TODAY=2026-12-05`: exit 0**. Reported/Discovered are never taken as review dates;
+15. SECURITY.md entry with only `Reported:` / `Discovered:` dates and no review date: exit 1, "undated";
+16. SECURITY.md preamble `Last reviewed: 2020-01-01` above entries that are all current: exit 0;
+17. warning window: exit 0 plus `::warning`;
+18. malformed date: exit 2;
+19. the `TODAY` override is respected;
+20. **live tree**: the real repo passes with `TODAY=2026-12-05` and fails, naming all 8 grype entries, 7 trivy IDs
+    and 3 SECURITY.md headings, with `TODAY=2027-01-02`.
+
+Wiring:
+
+- `quality-checks.yml`: new job `suppression-expiry-guard` (harden-runner, checkout, install bats, shellcheck, then
+  `bash scripts/ci/check-suppression-expiry.sh`, then bats). Runs on every PR.
+- `repo-health.yml` (daily cron plus dispatch): step `Check vulnerability suppression review dates` running the
+  script. This catches dates that lapse with no PR open.
+- lefthook `pre-commit`: `suppression-expiry` with `glob: "{.grype.yaml,.trivyignore,SECURITY.md}"`.
+
+Suppression Hygiene: this commit must **not** modify any entry. If the implementer changes any entry anyway (for
+example normalising date lines), the full CLAUDE.md audit is required in the same commit: re-scan with suppressions
+disabled, delete fixed entries from all four places, keep CVE/GHSA aliases in sync.
 
 ---
 
-## 5. Implementation Plan
+## 4. Implementation Plan
 
-No application code is touched, so the Playwright, backend and frontend phases do not apply. Owners: `devops` for
-Commits 1–5, `docs-writer` for Commit 6, `qa-security` last.
+| Phase | Content | Commits |
+| --- | --- | --- |
+| 1: Playwright specs | N/A. No new user-facing behaviour; #2091 reuses existing specs, validated in 3.3.2 | none |
+| 2: Backend | #1506 (`utils` + `network` seam), sibling timeout subtest, plus any lint fixes surfaced in commit 8 | 1, 2, 8 |
+| 3: Frontend | N/A | none |
+| 4: CI / tooling / integration | #2112, #2091, #1483, #2119 | 3-10 |
+| 5: Docs | Folded into each commit (`docs/ci/toolchain-image.md`, workflow/script comments). The orchestrator adds the CLAUDE.md DoD line for `make lint-plugins` | in 3, 9 |
 
-| Commit | Complexity |
-| -------- | ------------ |
-| 1 Renovate | S |
-| 2 Script + bats + refactor | M |
-| 3 #2148 | M |
-| 4 #2147 (config + reusable workflow + caller) | L |
-| 5 Verification | M |
-| 6 Docs | M |
+Complexity estimate: #1506 S-M (two packages) · sibling subtest XS · #2112 fix S, canary M · #2091 script S, triage
+M-L (iteration-bound) · #1483 CodeQL M, local scanners plus fixes M (finding-count dependent), CI wiring and guard M
+· #2119 M.
+
+---
+
+## 5. Priorities & Ordering (CLAUDE.md Findings Triage)
+
+All five are our own findings, not user-submitted issues, and none is a new feature. The "bug fixes before new
+`feat`" rule is satisfied trivially. Ordering among them is by severity, then by how much each one unblocks the rest
+of this PR. No finding is critical or high, so none needs its own priority PR.
+
+| Order | Issue | Sev. | Why here |
+| --- | --- | --- | --- |
+| 1 | #1506 (commits 1-2) | medium | Flaky backend unit test. It can randomly fail every later commit's CI run on this PR. Smallest change, so it goes first. Commit 2 is the same anti-pattern in `internal/security` (formerly F3). |
+| 2 | #2112 (commits 3-4) | medium | Root cause already proven. Real incident history (#2110 stale pin broke every downstream check). The key change triggers a toolchain build plus a bot pin commit on the PR run, so land it early and let the pin settle before the long-running #2091 dispatch loops. |
+| 3 | #2091 (commits 5-6) | medium | Highest wall-clock cost, and it needs manual CI dispatch iterations. Its script commit (5) goes first; triage (6) can run while 7-10 are being implemented. Triage is local E2E work and dispatches, while 7-10 edit different files, except that 5 and 9/10 both touch `quality-checks.yml` (see the concurrency note). |
+| 4 | #1483 (commits 7-9) | low | Coverage gap (a plugin alert only visible in CI). Commit 8 may surface existing lint/Semgrep findings, which are fixed there before commit 9 enforces in CI. |
+| 5 | #2119 (commit 10) | low | The overdue entries are already cleaned up (2026-12-04). Nothing lapses before 2027-01-01, so the guard is last. |
+
+Concurrency note for the orchestrator: commits 4, 5, 9 and 10 all edit `.github/workflows/quality-checks.yml`, and
+commits 8, 9 and 10 all edit `lefthook.yml`. Implement them sequentially, never as parallel dispatches on the same
+working tree.
 
 ---
 
 ## 6. Commit Slicing Strategy
 
-**Decision:** one PR, ordered commits. Per-commit gates are **static and local**: they run against that commit's
-tree (S3). Dispatch-based runtime proofs (§8) run once, on the final branch head, as a **PR-level gate**. Proving each
-commit at runtime would need a pushed branch per commit, which is a GitHub state change, so it is not planned
-(D10).
+**Decision:** one PR (`fix/ci-reliability-bundle` into `development`), 10 ordered logical commits, plus the
+`sync-pin-on-pr` bot pin commit and the orchestrator's CLAUDE.md line. Each commit builds and passes its own gate.
+The PR passes the full Definition of Done before merge.
 
-Every commit also has to pass lefthook pre-commit (actionlint, shellcheck, markdownlint). All commands run in the
-foreground.
+| # | Commit message | Issue | Scope / files | Depends on | Validation gate |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `fix(ci): make DNS lookups fail fast on a finished context` | #1506 | `backend/internal/network/safeclient.go` (`LookupHostIPs`, two call sites), new `backend/internal/network/lookup_test.go`, `backend/internal/network/safeclient_test.go` (drop `contains`), `backend/internal/utils/url_testing.go`, `backend/internal/utils/url_testing_security_test.go` | none | `go test ./internal/utils/ ./internal/network/ -run 'ResolveAllowedIP\|SSRFSafeDialer\|LookupHostIPs' -count=50 -race` 50/50; `go test ./internal/utils/... ./internal/network/...`; `make lint-fast`; `go build ./...` |
+| 2 | `fix(ci): make the URL validator timeout option test assert something` | #1506 (sibling) | `backend/internal/security/url_validator_test.go` (lines 268-278) | none | `go test ./internal/security/ -run TestValidateExternalURL_Options -count=20 -race`; `make lint-fast` |
+| 3 | `fix(ci): keep apk logs out of the toolchain image so rebuilds reproduce` | #2112 | `Dockerfile` (toolchain-runtime + final stage `--no-logfile`), `.docker/scripts/strip-openssl.sh`, `.github/workflows/toolchain-image.yml` (comment), `docs/ci/toolchain-image.md` | none | `bash scripts/toolchain-key.sh` prints a new key; `bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats`; `tools/dockerfile_check.sh Dockerfile`; local `docker buildx build --target toolchain-runtime --platform linux/amd64` twice with `--no-cache-filter toolchain-runtime` to OCI tar, index digests equal (manual, before commit 4 exists); `actionlint`. After the push: the bot pin commit lands and `verify-toolchain-pin` is green (re-run it by hand if the `GITHUB_TOKEN` fallback warning appears) |
+| 4 | `fix(ci): add a reproducibility canary to the toolchain image build` | #2112 | `scripts/ci/toolchain-determinism-canary.sh`, `scripts/tests/toolchain-determinism-canary.bats`, `.github/workflows/toolchain-image.yml` (canary step), `.github/workflows/quality-checks.yml` (`toolchain-key-tests` job) | 3 | `bats scripts/tests/toolchain-determinism-canary.bats`; `shellcheck --severity=error`; `actionlint`; the canary step must run on a push where the key changed. If commit 4 is pushed alone after the key already published (`should_build=false`), it does not run; in that case trigger `workflow_dispatch` on `toolchain-image.yml` for the branch and confirm the step is green |
+| 5 | `fix(ci): count the shard-1 pre-step when balancing security shards` | #2091 | `scripts/ci/shard-security-specs.sh`, `scripts/ci/shard-security-specs.test.sh`, `.github/workflows/quality-checks.yml` (new self-test job) | none | `bash scripts/ci/shard-security-specs.test.sh` all ok; `--report` shows the pre-step line; manifest unchanged (`git diff --exit-code scripts/ci/security-shard-manifest.txt`) |
+| 6 | `fix(ci): unpin bypass-independent security specs and rebalance shards` | #2091 | `scripts/ci/shard-security-specs.sh` (`CHAIN_SECURITY` trimmed or removed), `scripts/ci/security-shard-manifest.txt` (regenerated), `.github/workflows/e2e-tests-split.yml` (comments only) | 5 | Section 3.3.2: local fresh-container triage; `--report` max/min ≤ 1.3 including the pre-step; self-test green; **dispatch** `E2E Tests` (`test_category=security`, `browser=all`) on the branch, all 9 security jobs green |
+| 7 | `fix(ci): scan every Go workspace module in the local CodeQL run` | #1483 | `scripts/lib/go-work-modules.sh`, `scripts/tests/go-work-modules.bats`, `scripts/pre-commit-hooks/codeql-go-scan.sh`, `scripts/security/codeql-findings-gate.sh`, `scripts/security/tests/codeql-findings-gate.bats`, `scripts/security/testdata/case9-*`, `scripts/ci/check-codeql-parity.sh`, `.claude/skills/security-scan-codeql-scripts/run.sh` | none | `bats scripts/tests/go-work-modules.bats scripts/security/tests/codeql-findings-gate.bats`; `bash scripts/ci/check-codeql-parity.sh`; `lefthook run codeql` (after `bash scripts/install-codeql.sh` if needed) passes the extraction-parity check, and the SARIF contains `agent/` or `plugins/powerdns/` URIs in its artifacts list; no `plugins/powerdns/go.sum` left in the working tree |
+| 8 | `fix(ci): run lint, vet, Semgrep and govulncheck on agent and plugin modules` | #1483 | `scripts/pre-commit-hooks/golangci-lint-fast.sh`, `lefthook.yml` (`go-vet-plugins`), `Makefile` (`lint-plugins`), `scripts/pre-commit-hooks/semgrep-scan.sh` (targets), `scripts/security-scan.sh`, `scripts/scan-gorm-security.sh` (header); plus fixes for every finding surfaced in `agent/` or `plugins/powerdns/` | 7 (`go-work-modules.sh`) | `make lint-backend lint-agent lint-plugins` clean; `bash scripts/pre-commit-hooks/semgrep-scan.sh` clean; `bash scripts/security-scan.sh` clean; `bash scripts/ci/check-semgrep-parity.sh`; `make plugin-powerdns`; `cd agent && go test ./...` for any agent fixes |
+| 9 | `fix(ci): enforce lint on the plugin module in CI and guard scanner coverage` | #1483 | `.github/workflows/quality-checks.yml` (plugin golangci-lint step + coverage-guard job), `scripts/ci/check-scanner-module-coverage.sh`, `scripts/tests/check-scanner-module-coverage.bats`, `lefthook.yml` (guard hook); optionally the orchestrator's CLAUDE.md DoD line | 8 | `bash scripts/ci/check-scanner-module-coverage.sh` exit 0; its bats (pass, missing-lint-step, missing-Semgrep-target, GORM-in-non-backend fixtures); `shellcheck`; `actionlint`; on the PR, the new plugin lint step is green |
+| 10 | `fix(ci): fail CI when a vulnerability suppression passes its review date` | #2119 | `scripts/ci/check-suppression-expiry.sh`, `scripts/tests/check-suppression-expiry.bats`, `.github/workflows/quality-checks.yml`, `.github/workflows/repo-health.yml`, `lefthook.yml` | none | `bats scripts/tests/check-suppression-expiry.bats` (all 20 cases in §3.5); `bash scripts/ci/check-suppression-expiry.sh` exit 0 on the live tree; `TODAY=2027-01-02 bash scripts/ci/check-suppression-expiry.sh` exits 1 and names all 8 grype entries, 7 trivy IDs and 3 SECURITY.md headings; `shellcheck`; `actionlint`; `git diff --exit-code .grype.yaml .trivyignore SECURITY.md audit-ci.json frontend/audit-ci.json` (no entries touched) |
 
-1. **`chore: keep the v prefix when Renovate bumps the Cosign pin`** (F7). Files: `renovate.json`.
-   Gate: `npx --yes --package renovate -- renovate-config-validator renovate.json`, and a grep -P check that each
-   Cosign pattern captures `3.1.6` in every pinned file.
-2. **`refactor: share Cosign CI steps in one tested script`** (F4; no behavior change). Files:
-   - `scripts/ci/cosign-ci.sh`, `scripts/tests/cosign-ci.bats`, `scripts/tests/helpers/cosign_fixture.bash`
-   - `quality-checks.yml`
-   - `docker-build.yml` and `nightly-build.yml`: sign loops → script; citation repoints (§4.1).
+All commands run in the foreground (CLAUDE.md Execution Discipline). Dispatch prompts must say so explicitly.
 
-   Gate: bats green, `shellcheck --severity=error`, actionlint, and
-   `grep -n '§4\.' .github/workflows/docker-build.yml .github/workflows/nightly-build.yml`, where every hit must name
-   the archive file.
-3. **`fix: publish SBOMs as signed attestations on both registries`** (#2148; body `Closes #2148`; release note:
-   Docker Hub `.sbom` attachments → attestations). Files: `docker-build.yml`, `nightly-build.yml`.
-   Gate: actionlint; `grep -rn 'attach sbom' .github scripts .claude` empty; `yq` asserts `timeout-minutes == 20` and
-   `attestations: write` on the nightly job.
-4. **`fix: sign release SBOMs before publishing each release`** (#2147; body `Closes #2147`). Files:
-   `release-please-config.json`, `.github/workflows/release-assets.yml` (new), `release-please.yml` (step id, job
-   outputs, caller job), `supply-chain-verify.yml` (delete the old job), `renovate.json` (file pattern).
-   Gate (static only; no schema-validation step, because the keys were checked once against the bundled schema in
-   research E21):
-   - actionlint
-   - `jq -e '.packages["."].draft == true and .packages["."]["force-tag-creation"] == true'
-     release-please-config.json`
-   - `yq` asserts:
-     - `sign` has no `contents: write`
-     - `publish` has no `id-token`
-     - `sign.if` is `github.event_name != 'schedule'`, and `stuck-drafts.if` is `github.event_name == 'schedule'`
-     - `publish.if` contains `github.ref == 'refs/heads/main'`
-     - `release-please.yml` has no `cancel-in-progress: true`, and the warning comment is present (grep)
-     - the `release-please.yml` caller's `if` reads `release_created`
-     - `docker-build.yml` is unchanged by this commit (`git diff --stat HEAD~1 -- .github/workflows/docker-build.yml`
-       empty)
-   - `grep -rn -- '--signature\|\.sig"\|\.pem"' .github/workflows` empty
-5. **`fix: run image signature checks where they can fail`** (F3–F6). Files: `docker-build.yml`,
-   `nightly-build.yml`, `supply-chain-verify.yml`.
-   Gate: actionlint; `grep -rn 'insecure-ignore-tlog' .github/workflows` empty; `continue-on-error` in
-   `supply-chain-verify.yml` only on the SBOM-action primary step; `yq` shows no `release` trigger.
-6. **`docs: correct image and SBOM verification commands for Cosign v3`** (F8–F12). Files: §4.6.
-   Gate: `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict`; run every §4.6 image/SBOM
-   command read-only against `0.51.11`, `latest` and `nightly`; grep shows no lower-case identity regexps.
+Suggested owners: 1, 2 and 8 are `backend-dev` (8 includes fixing every surfaced finding; `devops` reviews the
+script edits). 3, 4, 5, 7, 9 and 10 are `devops`. 6 is `playwright-dev` (triage) plus `devops` (manifest). The main
+session adds the CLAUDE.md DoD line.
 
-**PR-level gate** (final head): P1–P3 in §8, then `qa-security`.
+### PR-level Definition of Done (run once by `qa-security` or the main session)
 
-**Release-triggering prefixes:** Commits 3, 4 and 5 are `fix:`, so promotion cuts a patch release. That release is
-the first real run of the draft → publish path (§8 P6). Commits 1, 2 and 6 trigger no release. Choosing `chore:`
-instead (D5) defers that proof to the next release made by something else.
+- Targeted E2E: none required locally beyond the 3.3.2 triage. The commit-6 CI dispatch is the E2E gate.
+- GORM scan: **not triggered** (no models, queries or migrations change). Commits 1-2 touch
+  `backend/internal/{utils,network,security}` only, and commit 8's fixes are expected in `agent/` and
+  `plugins/powerdns/`. Run the scan anyway if commit 8 ends up touching any GORM query.
+- `bash scripts/local-patch-report.sh`. The new `network.LookupHostIPs` and every changed call site must be
+  covered, and so must any agent or plugin code changed in commit 8.
+- Security scans: CodeQL/Trivy deferred to CI (pure `fix:` scope with no new feature surface). Commit 7 itself runs
+  local CodeQL as its gate.
+- `lefthook run pre-commit`; `make lint-backend lint-agent lint-plugins` after the last edit.
+- `scripts/go-test-coverage.sh` ≥ 85%; `scripts/agent-test-coverage.sh` if commit 8 changed `agent/`. Frontend
+  coverage unaffected.
+- `cd backend && go build ./...`; `make plugin-powerdns`. Frontend build unaffected.
 
-**DoD applicability:** E2E, coverage, GORM, Go and frontend builds do not apply (CI-only change). The rest applies:
-bats, shellcheck, actionlint, lefthook, the strict docs build, and CodeQL/Trivy in PR CI.
+### Rollback and contingency
 
-### Rollback
-
-Each commit reverts on its own. Reverting Commit 2 requires reverting Commits 3–5 first, because they call the
-script.
-
-**Reverting Commit 4 has an ordering hazard.** If the config change reaches `main` and is then reverted while a draft
-is pending, that draft must be published by dispatch first (or by hand, accepting that it has no assets).
-
-- Published releases with assets are immutable and stay as they are.
-- Signatures and attestations already pushed stay valid.
-- If a run fails only because Sigstore is unavailable, re-run it. Never bypass.
+- Each commit is independently revertible. Commits 5 and 6 revert together if the rebalanced manifest proves
+  unstable in nightly runs. Commit 6 alone can be reverted, which restores the old pinned manifest.
+- If commit 6's triage is blocked (E2E stack issues, or more than 2 failed dispatch iterations), ship commits 1-5 and
+  7-10, drop commit 6 from the PR, keep #2091 open, and file F1. Commit 5 still adds value (self-test in CI,
+  pre-step accounting).
+- If the canary (commit 4) flakes for an unrelated reason (GHA cache eviction mid-run), do **not** set
+  `continue-on-error` and do not weaken it to a warning. The canary script already exits 2 (tooling) distinctly from
+  1 (mismatch), so triage is obvious. Re-run the job.
+- If commit 8 surfaces a security-relevant finding: pause commit 8, notify the orchestrator (private advisory plus a
+  separate `fix(security)` PR per CLAUDE.md, which takes priority), then resume. Commits 9-10 wait for 8.
+- Toolchain pin lifecycle (corrected from revision 1):
+  - The build and the bot pin commit happen on the **PR run** triggered by the first push containing commit 3.
+    `sync-pin-on-pr` pushes the pin commit to `fix/ci-reliability-bundle`; pull it before adding further commits.
+  - If `TOOLCHAIN_BOT_TOKEN` is missing, the push falls back to `GITHUB_TOKEN`, checks do **not** re-trigger, and
+    `verify-toolchain-pin` must be re-run by hand on the new head.
+  - On **merge**, the push run on `development` sees `:<key>` already published (`should_build=false`) and reuses
+    the digest. Merging does not rebuild and creates no further pin commit.
+  - Reverting commit 3 after merge restores the old key. Its image still exists in GHCR, so the next run reuses
+    it, and the pin bot re-pins it on the revert PR.
 
 ---
 
-## 7. #2150 first: registry prune, hotfix PR into `main` (critical)
+## 7. Follow-up Issues for the Orchestrator to File After Implementation
 
-This is not part of this PR. Branch `hotfix/prune-keeps-referenced-manifests`, PR into `main` per the CLAUDE.md
-hotfix rule, then back-merged into `development` through the normal flow.
+Do **not** file these during planning. File each one that still applies after the PR's implementation lands, and
+include a link to this PR. F3 and F5 from revision 1 are now in scope (commit 2 and the orchestrator CLAUDE.md line),
+so those IDs are retired.
 
-1. **Stopgap: done** on 2026-12-03, with user approval. `container-prune.yml` is disabled and #2150 is labelled
-   critical. It stays disabled until step 4 below.
-2. **Confirm with `read:packages`:** check whether the 0.48.0 children (`sha256:a071d35d…`, `sha256:5761af69…`,
-   attestation manifest `sha256:0d219906…`) and the referrer manifests behind `sha256-43ade650…` are listed as
-   untagged versions. The answer sizes the bats fixtures; it does not decide whether to fix.
-3. **Fix, for both images in the matrix (charon and orthrus):**
-   - (a) Build a **referenced set** before deleting anything. Fetch the manifest of every kept tagged version from
-     the registry API (`GET /v2/<repo>/manifests/<tag>`). Add every `.manifests[].digest` (platform children and
-     BuildKit attestation manifests). For each kept image digest D, add the fallback index `sha256-<D>` and its
-     `.manifests[].digest` (referrer manifests). Recurse one level.
-   - (b) Never delete a version whose digest is in the set.
-   - (c) Treat `^sha256-[0-9a-f]{64}(\.(sig|att|sbom))?$` as *attached*: keep it while its subject is kept, prune it
-     only when the subject is gone.
-   - (d) Fail closed: if a manifest fetch fails, skip deleting untagged versions for that run, and log it.
-   - Mirror (c) in `prune-dockerhub.sh`.
-   - Add bats cases to `prune-ghcr.bats` and `prune-dockerhub.bats` for children, attestation manifests, referrers,
-     orphans and fetch failures.
-   - Update `docs/ci/container-prune.md:13`.
-   - Alternative (D6): a maintained GHCR cleanup action with multi-arch and referrer support.
-4. Once the fix is on `main`, dispatch `dry_run=true` there. When it shows no candidates among referenced digests,
-   re-enable the workflow (`gh workflow enable`, a user action). While it is disabled, PR and branch images build up
-   in the registries; that is accepted.
-5. Subject: `fix: keep referenced image manifests and signatures during registry cleanup` (or `fix(security):`, D9).
+| # | Condition | Title (suggested) | Sev. | Notes |
+| --- | --- | --- | --- | --- |
+| F1 | If any spec remains in `CHAIN_SECURITY` after commit 6 | Security E2E: per-spec admin-whitelist fixture to remove the remaining break-glass bypass dependency | medium | The deeper fix from #2091 option 1. List the residual specs and their failure symptoms from the triage table. |
+| F2 | Always | Toolchain image: periodic full `--no-cache` double-build determinism canary (Go compile layers) | low | Commit 4 only re-runs the runtime stage. A weekly or dispatch job building twice with `--no-cache` would catch Go/CGO compile nondeterminism (clang/gcc/musl-dev in `crowdsec-inline` are floor- or un-pinned `apk` packages). |
+| F4 | Always | govulncheck is not run by any CI workflow, for any Go module | **medium** | Commit 8 extends only the local `scripts/security-scan.sh`. Trivy/Grype cover shipped binaries, but source-level reachability analysis for `backend`/`agent`/`plugins` is never enforced in CI. |
+| F6 | Always | Toolchain image: same-repo PR builds publish `:latest` | low | `toolchain-image.yml:271-278` tags `:latest` whenever `SAME_REPO == true`, including PR runs, so `:latest` can point at an unmerged recipe (it will during this PR). Consumers pin by digest, so impact is low. Suggested fix: publish `:latest` only from push runs on `development`/`main`. |
+
+Existing issue to keep open: **#1979** (grype/trivy list drift). Commit 10 checks dates only. It must not try to
+reconcile the two lists.
 
 ---
 
-## 8. How to prove it works
+## 8. Acceptance Criteria
 
-What limits the proofs:
-
-- docker-build skips signing on `pull_request`.
-- `workflow_run` and `schedule` use `main`'s copy of a workflow.
-- nightly-build refuses dispatch outside `nightly`.
-- release-please runs only on pushes to `main`.
-- Published releases are immutable.
-
-| # | What | How | GitHub state change | When |
-| --- | ------ | ----- | --------------------- | ------ |
-| P1 | Script logic | PR CI `cosign-ci-tests`; actionlint | none | PR |
-| P2 | docker-build sign, Docker Hub attest, GHCR attest, inline verify | `gh workflow run docker-build.yml --ref chore/cosign-v3` | pushes `branch-chore-cosign-v3` and sha tags to both registries, plus Rekor entries (routine CI; they stay until the prune is fixed and re-enabled, or are removed by hand) | PR, **needs user OK** |
-| P3 | supply-chain-verify jobs | dispatch `--ref chore/cosign-v3 -f tag=branch-chore-cosign-v3` → green. **Negative:** `-f tag=latest` must fail at the Docker Hub attestation, because it was built before Commit 3 | workflow runs only | PR, **needs user OK** |
-| P4 | release-assets `sign` job against real data | `release-assets.yml` is new, so it cannot be dispatched in this repo until it is on the default branch. P4 therefore runs in the **same throwaway scratch repo as P5**, using an unmodified copy of `release-assets.yml` on that repo's default branch: dispatch `-f version=0.51.11 -f mode=dry-run`. It resolves the public `ghcr.io/wikid82/charon:0.51.11` digest and reads the public SBOM attestation (`--repo Wikid82/Charon --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml`). It then signs and verifies with the scratch repo's identity, `https://github.com/<scratch>/.github/workflows/release-assets.yml@refs/heads/main`. Then download the artifact and run the documented `verify-blob` locally with that identity, and once more with the Charon identity to see it rejected | a scratch repo (workflow run, Rekor entry). Nothing in this repo | PR, **needs user OK** (D11) |
-| P5 | `publish` handling of a release-please-shaped draft (lookup, upload/clobber, download from a draft, PATCH publish with `make_latest=legacy`, `gh release verify-asset`) | Run in a throwaway repo with immutable releases enabled, holding a copy of `release-assets.yml` whose `sign` reads a local test SBOM. Create the draft **exactly as the bundled release-please does** (E21): (1) `gh api -X POST repos/<scratch>/git/refs -f ref=refs/tags/v0.0.1 -f sha=<commit>`; (2) `gh api -X POST repos/<scratch>/releases -f tag_name=v0.0.1 -f name=v0.0.1 -f target_commitish=<commit> -f body=test -F draft=true -F prerelease=false`. Then dispatch `mode=publish` with `version=0.0.1`. Repeat the dispatch to prove an idempotent re-run on a published release. Do a third run against a hand-published release without assets to prove the error path | a new scratch repo (tags, releases, Rekor entries). Nothing in this repo | PR, **needs user OK** (D11) |
-| P6 | The real release path: release-please draft + `force-tag-creation`; the `release_created` caller; waiting for the image and attestation; publish; `gh release verify-asset`; the next release PR's boundary using the tagged draft | First release after promotion. Checklist: draft created with tag → release-please run's `release-assets` green → release published with 2 assets → §4.6 commands pass → `/releases/latest` = vX.Y.Z → the next release PR's changelog starts after vX.Y.Z | a real release | after promotion |
-| P7 | nightly changes | After the development→nightly sync: `gh workflow run nightly-build.yml --ref nightly` | nightly images | after merge, **needs user OK** |
-
-**Left unproven before merge:**
-
-- release-please's actual draft + `force-tag-creation` behaviour in this repo. It is source-verified (E21, E22) but
-  not run.
-- The caller's 90-min wait against a real docker-build release run, and the deferred-release path. Both rely on the
-  same `release_created` output.
-- The daily `stuck-drafts` job (schedule uses main's copy, so it runs only after promotion). It can be run once by
-  hand by temporarily adding dispatch, but that is not planned.
-- The PATCH publish and immutable-release attestation in this repo (P5 proves them only in a scratch repo).
-- `release-assets.yml` running in **this** repo at all, including its permissions under the release-please caller
-  and the production signing identity `Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main`. P4 and
-  P5 prove the same file only in the scratch repo, with a different identity. The first real run is the first
-  release after promotion (P6).
-- The production identities `@refs/heads/main` for new attestations and for release assets.
-- The **scheduled and workflow_run `supply-chain-verify` runs** (main's copy, S4). They run only after promotion. In
-  the window between the promotion merge and the next nightly, `nightly` lacks Docker Hub attestations, so a
-  verification of `nightly` during that window fails (expected; recheck after the next nightly).
-- Rekor acceptance of a nightly-sized predicate (mitigated by D3: the same format and size as P2).
-- Docker Hub rate limits on the scheduled path.
-
----
-
-## 9. Error Handling & Edge Cases
-
-- Transient Sigstore, registry or attestation-API errors: bounded retries, then fail. There is no ignore-tlog or
-  `|| echo` path.
-- Duplicate signatures or attestations from re-runs are harmless. `release-assets` picks the newest SBOM
-  attestation deterministically.
-- No Docker Hub token: Docker Hub steps are skipped by the existing guard. `supply-chain-verify` requires both
-  registries.
-- Two releases close together: `release-assets` has a per-version `concurrency` group, and `make_latest=legacy`
-  keeps "latest" correct.
-- docker-build via the dormant `workflow_run` path: `SIGNER_IDENTITY` follows `github.workflow_ref`. Release assets
-  are not involved, because their caller is `release-please.yml`.
-- A draft is published only after its assets are verified against the hard-coded identity in the same job.
-  `publish.if` and `sign`'s validation both require `refs/heads/main`.
-- release-please re-runs after a release was already created: `release_created` is false, so the caller does not
-  start again. Recovery is by re-running the failed jobs or by dispatch.
-
----
-
-## 10. Acceptance Criteria
-
-1. No `cosign attach sbom`, v2 blob flags, `--insecure-ignore-tlog` (outside the air-gapped doc), or unanchored or
-   lower-case identity regexps remain in `.github`, `scripts`, `.claude`, `docs` (excluding reports, implementation,
-   plans/archive and `CHANGELOG.md`), `SECURITY.md` or `ARCHITECTURE.md`.
-2. Release/dev images carry a CycloneDX attestation on both registries that the exact identity verifies. Nightly
-   does too after promotion.
-3. Every signing job verifies, in the same job, what it signed.
-4. Every release after this PR: it is created as a draft with its tag; published only after
-   `charon-X.Y.Z-sbom.cyclonedx.json` and `.sigstore.json` pass `verify-blob` against
-   `release-assets.yml@refs/heads/main`; `gh release verify-asset` passes; `/releases/latest` points to it. A wrong
-   identity is rejected.
-5. `supply-chain-verify` has no `release:` trigger and no `continue-on-error` on verification, fails on a missing
-   signature or attestation (P3 negative).
-8. `release-assets.yml` runs `stuck-drafts` daily and fails on any draft older than 2 h. `publish` cannot run outside `refs/heads/main`.
-6. bats pass in CI; the Renovate config validates.
-7. The §4.6 commands work as written; the docs site builds with `--strict`.
-
----
-
-## 11. Open Decisions (user)
-
-| ID | Decision | Recommendation |
-| ---- | ---------- | ---------------- |
-| D1 | #2147 approach | **Decided: draft → sign → upload → publish** |
-| D3 | Nightly SBOM format | CycloneDX |
-| D4 | Docker Hub attestation tool | `cosign attest` |
-| D5 | Prefix for Commits 3–5 | `fix:` (proves the release path at the next release) |
-| D6 | #2150 fix approach (stopgap already done: prune disabled) | Fix our own prune scripts with a referenced-set check rather than adopt a third-party action; grant a `read:packages` token once to size the tests |
-| D7 | Signed provenance | Later, #2152 |
-| D8 | Asset name | `charon-X.Y.Z-sbom.cyclonedx.json` |
-| D9 | `(security)` scope for #2150 | User's call; nothing is exploitable |
-| D10 | Runtime proof per commit (needs pushed per-commit branches) vs once on the final head | Once on the final head |
-| D11 | Which GitHub-state-changing proofs to allow: P2 and P3 (dispatches in this repo), P4 and P5 (one throwaway scratch repo with immutable releases), P7 (nightly dispatch after merge) | Allow all five. P4 and P5 run only in the scratch repo, because `release-assets.yml` can't be dispatched here before it reaches the default branch |
-| D12 | SBOM source for the release asset: GitHub attestation API (chosen; recoverable any time, bound to the image digest) vs a workflow artifact from merge-and-publish | Attestation API |
+1. `TestResolveAllowedIP_ContextAlreadyDone` and `TestLookupHostIPs_ContextAlreadyDone` pass 50/50 under
+   `-race -count=50`, and a wrong error type fails them. Every SSRF-guarded lookup in `utils` and `network` goes
+   through `network.LookupHostIPs`, which checks `ctx.Err()` first. No duplicate `contains` test helpers remain in
+   either package. The `WithTimeout` subtest in `internal/security` asserts the option without DNS.
+2. Two `toolchain-runtime` builds of the same key, run at different wall-clock seconds, produce identical OCI index
+   digests. The canary step enforces this on every toolchain build. No `/var/log/apk.log` exists in
+   `toolchain-runtime`. `docs/ci/toolchain-image.md` no longer lists #2112 as a known gap and explains floor-driven
+   digest changes.
+3. `shard-security-specs.sh --report` shows heaviest/lightest ≤ 1.3, shard-1 pre-step included. The self-test runs in
+   `quality-checks.yml`. A dispatched security E2E run is green on all 9 jobs.
+4. Local `lefthook run codeql` analyses `backend`, `agent` and `plugins/powerdns` (repo-root-relative SARIF paths),
+   ignores `.claude/worktrees/**`, and leaves no `plugins/powerdns/go.sum` behind. golangci-lint (full and fast), go
+   vet, Semgrep full scan and local govulncheck cover all three modules. Every finding they surfaced is fixed.
+   `check-scanner-module-coverage.sh` fails CI if a future `go.work` module is not covered. CLAUDE.md's DoD names
+   `make lint-plugins`.
+5. `check-suppression-expiry.sh` passes today, despite the bracketed earlier dates in `.trivyignore` and the
+   lowercase/`Reported:`/`Discovered:` text in `SECURITY.md`. It fails, naming each entry, when `TODAY` is past any
+   `.grype.yaml` / `.trivyignore` / `SECURITY.md` review date. It rejects unrecognized `.trivyignore` lines, and it
+   runs on every PR and daily in `repo-health.yml`. No suppression entry was modified.
+6. Every commit subject uses `fix(ci):`. No session IDs or links appear in commits or the PR body. The full DoD
+   passes.
