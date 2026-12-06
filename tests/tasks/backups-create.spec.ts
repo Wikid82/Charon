@@ -588,7 +588,8 @@ test.describe('Backups Page - Creation and List', () => {
 
           // Create three manual backups, waiting for each job to complete.
           for (let i = 0; i < 3; i++) {
-            await page.locator(SELECTORS.createBackupButton).click();
+            // The header button and the empty-state action share this label; either opens the dialog.
+            await page.locator(SELECTORS.createBackupButton).first().click();
             const dialog = page.getByRole('dialog');
             await expect(dialog).toBeVisible();
             await dialog.getByRole('button', { name: /^create$/i }).click();
