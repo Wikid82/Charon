@@ -63,6 +63,11 @@ pre-commit:
     block-data-backups:
       run: bash scripts/pre-commit-hooks/block-data-backups-commit.sh
 
+    # Fails when a vulnerability suppression's review date has passed (CLAUDE.md "Vulnerability Suppression Hygiene").
+    suppression-expiry:
+      glob: "{.grype.yaml,.trivyignore,SECURITY.md}"
+      run: bash scripts/ci/check-suppression-expiry.sh
+
     # Rejects citations of the per-feature plan file (see CLAUDE.md, "Citing Plans and Specs").
     current-spec-citation-guard:
       glob: "**/*"
