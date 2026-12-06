@@ -303,13 +303,6 @@ func (f *fakeCaddyReloader) ApplyConfig(_ context.Context) error {
 	return nil
 }
 
-// TestIsPreRestoreBackup_NilDB proves the nil-db fallback (no filtering
-// possible without a database).
-func TestIsPreRestoreBackup_NilDB(t *testing.T) {
-	svc := &BackupService{}
-	assert.False(t, svc.isPreRestoreBackup("backup_x.zip"))
-}
-
 // TestIsSQLiteTransientRestoreError_TableDriven exercises every branch of
 // the small classifier duplicated from the handlers package.
 func TestIsSQLiteTransientRestoreError_TableDriven(t *testing.T) {

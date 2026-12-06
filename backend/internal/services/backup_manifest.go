@@ -13,7 +13,7 @@ import (
 // written as the LAST entry (manifest.json) in every v2 archive: each
 // preceding entry's checksum is accumulated in a single streaming pass via
 // newChecksumWriter, so the manifest cannot exist until every other entry has
-// already been written (see spec §3.2). Wiring this into CreateBackup happens
+// already been written (see spec §3.2). Wiring this into the create path happens
 // in Commit 3 — this commit only lands the types and the checksum-writer
 // foundation, with no behavior change to archive creation.
 type BackupManifest struct {

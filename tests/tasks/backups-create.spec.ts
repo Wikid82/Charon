@@ -16,6 +16,14 @@ import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { mockBackupJobPolling, pollBackupJobViaAPI, BackupFile } from '../utils/phase5-helpers';
 import { waitForToast, waitForLoadingComplete } from '../utils/wait-helpers';
 import { getStorageStateAuthHeaders } from '../utils/api-helpers';
+import { cleanupBackupsCreatedSince } from '../utils/backup-cleanup';
+
+/**
+ * Subset of the GET /api/v1/backups/settings payload used by the retention test.
+ */
+interface BackupSettingsSnapshot {
+  retention_count: number;
+}
 
 /**
  * Mock backup data for testing
@@ -545,6 +553,62 @@ test.describe('Backups Page - Creation and List', () => {
       // Backup should still be visible
       await expect(page.getByText('backup_2024-01-15_120000.zip')).toBeVisible();
     });
+  });
+
+  // =========================================================================
+  // Retention After Manual Backup (1 test)
+  // =========================================================================
+  test.describe('Retention After Manual Backup', () => {
+    // Specified for GitHub #2127: retention must apply after every backup, not only scheduled ones.
+    test(
+      'keeps only the configured number of backups after a manual backup',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        const headers = getStorageStateAuthHeaders();
+        const startedAt = new Date().toISOString();
+
+        const settingsResponse = await page.request.get('/api/v1/backups/settings', { headers });
+        expect(settingsResponse.ok()).toBe(true);
+        const originalRetention = ((await settingsResponse.json()) as BackupSettingsSnapshot).retention_count;
+
+        try {
+          await page.goto('/tasks/backups');
+          await waitForLoadingComplete(page);
+
+          // Set retention to 2 via the schedule card.
+          const scheduleCard = page.getByTestId('backup-schedule-card');
+          await scheduleCard.getByTestId('backup-schedule-retention-input').fill('2');
+          await Promise.all([
+            page.waitForResponse(
+              (r) => r.url().includes('/api/v1/backups/settings') && r.request().method() === 'PUT'
+            ),
+            scheduleCard.getByRole('button', { name: /save schedule/i }).click(),
+          ]);
+          await waitForToast(page, /schedule updated|saved/i, { type: 'success' });
+
+          // Create three manual backups, waiting for each job to complete.
+          for (let i = 0; i < 3; i++) {
+            // The header button and the empty-state action share this label; either opens the dialog.
+            await page.locator(SELECTORS.createBackupButton).first().click();
+            const dialog = page.getByRole('dialog');
+            await expect(dialog).toBeVisible();
+            await dialog.getByRole('button', { name: /^create$/i }).click();
+            await waitForToast(page, /success|created/i, { type: 'success' });
+            await expect(dialog).toBeHidden();
+          }
+
+          // Only the two newest backups should remain listed.
+          await expect(page.getByTestId('backup-row')).toHaveCount(2, { timeout: 5000 });
+        } finally {
+          // Restore the original retention count and remove backups this test created.
+          await page.request.put('/api/v1/backups/settings', {
+            headers,
+            data: { retention_count: originalRetention },
+          });
+          await cleanupBackupsCreatedSince(startedAt);
+        }
+      }
+    );
   });
 
   // =========================================================================

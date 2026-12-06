@@ -87,13 +87,17 @@ This warning only appears on the Backups page, and only when Charon detects a re
 
 ## Backup Retention
 
-Charon prunes old backups by **count**, not by age:
+Charon keeps a set number of backups so old ones don't fill your disk. It counts backups, not days: you choose how many to keep, and Charon keeps that many of the newest.
 
-- **Local backups**: the most recent N are kept (default 7), configurable as **Local Retention Count**
-- **Remote copies**: the most recent N uploaded to each remote target are kept (default 7), configurable as **Remote Retention Count**
-- **Pre-restore safety backups**: never auto-pruned by the regular retention count — delete them manually once you're confident you no longer need them
-
-Configure retention counts in **Tasks** → **Backups** → **Backup Schedule**.
+- **Your number**: 7 by default, and the smallest you can set is 1. Change it with **Local Retention Count** under **Tasks** → **Backups** → **Backup Schedule**.
+- **What counts**: backups you create by hand, scheduled backups, and backups you upload all count toward your number.
+- **When cleanup runs**: every time a new backup finishes. If you now have more than your number, Charon removes the oldest ones until you're back at the limit. This includes manual backups, so if you keep 3 and create a fourth by hand, the oldest one is removed right away.
+- **Off-site copies**: removing a local backup does not delete the copy you uploaded to remote storage. Charon only forgets its record of that upload. Remote copies have their own limit: Charon keeps the newest 7 uploaded to each remote target by default, and you can change it with **Remote Retention Count** under **Tasks** → **Backups** → **Backup Schedule**.
+- **What cleanup never removes**:
+  - The backup you just created.
+  - A backup that is still being uploaded to remote storage. It waits until the upload finishes.
+  - **Pre-restore safety backups**, which Charon makes automatically right before you restore. They don't count toward your number. Delete them yourself from the list once you're sure you don't need them.
+  - **Pre-delete backups**, which Charon makes before you delete a certificate. They are kept in their own group and don't count toward your number. Charon keeps only the newest 7 of them.
 
 ## Scheduling Backups
 

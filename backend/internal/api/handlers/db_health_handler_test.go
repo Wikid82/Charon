@@ -83,8 +83,7 @@ func TestDBHealthHandler_Check_WithBackupService(t *testing.T) {
 	defer backupService.Stop() // Prevent goroutine leaks
 
 	// Create a backup so we have a last backup time
-	_, err = backupService.CreateBackup()
-	require.NoError(t, err)
+	createManualBackupForTest(t, backupService)
 
 	// Create in-memory database for handler
 	handlerDBPath := testutil.MemoryDSN(t)

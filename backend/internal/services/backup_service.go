@@ -200,7 +200,7 @@ type BackupService struct {
 	restoreFixups []restoreFixup
 
 	// CrowdSecDir is the source directory backed up into the archive's
-	// crowdsec/** entries (spec §3.2). Wiring into CreateBackup happens in
+	// crowdsec/** entries (spec §3.2). Wiring into the create path happens in
 	// Commit 3; this commit only threads the field through the constructor.
 	CrowdSecDir string
 
@@ -577,28 +577,18 @@ func (s *BackupService) RunScheduledBackup() {
 		createBackupOpts = s.createBackupOpts
 	}
 
-	cleanupOld := s.CleanupOldBackups
-	if s.cleanupOld != nil {
-		cleanupOld = s.cleanupOld
-	}
-
 	opts, err := s.resolveAutomaticBackupOptions("scheduled")
 	if err != nil {
 		logger.Log().WithError(err).Error("Scheduled backup: failed to resolve encryption settings")
 		return
 	}
 
+	// Retention runs inside the create path (applyRetentionLocked), so the
+	// scheduled run needs no separate prune step.
 	if record, err := createBackupOpts(opts); err != nil {
 		logger.Log().WithError(err).Error("Scheduled backup failed")
 	} else {
 		logger.Log().WithField("backup", record.Filename).Info("Scheduled backup created")
-
-		// Clean up old backups after successful creation
-		if deleted, err := cleanupOld(DefaultBackupRetention); err != nil {
-			logger.Log().WithError(err).Warn("Failed to cleanup old backups")
-		} else if deleted > 0 {
-			logger.Log().WithField("deleted_count", deleted).Info("Cleaned up old backups")
-		}
 	}
 }
 
@@ -641,9 +631,17 @@ func (s *BackupService) deferForMaintenance() bool {
 	return true
 }
 
-// CleanupOldBackups removes backups exceeding the retention count.
-// Keeps the most recent 'keep' backups, deletes the rest.
-// Returns the number of deleted backups.
+// maxPreDeleteBackups caps the pre_delete safety backups among themselves
+// (GitHub #2127). They are not counted toward the regular retention count, so
+// a burst of certificate deletes cannot evict user backups.
+const maxPreDeleteBackups = DefaultBackupRetention
+
+// CleanupOldBackups prunes local archives to keep regular backups and
+// maxPreDeleteBackups pre_delete safety backups, newest first. pre_restore
+// archives and archives with an uploading remote copy are never pruned.
+// Returns the number of deleted backups. Record lookup failures abort the
+// prune, because without record types a pre_restore archive cannot be told
+// apart from a regular one.
 func (s *BackupService) CleanupOldBackups(keep int) (int, error) {
 	if keep < 1 {
 		keep = 1 // Always keep at least one backup
@@ -654,56 +652,125 @@ func (s *BackupService) CleanupOldBackups(keep int) (int, error) {
 		return 0, fmt.Errorf("list backups for cleanup: %w", err)
 	}
 
-	// pre_restore safety backups are excluded from scheduled retention
-	// pruning (spec §3.5 S1, §3.10 Open Question 6 resolution) — they never
-	// auto-expire. Without a live DB there is no way to know a filename's
-	// BackupRecord.Type, so this filtering is a no-op in that case (matches
-	// pre-Issue-#32 behavior for tests that construct BackupService without
-	// a database).
-	prunable := backups
-	if s.db != nil {
-		prunable = make([]BackupFile, 0, len(backups))
-		for _, b := range backups {
-			if s.isPreRestoreBackup(b.Filename) {
-				continue
-			}
-			prunable = append(prunable, b)
+	names := make([]string, 0, len(backups))
+	for _, b := range backups {
+		names = append(names, b.Filename)
+	}
+	types, err := s.backupRecordTypes(names)
+	if err != nil {
+		return 0, fmt.Errorf("load backup record types for cleanup: %w", err)
+	}
+	uploading, err := s.uploadingBackupFilenames(names)
+	if err != nil {
+		return 0, fmt.Errorf("load uploading remote copies for cleanup: %w", err)
+	}
+
+	// ListBackups returns newest first, so each set keeps its leading entries.
+	var regular, preDelete []BackupFile
+	for _, b := range backups {
+		if _, busy := uploading[b.Filename]; busy {
+			continue
+		}
+		switch types[b.Filename] {
+		case "pre_restore":
+			// Restore safety archives never auto-expire (spec §3.5 S1).
+		case "pre_delete":
+			preDelete = append(preDelete, b)
+		default:
+			regular = append(regular, b)
 		}
 	}
 
-	// ListBackups returns sorted newest first, so skip the first 'keep' entries
-	if len(prunable) <= keep {
-		return 0, nil
+	return s.pruneOldest(regular, keep) + s.pruneOldest(preDelete, maxPreDeleteBackups), nil
+}
+
+// pruneOldest deletes every entry of newestFirst past the first keep and
+// returns how many were removed. A failed delete is logged and skipped.
+func (s *BackupService) pruneOldest(newestFirst []BackupFile, keep int) int {
+	if len(newestFirst) <= keep {
+		return 0
 	}
-
 	deleted := 0
-	toDelete := prunable[keep:]
-
-	for _, backup := range toDelete {
-		if err := s.DeleteBackup(backup.Filename); err != nil {
+	for _, backup := range newestFirst[keep:] {
+		if err := s.DeleteBackupAndRecords(backup.Filename); err != nil {
 			logger.Log().WithError(err).WithField("filename", util.SanitizeForLog(backup.Filename)).Warn("Failed to delete old backup")
 			continue
 		}
 		deleted++
 		logger.Log().WithField("filename", util.SanitizeForLog(backup.Filename)).Debug("Deleted old backup")
 	}
-
-	return deleted, nil
+	return deleted
 }
 
-// isPreRestoreBackup reports whether filename's BackupRecord (if any) has
-// Type "pre_restore", so CleanupOldBackups can exclude it from scheduled
-// retention pruning (spec §3.5 S1). Any lookup error is treated as "no" —
-// this is a best-effort exclusion, not a correctness-critical check.
-func (s *BackupService) isPreRestoreBackup(filename string) bool {
-	if s.db == nil {
-		return false
+// backupRecordTypes maps each of filenames that has a BackupRecord to its
+// Type, using one query. Files without a record are absent from the map. A
+// nil database yields an empty map.
+func (s *BackupService) backupRecordTypes(filenames []string) (map[string]string, error) {
+	types := make(map[string]string, len(filenames))
+	if s.db == nil || len(filenames) == 0 {
+		return types, nil
 	}
-	var record models.BackupRecord
-	if err := s.db.Where("filename = ?", filename).First(&record).Error; err != nil {
-		return false
+	var records []models.BackupRecord
+	if err := s.db.Select("filename", "type").Where("filename IN ?", filenames).Find(&records).Error; err != nil {
+		return nil, fmt.Errorf("query backup records: %w", err)
 	}
-	return record.Type == "pre_restore"
+	for _, record := range records {
+		types[record.Filename] = record.Type
+	}
+	return types, nil
+}
+
+// uploadingBackupFilenames returns the subset of filenames whose archive has
+// a BackupRemoteCopy in status "uploading", using one query. A nil database
+// yields an empty set.
+func (s *BackupService) uploadingBackupFilenames(filenames []string) (map[string]struct{}, error) {
+	busy := make(map[string]struct{})
+	if s.db == nil || len(filenames) == 0 {
+		return busy, nil
+	}
+	var uploading []string
+	err := s.db.Model(&models.BackupRemoteCopy{}).
+		Joins("JOIN backup_records ON backup_records.id = backup_remote_copies.backup_record_id").
+		Where("backup_remote_copies.status = ? AND backup_records.filename IN ?", "uploading", filenames).
+		Pluck("backup_records.filename", &uploading).Error
+	if err != nil {
+		return nil, fmt.Errorf("query uploading remote copies: %w", err)
+	}
+	for _, filename := range uploading {
+		busy[filename] = struct{}{}
+	}
+	return busy, nil
+}
+
+// retentionCount returns the configured regular backup retention count
+// (backup.retention_count), defaulting to DefaultBackupRetention and never
+// below 1.
+func (s *BackupService) retentionCount() int {
+	count := readBackupSettingInt(s.db, SettingKeyBackupRetentionCount, DefaultBackupRetention)
+	if count < 1 {
+		return 1
+	}
+	return count
+}
+
+// applyRetentionLocked prunes regular backups to the configured count after
+// justCreated was written. Callers must hold s.mu, so pruning cannot race a
+// restore reading an archive. Failures are logged and never fail the backup
+// (GitHub #2127). The newest-first ordering in CleanupOldBackups keeps
+// justCreated, since the retention count is at least 1.
+func (s *BackupService) applyRetentionLocked(justCreated string) {
+	cleanup := s.cleanupOld
+	if cleanup == nil {
+		cleanup = s.CleanupOldBackups
+	}
+	deleted, err := cleanup(s.retentionCount())
+	if err != nil {
+		logger.Log().WithError(err).WithField("backup", util.SanitizeForLog(justCreated)).Warn("Failed to apply backup retention")
+		return
+	}
+	if deleted > 0 {
+		logger.Log().WithField("deleted_count", deleted).WithField("backup", util.SanitizeForLog(justCreated)).Info("Pruned backups beyond retention")
+	}
 }
 
 // GetLastBackupTime returns the timestamp of the most recent backup, or zero if none exist.
@@ -791,7 +858,7 @@ type BackupOptions struct {
 	// UploadToRemote controls whether CreateBackupWithOptions fires the
 	// remote-upload hook for this backup. nil means "default to the
 	// pre-existing unconditional-upload behavior" (true) — preserves every
-	// existing caller (CreateBackup's "manual" wrapper, RunScheduledBackup,
+	// existing caller (manual jobs, RunScheduledBackup,
 	// RestoreBackupSafe's S1 pre_restore step) unchanged without needing to
 	// touch them (spec §12.2.2).
 	UploadToRemote *bool
@@ -845,17 +912,6 @@ func (s *BackupService) resolveAutomaticBackupOptions(kind string) (BackupOption
 	return s.resolveBackupPassphrase(opts)
 }
 
-// CreateBackup creates an unencrypted, manual-type format-v2 archive of the
-// database, caddy/, and crowdsec/ directories, and returns just its filename.
-// It is a thin wrapper over CreateBackupWithOptions.
-func (s *BackupService) CreateBackup() (string, error) {
-	record, err := s.CreateBackupWithOptions(BackupOptions{Type: "manual"})
-	if err != nil {
-		return "", err
-	}
-	return record.Filename, nil
-}
-
 // CreateAutomaticBackup takes a backup Charon creates on its own behalf
 // (kind is stored as the record Type, e.g. "pre_delete") and applies the same
 // encryption and remote-upload resolution as RunScheduledBackup, so a safety
@@ -889,6 +945,9 @@ func (s *BackupService) CreateBackupWithOptions(opts BackupOptions) (*models.Bac
 		return nil, ErrBackupInProgress
 	}
 	record, err := s.createBackupLocked(opts)
+	if err == nil {
+		s.applyRetentionLocked(record.Filename)
+	}
 	s.mu.Unlock()
 
 	if err != nil {
@@ -903,8 +962,8 @@ func (s *BackupService) CreateBackupWithOptions(opts BackupOptions) (*models.Bac
 // fireRemoteUploadIfEnabled fires s.remoteUploadHook for record in a
 // tracked goroutine, gated on opts.UploadToRemote (spec §12.2.2): nil or
 // true fires (preserves the pre-existing unconditional-upload behavior for
-// every caller that never sets the field — CreateBackup()'s legacy
-// wrapper, RunScheduledBackup), explicit false skips. Shared by
+// every caller that never sets the field — RunScheduledBackup and the
+// synchronous create path), explicit false skips. Shared by
 // CreateBackupWithOptions (the synchronous legacy/scheduled path, fired
 // after s.mu.Unlock()) and runCreateBackupJob (the async manual-create job
 // path — fired here instead, since that path never calls
@@ -1007,6 +1066,7 @@ func (s *BackupService) runCreateBackupJob(job *models.BackupJob, opts BackupOpt
 		updates["status"] = "completed"
 		updates["filename"] = record.Filename
 		updates["result_uuid"] = record.UUID
+		s.applyRetentionLocked(record.Filename)
 		s.fireRemoteUploadIfEnabled(opts, record)
 	}
 
@@ -1494,6 +1554,39 @@ func (s *BackupService) DeleteBackup(filename string) error {
 		return fmt.Errorf("invalid filename: path traversal attempt detected")
 	}
 	return os.Remove(path)
+}
+
+// DeleteBackupAndRecords removes the archive filename from BackupDir and, when
+// a database is attached, its BackupRecord and BackupRemoteCopy rows in one
+// transaction. File-removal errors are returned unwrapped so callers can
+// classify them with os.IsNotExist. Record cleanup is best-effort: a failure
+// is logged and does not fail the call, since the archive is already gone.
+func (s *BackupService) DeleteBackupAndRecords(filename string) error {
+	if err := s.DeleteBackup(filename); err != nil {
+		return err
+	}
+	if s.db == nil {
+		return nil
+	}
+
+	var record models.BackupRecord
+	if err := s.db.Where("filename = ?", filename).First(&record).Error; err != nil {
+		return nil
+	}
+	// The copy rows and the record go together, so a failure leaves neither half behind.
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("backup_record_id = ?", record.ID).Delete(&models.BackupRemoteCopy{}).Error; err != nil {
+			return fmt.Errorf("delete backup remote copy rows: %w", err)
+		}
+		if err := tx.Delete(&record).Error; err != nil {
+			return fmt.Errorf("delete backup record: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		logger.Log().WithError(err).Warn("failed to delete backup record")
+	}
+	return nil
 }
 
 // GetBackupPath returns the full path to a backup file (for downloading)

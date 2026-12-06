@@ -32,8 +32,7 @@ func TestBackupService_ExcludesGeoIPFolder(t *testing.T) {
 	service := NewBackupService(&config.Config{DatabasePath: dbPath}, nil, nil)
 	defer service.Stop()
 
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 
 	r, err := zip.OpenReader(filepath.Join(service.BackupDir, filename))
 	require.NoError(t, err)
