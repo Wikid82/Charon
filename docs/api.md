@@ -1486,13 +1486,19 @@ Each proxy host has at most one icon, shown on the pass-through launcher and on 
 | --- | --- | --- | --- |
 | `GET /host-icons/library?q=<text>&limit=<n>` | none | `200` `{"icons":[{"reference","name","preview_url"}],"attribution":{"text","license":"CC BY 4.0","url"}}` | `400` `icon_query_invalid` (empty after trimming, over 64 characters, or with control characters); `503` `icon_library_unavailable` |
 | `GET /proxy-hosts/:uuid/icon` | none | `200` `{"host_uuid","icon","updated_at"}` | `404` `icon_not_found`; `404` host not found |
-| `PUT /proxy-hosts/:uuid/icon` | JSON, `{"source":"selfhst","reference":"jellyfin"}` | `200`, same as GET | `400` `icon_source_invalid` (missing, `upload`, unknown, or fields of another source); `400` `icon_reference_invalid`; `502` `icon_download_failed`; `400` `icon_image_invalid`; `400` `icon_type_unsupported`; `503` `icon_library_unavailable` |
+| `PUT /proxy-hosts/:uuid/icon` | JSON, tagged on `source`: `{"source":"selfhst","reference":"jellyfin"}` \| `{"source":"lucide","lucide_name":"gift","fg_color":"#ffffff","bg_color":"#7c3aed"}` \| `{"source":"emoji","emoji":"🎁"}` | `200`, same as GET | `400` `icon_source_invalid` (missing, `upload`, unknown, or fields of another source present); selfhst: `400` `icon_reference_invalid`, `502` `icon_download_failed`, `400` `icon_image_invalid`, `400` `icon_type_unsupported`, `503` `icon_library_unavailable`; lucide: `400` `icon_lucide_name_invalid`, `400` `icon_color_invalid`; emoji: `400` `icon_emoji_invalid` |
 | `POST /proxy-hosts/:uuid/icon` | multipart, file field `icon` | `200`, same as GET | `413` `icon_too_large` (file over 512 KiB); `400` `icon_missing`; `400` `icon_type_unsupported` (SVG and other types are refused); `400` `icon_dimensions_too_large`; `400` `icon_image_invalid` |
 | `DELETE /proxy-hosts/:uuid/icon` | none | `200` `{"message":"Icon removed"}` (also when there was no icon) | `404` host not found |
 
 **Accepted uploads:** PNG, JPEG or WebP, detected from the file's content. At most 512 KiB, at most 2048 pixels on each side and 4 million pixels in total. Larger images are scaled down to fit 256 × 256.
 
-**`IconView`:** the `icon` object is `{"source": ..., ...}` with only the fields of its source. `selfhst` and `upload` carry `url` (a same-origin path such as `/api/v1/auth/host-icons/<uuid>?v=<8 hex characters>`); `selfhst` on the management routes also carries `source_ref`.
+**Lucide icons:** `lucide_name` is a lowercase, hyphenated Lucide icon name (shape checked only; the client validates it against the bundled icon set and falls back to a letter avatar on an unknown name). `fg_color`/`bg_color` are `#rrggbb` hex, case-insensitive on input and stored lowercase.
+
+**Emoji icons:** `emoji` must be exactly one grapheme cluster (so multi-codepoint emoji such as flags and ZWJ sequences are accepted as a single icon, not rejected as "too long"), at most 64 bytes, with surrounding whitespace trimmed. Control and bidi-override characters are rejected.
+
+Any successful `PUT`/`POST` replaces the whole icon row: switching a host from an image source to Lucide or emoji (or back) clears every column of the source it replaces.
+
+**`IconView`:** the `icon` object is `{"source": ..., ...}` with only the fields of its source. `selfhst` and `upload` carry `url` (a same-origin path such as `/api/v1/auth/host-icons/<uuid>?v=<8 hex characters>`); `selfhst` on the management routes also carries `source_ref`; `lucide` carries `lucide_name`, `fg_color`, `bg_color`; `emoji` carries `emoji`. Lucide and emoji icons have no `url` — `GET /api/v1/auth/host-icons/:uuid` 404s for them, since there are no image bytes to serve.
 
 **Search ranking** for `library`: exact name or reference first, then prefixes, then substring matches in name, reference or tags. `limit` defaults to 24 and is clamped to 1 to 50.
 

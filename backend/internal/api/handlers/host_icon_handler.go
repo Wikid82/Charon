@@ -29,6 +29,9 @@ const (
 	iconCodeDownloadFailed  = "icon_download_failed"
 	iconCodeLibraryDown     = "icon_library_unavailable"
 	iconCodeQueryInvalid    = "icon_query_invalid"
+	iconCodeLucideNameBad   = "icon_lucide_name_invalid"
+	iconCodeColorBad        = "icon_color_invalid"
+	iconCodeEmojiBad        = "icon_emoji_invalid"
 )
 
 const (
@@ -103,8 +106,8 @@ func (h *HostIconHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, iconResponse(host.UUID, icon))
 }
 
-// Put handles PUT /proxy-hosts/:uuid/icon. Only the selfh.st source is accepted so far; Lucide and emoji are refused
-// with icon_source_invalid until their branch is added.
+// Put handles PUT /proxy-hosts/:uuid/icon for the library and glyph sources. Each source accepts only its own fields;
+// a body carrying another source's field is refused before anything is validated or written. Uploads use POST.
 func (h *HostIconHandler) Put(c *gin.Context) {
 	host, ok := h.findHost(c)
 	if !ok {
@@ -116,22 +119,63 @@ func (h *HostIconHandler) Put(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid icon request", "error_code": iconCodeSourceInvalid})
 		return
 	}
-	if req.Source != string(models.IconSourceSelfhst) || req.hasGlyphFields() {
+	switch models.IconSource(req.Source) {
+	case models.IconSourceSelfhst:
+		if req.hasLucideFields() || req.hasEmojiField() {
+			respondIconSourceMismatch(c)
+			return
+		}
+		h.putSelfhst(c, host, req.Reference)
+	case models.IconSourceLucide:
+		if req.Reference != "" || req.hasEmojiField() {
+			respondIconSourceMismatch(c)
+			return
+		}
+		h.putLucide(c, host, req)
+	case models.IconSourceEmoji:
+		if req.Reference != "" || req.hasLucideFields() {
+			respondIconSourceMismatch(c)
+			return
+		}
+		h.putEmoji(c, host, req.Emoji)
+	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Icon source must be selfhst, upload, lucide or emoji", "error_code": iconCodeSourceInvalid})
-		return
 	}
-	if req.Reference == "" {
+}
+
+// putSelfhst stores a selfh.st library icon. The download and the image work run before the write, so no network or
+// decode happens inside the write lock.
+func (h *HostIconHandler) putSelfhst(c *gin.Context, host *models.ProxyHost, reference string) {
+	if reference == "" {
 		respondIconError(c, hosticon.ErrUnknownReference)
 		return
 	}
-
-	// The download and the image work run before the write, so no network or decode happens inside the write lock.
-	data, err := h.library.Fetch(c.Request.Context(), req.Reference)
+	data, err := h.library.Fetch(c.Request.Context(), reference)
 	if err != nil {
 		respondIconError(c, err)
 		return
 	}
-	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceSelfhst, Data: data, SourceRef: req.Reference})
+	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceSelfhst, Data: data, SourceRef: reference})
+}
+
+// putLucide stores a Lucide glyph: a name and two colours, no bytes.
+func (h *HostIconHandler) putLucide(c *gin.Context, host *models.ProxyHost, req iconSourceRequest) {
+	name, fg, bg, err := hosticon.NormalizeLucide(req.LucideName, req.FgColor, req.BgColor)
+	if err != nil {
+		respondIconError(c, err)
+		return
+	}
+	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceLucide, LucideName: name, FgColor: fg, BgColor: bg})
+}
+
+// putEmoji stores a single emoji glyph, no bytes.
+func (h *HostIconHandler) putEmoji(c *gin.Context, host *models.ProxyHost, emoji string) {
+	normalized, err := hosticon.NormalizeEmoji(emoji)
+	if err != nil {
+		respondIconError(c, err)
+		return
+	}
+	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceEmoji, Emoji: normalized})
 }
 
 // Upload handles POST /proxy-hosts/:uuid/icon with a multipart file in the "icon" field.
@@ -253,10 +297,20 @@ type iconSourceRequest struct {
 	Emoji      string `json:"emoji"`
 }
 
-// hasGlyphFields reports whether a Lucide or emoji field is set. A selfh.st body carrying one is refused rather than
-// silently dropping data.
-func (r iconSourceRequest) hasGlyphFields() bool {
-	return r.LucideName != "" || r.FgColor != "" || r.BgColor != "" || r.Emoji != ""
+// hasLucideFields reports whether any Lucide field is set. A body of another source carrying one is refused rather
+// than silently dropping data.
+func (r iconSourceRequest) hasLucideFields() bool {
+	return r.LucideName != "" || r.FgColor != "" || r.BgColor != ""
+}
+
+// hasEmojiField reports whether the emoji field is set.
+func (r iconSourceRequest) hasEmojiField() bool {
+	return r.Emoji != ""
+}
+
+// respondIconSourceMismatch refuses a body whose fields belong to a different source than its source field.
+func respondIconSourceMismatch(c *gin.Context) {
+	c.JSON(http.StatusBadRequest, gin.H{"error": "Icon fields do not match its source", "error_code": iconCodeSourceInvalid})
 }
 
 // iconResponse builds the management response of an icon. host_uuid is the proxy host's UUID, never the icon's own.
@@ -312,6 +366,12 @@ func respondIconError(c *gin.Context, err error) {
 	case errors.Is(err, hosticon.ErrLibraryUnavailable):
 		status, code, message = http.StatusServiceUnavailable, iconCodeLibraryDown,
 			"The icon library can't be reached right now. You can upload an image or pick a symbol or emoji instead."
+	case errors.Is(err, hosticon.ErrLucideName):
+		status, code, message = http.StatusBadRequest, iconCodeLucideNameBad, "That symbol name is not valid"
+	case errors.Is(err, hosticon.ErrColor):
+		status, code, message = http.StatusBadRequest, iconCodeColorBad, "Colours must be six-digit hex values such as #7c3aed"
+	case errors.Is(err, hosticon.ErrEmoji):
+		status, code, message = http.StatusBadRequest, iconCodeEmojiBad, "Choose a single emoji"
 	default:
 		respondInternalError(c, "Could not save the icon.", err)
 		return

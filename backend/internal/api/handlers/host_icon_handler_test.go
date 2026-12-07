@@ -616,3 +616,172 @@ func TestHostIcon_LibraryUnavailableIs503(t *testing.T) {
 	w := e.do(http.MethodGet, "/api/v1/host-icons/library?q=jelly", nil, "", nil)
 	requireIconError(t, w, http.StatusServiceUnavailable, "icon_library_unavailable")
 }
+
+// iconRow reads the host's icon row straight from the database, so tests can check which columns a write cleared.
+func (e *hostIconEnv) iconRow(t *testing.T) models.ProxyHostIcon {
+	t.Helper()
+	var icon models.ProxyHostIcon
+	require.NoError(t, e.db.Where("proxy_host_id = ?", e.hostID(t)).First(&icon).Error)
+	return icon
+}
+
+func TestHostIcon_PutLucideStoresGlyphWithLowercaseColours(t *testing.T) {
+	e := newHostIconEnv(t, "")
+
+	w := e.putJSON(t, map[string]any{"source": "lucide", "lucide_name": "gift", "fg_color": "#FFFFFF", "bg_color": "#7C3AED"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	icon := responseIcon(t, w, e.host.UUID)
+	assert.Equal(t, "lucide", icon["source"])
+	assert.Equal(t, "gift", icon["lucide_name"])
+	assert.Equal(t, "#ffffff", icon["fg_color"])
+	assert.Equal(t, "#7c3aed", icon["bg_color"])
+	assert.NotContains(t, icon, "url", "glyph icons have no image URL")
+
+	row := e.iconRow(t)
+	assert.Equal(t, models.IconSourceLucide, row.Source)
+	assert.Empty(t, row.Data)
+	assert.Empty(t, row.SHA256)
+	assert.Empty(t, row.SourceRef)
+	assert.Empty(t, row.Emoji)
+}
+
+func TestHostIcon_PutLucideErrorMapping(t *testing.T) {
+	tests := []struct {
+		name    string
+		payload map[string]any
+		code    string
+	}{
+		{"empty name", map[string]any{"lucide_name": "", "fg_color": "#ffffff", "bg_color": "#000000"}, "icon_lucide_name_invalid"},
+		{"name with path", map[string]any{"lucide_name": "../x", "fg_color": "#ffffff", "bg_color": "#000000"}, "icon_lucide_name_invalid"},
+		{"short colour", map[string]any{"lucide_name": "gift", "fg_color": "#fff", "bg_color": "#000000"}, "icon_color_invalid"},
+		{"css colour", map[string]any{"lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "red;background:url(x)"}, "icon_color_invalid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			payload := map[string]any{"source": "lucide"}
+			for k, v := range tt.payload {
+				payload[k] = v
+			}
+			w := e.putJSON(t, payload)
+			requireIconError(t, w, http.StatusBadRequest, tt.code)
+		})
+	}
+}
+
+func TestHostIcon_PutEmojiStoresTrimmedGlyph(t *testing.T) {
+	e := newHostIconEnv(t, "")
+
+	w := e.putJSON(t, map[string]any{"source": "emoji", "emoji": "  🍲 "})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	icon := responseIcon(t, w, e.host.UUID)
+	assert.Equal(t, "emoji", icon["source"])
+	assert.Equal(t, "🍲", icon["emoji"])
+	assert.NotContains(t, icon, "url", "emoji icons have no image URL")
+
+	row := e.iconRow(t)
+	assert.Equal(t, models.IconSourceEmoji, row.Source)
+	assert.Equal(t, "🍲", row.Emoji)
+	assert.Empty(t, row.Data)
+	assert.Empty(t, row.LucideName)
+}
+
+func TestHostIcon_PutEmojiErrorMapping(t *testing.T) {
+	tests := map[string]string{
+		"empty":           "",
+		"plain letter":    "a",
+		"two emoji":       "🎁🎁",
+		"bidi override":   "\u202e🎁",
+		"control char":    "🎁\u0000",
+		"over 64 bytes":   strings.Repeat("🎁", 17),
+		"whitespace only": "   ",
+	}
+	for name, emoji := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.putJSON(t, map[string]any{"source": "emoji", "emoji": emoji})
+			requireIconError(t, w, http.StatusBadRequest, "icon_emoji_invalid")
+		})
+	}
+}
+
+func TestHostIcon_PutRejectsFieldsOfAnotherSource(t *testing.T) {
+	tests := map[string]map[string]any{
+		"lucide carries reference":  {"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#000000", "reference": "jellyfin"},
+		"lucide carries emoji":      {"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#000000", "emoji": "🎁"},
+		"emoji carries reference":   {"source": "emoji", "emoji": "🎁", "reference": "jellyfin"},
+		"emoji carries lucide name": {"source": "emoji", "emoji": "🎁", "lucide_name": "gift"},
+		"emoji carries colour":      {"source": "emoji", "emoji": "🎁", "bg_color": "#000000"},
+		"selfhst carries colour":    {"source": "selfhst", "reference": "jellyfin", "fg_color": "#ffffff"},
+	}
+	for name, payload := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.putJSON(t, payload)
+			requireIconError(t, w, http.StatusBadRequest, "icon_source_invalid")
+			assert.Empty(t, e.lib.fetched)
+		})
+	}
+}
+
+func TestHostIcon_GlyphCRUDCycle(t *testing.T) {
+	bodies := map[string]map[string]any{
+		"lucide": {"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#7c3aed"},
+		"emoji":  {"source": "emoji", "emoji": "🎁"},
+	}
+	for source, payload := range bodies {
+		t.Run(source, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+
+			w := e.putJSON(t, payload)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assert.Equal(t, source, responseIcon(t, w, e.host.UUID)["source"])
+
+			w = e.do(http.MethodGet, e.iconPath(), nil, "", nil)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assert.Equal(t, source, responseIcon(t, w, e.host.UUID)["source"])
+
+			// A glyph has no bytes, so the serve route answers the same 404 it gives a host with no icon.
+			w = e.do(http.MethodGet, e.serveURL(), nil, "", nil)
+			requireIconError(t, w, http.StatusNotFound, "icon_not_found")
+
+			w = e.do(http.MethodDelete, e.iconPath(), nil, "", nil)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			w = e.do(http.MethodGet, e.iconPath(), nil, "", nil)
+			requireIconError(t, w, http.StatusNotFound, "icon_not_found")
+		})
+	}
+}
+
+func TestHostIcon_SwitchingImageToGlyphClearsImageColumns(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	require.Equal(t, http.StatusOK, e.uploadIcon(t, iconPNG(t, 8, 8)).Code)
+	before := e.iconRow(t)
+	require.NotEmpty(t, before.Data)
+
+	w := e.putJSON(t, map[string]any{"source": "emoji", "emoji": "🎁"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	row := e.iconRow(t)
+	assert.Equal(t, models.IconSourceEmoji, row.Source)
+	assert.Empty(t, row.Data, "the upload bytes are cleared")
+	assert.Empty(t, row.SHA256, "the upload's hash is cleared")
+	assert.Equal(t, before.UUID, row.UUID, "the icon row is replaced in place, keeping its identity")
+
+	w = e.do(http.MethodGet, e.serveURL(), nil, "", nil)
+	assert.Equal(t, http.StatusNotFound, w.Code, "a stale image URL is no longer served")
+}
+
+func TestHostIcon_SwitchingGlyphToUploadClearsGlyphColumns(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	w := e.putJSON(t, map[string]any{"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#000000"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	require.Equal(t, http.StatusOK, e.uploadIcon(t, iconPNG(t, 8, 8)).Code)
+
+	row := e.iconRow(t)
+	assert.Equal(t, models.IconSourceUpload, row.Source)
+	assert.Empty(t, row.LucideName)
+	assert.Empty(t, row.FgColor)
+	assert.Empty(t, row.BgColor)
+}
