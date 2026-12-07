@@ -311,11 +311,10 @@ func registerTestUser(s *AuthService, email, name string) (*models.User, error) 
 		role = models.RoleAdmin
 	}
 	user := &models.User{
-		UUID:   uuid.New().String(),
-		Email:  strings.ToLower(email),
-		Name:   name,
-		Role:   role,
-		APIKey: uuid.New().String(),
+		UUID:  uuid.New().String(),
+		Email: strings.ToLower(email),
+		Name:  name,
+		Role:  role,
 	}
 	if err := user.SetPassword(loginTestPassword); err != nil {
 		return nil, err

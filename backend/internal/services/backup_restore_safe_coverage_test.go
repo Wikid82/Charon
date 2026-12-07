@@ -297,7 +297,7 @@ func newLiveDBHardeningTestService(t *testing.T) *BackupService {
 
 	require.NoError(t, db.Create(&models.User{
 		UUID: uuid.NewString(), Email: "restore-user@example.com", Name: "Restore User",
-		Role: models.RoleUser, Enabled: true, APIKey: uuid.NewString(),
+		Role: models.RoleUser, Enabled: true,
 	}).Error)
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID: uuid.NewString(), DomainNames: "example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080,

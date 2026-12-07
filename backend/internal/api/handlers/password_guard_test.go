@@ -28,7 +28,7 @@ func profileRouter(t *testing.T, guard PasswordAttemptGuard) (*gin.Engine, *gorm
 	handler, db := setupUserHandler(t)
 	// Set unconditionally: a nil guard here replaces the default test guard.
 	handler.SetPasswordAttemptGuard(guard)
-	user := &models.User{UUID: uuid.NewString(), Email: "guard@example.com", Name: "Guard", APIKey: uuid.NewString()}
+	user := &models.User{UUID: uuid.NewString(), Email: "guard@example.com", Name: "Guard"}
 	require.NoError(t, user.SetPassword("password123"))
 	require.NoError(t, db.Create(user).Error)
 
@@ -93,7 +93,7 @@ func exportRouter(t *testing.T, guard PasswordAttemptGuard) *gin.Engine {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.User{}))
 	h := NewCertificateHandler(services.NewCertificateService(t.TempDir(), db, nil), nil, nil)
-	user := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "export-guard.com", Role: models.RoleAdmin, Enabled: true}
+	user := models.User{UUID: uuid.NewString(), Email: "export-guard.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, user.SetPassword("correct-password"))
 	require.NoError(t, db.Create(&user).Error)
 	h.SetDB(db)

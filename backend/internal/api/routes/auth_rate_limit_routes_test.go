@@ -56,7 +56,7 @@ func withAuthBudget(login, session int) config.Config {
 
 func (a *throttledApp) createUser(role models.UserRole) (user *models.User, token string) {
 	a.t.Helper()
-	u := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
+	u := &models.User{UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
 	require.NoError(a.t, u.SetPassword("correct-password"))
 	require.NoError(a.t, a.db.Create(u).Error)
 	token, err := a.auth.GenerateToken(u)

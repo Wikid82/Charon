@@ -16,22 +16,21 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // seedLifecycleInvitee stores a pending invitee with the given expiry and enabled flag.
 func seedLifecycleInvitee(t *testing.T, db *gorm.DB, email, token string, expires *time.Time, enabled bool) *models.User {
 	t.Helper()
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		APIKey:        uuid.NewString(),
-		Email:         email,
-		Name:          "Invitee",
-		Role:          models.RoleUser,
+		UUID:            uuid.NewString(),
+		Email:           email,
+		Name:            "Invitee",
+		Role:            models.RoleUser,
 		InviteTokenHash: util.HashInviteToken(token),
-		InviteExpires: expires,
-		InviteStatus:  models.InviteStatusPending,
+		InviteExpires:   expires,
+		InviteStatus:    models.InviteStatusPending,
 	}
 	require.NoError(t, services.CreateKeepingSent(db, user, []string{"enabled"}))
 	if enabled {

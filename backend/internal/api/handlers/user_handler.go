@@ -231,7 +231,6 @@ func (h *UserHandler) Setup(c *gin.Context) {
 		Email:           strings.ToLower(req.Email),
 		Role:            models.RoleAdmin,
 		Enabled:         true,
-		APIKey:          uuid.New().String(),
 		LastSeenVersion: seedLastSeenVersion(),
 	}
 
@@ -325,18 +324,22 @@ func (h *UserHandler) RegenerateAPIKey(c *gin.Context) {
 		return
 	}
 
-	apiKey := uuid.New().String()
-
-	if err := h.DB.Model(&models.User{}).Where("id = ?", userID).Update("api_key", apiKey).Error; err != nil {
+	// Only the hash is stored. The plaintext key is returned here once and is not retrievable afterwards.
+	plaintext, prefix, created, err := services.NewAPIKeyService(h.DB, time.Now).Generate(userID)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update API key"})
 		return
 	}
 
+	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
-		"message":         "API key regenerated successfully",
-		"has_api_key":     true,
-		"api_key_masked":  maskSecretForResponse(apiKey),
-		"api_key_updated": time.Now().UTC().Format(time.RFC3339),
+		"message":            "API key regenerated successfully",
+		"has_api_key":        true,
+		"api_key_masked":     maskSecretForResponse(prefix),
+		"api_key_updated":    created.UTC().Format(time.RFC3339),
+		"api_key":            plaintext,
+		"api_key_prefix":     prefix,
+		"api_key_created_at": created.UTC().Format(time.RFC3339),
 	})
 }
 
@@ -361,8 +364,8 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 		"email":          user.Email,
 		"name":           user.Name,
 		"role":           user.Role,
-		"has_api_key":    strings.TrimSpace(user.APIKey) != "",
-		"api_key_masked": maskSecretForResponse(user.APIKey),
+		"has_api_key":    user.APIKeyHash != nil,
+		"api_key_masked": maskSecretForResponse(user.APIKeyPrefix),
 	})
 }
 
@@ -605,7 +608,6 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		Name:            req.Name,
 		Role:            models.UserRole(req.Role),
 		Enabled:         true,
-		APIKey:          uuid.New().String(),
 		PermissionMode:  models.PermissionMode(req.PermissionMode),
 		LastSeenVersion: seedLastSeenVersion(),
 	}
@@ -722,7 +724,6 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 		Email:           strings.ToLower(req.Email),
 		Role:            models.UserRole(req.Role),
 		Enabled:         false, // Disabled until invite is accepted
-		APIKey:          uuid.New().String(),
 		PermissionMode:  models.PermissionMode(req.PermissionMode),
 		InviteTokenHash: util.HashInviteToken(inviteToken),
 		InviteExpires:   &inviteExpires,

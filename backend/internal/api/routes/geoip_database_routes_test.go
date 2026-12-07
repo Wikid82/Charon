@@ -34,11 +34,11 @@ func TestRegister_GeoIPDatabaseRoutesRefuseCrossOriginCookieRequests(t *testing.
 	require.NoError(t, Register(context.Background(), router, db, cfg))
 
 	authSvc := services.NewAuthService(db, cfg)
-	adminAcct := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-geoip-origin@example.com", Role: models.RoleAdmin, Enabled: true}
+	adminAcct := &models.User{UUID: uuid.NewString(), Email: "admin-geoip-origin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(adminAcct).Error)
 	adminToken, err := authSvc.GenerateToken(adminAcct)
 	require.NoError(t, err)
-	userAcct := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "user-geoip-origin@example.com", Role: models.RoleUser, Enabled: true}
+	userAcct := &models.User{UUID: uuid.NewString(), Email: "user-geoip-origin@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(userAcct).Error)
 	userToken, err := authSvc.GenerateToken(userAcct)
 	require.NoError(t, err)

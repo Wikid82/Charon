@@ -56,7 +56,7 @@ func newPluginWiringFixture(t *testing.T, cfg config.Config) *pluginWiringFixtur
 // seedAdmin creates an admin account and a plugin record for the unlisted file. Call it after the schema exists.
 func (f *pluginWiringFixture) seedAdmin(t *testing.T) {
 	t.Helper()
-	acct := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-plugin-wiring@example.com", Role: models.RoleAdmin, Enabled: true}
+	acct := &models.User{UUID: uuid.NewString(), Email: "admin-plugin-wiring@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, f.db.Create(acct).Error)
 	token, err := services.NewAuthService(f.db, f.cfg).GenerateToken(acct)
 	require.NoError(t, err)

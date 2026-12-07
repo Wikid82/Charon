@@ -46,7 +46,7 @@ func newChallengeScopeEnv(t *testing.T) *challengeScopeEnv {
 
 	authSvc := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 	mkUser := func(email string) (uint, string) {
-		u := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: email, Name: email, Role: models.RoleAdmin, Enabled: true}
+		u := &models.User{UUID: uuid.NewString(), Email: email, Name: email, Role: models.RoleAdmin, Enabled: true}
 		require.NoError(t, u.SetPassword("password123"))
 		require.NoError(t, db.Create(u).Error)
 		tok, err := authSvc.GenerateToken(u)

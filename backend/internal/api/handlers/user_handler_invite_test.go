@@ -20,8 +20,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // openInviteHTTPDB opens a file-backed WAL database with a busy timeout, as production runs against
@@ -63,13 +63,12 @@ func newInviteHTTPRouterWithGuard(db *gorm.DB, guard PasswordAttemptGuard) (*gin
 func seedInviteHTTPUser(t *testing.T, db *gorm.DB, email, token string, expires *time.Time) *models.User {
 	t.Helper()
 	user := models.User{
-		UUID:          uuid.New().String(),
-		APIKey:        uuid.New().String(),
-		Email:         email,
-		Role:          models.RoleUser,
+		UUID:            uuid.New().String(),
+		Email:           email,
+		Role:            models.RoleUser,
 		InviteTokenHash: util.HashInviteToken(token),
-		InviteExpires: expires,
-		InviteStatus:  models.InviteStatusPending,
+		InviteExpires:   expires,
+		InviteStatus:    models.InviteStatusPending,
 	}
 	require.NoError(t, services.CreateKeepingSent(db, &user, []string{"enabled"}))
 	return &user

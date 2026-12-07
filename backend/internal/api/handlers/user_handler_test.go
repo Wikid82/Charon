@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -259,7 +261,8 @@ func TestUserHandler_GetProfile_SecretEchoContract(t *testing.T) {
 		UUID:            uuid.NewString(),
 		Email:           "profile@example.com",
 		Name:            "Profile User",
-		APIKey:          "real-secret-api-key",
+		APIKeyHash:      ptrString("api-key-hash-fixture"),
+		APIKeyPrefix:    "charon_Ab3dE",
 		InviteTokenHash: util.HashInviteToken("invite-secret-token"),
 		PasswordHash:    "hashed-password-value",
 	}
@@ -300,7 +303,6 @@ func TestUserHandler_ListUsers_SecretEchoContract(t *testing.T) {
 		Email:           "user@example.com",
 		Name:            "User",
 		Role:            models.RoleUser,
-		APIKey:          "raw-api-key",
 		InviteTokenHash: util.HashInviteToken("raw-invite-token"),
 		PasswordHash:    "raw-password-hash",
 	}
@@ -369,19 +371,27 @@ func TestUserHandler_RegenerateAPIKey(t *testing.T) {
 	assert.Equal(t, "API key regenerated successfully", resp["message"])
 	assert.Equal(t, "********", resp["api_key_masked"])
 
-	// Verify DB
+	plaintext, ok := resp["api_key"].(string)
+	require.True(t, ok, "response must return the new key once")
+	assert.True(t, services.LooksLikeAPIKey(plaintext))
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+
+	// Only the hash is stored, and the plaintext is nowhere in the row.
 	var updatedUser models.User
-	db.First(&updatedUser, user.ID)
-	assert.NotEmpty(t, updatedUser.APIKey)
+	require.NoError(t, db.First(&updatedUser, user.ID).Error)
+	require.NotNil(t, updatedUser.APIKeyHash)
+	sum := sha256.Sum256([]byte(plaintext))
+	assert.Equal(t, hex.EncodeToString(sum[:]), *updatedUser.APIKeyHash)
+	assert.Equal(t, resp["api_key_prefix"], updatedUser.APIKeyPrefix)
+	assert.Nil(t, updatedUser.LegacyAPIKey)
 }
 
 func TestUserHandler_GetProfile(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
 	user := &models.User{
-		Email:  "profile@example.com",
-		Name:   "Profile User",
-		APIKey: "existing-key",
+		Email: "profile@example.com",
+		Name:  "Profile User",
 	}
 	db.Create(user)
 
@@ -397,12 +407,15 @@ func TestUserHandler_GetProfile(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	var resp models.User
+	var resp map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &resp)
 	require.NoError(t, err, "Failed to unmarshal response")
-	assert.Equal(t, user.Email, resp.Email)
-	// APIKey is not exposed in JSON (json:"-" tag), so it should be empty in response
-	assert.Empty(t, resp.APIKey, "APIKey should not be exposed in profile response")
+	assert.Equal(t, user.Email, resp["email"])
+	assert.Equal(t, false, resp["has_api_key"])
+	// Key material is never exposed in JSON; only the derived flags are.
+	for _, field := range []string{"api_key", "api_key_hash", "api_key_prefix", "api_key_created_at"} {
+		assert.NotContains(t, resp, field, "%s must not be exposed in profile response", field)
+	}
 }
 
 func TestUserHandler_RegisterRoutes(t *testing.T) {
@@ -471,12 +484,7 @@ func TestUserHandler_Errors(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusNotFound, w.Code)
 
-	// Test DB Error (RegenerateAPIKey) - Hard to mock DB error on update with sqlite memory,
-	// but we can try to update a non-existent user which GORM Update might not treat as error unless we check RowsAffected.
-	// The handler code: if err := h.DB.Model(&models.User{}).Where("id = ?", userID).Update("api_key", apiKey).Error; err != nil
-	// Update on non-existent record usually returns nil error in GORM unless configured otherwise.
-	// However, let's see if we can force an error by closing DB? No, shared DB.
-	// We can drop the table?
+	// Test DB error (RegenerateAPIKey): dropping the users table makes the key write fail.
 	_ = db.Migrator().DropTable(&models.User{})
 	req, _ = http.NewRequest("POST", "/api-key-not-found", http.NoBody)
 	w = httptest.NewRecorder()
@@ -490,10 +498,9 @@ func TestUserHandler_UpdateProfile(t *testing.T) {
 
 	// Create user
 	user := &models.User{
-		UUID:   uuid.NewString(),
-		Email:  "test@example.com",
-		Name:   "Test User",
-		APIKey: uuid.NewString(),
+		UUID:  uuid.NewString(),
+		Email: "test@example.com",
+		Name:  "Test User",
 	}
 	_ = user.SetPassword("password123")
 	db.Create(user)
@@ -580,10 +587,9 @@ func TestUserHandler_UpdateProfile(t *testing.T) {
 	t.Run("Fail Email In Use", func(t *testing.T) {
 		// Create another user
 		otherUser := &models.User{
-			UUID:   uuid.NewString(),
-			Email:  "other@example.com",
-			Name:   "Other User",
-			APIKey: uuid.NewString(),
+			UUID:  uuid.NewString(),
+			Email: "other@example.com",
+			Name:  "Other User",
 		}
 		db.Create(otherUser)
 
@@ -666,8 +672,8 @@ func TestUserHandler_ListUsers_Admin(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	// Create users with unique API keys
-	user1 := &models.User{UUID: uuid.NewString(), Email: "user1@example.com", Name: "User 1", APIKey: uuid.NewString()}
-	user2 := &models.User{UUID: uuid.NewString(), Email: "user2@example.com", Name: "User 2", APIKey: uuid.NewString()}
+	user1 := &models.User{UUID: uuid.NewString(), Email: "user1@example.com", Name: "User 1"}
+	user2 := &models.User{UUID: uuid.NewString(), Email: "user2@example.com", Name: "User 2"}
 	db.Create(user1)
 	db.Create(user2)
 
@@ -886,7 +892,7 @@ func TestUserHandler_UpdateUser_NonAdmin(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	// Create a target user so it exists in the DB
-	target := &models.User{UUID: uuid.NewString(), Email: "target@example.com", Name: "Target", APIKey: uuid.NewString(), Role: models.RoleUser}
+	target := &models.User{UUID: uuid.NewString(), Email: "target@example.com", Name: "Target", Role: models.RoleUser}
 	db.Create(target)
 
 	r := gin.New()
@@ -931,7 +937,7 @@ func TestUserHandler_UpdateUser_InvalidJSON(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	// Create user first
-	user := &models.User{UUID: uuid.NewString(), Email: "toupdate@example.com", Name: "To Update", APIKey: uuid.NewString()}
+	user := &models.User{UUID: uuid.NewString(), Email: "toupdate@example.com", Name: "To Update"}
 	db.Create(user)
 
 	r := gin.New()
@@ -1179,7 +1185,6 @@ func TestUserHandler_UpdateUserPermissions_InvalidJSON(t *testing.T) {
 	// Create a user first
 	user := &models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "perms-invalid@example.com",
 		Name:    "Perms Invalid Test",
 		Role:    models.RoleUser,
@@ -1484,9 +1489,8 @@ func TestUserHandler_InviteUser_DuplicateEmail(t *testing.T) {
 
 	// Create existing user
 	existingUser := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "existing@example.com",
+		UUID:  uuid.NewString(),
+		Email: "existing@example.com",
 	}
 	db.Create(existingUser)
 
@@ -1513,10 +1517,9 @@ func TestUserHandler_InviteUser_Success(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1565,10 +1568,9 @@ func TestUserHandler_InviteUser_WithPermittedHosts(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin-perm@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin-perm@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1613,10 +1615,9 @@ func TestUserHandler_InviteUser_WithSMTPConfigured(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin-smtp@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin-smtp@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1675,10 +1676,9 @@ func TestUserHandler_InviteUser_WithSMTPAndConfiguredPublicURL_IncludesInviteURL
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin-publicurl@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin-publicurl@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1727,10 +1727,9 @@ func TestUserHandler_InviteUser_WithSMTPAndMalformedPublicURL_DoesNotExposeInvit
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin-malformed-publicurl@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin-malformed-publicurl@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1780,10 +1779,9 @@ func TestUserHandler_InviteUser_WithSMTPConfigured_DefaultAppName(t *testing.T) 
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin-smtp-default@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin-smtp-default@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -1845,7 +1843,6 @@ func TestUserHandler_AcceptInvite_ExpiredToken(t *testing.T) {
 	expired := time.Now().Add(-24 * time.Hour)
 	user := &models.User{
 		UUID:            uuid.NewString(),
-		APIKey:          uuid.NewString(),
 		Email:           "expired-invite@example.com",
 		InviteTokenHash: util.HashInviteToken("expiredtoken123"),
 		InviteExpires:   &expired,
@@ -1876,7 +1873,6 @@ func TestUserHandler_AcceptInvite_AlreadyAccepted(t *testing.T) {
 	expires := time.Now().Add(24 * time.Hour)
 	user := &models.User{
 		UUID:            uuid.NewString(),
-		APIKey:          uuid.NewString(),
 		Email:           "accepted-already@example.com",
 		InviteTokenHash: util.HashInviteToken("acceptedtoken123"),
 		InviteExpires:   &expires,
@@ -2061,16 +2057,14 @@ func TestUserHandler_UpdateUser_EmailConflict(t *testing.T) {
 
 	// Create two users
 	user1 := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "user1@example.com",
-		Name:   "User 1",
+		UUID:  uuid.NewString(),
+		Email: "user1@example.com",
+		Name:  "User 1",
 	}
 	user2 := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "user2@example.com",
-		Name:   "User 2",
+		UUID:  uuid.NewString(),
+		Email: "user2@example.com",
+		Name:  "User 2",
 	}
 	db.Create(user1)
 	db.Create(user2)
@@ -2133,10 +2127,9 @@ func TestUserHandler_InviteUser_EmailNormalization(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -2200,10 +2193,9 @@ func TestUserHandler_InviteUser_DefaultPermissionMode(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -2267,10 +2259,9 @@ func TestUserHandler_InviteUser_DefaultRole(t *testing.T) {
 
 	// Create admin user
 	admin := &models.User{
-		UUID:   uuid.NewString(),
-		APIKey: uuid.NewString(),
-		Email:  "admin@example.com",
-		Role:   models.RoleAdmin,
+		UUID:  uuid.NewString(),
+		Email: "admin@example.com",
+		Role:  models.RoleAdmin,
 	}
 	db.Create(admin)
 
@@ -2458,7 +2449,6 @@ func TestResendInvite_UserNotPending(t *testing.T) {
 	// Create user with accepted invite (not pending)
 	user := &models.User{
 		UUID:         uuid.NewString(),
-		APIKey:       uuid.NewString(),
 		Email:        "accepted-user@example.com",
 		Name:         "Accepted User",
 		InviteStatus: "accepted",
@@ -2488,7 +2478,6 @@ func TestResendInvite_Success(t *testing.T) {
 	expires := time.Now().Add(24 * time.Hour)
 	user := &models.User{
 		UUID:            uuid.NewString(),
-		APIKey:          uuid.NewString(),
 		Email:           "pending-user@example.com",
 		Name:            "Pending User",
 		InviteStatus:    "pending",
@@ -2532,7 +2521,6 @@ func TestResendInvite_WithExpiredInvite(t *testing.T) {
 	expired := time.Now().Add(-24 * time.Hour)
 	user := &models.User{
 		UUID:            uuid.NewString(),
-		APIKey:          uuid.NewString(),
 		Email:           "expired-pending@example.com",
 		Name:            "Expired Pending User",
 		InviteStatus:    "pending",
@@ -2740,7 +2728,7 @@ func TestUserHandler_InviteUser_InvalidRole(t *testing.T) {
 func TestUserHandler_UpdateUser_MissingUserID(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	user := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target@example.com", Role: models.RoleUser, Enabled: true}
+	user := models.User{UUID: uuid.NewString(), Email: "target@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&user).Error)
 
 	r := gin.New()
@@ -2764,7 +2752,7 @@ func TestUserHandler_UpdateUser_MissingUserID(t *testing.T) {
 func TestUserHandler_UpdateUser_InvalidSessionType(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	user := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target2@example.com", Role: models.RoleUser, Enabled: true}
+	user := models.User{UUID: uuid.NewString(), Email: "target2@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&user).Error)
 
 	r := gin.New()
@@ -2790,7 +2778,7 @@ func TestUserHandler_UpdateUser_InvalidSessionType(t *testing.T) {
 func TestUserHandler_UpdateUser_NonAdminSelfRoleChange(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	user := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "self@example.com", Role: models.RoleUser, Enabled: true}
+	user := models.User{UUID: uuid.NewString(), Email: "self@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&user).Error)
 
 	r := gin.New()
@@ -2823,9 +2811,9 @@ func TestUserHandler_UpdateUser_NonAdminSelfRoleChange(t *testing.T) {
 func TestUserHandler_UpdateUser_NonAdminSelfCannotEscalatePrivilegedFields(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	self := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "noesc-self@example.com", Role: models.RoleUser, Enabled: true}
+	self := models.User{UUID: uuid.NewString(), Email: "noesc-self@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&self).Error)
-	other := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "noesc-other@example.com", Name: "Other", Role: models.RoleUser, Enabled: true}
+	other := models.User{UUID: uuid.NewString(), Email: "noesc-other@example.com", Name: "Other", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&other).Error)
 
 	newRouter := func(actingUserID uint) *gin.Engine {
@@ -2876,7 +2864,7 @@ func TestUserHandler_UpdateUser_NonAdminSelfCannotEscalatePrivilegedFields(t *te
 func TestUserHandler_UpdateUser_InvalidRole(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target3@example.com", Role: models.RoleUser, Enabled: true}
+	target := models.User{UUID: uuid.NewString(), Email: "target3@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&target).Error)
 
 	r := gin.New()
@@ -2902,7 +2890,7 @@ func TestUserHandler_UpdateUser_InvalidRole(t *testing.T) {
 func TestUserHandler_UpdateUser_SelfDemotion(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	admin := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin@self.example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := models.User{UUID: uuid.NewString(), Email: "admin@self.example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(&admin).Error)
 
 	r := gin.New()
@@ -2926,7 +2914,7 @@ func TestUserHandler_UpdateUser_SelfDemotion(t *testing.T) {
 func TestUserHandler_UpdateUser_SelfDisable(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	admin := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin@disable.example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := models.User{UUID: uuid.NewString(), Email: "admin@disable.example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(&admin).Error)
 
 	disabled := false
@@ -2955,7 +2943,7 @@ func TestUserHandler_UpdateUser_LastAdminDemotion(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
 	// Only one admin in the DB (the target)
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "last-admin@example.com", Role: models.RoleAdmin, Enabled: true}
+	target := models.User{UUID: uuid.NewString(), Email: "last-admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(&target).Error)
 
 	r := gin.New()
@@ -2979,7 +2967,7 @@ func TestUserHandler_UpdateUser_LastAdminDemotion(t *testing.T) {
 func TestUserHandler_UpdateUser_LastAdminDisable(t *testing.T) {
 	handler, db := setupUserHandler(t)
 
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "last-admin-disable@example.com", Role: models.RoleAdmin, Enabled: true}
+	target := models.User{UUID: uuid.NewString(), Email: "last-admin-disable@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(&target).Error)
 
 	disabled := false
@@ -3010,8 +2998,8 @@ func TestUserHandler_UpdateUser_WithSessionInvalidation(t *testing.T) {
 
 	authSvc := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 
-	caller := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "caller-si@example.com", Role: models.RoleAdmin, Enabled: true}
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target-si@example.com", Role: models.RoleUser, Enabled: true}
+	caller := models.User{UUID: uuid.NewString(), Email: "caller-si@example.com", Role: models.RoleAdmin, Enabled: true}
+	target := models.User{UUID: uuid.NewString(), Email: "target-si@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&caller).Error)
 	require.NoError(t, db.Create(&target).Error)
 
@@ -3048,7 +3036,7 @@ func TestUserHandler_UpdateUser_SessionInvalidationError(t *testing.T) {
 	authDB := OpenTestDB(t)
 	authSvc := services.NewAuthService(authDB, config.Config{JWTSecret: "test-secret"})
 
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target-sie@example.com", Role: models.RoleUser, Enabled: true}
+	target := models.User{UUID: uuid.NewString(), Email: "target-sie@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, mainDB.Create(&target).Error)
 
 	handler := NewUserHandler(mainDB, authSvc)
@@ -3205,7 +3193,7 @@ func TestUserHandler_Setup_TransactionErrorPaths(t *testing.T) {
 		require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:seed_after_precheck", func(tx *gorm.DB) {
 			calls++
 			if calls == 1 {
-				require.NoError(t, tx.Session(&gorm.Session{NewDB: true}).Create(&models.User{UUID: uuid.NewString(), Email: "first@example.com", APIKey: uuid.NewString()}).Error)
+				require.NoError(t, tx.Session(&gorm.Session{NewDB: true}).Create(&models.User{UUID: uuid.NewString(), Email: "first@example.com"}).Error)
 			}
 		}))
 		w := postSetup(handler)

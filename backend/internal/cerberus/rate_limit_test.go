@@ -324,8 +324,8 @@ func authServiceWithUsers(t *testing.T) (authSvc *services.AuthService, adminTok
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	svc := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 
-	admin := models.User{UUID: "admin-uuid", APIKey: "admin-key", Email: "admin@example.com", Role: models.RoleAdmin, Enabled: true}
-	user := models.User{UUID: "user-uuid", APIKey: "user-key", Email: "user@example.com", Role: models.RoleUser, Enabled: true}
+	admin := models.User{UUID: "admin-uuid", Email: "admin@example.com", Role: models.RoleAdmin, Enabled: true}
+	user := models.User{UUID: "user-uuid", Email: "user@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, db.Create(&admin).Error)
 	require.NoError(t, db.Create(&user).Error)
 	adminToken, err := svc.GenerateToken(&admin)

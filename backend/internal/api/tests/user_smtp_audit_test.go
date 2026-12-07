@@ -76,7 +76,6 @@ func createTestAdminUser(t *testing.T, db *gorm.DB) uint {
 		Name:         "Test Admin",
 		Role:         models.RoleAdmin,
 		Enabled:      true,
-		APIKey:       "test-api-key",
 		PasswordHash: hashForTest(t, "adminpassword123"),
 	}
 	require.NoError(t, db.Create(&admin).Error)
@@ -308,7 +307,6 @@ func TestUserEndpoints_RequireAdmin(t *testing.T) {
 		Name:         "Regular User",
 		Role:         models.RoleUser,
 		Enabled:      true,
-		APIKey:       "user-api-key-unique",
 		PasswordHash: hashForTest(t, "userpassword123"),
 	}
 	require.NoError(t, db.Create(&user).Error)
@@ -320,7 +318,6 @@ func TestUserEndpoints_RequireAdmin(t *testing.T) {
 		Name:         "Other User",
 		Role:         models.RoleUser,
 		Enabled:      true,
-		APIKey:       "other-api-key-unique",
 		PasswordHash: hashForTest(t, "otherpassword123"),
 	}
 	require.NoError(t, db.Create(&otherUser).Error)

@@ -42,7 +42,7 @@ func TestRegister_ManagementAccessGuardDecidesCountryListWithGeoIP(t *testing.T)
 	require.NoError(t, Register(context.Background(), router, db, cfg))
 
 	authSvc := services.NewAuthService(db, cfg)
-	admin := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-mgmt-geo@example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := &models.User{UUID: uuid.NewString(), Email: "admin-mgmt-geo@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
 	token, err := authSvc.GenerateToken(admin)
 	require.NoError(t, err)

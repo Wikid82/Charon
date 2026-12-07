@@ -28,7 +28,7 @@ func TestRegisterImportHandler_CookieSessionsCheckOrigin(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.ImportSession{}, &models.ProxyHost{}))
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	admin := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-import-origin@example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := &models.User{UUID: uuid.NewString(), Email: "admin-import-origin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
 	token, err := services.NewAuthService(db, cfg).GenerateToken(admin)
 	require.NoError(t, err)

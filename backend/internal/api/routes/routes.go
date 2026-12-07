@@ -294,6 +294,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	} else if hashed > 0 {
 		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
 	}
+	// Plaintext API keys from the previous release are discarded, never accepted, so nothing depends on them. A failure is
+	// logged and retried on the next start.
+	if cleared, err := services.DiscardLegacyAPIKeys(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to discard legacy API keys; retrying on next start")
+	} else if cleared > 0 {
+		logger.Log().WithField("count", cleared).Info("Discarded legacy plaintext API keys")
+	}
 	// Sign-in gateway flags that earlier builds stored without enforcing them are turned off once, before the first Caddy
 	// apply (#1395). A failure is logged and retried on the next start.
 	if _, err := services.ResetLegacyForwardAuthFlags(db); err != nil {
@@ -471,6 +478,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
 	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
 	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
+	backupService.AddRestoreFixup("legacy_api_keys", services.DiscardLegacyAPIKeysFixup)                        // a backup taken before the discard holds plaintext keys that it clears again
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}

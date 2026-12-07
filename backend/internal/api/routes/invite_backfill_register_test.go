@@ -29,7 +29,6 @@ func openDBWithLegacyInvite(t *testing.T) (db *gorm.DB, userID uint) {
 	expires := time.Now().Add(time.Hour)
 	user := models.User{
 		UUID:              uuid.NewString(),
-		APIKey:            uuid.NewString(),
 		Email:             "register-legacy@example.com",
 		Role:              models.RoleUser,
 		LegacyInviteToken: registerLegacyInviteToken,

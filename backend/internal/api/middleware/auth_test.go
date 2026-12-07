@@ -516,11 +516,10 @@ func TestRequireManagementAccess_AdminAllowed(t *testing.T) {
 // registerTestUser is a test-only fixture that inserts a user directly.
 func registerTestUser(db *gorm.DB, email, name string) (*models.User, error) {
 	user := &models.User{
-		UUID:   uuid.New().String(),
-		Email:  strings.ToLower(email),
-		Name:   name,
-		Role:   models.RoleUser,
-		APIKey: uuid.New().String(),
+		UUID:  uuid.New().String(),
+		Email: strings.ToLower(email),
+		Name:  name,
+		Role:  models.RoleUser,
 	}
 	if err := user.SetPassword("password"); err != nil {
 		return nil, err

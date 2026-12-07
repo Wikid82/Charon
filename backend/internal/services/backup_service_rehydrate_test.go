@@ -60,7 +60,6 @@ func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 		Name:    "Restore User",
 		Role:    models.RoleUser,
 		Enabled: true,
-		APIKey:  uuid.NewString(),
 	}
 	require.NoError(t, db.Create(&seedUser).Error)
 
@@ -105,7 +104,6 @@ func TestBackupService_RehydrateLiveDatabase_FromBackupWithWAL(t *testing.T) {
 		Name:    "Restore From WAL",
 		Role:    models.RoleUser,
 		Enabled: true,
-		APIKey:  uuid.NewString(),
 	}
 	require.NoError(t, db.Create(&seedUser).Error)
 
