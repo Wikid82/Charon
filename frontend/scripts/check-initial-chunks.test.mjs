@@ -53,6 +53,12 @@ describe('entryFilesFromHtml', () => {
   it('lists module scripts and module preloads, and ignores classic scripts and stylesheets', () => {
     expect(entryFilesFromHtml(ENTRY_HTML).sort()).toEqual(['assets/entry.js', 'assets/vendor.js'])
   })
+
+  it('matches tag and attribute names in any case, as HTML does', () => {
+    const html =
+      '<SCRIPT TYPE="module" SRC="/assets/entry.js"></SCRIPT><LINK REL="modulepreload" HREF="/assets/vendor.js">'
+    expect(entryFilesFromHtml(html).sort()).toEqual(['assets/entry.js', 'assets/vendor.js'])
+  })
 })
 
 describe('staticImportsOf', () => {

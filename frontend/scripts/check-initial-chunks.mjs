@@ -33,20 +33,21 @@ export const isForbiddenInInitialSet = (source) =>
 
 /** Extracts the attribute value of an HTML start tag, or undefined. */
 function attribute(tag, name) {
-  const match = new RegExp(`\\s${name}="([^"]*)"`).exec(tag)
+  const match = new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag)
   return match ? match[1] : undefined
 }
 
 /** Returns the entry scripts and module preloads listed in index.html, as paths relative to the dist directory. */
 export function entryFilesFromHtml(html) {
   const files = []
-  for (const tag of html.match(/<script\b[^>]*>/g) ?? []) {
+  // Tag and attribute names are case-insensitive in HTML, so the patterns are too.
+  for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) {
     const src = attribute(tag, 'src')
     if (src && attribute(tag, 'type') === 'module') {
       files.push(src)
     }
   }
-  for (const tag of html.match(/<link\b[^>]*>/g) ?? []) {
+  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
     const href = attribute(tag, 'href')
     if (href && attribute(tag, 'rel') === 'modulepreload') {
       files.push(href)

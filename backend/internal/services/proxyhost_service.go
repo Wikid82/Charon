@@ -577,8 +577,9 @@ func (s *ProxyHostService) DeleteSnapshot(id uint) (ProxyHostSnapshot, error) {
 		if err != nil {
 			return err
 		}
-		// The icon is read into the snapshot so a refused delete can put it back; it is removed before the host.
-		if snap.Icon, err = readHostIcon(tx, id); err != nil {
+		// The icon is kept in the snapshot so a refused delete can put it back; it is removed before the host.
+		icon, err := readHostIcon(tx, id)
+		if err != nil {
 			return err
 		}
 		if err := deleteHostIcon(tx, id); err != nil {
@@ -588,6 +589,7 @@ func (s *ProxyHostService) DeleteSnapshot(id uint) (ProxyHostSnapshot, error) {
 			return fmt.Errorf("delete proxy host %d: %w", id, err)
 		}
 		before = snap
+		before.Icon = icon
 		return nil
 	})
 	if err != nil {

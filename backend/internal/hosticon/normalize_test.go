@@ -115,6 +115,17 @@ func TestNormalize_ResizesLargeImagesKeepingAspect(t *testing.T) {
 	}
 }
 
+func TestNormalize_ResizesTallImagesKeepingAspect(t *testing.T) {
+	out, err := Normalize(context.Background(), mustEncodePNG(t, 128, 512))
+	if err != nil {
+		t.Fatalf("Normalize() error = %v", err)
+	}
+	b := decodePNG(t, out).Bounds()
+	if b.Dx() != 64 || b.Dy() != OutputMaxSide {
+		t.Fatalf("output = %dx%d, want 64x%d", b.Dx(), b.Dy(), OutputMaxSide)
+	}
+}
+
 func TestNormalize_LeavesSmallImagesAtOriginalSize(t *testing.T) {
 	out, err := Normalize(context.Background(), mustEncodePNG(t, 40, 30))
 	if err != nil {
