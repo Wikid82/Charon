@@ -2168,20 +2168,48 @@ Both routes identify proxy hosts by their **UUID**, never by a numeric ID. They 
 
 ### `GET /auth/accessible-hosts`
 
-Lists the enabled proxy hosts the caller may open.
+Lists the proxy hosts the caller may open from the app launcher: enabled hosts with at least one non-wildcard domain that the caller's permission mode allows. Sorted by name, case-insensitively.
 
 **Response 200:**
 
 ```json
 {
   "hosts": [
-    { "uuid": "6f1c8a2e-0000-4000-8000-000000000001", "name": "Audiobooks" }
+    {
+      "uuid": "6f1c8a2e-0000-4000-8000-000000000001",
+      "name": "Audiobooks",
+      "url": "https://audiobooks.example.com",
+      "icon": { "source": "selfhst", "url": "/api/v1/auth/host-icons/6f1c8a2e-0000-4000-8000-000000000001?v=3fa9c2d1" }
+    },
+    {
+      "uuid": "2d7a9c10-0000-4000-8000-000000000002",
+      "name": "Gift manager",
+      "url": "https://gifts.example.com",
+      "icon": { "source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#7c3aed" }
+    },
+    {
+      "uuid": "51c0e7b4-0000-4000-8000-000000000003",
+      "name": "Recipes",
+      "url": "http://recipes.lan",
+      "icon": { "source": "emoji", "emoji": "🍲" }
+    },
+    {
+      "uuid": "9b2e4f60-0000-4000-8000-000000000004",
+      "name": "Notes",
+      "url": "http://notes.lan",
+      "icon": null
+    }
   ],
   "permission_mode": "deny_all"
 }
 ```
 
-- Each host carries `uuid` and `name` only. The numeric `id` and `domain_names` were removed in v0 with no deprecation window.
+- Each host carries `uuid`, `name`, `url` and `icon`. `url` is `https://` when the host forces SSL and `http://` otherwise, followed by the host's first non-wildcard domain. `name` is the host name, or that domain when the host name is blank.
+- `icon` is `null` when the host has no icon. Otherwise it has a `source` and only that source's fields:
+  - `selfhst` and `upload`: `url`, a same-origin path that serves the picture (`GET /auth/host-icons/:uuid`). The `?v=` value changes whenever the picture changes.
+  - `lucide`: `lucide_name`, `fg_color` and `bg_color` (both `#rrggbb`). The browser draws the icon; no request is made.
+  - `emoji`: `emoji`, one emoji character.
+- The numeric `id` and `domain_names` were removed in v0 with no deprecation window.
 
 ### `GET /auth/check-host/:uuid`
 

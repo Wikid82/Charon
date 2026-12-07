@@ -419,26 +419,15 @@ func (h *AuthHandler) GetAccessibleHosts(c *gin.Context) {
 		return
 	}
 
-	// Get all enabled proxy hosts
-	var allHosts []models.ProxyHost
-	if err := h.db.Where("enabled = ?", true).Find(&allHosts).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch hosts"})
+	// Launcher view: enabled, non-wildcard hosts the user may open, with launch URL and icon (R6, R7).
+	hosts, err := services.LauncherHosts(c.Request.Context(), h.db, services.NewHostIconService(h.db), &user)
+	if err != nil {
+		respondInternalError(c, "Failed to fetch hosts", err)
 		return
 	}
 
-	// Filter to accessible hosts
-	accessibleHosts := make([]gin.H, 0)
-	for _, host := range allHosts {
-		if user.CanAccessHost(host.ID) {
-			accessibleHosts = append(accessibleHosts, gin.H{
-				"uuid": host.UUID,
-				"name": host.Name,
-			})
-		}
-	}
-
 	c.JSON(http.StatusOK, gin.H{
-		"hosts":           accessibleHosts,
+		"hosts":           hosts,
 		"permission_mode": user.PermissionMode,
 	})
 }

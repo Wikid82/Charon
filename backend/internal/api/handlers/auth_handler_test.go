@@ -917,7 +917,7 @@ func setupAuthHandlerWithDB(t testing.TB) (*AuthHandler, *gorm.DB) {
 	dbName := testutil.MemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
-	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.ProxyHost{})
+	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.ProxyHost{}, &models.ProxyHostIcon{})
 
 	cfg := config.Config{JWTSecret: "test-secret"}
 	authService := services.NewAuthService(db, cfg)
