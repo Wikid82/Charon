@@ -29,6 +29,12 @@ type apiKeyHandlerFixture struct {
 func newAPIKeyHandlerFixture(t *testing.T, role models.UserRole) *apiKeyHandlerFixture {
 	t.Helper()
 	db := OpenTestDB(t)
+	// One connection, as in production (database.Connect). The audit writer runs in the background; with several
+	// connections on a shared-cache memory database its write locks the table and a revoke fails with
+	// "database table is locked".
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.SecurityAudit{}, &models.Setting{}))
 	u := &models.User{UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "Owner", Role: role, Enabled: true}
 	require.NoError(t, u.SetPassword("correct-password"))
