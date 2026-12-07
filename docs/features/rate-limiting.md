@@ -14,7 +14,7 @@ Charon has **two** limits. One switch turns on both.
 | Limit | What it protects | Where you set the numbers |
 | ----- | ---------------- | ------------------------- |
 | **Proxy limit** | The websites and apps Charon serves to your visitors | The **Rate Limiting** card on the Security page |
-| **Management API limit** | Charon's own management interface, and any program that connects to it with an API key | The **Management API limit** card, on the same page under the switch |
+| **Management API limit** | Charon's own management interface (every call per client address, from the web page or any program), including calls made with an API key | The **Management API limit** card, on the same page under the switch |
 
 Sign-in attempts have their own always-on protection. See [Login Protection](login-protection.md).
 
@@ -64,6 +64,7 @@ Older names that start with `CERBERUS_` or `CPM_` still work. These settings onl
 ## Who Is Never Limited by the Management API Limit
 
 - **Administrators signed in with their password** are never limited on the Security, Settings, or Config pages. You can always fix a tight limit from the page itself.
+- **Signing in is never counted.** Signing in, the check that follows it, and the setup status check are not counted against the management API limit, so a tight limit cannot stop you from signing in again to change it. A wrong password is still throttled by the sign-in protection described above.
 - **API keys get no exemption.** A key is always counted, even if it belongs to an administrator.
 
 ## Numbers Not Set

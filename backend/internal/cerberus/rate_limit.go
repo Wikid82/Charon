@@ -133,12 +133,33 @@ func applyAPIBudget(limiter *ratelimit.KeyedLimiter, requests, windowSec, burst 
 	return reconfigureLimiter(limiter, rate.Limit(float64(requests)/float64(windowSec)), burst)
 }
 
+// RouteKey names one route by HTTP method and by the route template gin matched, for example
+// {Method: "POST", Path: "/api/v1/auth/login"}. Matching is exact: a URL prefix or a longer path never matches.
+type RouteKey struct {
+	Method string
+	Path   string
+}
+
+// isExemptRoute reports whether the request matches one of the exempt routes exactly. An API key is never exempt, so
+// a key presented to an exempt route stays under the API budget.
+func isExemptRoute(ctx *gin.Context, exempt map[RouteKey]struct{}) bool {
+	if len(exempt) == 0 || middleware.CallerCredential(ctx) == middleware.CredentialAPIKey {
+		return false
+	}
+	_, ok := exempt[RouteKey{Method: ctx.Request.Method, Path: ctx.FullPath()}]
+	return ok
+}
+
 // RateLimitMiddleware enforces the opt-in per-client API limit configured by
 // security config and settings. Each call returns an independent limiter.
 //
+// Requests to the exempt routes are not counted, so a caller can always reach them even when the budget is spent.
+// Callers must pass only routes that keep their own sign-in throttle or are trivial reads. Admin session requests
+// to the control plane are exempt as well.
+//
 // A budget the limiter rejects falls back to the built-in defaults, so a request is still limited. If
 // the defaults are rejected too, the request is refused with 503 rather than passed through unlimited.
-func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
+func (c *Cerberus) RateLimitMiddleware(exempt ...RouteKey) gin.HandlerFunc {
 	clock := func() time.Time { return c.now() }
 	r, b := ratelimit.PerWindow(models.StandardRateLimitRequests, models.StandardRateLimitWindowSec*time.Second)
 	limiter := ratelimit.MustNewKeyedLimiter(ratelimit.Config{
@@ -147,9 +168,14 @@ func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 		Now:     clock,
 		OnEvict: func() { metrics.IncRateLimitEviction(apiRateLimiterName) },
 	})
+	exemptRoutes := make(map[RouteKey]struct{}, len(exempt))
+	for _, route := range exempt {
+		exemptRoutes[route] = struct{}{}
+	}
 
 	return func(ctx *gin.Context) {
-		if middleware.IsEmergencyBypass(ctx) || c.isAdminSecurityControlPlaneRequest(ctx) || !c.RateLimitEnabled() {
+		if middleware.IsEmergencyBypass(ctx) || c.isAdminSecurityControlPlaneRequest(ctx) ||
+			isExemptRoute(ctx, exemptRoutes) || !c.RateLimitEnabled() {
 			ctx.Next()
 			return
 		}

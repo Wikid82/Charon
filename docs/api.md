@@ -2166,7 +2166,12 @@ Clients are identified by the resolved client address (IPv4 per address, IPv6 pe
 
 ### API rate limiter (opt-in)
 
-The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. It is turned on and off with the Rate Limiting switch, together with the proxy limit. Requests from an administrator signed in with a password to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config` are exempt. API keys are never exempt.
+The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. It is turned on and off with the Rate Limiting switch, together with the proxy limit. It counts every `/api/v1` call per client address, with or without a credential. These calls are exempt:
+
+- Requests from an administrator signed in with a password to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config`.
+- Exactly three routes, matched by method and route, for callers that do not present an API key: `POST /api/v1/auth/login` (counted by the `login` budget above), `GET /api/v1/auth/me` (the session check after sign-in) and `GET /api/v1/setup` (the setup status). A spent limit therefore cannot lock an administrator out of signing in to change it.
+
+API keys are never exempt. `/api/v1/auth/verify` and every other route are counted.
 
 The numbers can be read and saved with the endpoints below. Each value is taken from a saved setting, then from the `CHARON_SECURITY_RATELIMIT_REQUESTS`, `CHARON_SECURITY_RATELIMIT_WINDOW` and `CHARON_SECURITY_RATELIMIT_BURST` environment variables, then from the defaults.
 

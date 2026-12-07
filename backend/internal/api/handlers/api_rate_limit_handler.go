@@ -25,7 +25,8 @@ type apiRateLimitRuntime interface {
 	InvalidateCache()
 }
 
-// APIRateLimitHandler reports and saves the management API budget, the limit on /api/v1 calls made with a credential.
+// APIRateLimitHandler reports and saves the management API budget. The budget applies to every /api/v1 call per
+// client IP, except the sign-in routes the routes package exempts and admin control-plane calls from a signed-in admin.
 type APIRateLimitHandler struct {
 	db      *gorm.DB
 	runtime apiRateLimitRuntime
