@@ -6,6 +6,13 @@ export type UserRole = 'admin' | 'user' | 'passthrough'
 /** User permission mode type. */
 export type PermissionMode = 'allow_all' | 'deny_all'
 
+/**
+ * Permission mode a new account starts with for the given role, matching the server default used when
+ * none is requested. Pass-through accounts start with nothing granted; other roles keep allow_all.
+ */
+export const defaultPermissionMode = (role: UserRole): PermissionMode =>
+  role === 'passthrough' ? 'deny_all' : 'allow_all'
+
 /** User account information. */
 export interface User {
   id: number

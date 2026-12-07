@@ -12,7 +12,9 @@ import { toast } from '../../utils/toast'
 import UsersPage from '../UsersPage'
 
 // Mock APIs
-vi.mock('../../api/users', () => ({
+// Keep the real defaultPermissionMode so the invite modal exercises the same role defaults as the API layer.
+vi.mock('../../api/users', async (importOriginal) => ({
+  ...(await importOriginal<typeof usersApi>()),
   listUsers: vi.fn(),
   getUser: vi.fn(),
   createUser: vi.fn(),
@@ -842,6 +844,107 @@ describe('UsersPage', () => {
       await user.click(screen.getByRole('button', { name: /Invite User/i }))
       expect(await screen.findByLabelText(/Role/i)).toBeInTheDocument()
       expect((screen.getByLabelText(/Role/i) as HTMLSelectElement).value).toBe('user')
+    })
+  })
+
+  describe('InviteModal permission mode by role', () => {
+    it('resets the permission mode to the role default when the role changes', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+      const permissionSelect = () => document.getElementById('invite-permission-mode') as HTMLSelectElement
+
+      expect(permissionSelect().value).toBe('allow_all')
+
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'passthrough')
+      expect(permissionSelect().value).toBe('deny_all')
+
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'user')
+      expect(permissionSelect().value).toBe('allow_all')
+    })
+
+    it('overrides a permission mode chosen before the role changed', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+      const permissionSelect = document.getElementById('invite-permission-mode') as HTMLSelectElement
+
+      await user.selectOptions(permissionSelect, 'deny_all')
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'passthrough')
+      expect(permissionSelect.value).toBe('deny_all')
+
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'user')
+      expect(permissionSelect.value).toBe('allow_all')
+    })
+
+    it('clears selected hosts when the role changes', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+      await user.click(screen.getByLabelText(/Test Host/))
+      expect((screen.getByLabelText(/Test Host/) as HTMLInputElement).checked).toBe(true)
+
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'passthrough')
+      expect((screen.getByLabelText(/Test Host/) as HTMLInputElement).checked).toBe(false)
+    })
+
+    it('submits a passthrough invite with nothing granted by default', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+      vi.mocked(usersApi.inviteUser).mockResolvedValue({
+        id: 6,
+        uuid: 'invited-passthrough',
+        email: 'pt@example.com',
+        role: 'passthrough',
+        invite_token_masked: '********',
+        invite_url: '[REDACTED]',
+        email_sent: true,
+        expires_at: '2024-01-03T00:00:00Z',
+      })
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+      fireEvent.change(await screen.findByPlaceholderText('user@example.com'), { target: { value: 'pt@example.com' } })
+      await user.selectOptions(screen.getByLabelText(/Role/i), 'passthrough')
+      await user.click(screen.getByRole('button', { name: /^Send Invite$/i }))
+
+      await waitFor(() => {
+        expect(usersApi.inviteUser).toHaveBeenCalledWith({
+          email: 'pt@example.com',
+          role: 'passthrough',
+          permission_mode: 'deny_all',
+          permitted_host_uuids: [],
+        })
+      })
+    })
+  })
+
+  describe('grant explanation', () => {
+    it('explains what a grant means and labels each host with its enforcement', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+      vi.mocked(proxyHostsApi.getProxyHosts).mockResolvedValue([
+        { ...mockProxyHosts[0], uuid: 'enforced-host', name: 'Enforced Host', forward_auth_enabled: true },
+        { ...mockProxyHosts[0], uuid: 'listed-host', name: 'Listed Host', forward_auth_enabled: false },
+      ])
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+
+      expect(await screen.findByText(/With Require Charon sign-in on, this list decides who can open the app/)).toBeInTheDocument()
+      expect(screen.getByText('Sign-in required')).toBeInTheDocument()
+      expect(screen.getByText('Listed only')).toBeInTheDocument()
     })
   })
 

@@ -33,10 +33,12 @@ import {
   resendInvite,
   getProfile,
   updateProfile,
-  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest, type UserRole
+  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest, type UserRole,
+  defaultPermissionMode,
 } from '../api/users'
 import { ProfileApiKeySection } from '../components/ProfileApiKeySection'
 import { Alert, AlertDescription } from '../components/ui/Alert'
+import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
@@ -68,32 +70,41 @@ interface HostAccessListProps {
   maxHeightClass: string
 }
 
-/** Checklist of proxy hosts keyed by uuid, used by both the invite and permissions modals. */
+/**
+ * Checklist of proxy hosts keyed by uuid, used by both the invite and permissions modals.
+ * Explains what a grant means and badges each host with whether its grant is enforced.
+ */
 function HostAccessList({ proxyHosts, selectedHostUuids, onToggle, maxHeightClass }: HostAccessListProps) {
   const { t } = useTranslation()
 
   return (
-    <div className={`${maxHeightClass} overflow-y-auto border border-gray-700 rounded-lg`}>
-      {proxyHosts.length === 0 && <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>}
-      {proxyHosts.map((host) => (
-        <label
-          key={host.uuid}
-          className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
-        >
-          <input
-            aria-label={host.name || host.domain_names}
-            type="checkbox"
-            checked={selectedHostUuids.includes(host.uuid)}
-            onChange={() => onToggle(host.uuid)}
-            className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
-          />
-          <div>
-            <p className="text-sm text-white">{host.name || host.domain_names}</p>
-            <p className="text-xs text-gray-500">{host.domain_names}</p>
-          </div>
-        </label>
-      ))}
-    </div>
+    <>
+      <p className="mb-2 text-xs text-gray-400">{t('users.grantMeaningHelp')}</p>
+      <div className={`${maxHeightClass} overflow-y-auto border border-gray-700 rounded-lg`}>
+        {proxyHosts.length === 0 && <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>}
+        {proxyHosts.map((host) => (
+          <label
+            key={host.uuid}
+            className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
+          >
+            <input
+              aria-label={host.name || host.domain_names}
+              type="checkbox"
+              checked={selectedHostUuids.includes(host.uuid)}
+              onChange={() => onToggle(host.uuid)}
+              className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-white">{host.name || host.domain_names}</p>
+              <p className="text-xs text-gray-500">{host.domain_names}</p>
+            </div>
+            <Badge variant={host.forward_auth_enabled ? 'success' : 'outline'} size="sm">
+              {host.forward_auth_enabled ? t('users.grantEnforced') : t('users.grantListedOnly')}
+            </Badge>
+          </label>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -226,6 +237,13 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
 
   const toggleHost = createHostToggle(setSelectedHostUuids)
 
+  // A role change resets the permission mode to that role's default and clears the host selection.
+  const handleRoleChange = (newRole: UserRole) => {
+    setRole(newRole)
+    setPermissionMode(defaultPermissionMode(newRole))
+    setSelectedHostUuids([])
+  }
+
   if (!isOpen) return null
 
   return (
@@ -330,7 +348,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
                 <select
                   id="invite-user-role"
                   value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
+                  onChange={(e) => handleRoleChange(e.target.value as UserRole)}
                   className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="user">{t('users.roleUser')}</option>
