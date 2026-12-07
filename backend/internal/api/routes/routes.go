@@ -1401,7 +1401,7 @@ func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, c
 	api := router.Group("/api/v1")
 	authService := services.NewAuthService(db, cfg)
 	authenticatedAdmin := api.Group("/")
-	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.RequireRole(models.RoleAdmin))
+	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.EnforceCredentialPolicy(), middleware.RequireRole(models.RoleAdmin))
 	authenticatedAdmin.Use(middleware.RequireSameOriginForBrowserAuth(browserOrigin))
 	importHandler.RegisterRoutes(authenticatedAdmin)
 

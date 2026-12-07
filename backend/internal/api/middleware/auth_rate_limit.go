@@ -296,16 +296,18 @@ func (a *AuthRateLimiter) AllowAPIKey(c *gin.Context, keyID string) bool {
 // looked up. A spent budget answers 429 and no lookup happens, so a flood of wrong keys costs no database work. A
 // key that does not match is then charged through chargeFailedKey.
 func (a *AuthRateLimiter) apiKeyLookupAllowed(c *gin.Context) bool {
-	if a.skip(c) {
+	if a.loginBudgetAvailable(c) {
 		return true
 	}
 	key := ratelimit.ClientKey(c.ClientIP())
-	decision := a.login.Peek(key)
-	if decision.Allowed {
-		return true
-	}
-	a.deny(c, AuthRateLimitLogin, key, decision)
+	a.deny(c, AuthRateLimitLogin, key, a.login.Peek(key))
 	return false
+}
+
+// loginBudgetAvailable reports, without charging and without writing a response, whether the client address still has
+// login budget. The optional resolver uses it to skip key lookups that the strict check would refuse.
+func (a *AuthRateLimiter) loginBudgetAvailable(c *gin.Context) bool {
+	return a.skip(c) || a.login.Peek(ratelimit.ClientKey(c.ClientIP())).Allowed
 }
 
 // chargeFailedKey charges a presented key that did not match to the client's login budget. It returns false after

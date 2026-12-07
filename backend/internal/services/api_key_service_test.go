@@ -5,15 +5,19 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 )
 
@@ -246,8 +250,10 @@ func TestAPIKeyService_GenerateStorageFailureIsReported(t *testing.T) {
 	assert.Empty(t, plaintext, "a key that was not stored is never handed out")
 }
 
-func TestAPIKeyService_AuthenticateSurfacesLastUsedWriteFailure(t *testing.T) {
+func TestAPIKeyService_LastUsedWriteFailureDoesNotRefuseTheKey(t *testing.T) {
 	svc, _, db := newAPIKeyTestService(t)
+	hook := logtest.NewLocal(logger.Log().Logger)
+	t.Cleanup(func() { hook.Reset() })
 	plaintext, _, _, err := svc.Generate(seedAPIKeyUser(t, db, "keys-last-used-fail@example.com", models.RoleUser).ID)
 	require.NoError(t, err)
 	writeFailure := errors.New("injected last-used write failure")
@@ -256,9 +262,18 @@ func TestAPIKeyService_AuthenticateSurfacesLastUsedWriteFailure(t *testing.T) {
 	}))
 
 	user, err := svc.Authenticate(plaintext)
-	require.ErrorIs(t, err, writeFailure)
-	assert.False(t, errors.Is(err, ErrAPIKeyInvalid), "a storage failure is not a wrong key")
-	assert.Nil(t, user)
+	require.NoError(t, err)
+	require.NotNil(t, user)
+
+	var warned bool
+	for _, entry := range hook.AllEntries() {
+		if entry.Level == logrus.WarnLevel {
+			warned = true
+			assert.NotContains(t, entry.Message+fmt.Sprint(entry.Data), plaintext, "the log must not hold the key")
+			assert.NotContains(t, fmt.Sprint(entry.Data), sha256Hex(plaintext), "the log must not hold the hash")
+		}
+	}
+	assert.True(t, warned, "the failed write must be logged")
 }
 
 func TestAPIKeyService_RevokeFailureIsReported(t *testing.T) {

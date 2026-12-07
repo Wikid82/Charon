@@ -13,6 +13,7 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
 	"github.com/Wikid82/charon/backend/internal/config"
@@ -266,4 +267,45 @@ func TestAPIKey_EverySessionOnlyRouteRefusesKey(t *testing.T) {
 		})
 	}
 	require.NotZero(t, checked, "the policy table must mark some mounted routes session-only")
+}
+
+// countKeyLookups counts the queries that look a presented key up by its hash on the test database.
+func countKeyLookups(t *testing.T, f *keyFixture) *int {
+	t.Helper()
+	lookups := new(int)
+	require.NoError(t, f.app.db.Callback().Query().After("gorm:query").Register("test:count_key_lookups", func(tx *gorm.DB) {
+		if strings.Contains(tx.Statement.SQL.String(), "api_key_hash") {
+			*lookups++
+		}
+	}))
+	return lookups
+}
+
+// TestAPIKey_SpentLoginBudgetSkipsKeyLookup checks R2.4 in the real wiring: with the client's login budget spent, a
+// request with a valid key performs no key lookup, and the strict route answers 429 from the budget alone.
+func TestAPIKey_SpentLoginBudgetSkipsKeyLookup(t *testing.T) {
+	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
+		LoginRequests: 1, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
+		APIKeyRequests: 100, APIKeyWindowSec: 60,
+	}}}
+	f := newKeyFixture(t, cfg)
+	key := f.createKey()
+	bogus := "charon_" + strings.Repeat("S", 43)
+	require.Equal(t, http.StatusUnauthorized, f.get("/api/v1/proxy-hosts", bogus).Code)
+
+	lookups := countKeyLookups(t, f)
+	limited := f.get("/api/v1/proxy-hosts", key)
+	assert.Equal(t, http.StatusTooManyRequests, limited.Code)
+	assert.Zero(t, *lookups, "a spent login budget must refuse the key before any lookup")
+}
+
+// TestAPIKey_ValidKeyIsLookedUpOncePerRequest checks that Optional and the strict check on the same request share one
+// lookup.
+func TestAPIKey_ValidKeyIsLookedUpOncePerRequest(t *testing.T) {
+	f := newKeyFixture(t, config.Config{})
+	key := f.createKey()
+
+	lookups := countKeyLookups(t, f)
+	assert.Equal(t, http.StatusOK, f.get("/api/v1/proxy-hosts", key).Code)
+	assert.Equal(t, 1, *lookups)
 }

@@ -77,8 +77,13 @@ func (r *CredentialResolver) resolveAPIKey(c *gin.Context, token string, strict 
 	if r.keys == nil {
 		return nil, "", false, r.reject(c, strict, msgInvalidToken)
 	}
-	if strict && !r.limiter.apiKeyLookupAllowed(c) {
-		return nil, "", false, true
+	if strict {
+		if !r.limiter.apiKeyLookupAllowed(c) {
+			return nil, "", false, true
+		}
+	} else if !r.limiter.loginBudgetAvailable(c) {
+		// The optional path writes nothing, so a spent login budget means no lookup and an anonymous request.
+		return nil, "", false, false
 	}
 
 	user, err := r.lookupAPIKey(c, token)

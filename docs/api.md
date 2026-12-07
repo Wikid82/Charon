@@ -61,12 +61,17 @@ A key that calls a sign-in-only route gets `403 Forbidden` with the body:
 
 Sign-in-only routes are the ones that change secrets or access control. In summary, a key cannot:
 
-- **Manage its own account:** change the password, sign out, refresh the session, change the profile's email or password, or generate, regenerate or revoke an API key.
+- **Manage its own account:** change the password, sign out, refresh the session, change the profile's email or password, or generate, regenerate or revoke an API key. Changing the password does not revoke the API key; revoke the key separately if it may have leaked.
 - **Manage users:** create, invite, edit, delete or resend invites to users, or change their permissions.
-- **Create, reveal or export secrets:** certificate uploads and private key exports, DNS provider logins, notification provider secrets, the CrowdSec bouncer key, remote backup logins, tunnel credentials and agent keys.
+- **Create, reveal or export secrets:** certificate uploads and private key exports, DNS provider logins and their credentials, notification provider secrets, the CrowdSec bouncer key, remote backup logins, tunnel credentials and agent keys.
+- **Set raw proxy configuration:** create a proxy host with advanced (raw Caddy) configuration, or change or clear the advanced configuration of an existing host. Keys can still update every other field of a host, including one that already has advanced configuration, as long as its value is left unchanged.
+- **Change a host's access control or headers:** set or change the access list or security header profile of a proxy host, and the bulk versions of those changes.
+- **Import configuration:** Caddyfile and JSON host imports, and whole-configuration CrowdSec imports. The host import routes (`/import/...`) answer a key with `401 Unauthorized` rather than the `403` above.
 - **Work with backups:** create, download, upload or restore a backup, and change backup destinations or schedules.
-- **Change security controls:** the firewall (WAF), rate limits, access list switches, trusted proxies, management access, security header presets, CrowdSec administration, the GeoIP database, manual blocks, and turning security features on or off.
-- **Change whole-system settings:** app settings, bulk configuration writes, the SMTP password, encryption key rotation, plugin enable/disable, and feature flags. The emergency token and break-glass code are also sign-in only.
+- **Change security controls:** the firewall (WAF), rate limits, access list switches, trusted proxies, management access, security header presets, the GeoIP database, manual blocks, and turning security features on or off.
+- **Change CrowdSec enforcement:** start or stop CrowdSec, ban or unban an address, change whitelists, log acquisition or the hub, apply or pull presets, and cancel preset jobs. Reading CrowdSec status, alerts and decisions is open to keys.
+- **Edit an access list that protects Charon's own interface:** updating or deleting it is refused for keys. Other access lists are open to keys.
+- **Change whole-system settings:** app settings, bulk configuration writes, the SMTP password, encryption key rotation, plugin enable/disable and reload, and feature flags. The emergency token and break-glass code are also sign-in only.
 
 Every other route is open to keys, still limited by the role of the key's user. For example, admin-only routes such as the audit log need an admin's key. Routes that are not on the approved list, including any added in a future release, are sign-in only until they are reviewed and explicitly allowed for keys.
 

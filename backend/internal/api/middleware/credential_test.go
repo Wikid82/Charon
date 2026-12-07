@@ -464,3 +464,40 @@ func TestCredentialResolver_NilLimiterRefusesKeysWithoutPanicOrLookup(t *testing
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, false, decodeBody(t, w)["authenticated"])
 }
+
+func TestRefuseAPIKeyCaller_RefusesOnlyKeyCallers(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name        string
+		credential  CredentialKind
+		wantRefused bool
+	}{
+		{name: "api key", credential: CredentialAPIKey, wantRefused: true},
+		{name: "session", credential: CredentialSession, wantRefused: false},
+		{name: "unauthenticated", credential: "", wantRefused: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var refused bool
+			r := gin.New()
+			r.GET("/x", func(c *gin.Context) {
+				if tc.credential != "" {
+					SetCallerCredential(c, tc.credential)
+				}
+				refused = RefuseAPIKeyCaller(c)
+				if !refused {
+					c.Status(http.StatusOK)
+				}
+			})
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", http.NoBody))
+
+			assert.Equal(t, tc.wantRefused, refused)
+			if tc.wantRefused {
+				assert.Equal(t, http.StatusForbidden, w.Code)
+				assert.Contains(t, w.Body.String(), `"error_code":"session_required"`)
+			} else {
+				assert.Equal(t, http.StatusOK, w.Code)
+			}
+		})
+	}
+}

@@ -12,6 +12,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 )
 
@@ -85,7 +86,7 @@ func (s *APIKeyService) Revoke(userID uint) error {
 }
 
 // Authenticate returns the user that owns raw. Every failure to authenticate, including a disabled or locked
-// user, returns ErrAPIKeyInvalid. A successful use refreshes api_key_last_used_at, at most once a minute.
+// user, returns ErrAPIKeyInvalid. A successful use refreshes api_key_last_used_at, at most once a minute; a failed refresh is logged and the key still authenticates.
 func (s *APIKeyService) Authenticate(raw string) (*models.User, error) {
 	if !LooksLikeAPIKey(raw) {
 		return nil, ErrAPIKeyInvalid
@@ -104,12 +105,14 @@ func (s *APIKeyService) Authenticate(raw string) (*models.User, error) {
 		return nil, ErrAPIKeyInvalid
 	}
 
-	// The conditional update keeps the write to at most once a minute, even with concurrent requests.
+	// The conditional update keeps the write to at most once a minute, even with concurrent requests. It is best-effort:
+	// a failed write is logged, never returned, so a valid key is not refused by a storage fault. The log names the user
+	// only, never the key or its hash.
 	err = s.db.Model(&models.User{}).
 		Where("id = ? AND (api_key_last_used_at IS NULL OR api_key_last_used_at < ?)", user.ID, now.Add(-apiKeyLastUsedInterval)).
 		Update("api_key_last_used_at", now).Error
 	if err != nil {
-		return nil, fmt.Errorf("record api key use for user %d: %w", user.ID, err)
+		logger.Log().WithError(err).WithField("user_id", user.ID).Warn("could not record api key use")
 	}
 	return &user, nil
 }

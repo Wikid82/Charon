@@ -50,6 +50,8 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	router := gin.New()
 	require.NoError(t, router.SetTrustedProxies(nil))
 	require.NoError(t, Register(context.Background(), router, db, cfg))
+	// The import routes are mounted outside Register (cmd/api); mount them so the key refusal test covers them too.
+	RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil))
 	return &throttledApp{t: t, router: router, db: db, auth: services.NewAuthService(db, cfg)}
 }
 

@@ -184,6 +184,8 @@ never see the full key again.
 - **Revoke API Key:** stops every program that uses the key straight away. Use
   this if a key may have leaked. Revoking does not affect your password or your
   signed-in browser.
+- **Changing your password does not revoke your key.** If your password changes
+  and the key may have leaked too, revoke the key separately.
 
 **What a key can do**
 
@@ -192,7 +194,8 @@ never see the full key again.
 - Some actions always need your password and a normal browser sign-in. A key is
   refused for these, even if you are an administrator. Examples are changing your
   password, managing other users, creating or exporting certificate keys, changing
-  security settings, and making or restoring backups. The full list is in
+  security settings or CrowdSec enforcement, changing a proxy host's raw
+  configuration, and making or restoring backups. The full list is in
   [API Documentation](../api.md#sign-in-only-actions).
 - A key that is used too often is paused for a short time. See
   [Login Protection](login-protection.md).

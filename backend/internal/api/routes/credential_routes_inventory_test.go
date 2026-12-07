@@ -27,6 +27,8 @@ func registeredAPIRoutes(t *testing.T) map[string]bool {
 	require.NoError(t, err)
 	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey}
 	require.NoError(t, Register(context.Background(), router, db, cfg))
+	// The import routes are mounted outside Register (cmd/api), so the inventory mounts them too.
+	RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil))
 
 	out := make(map[string]bool)
 	for _, route := range router.Routes() {
@@ -127,6 +129,26 @@ func TestCredentialRouteInventory_SessionOnlyDecisions(t *testing.T) {
 		"POST /api/v1/admin/plugins/:id/disable",
 		"POST /api/v1/admin/plugins/reload",
 		"POST /api/v1/hecate/tunnels",
+		"POST /api/v1/admin/crowdsec/ban",
+		"DELETE /api/v1/admin/crowdsec/ban/*value",
+		"PUT /api/v1/admin/crowdsec/acquisition",
+		"POST /api/v1/admin/crowdsec/start",
+		"POST /api/v1/admin/crowdsec/stop",
+		"POST /api/v1/admin/crowdsec/whitelist",
+		"DELETE /api/v1/admin/crowdsec/whitelist/:uuid",
+		"POST /api/v1/admin/crowdsec/presets/apply",
+		"POST /api/v1/admin/crowdsec/presets/pull",
+		"DELETE /api/v1/admin/crowdsec/presets/jobs/:id",
+		"POST /api/v1/admin/crowdsec/hub-items/restore",
+		"PUT /api/v1/proxy-hosts/bulk-update-acl",
+		"PUT /api/v1/proxy-hosts/bulk-update-security-headers",
+		"DELETE /api/v1/dns-providers/:id",
+		"POST /api/v1/dns-providers/:id/enable-multi-credentials",
+		"DELETE /api/v1/dns-providers/:id/credentials/:cred_id",
+		"POST /api/v1/import/upload",
+		"POST /api/v1/import/commit",
+		"POST /api/v1/import/npm/commit",
+		"POST /api/v1/import/json/commit",
 	}
 
 	classes := middleware.CredentialRouteClasses()

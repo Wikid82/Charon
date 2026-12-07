@@ -562,6 +562,11 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 	// restore the resolved value directly on the struct (mirrors Update).
 	host.ProxyGroupID = resolvedGroupID
 
+	// Raw Caddy configuration is session-only: an API key may not create a host that carries it.
+	if host.AdvancedConfig != "" && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+
 	// Validate and normalize advanced config if present
 	if host.AdvancedConfig != "" {
 		var parsed any
@@ -651,6 +656,7 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "proxy host not found"})
 		return
 	}
+	stored := *host
 	// Perform a partial update: only mutate fields present in payload
 	var payload map[string]any
 	if !bindJSON(c, &payload) {
@@ -815,6 +821,11 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 			host.AdvancedConfigBackup = host.AdvancedConfig
 			host.AdvancedConfig = ""
 		}
+	}
+
+	// An API key may not change raw configuration or the access control and headers of a host. Every other field is open.
+	if keyChangesProtectedHostFields(&stored, host) && middleware.RefuseAPIKeyCaller(c) {
+		return
 	}
 
 	before, written, err := h.service.UpdateAsSnapshot(host, isAdmin(c))
@@ -1232,4 +1243,21 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 		"updated": updated,
 		"errors":  failures,
 	})
+}
+
+// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or the access list and
+// security header profile of a host. Those fields are session-only for API keys. A value that is sent unchanged is not
+// a change, so a key can still update the rest of a host that already carries its configuration.
+func keyChangesProtectedHostFields(before, after *models.ProxyHost) bool {
+	return before.AdvancedConfig != after.AdvancedConfig ||
+		!sameUintRef(before.AccessListID, after.AccessListID) ||
+		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID)
+}
+
+// sameUintRef reports whether two optional IDs hold the same value, or are both unset.
+func sameUintRef(a, b *uint) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

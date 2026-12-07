@@ -108,51 +108,53 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"POST /api/v1/certificates/:uuid/export": CredentialSessionOnly, // exports the private key
 
 	// --- Proxy hosts, groups, redirections, access lists, domains, remote servers, themes ---------------------
-	"GET /api/v1/proxy-hosts":                              CredentialAPIKeyOK,
-	"POST /api/v1/proxy-hosts":                             CredentialAPIKeyOK,
-	"POST /api/v1/proxy-hosts/test":                        CredentialAPIKeyOK,
-	"PUT /api/v1/proxy-hosts/bulk-update-acl":              CredentialAPIKeyOK,
+	"GET /api/v1/proxy-hosts":                 CredentialAPIKeyOK,
+	"POST /api/v1/proxy-hosts":                CredentialAPIKeyOK,
+	"POST /api/v1/proxy-hosts/test":           CredentialAPIKeyOK,
+	"PUT /api/v1/proxy-hosts/bulk-update-acl": CredentialSessionOnly, // judged: changes access control on many hosts
+
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            CredentialAPIKeyOK,
-	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": CredentialAPIKeyOK,
-	"GET /api/v1/proxy-hosts/:uuid":                        CredentialAPIKeyOK,
-	"PUT /api/v1/proxy-hosts/:uuid":                        CredentialAPIKeyOK,
-	"DELETE /api/v1/proxy-hosts/:uuid":                     CredentialAPIKeyOK,
-	"GET /api/v1/proxy-groups":                             CredentialAPIKeyOK,
-	"POST /api/v1/proxy-groups":                            CredentialAPIKeyOK,
-	"GET /api/v1/proxy-groups/:uuid":                       CredentialAPIKeyOK,
-	"PUT /api/v1/proxy-groups/:uuid":                       CredentialAPIKeyOK,
-	"DELETE /api/v1/proxy-groups/:uuid":                    CredentialAPIKeyOK,
-	"GET /api/v1/redirection-hosts":                        CredentialAPIKeyOK,
-	"POST /api/v1/redirection-hosts":                       CredentialAPIKeyOK,
-	"GET /api/v1/redirection-hosts/:uuid":                  CredentialAPIKeyOK,
-	"PUT /api/v1/redirection-hosts/:uuid":                  CredentialAPIKeyOK,
-	"DELETE /api/v1/redirection-hosts/:uuid":               CredentialAPIKeyOK,
-	"GET /api/v1/access-lists":                             CredentialAPIKeyOK,
-	"POST /api/v1/access-lists":                            CredentialAPIKeyOK,
-	"GET /api/v1/access-lists/templates":                   CredentialAPIKeyOK,
-	"POST /api/v1/access-lists/self-check":                 CredentialAPIKeyOK,
-	"GET /api/v1/access-lists/:id":                         CredentialAPIKeyOK,
-	"PUT /api/v1/access-lists/:id":                         CredentialAPIKeyOK,
-	"DELETE /api/v1/access-lists/:id":                      CredentialAPIKeyOK,
-	"POST /api/v1/access-lists/:id/test":                   CredentialAPIKeyOK,
-	"GET /api/v1/domains":                                  CredentialAPIKeyOK,
-	"POST /api/v1/domains":                                 CredentialAPIKeyOK,
-	"DELETE /api/v1/domains/:id":                           CredentialAPIKeyOK,
-	"GET /api/v1/remote-servers":                           CredentialAPIKeyOK,
-	"POST /api/v1/remote-servers":                          CredentialAPIKeyOK,
-	"POST /api/v1/remote-servers/test":                     CredentialAPIKeyOK,
-	"GET /api/v1/remote-servers/:uuid":                     CredentialAPIKeyOK,
-	"PUT /api/v1/remote-servers/:uuid":                     CredentialAPIKeyOK,
-	"DELETE /api/v1/remote-servers/:uuid":                  CredentialAPIKeyOK,
-	"POST /api/v1/remote-servers/:uuid/test":               CredentialAPIKeyOK,
-	"GET /api/v1/themes":                                   CredentialAPIKeyOK,
-	"POST /api/v1/themes":                                  CredentialAPIKeyOK,
-	"PUT /api/v1/themes/:id":                               CredentialAPIKeyOK,
-	"DELETE /api/v1/themes/:id":                            CredentialAPIKeyOK,
-	"GET /api/v1/docker/containers":                        CredentialAPIKeyOK,
-	"GET /api/v1/docker/status":                            CredentialAPIKeyOK,
-	"GET /api/v1/feature-flags":                            CredentialAPIKeyOK,
-	"PUT /api/v1/feature-flags":                            CredentialSessionOnly, // judged: settings-level write
+	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": CredentialSessionOnly, // judged: changes security headers on many hosts
+
+	"GET /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
+	"PUT /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
+	"DELETE /api/v1/proxy-hosts/:uuid":       CredentialAPIKeyOK,
+	"GET /api/v1/proxy-groups":               CredentialAPIKeyOK,
+	"POST /api/v1/proxy-groups":              CredentialAPIKeyOK,
+	"GET /api/v1/proxy-groups/:uuid":         CredentialAPIKeyOK,
+	"PUT /api/v1/proxy-groups/:uuid":         CredentialAPIKeyOK,
+	"DELETE /api/v1/proxy-groups/:uuid":      CredentialAPIKeyOK,
+	"GET /api/v1/redirection-hosts":          CredentialAPIKeyOK,
+	"POST /api/v1/redirection-hosts":         CredentialAPIKeyOK,
+	"GET /api/v1/redirection-hosts/:uuid":    CredentialAPIKeyOK,
+	"PUT /api/v1/redirection-hosts/:uuid":    CredentialAPIKeyOK,
+	"DELETE /api/v1/redirection-hosts/:uuid": CredentialAPIKeyOK,
+	"GET /api/v1/access-lists":               CredentialAPIKeyOK,
+	"POST /api/v1/access-lists":              CredentialAPIKeyOK,
+	"GET /api/v1/access-lists/templates":     CredentialAPIKeyOK,
+	"POST /api/v1/access-lists/self-check":   CredentialAPIKeyOK,
+	"GET /api/v1/access-lists/:id":           CredentialAPIKeyOK,
+	"PUT /api/v1/access-lists/:id":           CredentialAPIKeyOK,
+	"DELETE /api/v1/access-lists/:id":        CredentialAPIKeyOK,
+	"POST /api/v1/access-lists/:id/test":     CredentialAPIKeyOK,
+	"GET /api/v1/domains":                    CredentialAPIKeyOK,
+	"POST /api/v1/domains":                   CredentialAPIKeyOK,
+	"DELETE /api/v1/domains/:id":             CredentialAPIKeyOK,
+	"GET /api/v1/remote-servers":             CredentialAPIKeyOK,
+	"POST /api/v1/remote-servers":            CredentialAPIKeyOK,
+	"POST /api/v1/remote-servers/test":       CredentialAPIKeyOK,
+	"GET /api/v1/remote-servers/:uuid":       CredentialAPIKeyOK,
+	"PUT /api/v1/remote-servers/:uuid":       CredentialAPIKeyOK,
+	"DELETE /api/v1/remote-servers/:uuid":    CredentialAPIKeyOK,
+	"POST /api/v1/remote-servers/:uuid/test": CredentialAPIKeyOK,
+	"GET /api/v1/themes":                     CredentialAPIKeyOK,
+	"POST /api/v1/themes":                    CredentialAPIKeyOK,
+	"PUT /api/v1/themes/:id":                 CredentialAPIKeyOK,
+	"DELETE /api/v1/themes/:id":              CredentialAPIKeyOK,
+	"GET /api/v1/docker/containers":          CredentialAPIKeyOK,
+	"GET /api/v1/docker/status":              CredentialAPIKeyOK,
+	"GET /api/v1/feature-flags":              CredentialAPIKeyOK,
+	"PUT /api/v1/feature-flags":              CredentialSessionOnly, // judged: settings-level write
 
 	// --- Settings and whole-configuration writes --------------------------------------------------------------
 	"GET /api/v1/settings":                  CredentialAPIKeyOK,
@@ -169,6 +171,21 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"POST /api/v1/settings/smtp/test-email": CredentialAPIKeyOK,
 	"POST /api/v1/settings/test-url":        CredentialAPIKeyOK,
 	"POST /api/v1/settings/validate-url":    CredentialAPIKeyOK,
+
+	// --- Import (raw Caddy configuration and whole-configuration imports) ------------------------------------
+	"GET /api/v1/import/status":          CredentialSessionOnly, // judged: import flow, reads uploaded configuration
+	"GET /api/v1/import/preview":         CredentialSessionOnly, // judged: import flow, reads uploaded configuration
+	"POST /api/v1/import/upload":         CredentialSessionOnly, // judged: imports raw configuration
+	"POST /api/v1/import/upload-multi":   CredentialSessionOnly, // judged: imports raw configuration
+	"POST /api/v1/import/detect-imports": CredentialSessionOnly, // judged: imports raw configuration
+	"POST /api/v1/import/commit":         CredentialSessionOnly, // judged: creates hosts with raw configuration
+	"DELETE /api/v1/import/cancel":       CredentialSessionOnly, // judged: import flow
+	"POST /api/v1/import/npm/upload":     CredentialSessionOnly, // judged: imports raw configuration
+	"POST /api/v1/import/npm/commit":     CredentialSessionOnly, // judged: creates hosts with raw configuration
+	"POST /api/v1/import/npm/cancel":     CredentialSessionOnly, // judged: import flow
+	"POST /api/v1/import/json/upload":    CredentialSessionOnly, // judged: imports raw configuration
+	"POST /api/v1/import/json/commit":    CredentialSessionOnly, // judged: creates hosts with raw configuration
+	"POST /api/v1/import/json/cancel":    CredentialSessionOnly, // judged: import flow
 
 	// --- Security (control plane) -----------------------------------------------------------------------------
 	"GET /api/v1/security/status":                     CredentialAPIKeyOK,
@@ -227,11 +244,14 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"DELETE /api/v1/security/waf/exclusions/:rule_id": CredentialSessionOnly,
 
 	// --- CrowdSec administration ------------------------------------------------------------------------------
-	"GET /api/v1/admin/crowdsec/acquisition":              CredentialAPIKeyOK,
-	"PUT /api/v1/admin/crowdsec/acquisition":              CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/alerts":                   CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/ban":                     CredentialAPIKeyOK,
-	"DELETE /api/v1/admin/crowdsec/ban/*value":            CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/acquisition": CredentialAPIKeyOK,
+	"PUT /api/v1/admin/crowdsec/acquisition": CredentialSessionOnly, // judged: changes log sources
+
+	"GET /api/v1/admin/crowdsec/alerts": CredentialAPIKeyOK,
+	"POST /api/v1/admin/crowdsec/ban":   CredentialSessionOnly, // judged: changes enforcement
+
+	"DELETE /api/v1/admin/crowdsec/ban/*value": CredentialSessionOnly, // judged: changes enforcement
+
 	"GET /api/v1/admin/crowdsec/bouncer":                  CredentialAPIKeyOK,    // returns a masked preview only
 	"GET /api/v1/admin/crowdsec/bouncer/key":              CredentialSessionOnly, // reveals the bouncer key
 	"POST /api/v1/admin/crowdsec/bouncer/register":        CredentialSessionOnly, // creates a bouncer key
@@ -253,23 +273,30 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"GET /api/v1/admin/crowdsec/file":                     CredentialSessionOnly, // judged: may return notification files with tokens
 	"POST /api/v1/admin/crowdsec/file":                    CredentialSessionOnly, // judged: writes secret-bearing config
 	"GET /api/v1/admin/crowdsec/files":                    CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/hub-items/restore":       CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/key-status":               CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/lapi/health":              CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/presets":                  CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/presets/apply":           CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/presets/cache/*slug":      CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/presets/jobs":             CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/presets/jobs/current":     CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/presets/jobs/:id":         CredentialAPIKeyOK,
-	"DELETE /api/v1/admin/crowdsec/presets/jobs/:id":      CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/presets/pull":            CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/start":                   CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/stop":                    CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/status":                   CredentialAPIKeyOK,
-	"GET /api/v1/admin/crowdsec/whitelist":                CredentialAPIKeyOK,
-	"POST /api/v1/admin/crowdsec/whitelist":               CredentialAPIKeyOK,
-	"DELETE /api/v1/admin/crowdsec/whitelist/:uuid":       CredentialAPIKeyOK,
+	"POST /api/v1/admin/crowdsec/hub-items/restore":       CredentialSessionOnly, // judged: writes hub content
+
+	"GET /api/v1/admin/crowdsec/key-status":     CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/lapi/health":    CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/presets":        CredentialAPIKeyOK,
+	"POST /api/v1/admin/crowdsec/presets/apply": CredentialSessionOnly, // judged: changes enforcement
+
+	"GET /api/v1/admin/crowdsec/presets/cache/*slug":  CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/presets/jobs":         CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/presets/jobs/current": CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/presets/jobs/:id":     CredentialAPIKeyOK,
+	"DELETE /api/v1/admin/crowdsec/presets/jobs/:id":  CredentialSessionOnly, // judged: cancels a write job
+
+	"POST /api/v1/admin/crowdsec/presets/pull": CredentialSessionOnly, // judged: writes hub content
+
+	"POST /api/v1/admin/crowdsec/start": CredentialSessionOnly, // judged: changes enforcement
+
+	"POST /api/v1/admin/crowdsec/stop": CredentialSessionOnly, // judged: changes enforcement
+
+	"GET /api/v1/admin/crowdsec/status":     CredentialAPIKeyOK,
+	"GET /api/v1/admin/crowdsec/whitelist":  CredentialAPIKeyOK,
+	"POST /api/v1/admin/crowdsec/whitelist": CredentialSessionOnly, // judged: changes enforcement
+
+	"DELETE /api/v1/admin/crowdsec/whitelist/:uuid": CredentialSessionOnly, // judged: changes enforcement
 
 	// --- Encryption and plugins (encryption-gated) ------------------------------------------------------------
 	"GET /api/v1/admin/encryption/status":    CredentialAPIKeyOK,
@@ -283,23 +310,26 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"POST /api/v1/admin/plugins/reload":      CredentialSessionOnly, // code execution: reloads plugin code
 
 	// --- DNS providers and credentials (encryption-gated) -----------------------------------------------------
-	"GET /api/v1/dns-providers":                                           CredentialAPIKeyOK,
-	"POST /api/v1/dns-providers":                                          CredentialSessionOnly,
-	"POST /api/v1/dns-providers/test":                                     CredentialAPIKeyOK,
-	"GET /api/v1/dns-providers/types":                                     CredentialAPIKeyOK,
-	"GET /api/v1/dns-providers/detection-patterns":                        CredentialAPIKeyOK,
-	"POST /api/v1/dns-providers/detect":                                   CredentialAPIKeyOK,
-	"GET /api/v1/dns-providers/:id":                                       CredentialAPIKeyOK,
-	"PUT /api/v1/dns-providers/:id":                                       CredentialSessionOnly,
-	"DELETE /api/v1/dns-providers/:id":                                    CredentialAPIKeyOK,
-	"GET /api/v1/dns-providers/:id/audit-logs":                            CredentialAPIKeyOK,
-	"POST /api/v1/dns-providers/:id/enable-multi-credentials":             CredentialAPIKeyOK,
-	"POST /api/v1/dns-providers/:id/test":                                 CredentialAPIKeyOK,
-	"GET /api/v1/dns-providers/:id/credentials":                           CredentialAPIKeyOK,
-	"POST /api/v1/dns-providers/:id/credentials":                          CredentialSessionOnly,
-	"GET /api/v1/dns-providers/:id/credentials/:cred_id":                  CredentialAPIKeyOK, // secrets are never returned
-	"PUT /api/v1/dns-providers/:id/credentials/:cred_id":                  CredentialSessionOnly,
-	"DELETE /api/v1/dns-providers/:id/credentials/:cred_id":               CredentialAPIKeyOK,
+	"GET /api/v1/dns-providers":                    CredentialAPIKeyOK,
+	"POST /api/v1/dns-providers":                   CredentialSessionOnly,
+	"POST /api/v1/dns-providers/test":              CredentialAPIKeyOK,
+	"GET /api/v1/dns-providers/types":              CredentialAPIKeyOK,
+	"GET /api/v1/dns-providers/detection-patterns": CredentialAPIKeyOK,
+	"POST /api/v1/dns-providers/detect":            CredentialAPIKeyOK,
+	"GET /api/v1/dns-providers/:id":                CredentialAPIKeyOK,
+	"PUT /api/v1/dns-providers/:id":                CredentialSessionOnly,
+	"DELETE /api/v1/dns-providers/:id":             CredentialSessionOnly, // judged: removes stored credentials
+
+	"GET /api/v1/dns-providers/:id/audit-logs":                CredentialAPIKeyOK,
+	"POST /api/v1/dns-providers/:id/enable-multi-credentials": CredentialSessionOnly, // judged: changes stored credential set
+
+	"POST /api/v1/dns-providers/:id/test":                   CredentialAPIKeyOK,
+	"GET /api/v1/dns-providers/:id/credentials":             CredentialAPIKeyOK,
+	"POST /api/v1/dns-providers/:id/credentials":            CredentialSessionOnly,
+	"GET /api/v1/dns-providers/:id/credentials/:cred_id":    CredentialAPIKeyOK, // secrets are never returned
+	"PUT /api/v1/dns-providers/:id/credentials/:cred_id":    CredentialSessionOnly,
+	"DELETE /api/v1/dns-providers/:id/credentials/:cred_id": CredentialSessionOnly, // judged: removes stored credentials
+
 	"POST /api/v1/dns-providers/:id/credentials/:cred_id/test":            CredentialAPIKeyOK,
 	"GET /api/v1/dns-providers/:id/manual-challenges":                     CredentialAPIKeyOK,
 	"POST /api/v1/dns-providers/:id/manual-challenges":                    CredentialAPIKeyOK,
@@ -419,12 +449,27 @@ func CredentialRouteClasses() map[string]CredentialPolicy {
 func EnforceCredentialPolicy() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if CallerCredential(c) == CredentialAPIKey && CredentialRouteClass(c.Request.Method, c.FullPath()) != CredentialAPIKeyOK {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-				"error":      "This action requires signing in with a password",
-				"error_code": "session_required",
-			})
+			writeSessionRequired(c)
 			return
 		}
 		c.Next()
 	}
+}
+
+// RefuseAPIKeyCaller answers 403 session_required and reports true when the caller authenticated with an API key.
+// Handlers use it for the part of an api_key_ok route that a key may not change, such as one field of a write.
+func RefuseAPIKeyCaller(c *gin.Context) bool {
+	if CallerCredential(c) != CredentialAPIKey {
+		return false
+	}
+	writeSessionRequired(c)
+	return true
+}
+
+// writeSessionRequired writes the refusal every session-only check returns. It aborts the request.
+func writeSessionRequired(c *gin.Context) {
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+		"error":      "This action requires signing in with a password",
+		"error_code": "session_required",
+	})
 }
