@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -311,4 +312,34 @@ func TestRestoreHopSecret_TrailingDataIsRefused(t *testing.T) {
 	m := &Manager{hopSecret: testHopSecret(t)}
 	_, err := m.restoreHopSecret([]byte(`{"a":1} {"b":2}`))
 	require.ErrorIs(t, err, errSnapshotTrailingData)
+}
+
+// decodeKeepingNumbers decodes a JSON document with numbers kept as their literal text, so two documents compare
+// equal only when every value matches.
+func decodeKeepingNumbers(t *testing.T, raw []byte) any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var doc any
+	require.NoError(t, dec.Decode(&doc))
+	return doc
+}
+
+// The sign-in gateway check is a reverse_proxy to Charon's own API that carries the hop secret, so a snapshot of a
+// gateway config must redact the secret and restore it exactly.
+func TestRedactRestore_ForwardAuthCheckRoundTrip(t *testing.T) {
+	secret := testHopSecret(t)
+	m := &Manager{hopSecret: secret, hopPort: "8080"}
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(secret, "8080"), WithForwardAuth(true))
+	live, err := json.Marshal(cfg)
+	require.NoError(t, err)
+
+	redacted := m.redactHopSecret(live)
+	require.NotContains(t, string(redacted), secret.Reveal(), "the stored snapshot never holds the live secret")
+	require.Contains(t, string(redacted), selfhop.SnapshotPlaceholder)
+	require.True(t, containsReservedPlaceholder(decodeKeepingNumbers(t, redacted)), "the placeholder sits in the check's hop slot")
+
+	restored, err := m.restoreHopSecret(redacted)
+	require.NoError(t, err, "the placeholder in the check's hop slot is accepted")
+	assert.Equal(t, decodeKeepingNumbers(t, live), decodeKeepingNumbers(t, restored))
 }

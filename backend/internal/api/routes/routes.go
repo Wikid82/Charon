@@ -294,6 +294,11 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	} else if hashed > 0 {
 		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
 	}
+	// Sign-in gateway flags that earlier builds stored without enforcing them are turned off once, before the first Caddy
+	// apply (#1395). A failure is logged and retried on the next start.
+	if _, err := services.ResetLegacyForwardAuthFlags(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to reset legacy sign-in gateway flags; retrying on next start")
+	}
 	// One-time clean-up of the message text that earlier builds stored with proxy apply results. A failure is logged and
 	// retried on the next start.
 	if err := clearApplyErrorText(context.Background(), db); err != nil {
@@ -465,6 +470,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                                // a backup taken before the clean-up has its text cleared on restore
 	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
 	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
+	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}
@@ -521,6 +527,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
 	authHandler.SetPasswordAttemptGuard(authRateLimiter)
+	authHandler.SetVerifyFailureCharger(authRateLimiter)
 
 	// Cross-origin check for cookie sessions. It trusts the configured public address (read from the database here and
 	// on every public address save, never per request), so a proxy that rewrites Host does not refuse its own page.
@@ -549,6 +556,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.POST("/change-password", authHandler.ChangePassword)
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
 	authSession.GET("/check-host/:hostId", authHandler.CheckHostAccess)
+	authSession.POST("/forward-auth/session", authHandler.ForwardAuthSession)
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
@@ -1297,6 +1305,29 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// updating, or deleting a proxy host's certificate_id link doesn't invalidate
 		// CertificateService's cache, and the delete-button's disabled/tooltip state
 		// can be stale for up to the cache's scan TTL (5 minutes).
+		// Sign-in gateway settings (#1395): the cookie domain and readiness. Eligibility on proxy host writes uses the same
+		// service, configured with this deployment, so a split deployment refuses the gateway.
+		forwardAuthService := services.NewForwardAuthService(db)
+		forwardAuthService.SetDeployment(cfg.SingleContainer, cfg.HTTPPort)
+		// Generated configs carry the gateway check only while the prerequisites hold. A read error counts as not ready.
+		caddyManager.SetForwardAuthReady(func() bool {
+			status, err := forwardAuthService.Status()
+			return err == nil && status.Ready
+		})
+		// Hosts under the cookie domain strip the gateway cookie whether or not the gateway check is built. A read error leaves
+		// the domain unset for that apply.
+		caddyManager.SetForwardAuthCookieDomain(func() string {
+			domain, err := forwardAuthService.CookieDomain()
+			if err != nil {
+				return ""
+			}
+			return domain
+		})
+		proxyHostHandler.SetForwardAuth(forwardAuthService)
+		authHandler.SetForwardAuth(forwardAuthService)
+		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)
+		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
+		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)
 		proxyHostHandler.RegisterRoutes(management)
 

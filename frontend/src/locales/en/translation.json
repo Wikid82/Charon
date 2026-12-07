@@ -184,7 +184,21 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Not in the active configuration",
-    "notInActiveConfigHint": "Its forward target is not allowed and needs another address."
+    "notInActiveConfigHint": "Its forward target is not allowed and needs another address.",
+    "forwardAuth": {
+      "toggleLabel": "Require Charon sign-in",
+      "toggleHelp": "Visitors must sign in to Charon before they reach this host. Only users with access to this host get through.",
+      "notReadyPrefix": "Not available yet: {{reason}}",
+      "openSecurity": "Set up the sign-in gateway on the Security page",
+      "adminOnly": "Only administrators can turn on Require Charon sign-in.",
+      "userAccessHint": "Users need access to this host under Users > Permissions.",
+      "errors": {
+        "notReady": "Require Charon sign-in is not available yet. Finish the sign-in gateway setup on the Security page.",
+        "ipDomain": "Require Charon sign-in cannot be used with an IP address as the domain.",
+        "outsideCookieDomain": "The domain of this host must be under the sign-in gateway cookie domain.",
+        "selfUpstream": "Require Charon sign-in cannot protect a host that forwards to Charon itself."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -750,6 +764,35 @@
       "resetDone": "Saved list cleared. The environment list or the default applies now.",
       "loadError": "The trusted proxy list could not be loaded.",
       "docsLink": "How to set trusted proxies"
+    },
+    "forwardAuth": {
+      "title": "Sign-in gateway",
+      "description": "Require a Charon sign-in before visitors reach selected proxy hosts. Turn it on per host in the proxy host settings.",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "protectedHosts": "Protected hosts: {{count}}",
+      "publicUrl": "Public URL: {{url}}",
+      "publicUrlNone": "Not set",
+      "fieldLabel": "Cookie domain",
+      "fieldHint": "The parent domain that Charon and the protected apps share, for example example.com. Every protected host must be under it. Leave it empty to turn the gateway off.",
+      "save": "Save cookie domain",
+      "saved": "Cookie domain saved.",
+      "saveFailed": "The cookie domain could not be saved.",
+      "loadError": "The sign-in gateway settings could not be loaded.",
+      "problemsTitle": "Needed before hosts can require sign-in",
+      "adminOnly": "Only administrators can change the sign-in gateway.",
+      "problems": {
+        "cookieDomainMissing": "Set a cookie domain, the parent domain that Charon and your apps share.",
+        "cookieDomainInvalid": "The cookie domain is not valid. Use a plain domain name such as example.com.",
+        "publicUrlMissing": "Set the public URL of Charon in System Settings. Visitors are sent there to sign in.",
+        "publicUrlOutsideCookieDomain": "The public URL of Charon must be under the cookie domain.",
+        "splitDeploymentUnsupported": "Charon and Caddy run in separate containers. The sign-in gateway needs the single-container deployment."
+      },
+      "errors": {
+        "invalidCookieDomain": "That cookie domain is not valid. Use a plain domain name such as example.com.",
+        "hostsEnabled": "Turn off Require Charon sign-in on every proxy host before clearing the cookie domain.",
+        "domainMismatch": "These proxy hosts with sign-in on are not under the cookie domain: {{hosts}}."
+      }
     }
   },
   "accessLists": {

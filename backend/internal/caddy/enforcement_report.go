@@ -17,6 +17,12 @@ const (
 	ReasonThresholdsUnset = "thresholds_unset"
 	// ReasonGeoIPUnavailable means a country list is in use but no GeoIP database is loaded, so the list cannot match.
 	ReasonGeoIPUnavailable = "geoip_unavailable"
+	// ReasonForwardAuthNotReady means a sign-in gateway host was generated while the gateway prerequisites are unmet
+	// (cookie domain, public URL or a single-container deployment), so the host fails closed with a 503.
+	ReasonForwardAuthNotReady = "forward_auth_not_ready"
+	// ReasonForwardAuthNoSelfHop means the gateway host was generated without the self-hop secret, so Charon cannot
+	// verify the request and the host fails closed with a 503.
+	ReasonForwardAuthNoSelfHop = "forward_auth_no_self_hop"
 )
 
 // ModuleEnforcement counts the hosts one security module applies to.
@@ -56,6 +62,9 @@ type EnforcementReport struct {
 	WAF   ModuleEnforcement
 	// RateLimit is the rate limit's enforcement across the eligible hosts.
 	RateLimit ModuleEnforcement
+	// ForwardAuth is the sign-in gateway check's coverage across the hosts that enabled it. A host that could not get
+	// the check is counted as eligible but not protected.
+	ForwardAuth ModuleEnforcement
 	// CountryListsWithoutDatabase names the enabled country lists on enabled hosts that were built without country
 	// matching because no GeoIP database was usable. The names are sorted and unique.
 	CountryListsWithoutDatabase []string

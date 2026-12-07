@@ -449,6 +449,11 @@ func (h *ProxyHostHandler) SetCertificateService(certService services.Certificat
 	h.service.SetCertificateService(certService)
 }
 
+// SetForwardAuth wires the sign-in gateway service that checks forward-auth eligibility on proxy host writes.
+func (h *ProxyHostHandler) SetForwardAuth(fa *services.ForwardAuthService) {
+	h.service.SetForwardAuth(fa)
+}
+
 // RegisterRoutes registers proxy host routes.
 func (h *ProxyHostHandler) RegisterRoutes(router *gin.RouterGroup) {
 	body := limitRequestBody(maxHostRequestBodyBytes)

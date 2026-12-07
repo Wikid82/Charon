@@ -1731,6 +1731,7 @@ var userOKMutationAllowlist = map[string]string{
 	"POST /api/v1/auth/logout":                                         "ends the caller's own session",
 	"POST /api/v1/auth/refresh":                                        "refreshes the caller's own session",
 	"POST /api/v1/auth/change-password":                                "caller changes their own password",
+	"POST /api/v1/auth/forward-auth/session":                           "caller mints their own sign-in gateway cookie",
 	"POST /api/v1/user/profile":                                        "caller updates their own profile",
 	"POST /api/v1/user/api-key":                                        "caller regenerates their own API key",
 	"POST /api/v1/changelog/ack":                                       "caller acknowledges the changelog for themselves",
@@ -1953,3 +1954,46 @@ func TestRegister_SeedsRetentionDefaultAndRecordsMigrationMarker(t *testing.T) {
 
 // routesTestSetupCode is the preset first-run setup code the routes tests install.
 const routesTestSetupCode = "routes-test-setup-code-0123456789abcdef"
+
+// TestRegister_ForwardAuthSettingsRoutes verifies the sign-in gateway settings endpoints are registered (#1395).
+func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
+	require.NoError(t, err)
+
+	cfg := config.Config{JWTSecret: "test-secret"}
+	require.NoError(t, Register(context.Background(), router, db, cfg))
+
+	registered := make(map[string]bool)
+	for _, r := range router.Routes() {
+		registered[r.Method+" "+r.Path] = true
+	}
+	assert.True(t, registered["GET /api/v1/security/forward-auth"])
+	assert.True(t, registered["PUT /api/v1/security/forward-auth"])
+}
+
+// TestRegister_ResetsLegacyForwardAuthFlagsAtStartup verifies a host whose gateway flag predates the gateway is reset
+// on start-up, once (#1395).
+func TestRegister_ResetsLegacyForwardAuthFlagsAtStartup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
+	require.NoError(t, err)
+	cfg := config.Config{JWTSecret: "test-secret"}
+
+	// The schema exists before the upgrade, and the legacy row is what an upgrade would find. The reset has not run yet.
+	require.NoError(t, MigrateSchema(db))
+	require.NoError(t, db.Create(&models.ProxyHost{
+		UUID: "legacy-host", Name: "legacy", DomainNames: "legacy.example.com", ForwardHost: "up", ForwardPort: 80,
+		ForwardAuthEnabled: true,
+	}).Error)
+
+	require.NoError(t, Register(context.Background(), gin.New(), db, cfg))
+
+	var host models.ProxyHost
+	require.NoError(t, db.Where("uuid = ?", "legacy-host").First(&host).Error)
+	assert.False(t, host.ForwardAuthEnabled)
+	var marker models.Setting
+	require.NoError(t, db.Where("key = ?", services.ForwardAuthLegacyResetMarker).First(&marker).Error)
+}

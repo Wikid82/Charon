@@ -25,7 +25,16 @@ Charon reads the session token only from the `Authorization` header or the `auth
 
 Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session. Some routes additionally require the `admin` role.
 
-`GET /auth/verify` is the check Caddy calls for forward auth. It is reachable without the normal session middleware, but it checks the caller's session itself (401 when not signed in). It also needs a recognizable forwarded host (`X-Forwarded-Host`, or `X-Original-Host` when that is absent) and returns 403 when the host is missing, malformed, or not one of your proxy hosts. Hosts are matched exactly, ignoring upper/lower case and port numbers. A stored wildcard such as `*.example.com` covers exactly one extra label (`app.example.com`, but not `a.b.example.com`).
+`GET /auth/verify` is the check Caddy runs before a host with **Require Charon sign-in** turned on (see [Require Charon Sign-In](features/forward-auth.md)). It is reachable without the normal session middleware and reads only the gateway cookie (`charon_fwd_auth`). It never reads a bearer token or the management session cookie. Its answers:
+
+- `200` when the cookie is valid, the account is allowed on the host, and the request came through Caddy's own self-hop. The response carries `X-Forwarded-User`, `X-Forwarded-Groups` and `X-Forwarded-Name`, which Caddy copies to the app.
+- `302` to `{public_url}/login?rd=...` when a browser page is requested without a valid cookie. Requests that are not page loads get `401` instead. Without a public URL, a page load also gets `401`.
+- `401` for a missing or invalid cookie, and for a page load when no public URL is configured.
+- `403` when the request did not come through Caddy's verified self-hop, when the host is unknown, or when the account is not allowed on that host.
+
+The host is taken from the verified self-hop, not from client-supplied `X-Forwarded-Host` or `X-Original-Host` headers. Hosts are matched exactly, ignoring upper/lower case and port numbers. A stored wildcard such as `*.example.com` covers exactly one extra label (`app.example.com`, but not `a.b.example.com`).
+
+Throttling: a valid gateway cookie is never charged. A cookie that fails verification is charged to the `session` budget for the client address (see [Rate Limiting](#rate-limiting)). Once that budget is spent, the check answers `429` with `Retry-After`.
 
 Audit entries record the actor as `user:<id>` for signed-in users, `emergency` for emergency-token requests, and the client address otherwise.
 
@@ -373,6 +382,27 @@ Used by the Security page's Country database (GeoIP) card. All paths are under `
 | `GET /notifications/alerts` | Management users | Lists active alerts, such as country lists that are not enforced. |
 
 Errors carry a fixed `error` message and an `error_code`, such as `geoip_too_large`, `geoip_wrong_type` or `geoip_busy`. Replacing or removing the database from a browser session is refused with `cross_origin_refused` unless the request comes from Charon's own page. Every change is written to the audit log.
+
+### Require Charon Sign-In (Sign-in Gateway)
+
+Settings for the sign-in gateway, used by the Security page and by Charon's own sign-in page. Paths are under `/api/v1`.
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /security/forward-auth` | Management users | Returns `cookie_domain`, `public_url`, `ready`, `problems` (each with a `code` and `message`) and `protected_hosts` (the number of hosts with the switch on). |
+| `PUT /security/forward-auth` | Admin | Body `{"cookie_domain": "example.com"}`. An empty string clears the domain. The field is required. Returns the same shape as `GET`. |
+| `POST /auth/forward-auth/session` | Signed-in users | Issues the gateway cookie for the caller, scoped to the cookie domain. Optional body `{"rd": "https://app.example.com/"}`. Answers `{"redirect": "..."}` with the return URL when `rd` names an enabled protected host using `https` (or `http` for a host without a certificate), and `null` otherwise. |
+
+Errors from `PUT /security/forward-auth` carry an `error_code`:
+
+- `400` `invalid_cookie_domain`: not a registrable domain or a subdomain of one. IP addresses, single names and public suffixes such as `co.uk` or `github.io` are refused.
+- `409` `forward_auth_hosts_enabled`: clearing the domain while a host still has the switch on.
+- `409` `forward_auth_domain_mismatch`: a protected host or the public URL is outside the new domain. The reply lists the affected `hosts` (`uuid` and `name`).
+- `500` when the proxy cannot apply the change. The previous domain is restored.
+
+`POST /auth/forward-auth/session` answers `409` with `error_code` `forward_auth_not_configured` until the gateway is ready. A proxy host write that turns the switch on is refused with `400` and one of `forward_auth_not_ready`, `forward_auth_ip_domain`, `forward_auth_domain_outside_cookie_domain` or `forward_auth_self_upstream`.
+
+Throttling: the session route draws on the `session` budget, like the other `/auth` routes.
 
 ### Application URL Endpoints
 
@@ -1963,7 +1993,7 @@ A per-client token bucket in front of `/api/v1/auth/*` and every route that veri
 - **`login`** (default 10 requests per 600 s, burst 10, one token per 60 s): `POST /auth/login`, and every password check: `POST /auth/change-password`, `POST /user/profile` (email change only), `PUT /users/:id` (own password), `POST /certificates/:uuid/export` (with `include_key`), `POST /invite/accept`, `POST /security/enable` and `POST /security/disable` (with `break_glass_token`).
 - **`session`** (default 60 requests per 60 s): `POST /auth/refresh`, `GET /auth/status`, `GET /invite/validate`, `POST /auth/change-password` (the request itself, in addition to the `login` check), and any future `/auth` route.
 
-All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/verify`, `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
 Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
 

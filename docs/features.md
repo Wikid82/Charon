@@ -161,6 +161,14 @@ Define exactly who can access what. Block specific countries, allow only certain
 
 ---
 
+### 🚪 Require Charon Sign-In
+
+Put Charon's own sign-in page in front of any app that has no login of its own. Only Charon users who are allowed on that host get through. Turn it on per proxy host after a one-time setup on the Security page.
+
+→ [Learn More](features/forward-auth.md)
+
+---
+
 ### 🧱 Web Application Firewall (WAF)
 
 Stop common attacks like SQL injection, cross-site scripting (XSS), and path traversal before they reach your applications. Powered by Coraza, the WAF protects your apps from the OWASP Top 10 vulnerabilities.

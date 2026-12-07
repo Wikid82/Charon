@@ -322,3 +322,53 @@ export function connectionTestErrorMessage(err: unknown, t: TFunction): string |
   const code = getApiErrorCode(err, CONNECTION_TEST_CODED_MESSAGES)
   return code ? t(CONNECTION_TEST_CODE_MESSAGE_KEYS[code]) : null
 }
+
+/** Coded refusals of the sign-in gateway settings (`PUT /security/forward-auth`). */
+const FORWARD_AUTH_SETTINGS_CODE_KEYS = {
+  invalid_cookie_domain: 'security.forwardAuth.errors.invalidCookieDomain',
+  forward_auth_hosts_enabled: 'security.forwardAuth.errors.hostsEnabled',
+  forward_auth_domain_mismatch: 'security.forwardAuth.errors.domainMismatch',
+} as const;
+
+/**
+ * Coded refusals of a proxy host save caused by the sign-in gateway prerequisites, keyed by the server's
+ * `error_code`.
+ */
+const FORWARD_AUTH_HOST_CODE_KEYS = {
+  forward_auth_not_ready: 'proxyHosts.forwardAuth.errors.notReady',
+  forward_auth_ip_domain: 'proxyHosts.forwardAuth.errors.ipDomain',
+  forward_auth_domain_outside_cookie_domain: 'proxyHosts.forwardAuth.errors.outsideCookieDomain',
+  forward_auth_self_upstream: 'proxyHosts.forwardAuth.errors.selfUpstream',
+} as const;
+
+/**
+ * Translated text for a refused sign-in gateway settings change, or null for any other error. A domain mismatch
+ * names the hosts that block the change.
+ * @param err - The value thrown by the request
+ * @param t - The translation function of the calling component
+ */
+export function forwardAuthSettingsErrorMessage(err: unknown, t: TFunction): string | null {
+  const code = getApiErrorCode(err, Object.keys(FORWARD_AUTH_SETTINGS_CODE_KEYS) as (keyof typeof FORWARD_AUTH_SETTINGS_CODE_KEYS)[]);
+  if (!code) return null;
+  if (code === 'forward_auth_domain_mismatch') {
+    return t(FORWARD_AUTH_SETTINGS_CODE_KEYS[code], { hosts: forwardAuthMismatchHostNames(err).join(', ') });
+  }
+  return t(FORWARD_AUTH_SETTINGS_CODE_KEYS[code]);
+}
+
+/**
+ * Translated text for a proxy host save refused by the sign-in gateway prerequisites, or null for any other error.
+ * @param err - The value thrown by the request
+ * @param t - The translation function of the calling component
+ */
+export function forwardAuthHostErrorMessage(err: unknown, t: TFunction): string | null {
+  const code = getApiErrorCode(err, Object.keys(FORWARD_AUTH_HOST_CODE_KEYS) as (keyof typeof FORWARD_AUTH_HOST_CODE_KEYS)[]);
+  return code ? t(FORWARD_AUTH_HOST_CODE_KEYS[code]) : null;
+}
+
+/** Names of the proxy hosts that block a cookie domain change (`hosts` of a domain mismatch refusal). */
+export function forwardAuthMismatchHostNames(err: unknown): string[] {
+  if (!isAxiosError<{ hosts?: { name?: unknown }[] }>(err)) return [];
+  const hosts = err.response?.data?.hosts ?? [];
+  return hosts.map((host) => (typeof host.name === 'string' ? host.name : '')).filter((name) => name !== '');
+}

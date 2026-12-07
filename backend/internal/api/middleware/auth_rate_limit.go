@@ -30,6 +30,9 @@ const (
 	AuthRateLimitLogin AuthRateLimitClass = "login"
 	// AuthRateLimitSession is the looser budget for token and status routes.
 	AuthRateLimitSession AuthRateLimitClass = "session"
+	// AuthRateLimitVerify is the gateway check (GET /auth/verify). A valid gateway cookie is never charged; a cookie that
+	// fails verification is charged to the session budget through ChargeFailedVerify.
+	AuthRateLimitVerify AuthRateLimitClass = "verify"
 	// AuthRateLimitExempt routes are never throttled.
 	AuthRateLimitExempt AuthRateLimitClass = "exempt"
 	// AuthRateLimitAccount labels the per-account password budget in metrics.
@@ -55,15 +58,16 @@ const trustedProxiesDoc = "docs/configuration/trusted-proxies.md"
 // template". Routes missing from the table are throttled as session; the route
 // inventory test fails until they are classified here.
 var authRouteClasses = map[string]AuthRateLimitClass{
-	"POST /api/v1/auth/login":             AuthRateLimitLogin,
-	"POST /api/v1/auth/change-password":   AuthRateLimitSession,
-	"POST /api/v1/auth/refresh":           AuthRateLimitSession,
-	"GET /api/v1/auth/status":             AuthRateLimitSession,
-	"GET /api/v1/auth/verify":             AuthRateLimitExempt,
-	"GET /api/v1/auth/me":                 AuthRateLimitExempt,
-	"POST /api/v1/auth/logout":            AuthRateLimitExempt,
-	"GET /api/v1/auth/accessible-hosts":   AuthRateLimitExempt,
-	"GET /api/v1/auth/check-host/:hostId": AuthRateLimitExempt,
+	"POST /api/v1/auth/login":                AuthRateLimitLogin,
+	"POST /api/v1/auth/change-password":      AuthRateLimitSession,
+	"POST /api/v1/auth/refresh":              AuthRateLimitSession,
+	"GET /api/v1/auth/status":                AuthRateLimitSession,
+	"GET /api/v1/auth/verify":                AuthRateLimitVerify,
+	"POST /api/v1/auth/forward-auth/session": AuthRateLimitSession,
+	"GET /api/v1/auth/me":                    AuthRateLimitExempt,
+	"POST /api/v1/auth/logout":               AuthRateLimitExempt,
+	"GET /api/v1/auth/accessible-hosts":      AuthRateLimitExempt,
+	"GET /api/v1/auth/check-host/:hostId":    AuthRateLimitExempt,
 }
 
 // AuthRouteClasses returns a copy of the route classification table.
@@ -212,8 +216,8 @@ func (a *AuthRateLimiter) Middleware() gin.HandlerFunc {
 // group use it for their own sign-in checks. It panics for the exempt class,
 // which has no budget to charge (a wiring error caught at start-up).
 func (a *AuthRateLimiter) Limit(class AuthRateLimitClass) gin.HandlerFunc {
-	if class == AuthRateLimitExempt {
-		panic("middleware: the exempt class has no budget to charge")
+	if class == AuthRateLimitExempt || class == AuthRateLimitVerify {
+		panic("middleware: the exempt and verify classes have no per-request budget to charge")
 	}
 	return func(c *gin.Context) {
 		if a.admit(c, class) {
@@ -239,6 +243,16 @@ func (a *AuthRateLimiter) AllowPasswordAttempt(c *gin.Context) bool {
 		return a.allowAccount(c, id)
 	}
 	return true
+}
+
+// ChargeFailedVerify charges a gateway check that presented a cookie which did not verify. The charge draws on the
+// session budget for the client address, so guessing cookies is throttled while valid cookies stay free. It returns
+// false after writing the 429 response.
+func (a *AuthRateLimiter) ChargeFailedVerify(c *gin.Context) bool {
+	if a.skip(c) {
+		return true
+	}
+	return a.allow(c, AuthRateLimitSession)
 }
 
 // allowAccount consumes one token from the signed-in account's password budget,
@@ -269,7 +283,7 @@ func (a *AuthRateLimiter) admit(c *gin.Context, class AuthRateLimitClass) bool {
 	if a.skip(c) {
 		return true
 	}
-	return class == AuthRateLimitExempt || a.allow(c, class)
+	return class == AuthRateLimitExempt || class == AuthRateLimitVerify || a.allow(c, class)
 }
 
 // Status reports the effective budgets, trust list size and detector state.

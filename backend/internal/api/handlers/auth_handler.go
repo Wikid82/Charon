@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
@@ -21,6 +20,11 @@ type AuthHandler struct {
 	db             *gorm.DB
 	trustedProxies security.TrustedProxyMatcher
 	passwordGuard  PasswordAttemptGuard
+	// forwardAuth reads the sign-in gateway settings. verifyCharger throttles gateway cookies that fail to verify.
+	forwardAuth   *services.ForwardAuthService
+	verifyCharger VerifyFailureCharger
+	// decisions caches allowed gateway checks; nil when the handler has no database.
+	decisions *forwardAuthDecisionCache
 }
 
 func NewAuthHandler(authService *services.AuthService, trustedProxies []string) *AuthHandler {
@@ -34,7 +38,12 @@ func (h *AuthHandler) SetPasswordAttemptGuard(g PasswordAttemptGuard) {
 
 // NewAuthHandlerWithDB creates an AuthHandler with database access for forward auth.
 func NewAuthHandlerWithDB(authService *services.AuthService, db *gorm.DB, trustedProxies []string) *AuthHandler {
-	return &AuthHandler{authService: authService, db: db, trustedProxies: security.NewTrustedProxyMatcher(trustedProxies)}
+	return &AuthHandler{
+		authService:    authService,
+		db:             db,
+		trustedProxies: security.NewTrustedProxyMatcher(trustedProxies),
+		decisions:      newForwardAuthDecisionCache(db),
+	}
 }
 
 // requestScheme resolves the scheme the client used. A verified origin record
@@ -159,6 +168,21 @@ func isLocalRequest(c *gin.Context, trustedProxies security.TrustedProxyMatcher)
 //   - SameSite: Lax for any local/private-network request (regardless of scheme),
 //     Strict otherwise (public HTTPS only)
 func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProxies security.TrustedProxyMatcher) {
+	setCookie(c, name, value, maxAge, cookieOptions{}, trustedProxies)
+}
+
+// cookieOptions holds the settings that differ between auth cookies. The zero value
+// keeps the host-only, request-derived defaults that the management session cookie uses.
+type cookieOptions struct {
+	// Domain scopes the cookie. Empty means host-only (the current host).
+	Domain string
+	// SameSite overrides the request-derived SameSite mode. Zero means derive it from the request.
+	SameSite http.SameSite
+}
+
+// setCookie sets an auth cookie. Secure, HttpOnly and Path follow the rules described on
+// setSecureCookie. Domain and SameSite come from opts unless opts leaves them unset.
+func setCookie(c *gin.Context, name, value string, maxAge int, opts cookieOptions, trustedProxies security.TrustedProxyMatcher) {
 	scheme := requestScheme(c, trustedProxies)
 	secure := true
 	sameSite := http.SameSiteStrictMode
@@ -172,9 +196,9 @@ func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProx
 			secure = false
 		}
 	}
-
-	// Use the host without port for domain
-	domain := ""
+	if opts.SameSite != 0 {
+		sameSite = opts.SameSite
+	}
 
 	c.SetSameSite(sameSite)
 
@@ -185,13 +209,13 @@ func setSecureCookie(c *gin.Context, name, value string, maxAge int, trustedProx
 	// the full truth table and threat-model justification.
 	// codeql[go/cookie-secure-not-set]
 	c.SetCookie(
-		name,   // name
-		value,  // value
-		maxAge, // maxAge in seconds
-		"/",    // path
-		domain, // domain (empty = current host)
-		secure, // secure
-		true,   // httpOnly (no JS access)
+		name,        // name
+		value,       // value
+		maxAge,      // maxAge in seconds
+		"/",         // path
+		opts.Domain, // domain (empty = current host)
+		secure,      // secure
+		true,        // httpOnly (no JS access)
 	)
 }
 
@@ -235,7 +259,9 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		}
 	}
 
+	h.decisions.invalidate()
 	clearSecureCookie(c, "auth_token", h.trustedProxies)
+	h.clearGatewayCookie(c)
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out"})
 }
 
@@ -330,119 +356,6 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	setSecureCookie(c, "auth_token", token, 3600*24, h.trustedProxies)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Password updated successfully"})
-}
-
-// Verify is the forward auth endpoint for Caddy.
-// It validates the user's session and checks access permissions for the requested host.
-// Used by Caddy's forward_auth directive.
-//
-// Expected headers from Caddy:
-//   - X-Forwarded-Host: The original host being accessed
-//   - X-Forwarded-Uri: The original URI being accessed
-//
-// Response headers on success (200):
-//   - X-Forwarded-User: The user's email
-//   - X-Forwarded-Groups: The user's role (for future RBAC)
-//
-// Response on failure:
-//   - 401: Not authenticated (redirect to login)
-//   - 403: Authenticated but not authorized for this host
-func (h *AuthHandler) Verify(c *gin.Context) {
-	// Extract token from cookie or Authorization header
-	var tokenString string
-	authHeader := c.GetHeader("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		tokenString = strings.TrimPrefix(authHeader, "Bearer ")
-	}
-
-	// Fall back to cookie (most common for browser requests)
-	if tokenString == "" {
-		if cookie, err := c.Cookie("auth_token"); err == nil && cookie != "" {
-			tokenString = cookie
-		}
-	}
-
-	// No token found - not authenticated
-	if tokenString == "" {
-		c.Header("X-Auth-Redirect", "/login")
-		c.AbortWithStatus(http.StatusUnauthorized)
-		return
-	}
-
-	// Validate token
-	user, _, err := h.authService.AuthenticateToken(tokenString)
-	if err != nil {
-		c.Header("X-Auth-Redirect", "/login")
-		c.AbortWithStatus(http.StatusUnauthorized)
-		return
-	}
-
-	if !h.authorizeForwardedHost(c, user) {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
-			"error": "Access denied to this application",
-		})
-		return
-	}
-
-	// Set headers for downstream services
-	c.Header("X-Forwarded-User", user.Email)
-	c.Header("X-Forwarded-Groups", string(user.Role))
-	c.Header("X-Forwarded-Name", user.Name)
-
-	// Return 200 OK - access granted
-	c.Status(http.StatusOK)
-}
-
-// forwardedHost returns the host the proxy received the original request for:
-// the first X-Forwarded-Host entry, or X-Original-Host when that header is absent.
-func forwardedHost(c *gin.Context) string {
-	host := c.GetHeader("X-Forwarded-Host")
-	if host == "" {
-		host = c.GetHeader("X-Original-Host")
-	}
-	first, _, _ := strings.Cut(host, ",")
-	return strings.TrimSpace(first)
-}
-
-// authorizeForwardedHost reports whether user may access the proxy host the
-// request was forwarded for. It fails closed: an unusable host, an unknown
-// host, or any lookup error denies access. A host without forward auth enabled
-// accepts any authenticated user.
-func (h *AuthHandler) authorizeForwardedHost(c *gin.Context, user *models.User) bool {
-	if h.db == nil {
-		logger.Log().Warn("forward auth check unavailable: database not configured")
-		return false
-	}
-
-	hosts, err := services.FindProxyHostsByDomain(h.db, forwardedHost(c))
-	if err != nil {
-		logger.Log().WithError(err).Debug("forward auth host lookup failed")
-		return false
-	}
-	if len(hosts) == 0 {
-		logger.Log().Debug("forward auth request for an unknown host")
-		return false
-	}
-
-	var permitted *models.User
-	for i := range hosts {
-		if !hosts[i].ForwardAuthEnabled {
-			logger.Log().WithField("host_id", hosts[i].ID).Debug("forward auth not enabled for host; allowing authenticated user")
-			continue
-		}
-		if permitted == nil {
-			var loaded models.User
-			if err := h.db.Preload("PermittedHosts").First(&loaded, user.ID).Error; err != nil {
-				logger.Log().WithError(err).Debug("forward auth permission load failed")
-				return false
-			}
-			permitted = &loaded
-		}
-		if !permitted.CanAccessHost(hosts[i].ID) {
-			return false
-		}
-	}
-	return true
 }
 
 // VerifyStatus returns the current auth status without triggering a redirect.

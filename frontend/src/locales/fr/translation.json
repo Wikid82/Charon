@@ -184,7 +184,21 @@
     "noSecurityProfile": "Aucun (Supprimer le Profil)",
     "removeSecurityHeadersWarning": "Cela supprimera le profil d'en-têtes de sécurité de tous les hôtes sélectionnés, ce qui pourrait réduire leur posture de sécurité.",
     "notInActiveConfig": "Absent de la configuration active",
-    "notInActiveConfigHint": "Sa cible de redirection n'est pas autorisée et nécessite une autre adresse."
+    "notInActiveConfigHint": "Sa cible de redirection n'est pas autorisée et nécessite une autre adresse.",
+    "forwardAuth": {
+      "toggleLabel": "Exiger une connexion à Charon",
+      "toggleHelp": "Les visiteurs doivent se connecter à Charon avant d'atteindre cet hôte. Seuls les utilisateurs ayant accès à cet hôte sont admis.",
+      "notReadyPrefix": "Pas encore disponible : {{reason}}",
+      "openSecurity": "Configurer la passerelle de connexion sur la page Sécurité",
+      "adminOnly": "Seuls les administrateurs peuvent activer Exiger une connexion à Charon.",
+      "userAccessHint": "Les utilisateurs doivent avoir accès à cet hôte dans Utilisateurs > Permissions.",
+      "errors": {
+        "notReady": "Exiger une connexion à Charon n'est pas encore disponible. Terminez la configuration de la passerelle de connexion sur la page Sécurité.",
+        "ipDomain": "Exiger une connexion à Charon ne peut pas être utilisé avec une adresse IP comme domaine.",
+        "outsideCookieDomain": "Le domaine de cet hôte doit se trouver sous le domaine de cookies de la passerelle de connexion.",
+        "selfUpstream": "Exiger une connexion à Charon ne peut pas protéger un hôte qui redirige vers Charon lui-même."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -750,6 +764,35 @@
       "resetDone": "Liste enregistrée effacée. La liste de l'environnement ou la valeur par défaut s'applique désormais.",
       "loadError": "La liste des proxys de confiance n'a pas pu être chargée.",
       "docsLink": "Comment définir les proxys de confiance"
+    },
+    "forwardAuth": {
+      "title": "Passerelle de connexion",
+      "description": "Exiger une connexion à Charon avant que les visiteurs n'atteignent certains hôtes proxy. Activez-la par hôte dans les paramètres de chaque hôte proxy.",
+      "ready": "Prête",
+      "notReady": "Pas prête",
+      "protectedHosts": "Hôtes protégés : {{count}}",
+      "publicUrl": "URL publique : {{url}}",
+      "publicUrlNone": "Non définie",
+      "fieldLabel": "Domaine des cookies",
+      "fieldHint": "Le domaine parent que Charon et les applications protégées partagent, par exemple example.com. Chaque hôte protégé doit se trouver dessous. Laissez vide pour désactiver la passerelle.",
+      "save": "Enregistrer le domaine des cookies",
+      "saved": "Domaine des cookies enregistré.",
+      "saveFailed": "Le domaine des cookies n'a pas pu être enregistré.",
+      "loadError": "Les paramètres de la passerelle de connexion n'ont pas pu être chargés.",
+      "problemsTitle": "Nécessaire avant que les hôtes puissent exiger une connexion",
+      "adminOnly": "Seuls les administrateurs peuvent modifier la passerelle de connexion.",
+      "problems": {
+        "cookieDomainMissing": "Définissez un domaine de cookies, le domaine parent que Charon et vos applications partagent.",
+        "cookieDomainInvalid": "Le domaine des cookies n'est pas valide. Utilisez un nom de domaine simple, comme example.com.",
+        "publicUrlMissing": "Définissez l'URL publique de Charon dans les paramètres système. Les visiteurs y sont envoyés pour se connecter.",
+        "publicUrlOutsideCookieDomain": "L'URL publique de Charon doit se trouver sous le domaine des cookies.",
+        "splitDeploymentUnsupported": "Charon et Caddy s'exécutent dans des conteneurs séparés. La passerelle de connexion nécessite le déploiement en conteneur unique."
+      },
+      "errors": {
+        "invalidCookieDomain": "Ce domaine de cookies n'est pas valide. Utilisez un nom de domaine simple, comme example.com.",
+        "hostsEnabled": "Désactivez Exiger une connexion à Charon sur tous les hôtes proxy avant de vider le domaine des cookies.",
+        "domainMismatch": "Ces hôtes proxy avec connexion activée ne se trouvent pas sous le domaine des cookies : {{hosts}}."
+      }
     }
   },
   "accessLists": {

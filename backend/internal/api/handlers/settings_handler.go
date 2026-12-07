@@ -78,6 +78,18 @@ func (h *SettingsHandler) WithBrowserOriginRefresher(r BrowserOriginRefresher) *
 	return h
 }
 
+// reapplyForPublicURL re-applies the proxy configuration after the public URL changed. The sign-in gateway readiness
+// depends on the public URL, so the generated config must follow it. The apply is best effort: a refused apply is
+// logged, and Caddy keeps the configuration it already has until the next successful apply.
+func (h *SettingsHandler) reapplyForPublicURL(ctx context.Context) {
+	if h.CaddyManager == nil {
+		return
+	}
+	if err := applyProxyConfigDetached(ctx, h.CaddyManager, proxyApplyTimeout); err != nil {
+		logger.Log().WithError(err).Warn("Failed to re-apply Caddy config after the public URL changed")
+	}
+}
+
 // refreshBrowserOrigin rebuilds the origin check after a public address write. The write is already stored, so a
 // failed refresh is logged and the guard keeps trusting no extra origin until the next successful refresh.
 func (h *SettingsHandler) refreshBrowserOrigin() {
@@ -485,6 +497,7 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 
 	if req.Key == utils.PublicURLSettingKey {
 		h.refreshBrowserOrigin()
+		h.reapplyForPublicURL(c.Request.Context())
 	}
 
 	c.JSON(http.StatusOK, setting)
@@ -725,6 +738,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 
 	if _, changedPublicURL := updates[utils.PublicURLSettingKey]; changedPublicURL {
 		h.refreshBrowserOrigin()
+		h.reapplyForPublicURL(c.Request.Context())
 	}
 
 	// Trigger cache invalidation and Caddy reload for security settings

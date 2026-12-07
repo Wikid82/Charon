@@ -1,8 +1,10 @@
 package services
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"time"
@@ -10,9 +12,11 @@ import (
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/hkdf"
 	"gorm.io/gorm"
 )
 
@@ -29,6 +33,9 @@ type Claims struct {
 	UserID         uint   `json:"user_id"`
 	Role           string `json:"role"`
 	SessionVersion uint   `json:"session_version"`
+	// CookieDomain is set on forward-auth tokens only: the sign-in gateway cookie domain the token was issued under.
+	// Verify refuses a token whose domain no longer matches the configured one. Session tokens leave it empty.
+	CookieDomain string `json:"cookie_domain,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -241,13 +248,19 @@ func (s *AuthService) ValidateToken(tokenString string) (*Claims, error) {
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		return []byte(s.config.JWTSecret), nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 
 	if err != nil {
 		return nil, err
 	}
 
 	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+
+	// Session tokens never carry an audience. A token that does belongs to another
+	// surface (forward auth) and must not authenticate the management API.
+	if len(claims.Audience) > 0 {
 		return nil, errors.New("invalid token")
 	}
 
@@ -302,4 +315,85 @@ func (s *AuthService) TokenForUser(userID uint) (string, error) {
 		return "", fmt.Errorf("load user: %w", err)
 	}
 	return s.GenerateToken(user)
+}
+
+// forwardAuthKeyLen is the signing key length for HS256 (SHA-256 output size).
+const forwardAuthKeyLen = sha256.Size
+
+// deriveForwardAuthKey derives the forward-auth signing key from the JWT secret with
+// HKDF-SHA256. The info label keeps it separate from the session key, so a forward-auth
+// token cannot verify as a session token even before the audience check runs.
+func deriveForwardAuthKey(secret string) ([]byte, error) {
+	key := make([]byte, forwardAuthKeyLen)
+	reader := hkdf.New(sha256.New, []byte(secret), nil, []byte(forwardauth.HKDFInfo))
+	if _, err := io.ReadFull(reader, key); err != nil {
+		return nil, fmt.Errorf("derive forward-auth key: %w", err)
+	}
+	return key, nil
+}
+
+// GenerateForwardAuthToken issues a forward-auth token for the user. It carries the same
+// claims and 24h lifetime as a session token, plus the forward-auth audience and the cookie
+// domain it was issued under, and is signed with the derived key.
+func (s *AuthService) GenerateForwardAuthToken(user *models.User, cookieDomain string) (string, error) {
+	key, err := deriveForwardAuthKey(s.config.JWTSecret)
+	if err != nil {
+		return "", err
+	}
+	claims := &Claims{
+		UserID:         user.ID,
+		Role:           string(user.Role),
+		SessionVersion: user.SessionVersion,
+		CookieDomain:   cookieDomain,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+			Issuer:    "charon",
+			Audience:  jwt.ClaimStrings{forwardauth.Audience},
+		},
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(key)
+	if err != nil {
+		return "", fmt.Errorf("sign forward-auth token: %w", err)
+	}
+	return signed, nil
+}
+
+// ParseForwardAuthToken checks a forward-auth token's signature, algorithm, audience and expiry against the derived
+// key. It reads no database rows, so a caller can use the claims as a cache key before it pays for a user lookup.
+func (s *AuthService) ParseForwardAuthToken(tokenString string) (*Claims, error) {
+	key, err := deriveForwardAuthKey(s.config.JWTSecret)
+	if err != nil {
+		return nil, err
+	}
+	claims := &Claims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims,
+		func(*jwt.Token) (interface{}, error) { return key, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithAudience(forwardauth.Audience),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
+	return claims, nil
+}
+
+// AuthenticateForwardAuthToken verifies a forward-auth token (see ParseForwardAuthToken), then applies the same user
+// checks as AuthenticateToken: the account must be enabled and the session version must be current.
+func (s *AuthService) AuthenticateForwardAuthToken(tokenString string) (*models.User, *Claims, error) {
+	claims, err := s.ParseForwardAuthToken(tokenString)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	user, err := s.GetUserByID(claims.UserID)
+	if err != nil || !user.Enabled {
+		return nil, nil, errors.New("invalid token")
+	}
+	if claims.SessionVersion != user.SessionVersion {
+		return nil, nil, errors.New("invalid token")
+	}
+	return user, claims, nil
 }
