@@ -18,11 +18,41 @@ import (
 // refused request wrote: a newer change was kept.
 var ErrRestoreSuperseded = errors.New("a newer change was kept")
 
-// ProxyHostSnapshot is a proxy host and its location rows as stored at one point. Host carries no preloaded
-// associations.
+// ProxyHostSnapshot is a proxy host, its location rows and its icon row as stored at one point. Host carries no
+// preloaded associations. Icon is filled only by DeleteSnapshot: it keeps the icon (with its image bytes) so a
+// refused delete can put it back. Icon state is not part of a host's configuration, so storedStateOf clears it.
 type ProxyHostSnapshot struct {
 	Host      models.ProxyHost
 	Locations []models.Location
+	Icon      *models.ProxyHostIcon
+}
+
+// readHostIcon reads the icon row of a proxy host through tx, or nil when the host has none. It returns nil without
+// reading when the icon table is absent, as in a database built before the table existed.
+func readHostIcon(tx *gorm.DB, hostID uint) (*models.ProxyHostIcon, error) {
+	if !tx.Migrator().HasTable(&models.ProxyHostIcon{}) {
+		return nil, nil
+	}
+	var icon models.ProxyHostIcon
+	err := tx.Where("proxy_host_id = ?", hostID).First(&icon).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read icon of proxy host %d: %w", hostID, err)
+	}
+	return &icon, nil
+}
+
+// deleteHostIcon removes the icon row of a proxy host through tx, if any. A host's icon must go before the host row.
+func deleteHostIcon(tx *gorm.DB, hostID uint) error {
+	if !tx.Migrator().HasTable(&models.ProxyHostIcon{}) {
+		return nil
+	}
+	if err := tx.Where("proxy_host_id = ?", hostID).Delete(&models.ProxyHostIcon{}).Error; err != nil {
+		return fmt.Errorf("delete icon of proxy host %d: %w", hostID, err)
+	}
+	return nil
 }
 
 // readProxyHostSnapshot reads the stored row and its locations through tx.
@@ -142,6 +172,10 @@ func (s *ProxyHostService) RemoveCreated(written ProxyHostSnapshot) error {
 		if err := deleteHostMonitors(tx, written.Host.ID); err != nil {
 			return err
 		}
+		// An icon set between the create and this refusal goes with the host too.
+		if err := deleteHostIcon(tx, written.Host.ID); err != nil {
+			return err
+		}
 		if err := tx.Delete(&models.ProxyHost{}, written.Host.ID).Error; err != nil {
 			return fmt.Errorf("remove proxy host %d: %w", written.Host.ID, err)
 		}
@@ -185,7 +219,21 @@ func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 		if err := insertKeepingValues(tx, &host); err != nil {
 			return fmt.Errorf("re-insert proxy host %d: %w", snap.Host.ID, err)
 		}
-		return insertProxyHostLocations(tx, snap.Locations)
+		if err := insertProxyHostLocations(tx, snap.Locations); err != nil {
+			return err
+		}
+		// The icon is put back exactly as the delete read it: same id, UUID, image bytes and timestamps.
+		if err := deleteHostIcon(tx, snap.Host.ID); err != nil {
+			return err
+		}
+		if snap.Icon == nil {
+			return nil
+		}
+		icon := *snap.Icon
+		if err := insertKeepingValues(tx, &icon); err != nil {
+			return fmt.Errorf("re-insert icon of proxy host %d: %w", snap.Host.ID, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err

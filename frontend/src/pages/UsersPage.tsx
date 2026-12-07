@@ -33,7 +33,7 @@ import {
   resendInvite,
   getProfile,
   updateProfile,
-  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest
+  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest, type UserRole
 } from '../api/users'
 import { ProfileApiKeySection } from '../components/ProfileApiKeySection'
 import { Alert, AlertDescription } from '../components/ui/Alert'
@@ -109,7 +109,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState<string | null>(null)
-  const [role, setRole] = useState<'user' | 'admin' | 'passthrough'>('user')
+  const [role, setRole] = useState<UserRole>('user')
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('allow_all')
   const [selectedHostUuids, setSelectedHostUuids] = useState<string[]>([])
   const [inviteResult, setInviteResult] = useState<{
@@ -216,7 +216,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
   const handleClose = () => {
     setEmail('')
     setEmailError(null)
-    setRole('user' as 'user' | 'admin' | 'passthrough')
+    setRole('user')
     setPermissionMode('allow_all')
     setSelectedHostUuids([])
     setInviteResult(null)
@@ -330,7 +330,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
                 <select
                   id="invite-user-role"
                   value={role}
-                  onChange={(e) => setRole(e.target.value as 'user' | 'admin' | 'passthrough')}
+                  onChange={(e) => setRole(e.target.value as UserRole)}
                   className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="user">{t('users.roleUser')}</option>

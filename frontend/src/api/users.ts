@@ -1,5 +1,8 @@
 import client from './client'
 
+/** Role of a user account: admin, user, or passthrough (forward-auth only). */
+export type UserRole = 'admin' | 'user' | 'passthrough'
+
 /** User permission mode type. */
 export type PermissionMode = 'allow_all' | 'deny_all'
 
@@ -9,7 +12,7 @@ export interface User {
   uuid: string
   email: string
   name: string
-  role: 'admin' | 'user' | 'passthrough'
+  role: UserRole
   enabled: boolean
   last_login?: string
   invite_status?: 'pending' | 'accepted' | 'expired'
@@ -220,7 +223,7 @@ export interface UserProfile {
   id: number
   email: string
   name: string
-  role: 'admin' | 'user' | 'passthrough'
+  role: UserRole
   has_api_key: boolean
   api_key_prefix: string
   api_key_created_at: string | null

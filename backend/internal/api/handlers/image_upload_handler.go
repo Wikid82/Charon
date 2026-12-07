@@ -1,8 +1,8 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,7 +16,6 @@ import (
 const (
 	maxImageSize   = 2 * 1024 * 1024 // 2MB
 	maxLogoSize    = maxImageSize    // backward-compat alias used by logo_handler_test.go
-	mimeSniffBytes = 512
 	logoFilePerm   = 0o644
 	uploadsDirPerm = 0o755
 )
@@ -49,47 +48,27 @@ func (h *ImageUploadHandler) UploadAsset(c *gin.Context) {
 		return
 	}
 
-	// Apply size limit BEFORE reading any bytes
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxImageSize+1)
-
-	if err := c.Request.ParseMultipartForm(maxImageSize); err != nil {
+	data, err := readMultipartFile(c, h.cfg.FormField, maxImageSize)
+	switch {
+	case errors.Is(err, ErrFileTooLarge):
 		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds 2 MB limit"})
 		return
-	}
-
-	file, _, err := c.Request.FormFile(h.cfg.FormField)
-	if err != nil {
+	case errors.Is(err, errMissingFileField):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing " + h.cfg.FormField + " field"})
 		return
-	}
-	defer func() { _ = file.Close() }()
-
-	// Read first 512 bytes for MIME detection
-	sniff := make([]byte, mimeSniffBytes)
-	n, err := io.ReadFull(file, sniff)
-	if err != nil && err != io.ErrUnexpectedEOF {
+	case err != nil:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read file"})
 		return
 	}
-	sniff = sniff[:n]
 
 	// Server-side MIME detection — do NOT trust multipart Content-Type header
-	detected := http.DetectContentType(sniff)
+	detected := http.DetectContentType(data)
 
 	ext, ok := acceptedMIME(detected)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("unsupported file type: %s", detected)})
 		return
 	}
-
-	// Read the remaining bytes and reconstruct full file content
-	rest, err := io.ReadAll(file)
-	if err != nil {
-		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "file exceeds 2 MB limit"})
-		return
-	}
-
-	fullContent := append(sniff, rest...) //nolint:gocritic // intentional concat
 
 	// Ensure uploads directory exists
 	uploadsDir := filepath.Join(h.dataDir, "uploads")
@@ -105,7 +84,7 @@ func (h *ImageUploadHandler) UploadAsset(c *gin.Context) {
 
 	// Write file with fixed permissions
 	// #nosec G306 -- asset file needs to be world-readable for web serving
-	if err := os.WriteFile(destPath, fullContent, logoFilePerm); err != nil {
+	if err := os.WriteFile(destPath, data, logoFilePerm); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to write " + h.cfg.FileBaseName + " file"})
 		return
 	}

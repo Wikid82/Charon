@@ -1,8 +1,10 @@
 import { createContext } from 'react';
 
+import type { UserRole } from '../api/users';
+
 export interface User {
   user_id: number;
-  role: 'admin' | 'user' | 'passthrough';
+  role: UserRole;
   name?: string;
   email?: string;
   changelog_opt_out?: boolean;
