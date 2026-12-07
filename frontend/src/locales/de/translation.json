@@ -852,7 +852,7 @@
   },
   "apiRateLimit": {
     "title": "Limit der Verwaltungs-API",
-    "description": "Begrenzt, wie oft jeder API-Schlüssel oder andere Zugangsdaten die Verwaltungs-API aufrufen können. Der Schalter für Ratenbegrenzung oben aktiviert dieses Limit zusammen mit dem Proxy-Limit.",
+    "description": "Begrenzt, wie oft jede Client-IP-Adresse die Verwaltungs-API aufrufen kann. Der Schalter für Ratenbegrenzung oben aktiviert dieses Limit zusammen mit dem Proxy-Limit.",
     "disabledNote": "Die Ratenbegrenzung ist aus, daher wird dieses Limit nicht angewendet. Aktiviere den Schalter oben, um es anzuwenden.",
     "requests": "Anfragen",
     "window": "Zeitfenster (Sekunden)",

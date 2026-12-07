@@ -852,7 +852,7 @@
   },
   "apiRateLimit": {
     "title": "Límite de la API de administración",
-    "description": "Limita con qué frecuencia cada clave de API u otra credencial puede llamar a la API de administración. El interruptor de limitación de tasa de arriba activa este límite junto con el límite del proxy.",
+    "description": "Limita con qué frecuencia cada dirección IP de cliente puede llamar a la API de administración. El interruptor de limitación de tasa de arriba activa este límite junto con el límite del proxy.",
     "disabledNote": "La limitación de tasa está desactivada, así que este límite no se aplica. Activa el interruptor de arriba para aplicarlo.",
     "requests": "Solicitudes",
     "window": "Ventana (segundos)",

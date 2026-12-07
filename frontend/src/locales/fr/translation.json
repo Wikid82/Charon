@@ -852,7 +852,7 @@
   },
   "apiRateLimit": {
     "title": "Limite de l'API d'administration",
-    "description": "Limite la fréquence à laquelle chaque clé d'API ou autre identifiant peut appeler l'API d'administration. L'interrupteur de limitation de débit ci-dessus active cette limite en même temps que la limite du proxy.",
+    "description": "Limite la fréquence à laquelle chaque adresse IP client peut appeler l'API d'administration. L'interrupteur de limitation de débit ci-dessus active cette limite en même temps que la limite du proxy.",
     "disabledNote": "La limitation de débit est désactivée, donc cette limite n'est pas appliquée. Activez l'interrupteur ci-dessus pour l'appliquer.",
     "requests": "Requêtes",
     "window": "Fenêtre (secondes)",

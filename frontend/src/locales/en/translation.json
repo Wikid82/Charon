@@ -852,7 +852,7 @@
   },
   "apiRateLimit": {
     "title": "Management API limit",
-    "description": "Caps how often each API key or other credential can call the management API. The rate limiting switch above turns this limit on together with the proxy limit.",
+    "description": "Caps how often each client IP address can call the management API. The rate limiting switch above turns this limit on together with the proxy limit.",
     "disabledNote": "Rate limiting is off, so this limit is not applied. Turn on the switch above to apply it.",
     "requests": "Requests",
     "window": "Window (seconds)",
