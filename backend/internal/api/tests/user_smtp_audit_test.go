@@ -604,8 +604,8 @@ func TestUpdatePermissions_ValidModes(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			body, _ := json.Marshal(map[string]any{
-				"permission_mode": tc.mode,
-				"permitted_hosts": []int{},
+				"permission_mode":      tc.mode,
+				"permitted_host_uuids": []string{},
 			})
 			req := httptest.NewRequest("PUT", "/api/users/"+strconv.FormatUint(uint64(user.ID), 10)+"/permissions", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
