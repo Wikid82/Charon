@@ -16,8 +16,9 @@
  * and the request body length (e2e/header-echo.cgi).
  *
  * The passthrough user is restricted to specific hosts through PUT /api/v1/users/:id/permissions,
- * which takes proxy host UUIDs (permitted_host_uuids). The host-restriction scenario restores the
- * default allow_all mode in a finally block, so the scenarios after it see an unrestricted user.
+ * which takes proxy host UUIDs (permitted_host_uuids). New passthrough users start in deny_all, so
+ * the setup grants allow_all first. The host-restriction scenario restores allow_all in a finally
+ * block, so the scenarios after it see an unrestricted user.
  *
  * The scenarios share app.public_url, which the gateway needs for its sign-in redirect. The describe
  * is serial and restores the previous value in afterAll. Nothing in the repo locks that setting
@@ -235,8 +236,9 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
     });
     expect(settingResponse.ok()).toBeTruthy();
 
-    // A new user keeps the default allow_all permission mode with no exceptions, so it reaches every
-    // gateway host. The host-restriction scenario narrows it and restores it afterwards.
+    // A new passthrough user starts in deny_all with no hosts granted (GitHub #2201). The fixture
+    // switches it to allow_all with no exceptions, so it reaches every gateway host. The
+    // host-restriction scenario narrows it and restores allow_all afterwards.
     const passthroughUser = {
       email: `passthrough-${run}@test.local`,
       name: `Passthrough ${run}`,
@@ -244,6 +246,10 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       role: "passthrough" as const,
     };
     const passthrough = await createUserViaApi(page, passthroughUser);
+    await setUserHostPermissions(management, String(passthrough.id), {
+      permission_mode: "allow_all",
+      permitted_host_uuids: [],
+    });
 
     const createHost = async (label: string) => {
       const domain = `${label}.${cookieDomain}`;

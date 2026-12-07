@@ -318,11 +318,14 @@ describe('HostIconPicker', () => {
       const file = new File([new Uint8Array([1, 2, 3])], 'icon.png', { type: 'image/png' })
       await user.upload(within(dialog).getByLabelText(/upload an image/i), file)
 
-      expect(onPendingChange).toHaveBeenCalledWith({
-        kind: 'upload',
-        file,
-        previewUrl: expect.stringMatching(/^data:image\//),
-      })
+      // The preview is read with FileReader, which finishes after user.upload resolves.
+      await waitFor(() =>
+        expect(onPendingChange).toHaveBeenCalledWith({
+          kind: 'upload',
+          file,
+          previewUrl: expect.stringMatching(/^data:image\//),
+        })
+      )
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
