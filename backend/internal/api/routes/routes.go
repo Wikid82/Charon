@@ -31,6 +31,7 @@ import (
 	nbprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/netbird"
 	tsprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/tailscale"
 	ztprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/zerotier"
+	"github.com/Wikid82/charon/backend/internal/hosticon"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/metrics"
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -568,6 +569,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
 	authSession.GET("/check-host/:uuid", authHandler.CheckHostAccess)
 	authSession.POST("/forward-auth/session", authHandler.ForwardAuthSession)
+	hostIconHandler := handlers.NewHostIconHandler(db, services.NewHostIconService(db), hosticon.NewLibrary())
+	authSession.GET("/host-icons/:uuid", hostIconHandler.Serve)
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
@@ -1348,6 +1351,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		managementAdmin.PUT("/security/api-rate-limit", handlers.LimitSmallJSONBody(), apiRateLimitHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)
 		proxyHostHandler.RegisterRoutes(management)
+		hostIconHandler.RegisterManagementRoutes(management)
 
 		proxyGroupHandler := handlers.NewProxyGroupHandler(db)
 		proxyGroupHandler.RegisterRoutes(management)

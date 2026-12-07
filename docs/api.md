@@ -1478,6 +1478,28 @@ DELETE /proxy-hosts/:uuid
 
 ---
 
+#### Proxy Host Icon
+
+Each proxy host has at most one icon, shown on the pass-through launcher and on uptime cards. Admins and users may manage icons (the same access as the proxy host itself). Image icons are stored as a PNG that Charon re-encodes, so the uploaded or downloaded bytes are never kept. Responses name the proxy host by `host_uuid`, never by the icon's own identifier.
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /host-icons/library?q=<text>&limit=<n>` | none | `200` `{"icons":[{"reference","name","preview_url"}],"attribution":{"text","license":"CC BY 4.0","url"}}` | `400` `icon_query_invalid` (empty after trimming, over 64 characters, or with control characters); `503` `icon_library_unavailable` |
+| `GET /proxy-hosts/:uuid/icon` | none | `200` `{"host_uuid","icon","updated_at"}` | `404` `icon_not_found`; `404` host not found |
+| `PUT /proxy-hosts/:uuid/icon` | JSON, `{"source":"selfhst","reference":"jellyfin"}` | `200`, same as GET | `400` `icon_source_invalid` (missing, `upload`, unknown, or fields of another source); `400` `icon_reference_invalid`; `502` `icon_download_failed`; `400` `icon_image_invalid`; `400` `icon_type_unsupported`; `503` `icon_library_unavailable` |
+| `POST /proxy-hosts/:uuid/icon` | multipart, file field `icon` | `200`, same as GET | `413` `icon_too_large` (file over 512 KiB); `400` `icon_missing`; `400` `icon_type_unsupported` (SVG and other types are refused); `400` `icon_dimensions_too_large`; `400` `icon_image_invalid` |
+| `DELETE /proxy-hosts/:uuid/icon` | none | `200` `{"message":"Icon removed"}` (also when there was no icon) | `404` host not found |
+
+**Accepted uploads:** PNG, JPEG or WebP, detected from the file's content. At most 512 KiB, at most 2048 pixels on each side and 4 million pixels in total. Larger images are scaled down to fit 256 × 256.
+
+**`IconView`:** the `icon` object is `{"source": ..., ...}` with only the fields of its source. `selfhst` and `upload` carry `url` (a same-origin path such as `/api/v1/auth/host-icons/<uuid>?v=<8 hex characters>`); `selfhst` on the management routes also carries `source_ref`.
+
+**Search ranking** for `library`: exact name or reference first, then prefixes, then substring matches in name, reference or tags. `limit` defaults to 24 and is clamped to 1 to 50.
+
+Selfh.st icons are downloaded only from the fixed selfh.st CDN address, and only for a reference that is in the library index.
+
+---
+
 ### Remote Servers
 
 > These endpoints manage what the web interface calls **Sources**. The URL paths and field names keep the original `remote-servers` wording.
@@ -2173,6 +2195,18 @@ Reports whether the caller may open one proxy host.
 
 The `host_id` field from earlier versions was removed.
 
+### `GET /auth/host-icons/:uuid`
+
+Serves the stored PNG icon of one proxy host. `:uuid` is the proxy host UUID. A `<img>` tag on the launcher requests this URL with the sign-in cookie.
+
+**Response 200:** the PNG bytes, with `Content-Type: image/png`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=86400` and `ETag: "<sha256>"`. A matching `If-None-Match` gets `304`.
+
+**Response 404:** `{"error": "Icon not found", "error_code": "icon_not_found"}`. The same response is returned when the host does not exist, when a passthrough account may not open it (not granted, or disabled), when the host has no image icon, and when its icon is a Lucide or emoji icon. A caller therefore cannot tell these cases apart.
+
+Admin and user roles may read any host's icon. A passthrough account may read only the icons of enabled hosts that are granted to it.
+
+This route is not throttled by the sign-in limiter. When the opt-in API rate limit is on, each image request counts against the budget. That is accepted on purpose: icons are cached by the browser for a day, so a repeat visit sends no icon requests.
+
 ---
 
 ## Rate Limiting
@@ -2199,7 +2233,7 @@ A per-client token bucket in front of `/api/v1/auth/*` and every route that veri
 
 Budgets are set with `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` (default `600`) and `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` (default `60` seconds).
 
-All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:uuid` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts`, `GET /auth/check-host/:uuid` and `GET /auth/host-icons/:uuid` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
 Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
 
