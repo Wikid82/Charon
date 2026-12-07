@@ -221,6 +221,7 @@
       "uploadLabel": "Bild hochladen (PNG, JPEG oder WebP)",
       "uploadType": "Symbole müssen PNG-, JPEG- oder WebP-Bilder sein.",
       "uploadTooLarge": "Symboldateien dürfen höchstens 512 KB groß sein.",
+      "uploadReadFailed": "Die ausgewählte Datei konnte nicht gelesen werden. Wählen Sie sie erneut aus.",
       "searchSymbols": "Symbole durchsuchen",
       "symbolPrompt": "Geben Sie ein Wort ein, um die Symbolsammlung zu durchsuchen.",
       "symbolNoMatch": "Keine Symbole passen zu „{{query}}“.",
@@ -231,7 +232,8 @@
       "useThisIcon": "Dieses Symbol verwenden",
       "emojiLabel": "Emoji",
       "emojiHint": "Geben Sie ein Emoji ein oder fügen Sie es ein. Die Emoji-Tastatur Ihres Systems funktioniert ebenfalls.",
-      "saveFailedHostSaved": "Der Proxy-Host wurde gespeichert, aber sein Symbol konnte nicht gespeichert werden: {{error}}"
+      "saveFailedHostSaved": "Der Proxy-Host wurde gespeichert, aber sein Symbol konnte nicht gespeichert werden: {{error}}",
+      "retryCreateNote": "Host gespeichert. Speichern wiederholt nur das Symbol."
     }
   },
   "redirectionHosts": {

@@ -221,6 +221,7 @@
       "uploadLabel": "Importer une image (PNG, JPEG ou WebP)",
       "uploadType": "Les icônes doivent être des images PNG, JPEG ou WebP.",
       "uploadTooLarge": "Les fichiers d’icône doivent faire 512 Ko au maximum.",
+      "uploadReadFailed": "Le fichier sélectionné n’a pas pu être lu. Choisissez-le à nouveau.",
       "searchSymbols": "Rechercher des symboles",
       "symbolPrompt": "Saisissez un mot pour rechercher dans la collection de symboles.",
       "symbolNoMatch": "Aucun symbole ne correspond à « {{query}} ».",
@@ -231,7 +232,8 @@
       "useThisIcon": "Utiliser cette icône",
       "emojiLabel": "Emoji",
       "emojiHint": "Saisissez ou collez un emoji. Le clavier d’emoji de votre système fonctionne aussi.",
-      "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}"
+      "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}",
+      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône."
     }
   },
   "redirectionHosts": {

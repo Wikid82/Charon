@@ -180,6 +180,53 @@ describe('ProxyHostForm icon submit chain', () => {
     expect(api.setHostIcon).toHaveBeenLastCalledWith('new-uuid', { source: 'emoji', emoji: '🎁' })
   })
 
+  it('shows a note on create while the icon retry is pending, and does not re-send the host', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn(() => Promise.resolve({ uuid: 'new-uuid' }))
+    api.setHostIcon
+      .mockRejectedValueOnce(serverError('Icon service unavailable'))
+      .mockResolvedValueOnce({ host_uuid: 'new-uuid', icon: { source: 'emoji', emoji: '🎁' }, updated_at: '' })
+    renderForm({ onSubmit })
+
+    expect(screen.queryByText('Host saved. Save retries only the icon.')).not.toBeInTheDocument()
+
+    await stageEmoji(user, '🎁')
+    await saveForm(user, 'Note host')
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+
+    expect(screen.getByRole('status')).toHaveTextContent('Host saved. Save retries only the icon.')
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(api.setHostIcon).toHaveBeenCalledTimes(2))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends host-field edits made during an icon retry on edit, so they are not dropped', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn((_data: Partial<ProxyHost>) => Promise.resolve(savedHost))
+    const onCancel = vi.fn()
+    api.setHostIcon
+      .mockRejectedValueOnce(serverError('Icon service unavailable'))
+      .mockResolvedValueOnce({ host_uuid: 'saved-uuid', icon: { source: 'emoji', emoji: '🎁' }, updated_at: '' })
+    renderForm({ host: { ...savedHost, domain_names: 'icon.example.test', forward_host: '127.0.0.1', forward_port: 8080, forward_scheme: 'http' } as ProxyHost, onSubmit, onCancel })
+
+    await stageEmoji(user, '🎁')
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    const nameInput = screen.getByLabelText(/^name/i)
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Renamed during retry')
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await waitFor(() => expect(onCancel).toHaveBeenCalled())
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({ name: 'Renamed during retry' })
+    expect(api.setHostIcon).toHaveBeenCalledTimes(2)
+    expect(api.setHostIcon).toHaveBeenLastCalledWith('saved-uuid', { source: 'emoji', emoji: '🎁' })
+  })
+
   it('removes an existing icon on edit when the choice is removal', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn(() => Promise.resolve(savedHost))

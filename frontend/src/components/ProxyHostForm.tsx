@@ -661,8 +661,10 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
         security_header_profile_id: normalizeReferenceID(payloadWithoutUptime.security_header_profile_id),
         certificate_id: normalizeReferenceID(payloadWithoutUptime.certificate_id),
       }
-      // On an icon retry the host is already saved, so it is not sent again.
-      const res = iconRetryUuid
+      // A create retry must not send the host again, or it would be created twice. An edit is an idempotent update,
+      // so it is always sent, which keeps host-field changes made during the retry window.
+      const isCreateIconRetry = iconRetryUuid !== null && !host
+      const res = isCreateIconRetry
         ? undefined
         : await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
 
@@ -859,6 +861,11 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
             pending={pendingIcon}
             onPendingChange={setPendingIcon}
           />
+          {iconRetryUuid && !host && (
+            <p role="status" className="text-sm text-amber-300 -mt-4">
+              {t('proxyHosts.icon.retryCreateNote')}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Docker Container Quick Select */}

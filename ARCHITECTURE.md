@@ -209,7 +209,7 @@ graph TB
 │   │   │   └── data/changelog.json     # Build-time generated changelog data (see "Release Workflow")
 │   │   ├── network/            # Outbound address rules: guarded dialers, safe HTTP clients, upstream name answerer
 │   │   │   └── upstreamdns/            # Loopback DNS answerer for forward target names (filters each answer)
-│   │   ├── hosticon/            # Proxy host icon pipeline: decode/re-encode to PNG, selfh.st library fetch, Lucide/emoji validation
+│   │   ├── hosticon/           # Proxy host icon pipeline: decode/re-encode to PNG, selfh.st library fetch, Lucide/emoji validation
 │   │   ├── security/           # Shared security helpers (client address, trusted proxies, self-hop)
 │   │   │   ├── forwardauth/            # Sign-in gateway identifiers: cookie name, token audience, signing-key label
 │   │   │   └── selfhop/                # Verified Caddy-to-Charon self-hop secret and request origin

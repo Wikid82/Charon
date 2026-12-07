@@ -221,6 +221,7 @@
       "uploadLabel": "Subir una imagen (PNG, JPEG o WebP)",
       "uploadType": "Los iconos deben ser imágenes PNG, JPEG o WebP.",
       "uploadTooLarge": "Los archivos de icono deben pesar 512 KB o menos.",
+      "uploadReadFailed": "No se pudo leer el archivo seleccionado. Vuelva a elegirlo.",
       "searchSymbols": "Buscar símbolos",
       "symbolPrompt": "Escribe una palabra para buscar en el conjunto de símbolos.",
       "symbolNoMatch": "Ningún símbolo coincide con «{{query}}».",
@@ -231,7 +232,8 @@
       "useThisIcon": "Usar este icono",
       "emojiLabel": "Emoji",
       "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
-      "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}"
+      "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}",
+      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono."
     }
   },
   "redirectionHosts": {
