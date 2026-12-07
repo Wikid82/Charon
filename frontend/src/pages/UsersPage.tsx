@@ -15,7 +15,6 @@ import {
   ExternalLink,
   AlertTriangle,
   Pencil,
-  Key,
   Lock,
   UserCircle,
 } from 'lucide-react'
@@ -34,8 +33,9 @@ import {
   resendInvite,
   getProfile,
   updateProfile,
-  regenerateApiKey, type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest
+  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest
 } from '../api/users'
+import { ProfileApiKeySection } from '../components/ProfileApiKeySection'
 import { Alert, AlertDescription } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -566,16 +566,18 @@ interface UserDetailModalProps {
 
 function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps) {
   const { t } = useTranslation()
-  const { changePassword } = useAuth()
+  const { changePassword, user: authUser } = useAuth()
   const queryClient = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
+  // Pass-through users have no profile or API key; the section and profile fetch are hidden for them.
+  const showApiKeySection = isSelf && authUser?.role !== 'passthrough'
+  const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPasswordSection, setShowPasswordSection] = useState(false)
-  const [apiKeyMasked, setApiKeyMasked] = useState('')
 
   useSeedOnChange(user, (seedUser) => {
     setName(seedUser.name || '')
@@ -586,18 +588,15 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
     setConfirmPassword('')
   })
 
-  // Fetch profile for API key info when editing self
+  // Fetch the profile for the API key panel when editing self
   const { data: profile } = useQuery({
     queryKey: ['profile'],
     queryFn: getProfile,
-    enabled: isOpen && isSelf,
+    enabled: isOpen && showApiKeySection,
   })
 
-  useSeedOnChange(profile, (loaded) => {
-    setApiKeyMasked(loaded.api_key_masked || '')
-  })
-
-  useFocusTrap(dialogRef, isOpen, onClose)
+  // Escape closes the key dialogs first, so the profile stays open while one is showing
+  useFocusTrap(dialogRef, isOpen && !keyDialogOpen, onClose)
 
   const profileMutation = useMutation({
     mutationFn: async () => {
@@ -632,19 +631,6 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
     onError: (error: unknown) => {
       const err = error as { message?: string }
       toast.error(err.message || t('users.passwordChangeFailed'))
-    },
-  })
-
-  const regenApiKeyMutation = useMutation({
-    mutationFn: regenerateApiKey,
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] })
-      setApiKeyMasked(data.api_key_masked)
-      toast.success(t('users.apiKeyRegenerated'))
-    },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { error?: string } } }
-      toast.error(err.response?.data?.error || t('users.apiKeyRegenerateFailed'))
     },
   })
 
@@ -748,28 +734,9 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
               </div>
             )}
 
-            {/* API Key Section — self only */}
-            {isSelf && (
-              <div className="border-t border-gray-700 pt-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Key className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm font-medium text-gray-300">{t('users.apiKey')}</span>
-                </div>
-                {apiKeyMasked && (
-                  <p className="text-sm font-mono text-gray-500 mb-2">{apiKeyMasked}</p>
-                )}
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    if (confirm(t('users.apiKeyConfirm'))) {
-                      regenApiKeyMutation.mutate()
-                    }
-                  }}
-                  isLoading={regenApiKeyMutation.isPending}
-                >
-                  {t('users.regenerateApiKey')}
-                </Button>
-              </div>
+            {/* API Key Section — self only, not for pass-through users */}
+            {showApiKeySection && (
+              <ProfileApiKeySection profile={profile} onDialogOpenChange={setKeyDialogOpen} />
             )}
           </div>
         </div>
