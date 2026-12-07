@@ -2166,11 +2166,67 @@ Clients are identified by the resolved client address (IPv4 per address, IPv6 pe
 
 ### API rate limiter (opt-in)
 
-The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. Validated administrator requests to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config` are exempt.
+The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. It is turned on and off with the Rate Limiting switch, together with the proxy limit. Requests from an administrator signed in with a password to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config` are exempt. API keys are never exempt.
 
-- **Saved numbers are checked.** `security.rate_limit.requests`, `security.rate_limit.window` and `security.rate_limit.burst` are checked when they are saved through `POST /api/v1/settings` or `PATCH /api/v1/config`. Each must be a whole number from 1 up to its maximum: requests 100000, window 86400 (seconds), burst 10000. An empty value means "not set" and is allowed. A value outside those limits is refused with `400` and `"error_code": "invalid_rate_limit_setting"`.
+The numbers can be read and saved with the endpoints below. Each value is taken from a saved setting, then from the `CHARON_SECURITY_RATELIMIT_REQUESTS`, `CHARON_SECURITY_RATELIMIT_WINDOW` and `CHARON_SECURITY_RATELIMIT_BURST` environment variables, then from the defaults.
+
+- **Saved numbers are checked.** `security.rate_limit.requests`, `security.rate_limit.window` and `security.rate_limit.burst` are checked when they are saved through `POST /api/v1/settings`, `PATCH /api/v1/config` or `PUT /api/v1/security/api-rate-limit`. Each must be a whole number from 1 up to its maximum: requests 100000, window 86400 (seconds), burst 10000. An empty value means "not set" and is allowed. A value outside those limits is refused with `400` and `"error_code": "invalid_rate_limit_setting"`.
 - **A saved budget that cannot be applied falls back to the defaults.** The limiter then uses 100 requests per 60 s with a burst of 20 and keeps limiting. If even those defaults cannot be applied, the request answers `503` with `{"error": "Rate limiting is unavailable"}`. It is never passed through without a limit.
 - **Clients dropped at the cap are counted.** The limiter tracks up to 10,000 clients. Each client dropped to make room increments `charon_ratelimit_evictions_total` with the label `limiter="api"` (see [Metrics](#metrics-prometheus)).
+
+### Management API limit settings
+
+These endpoints read and save the numbers behind the Management API limit card. Only administrators can use them.
+
+#### Read the limit
+
+```http
+GET /api/v1/security/api-rate-limit
+```
+
+API keys can call this endpoint. Example response:
+
+```json
+{
+  "enabled": true,
+  "requests": 100,
+  "window_sec": 60,
+  "burst": 20,
+  "sources": {"requests": "default", "window_sec": "default", "burst": "default"},
+  "bounds": {"max_requests": 100000, "max_window_sec": 86400, "max_burst": 10000}
+}
+```
+
+- `enabled`: whether the Rate Limiting switch is on.
+- `requests`, `window_sec`, `burst`: the values in force now.
+- `sources`: where each value comes from. `setting` is a saved value, `environment` is a `CHARON_SECURITY_RATELIMIT_*` variable, and `default` is the built-in value.
+- `bounds`: the largest value each field accepts. The smallest is `1`.
+
+#### Save the limit
+
+```http
+PUT /api/v1/security/api-rate-limit
+Content-Type: application/json
+
+{"requests": 200, "window_sec": null, "burst": 40}
+```
+
+Each field works the same way:
+
+- **Left out**: unchanged.
+- **`null`**: the saved value is removed, so the value falls back to the environment variable or the default.
+- **A whole number** from `1` up to the bound: saved.
+
+The whole body is checked before anything is saved. A success returns the same object as the GET call.
+
+Sign-in with a password is required. An API key is refused with `403` and the code `session_required`.
+
+Errors:
+
+- `400` with `"error_code": "invalid_rate_limit_setting"`: a number is outside its bounds. Nothing is saved.
+- `400` with `"error_code": "invalid_rate_limit_setting"` and a message that the setting must be a whole number: a field is not a number, such as text or `true`. Nothing is saved.
+
+Each saved change is recorded in the audit log.
 
 ### Login protection status
 

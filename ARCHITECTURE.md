@@ -646,7 +646,7 @@ check.
   - **Allow lists without rules:** An enabled allow list with no rules, or rules that cannot be read, becomes a 403 deny handler with one Warn per apply. A block list with no rules is left out, since it blocks nobody.
 - **WAF (Web Application Firewall):** Coraza engine with user-provided rule sets (CRS-compatible)
 - **CrowdSec:** Behavior-based threat detection with global intelligence
-- **Rate Limiter:** Opt-in per-client API throttling (shared `internal/ratelimit` component)
+- **Rate Limiter:** Two opt-in limits behind one Rate Limiting switch: the per-site proxy limit (Caddy, per-window requests) and the management API limit (per-client token bucket, shared `internal/ratelimit` component; exempts password-signed-in admin control-plane paths, never API keys)
 - **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, plus a per-account budget for signed-in password checks, independent of Cerberus settings
 
 **Integration Points:**
@@ -932,7 +932,7 @@ Charon's own interface (`/api/v1`) is no longer checked against proxy-host lists
 **Implementation:**
 
 - Opt-in per-client token bucket in the Go layer (`internal/cerberus/rate_limit.go`), built on the shared `internal/ratelimit` component (`golang.org/x/time/rate`)
-- Defaults: 100 requests per 60 s, burst 20; overridable through settings or `CHARON_SECURITY_RATELIMIT_{REQUESTS,WINDOW}`
+- Management API limit defaults: 100 requests per 60 s, burst 20. Resolution order is saved setting, then `CHARON_SECURITY_RATELIMIT_{REQUESTS,WINDOW,BURST}`, then the defaults. The proxy limit uses its own stored numbers (requests and window only)
 - Bounded memory (default 10,000 tracked clients) and no background goroutines
 - HTTP 429 with a `Retry-After` header when the limit is exceeded
 - Validated administrator requests to the security, settings and config control-plane paths are exempt (identity established by `OptionalAuth`, never by a raw `Authorization` header)

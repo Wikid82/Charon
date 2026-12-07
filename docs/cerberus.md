@@ -154,7 +154,7 @@ If no database config exists, Charon reads from environment:
 - 🚨 **DEPRECATED:** `CERBERUS_SECURITY_CROWDSEC_API_URL` — External mode is no longer supported, and the value is ignored. Charon always uses its own CrowdSec engine.
 - 🚨 **DEPRECATED:** `CERBERUS_SECURITY_CROWDSEC_API_KEY` — External mode is no longer supported. The name is still read as a bouncer key fallback, after the saved key file and the newer `CHARON_SECURITY_CROWDSEC_API_KEY` (see the [CrowdSec feature guide](features/crowdsec.md)).
 - `CERBERUS_SECURITY_ACL_ENABLED` — `true` | `false`
-- `CERBERUS_SECURITY_RATELIMIT_ENABLED` — `true` | `false`
+- `CHARON_SECURITY_RATELIMIT_MODE` — `disabled` | `enabled` (the Rate Limiting switch overrides it once used; see [Rate Limiting](features/rate-limiting.md))
 
 ⚠️ **IMPORTANT:** The `CHARON_SECURITY_CROWDSEC_MODE` (and legacy `CERBERUS_SECURITY_CROWDSEC_MODE`, `CPM_SECURITY_CROWDSEC_MODE`) environment variables are **DEPRECATED** as of version 2.0. CrowdSec is now **GUI-controlled** through the Security dashboard, just like WAF, ACL, and Rate Limiting.
 

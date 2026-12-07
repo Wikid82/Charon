@@ -69,6 +69,29 @@ async function restoreApiRateLimit(page: Page, original: ApiRateLimitBudget): Pr
   });
 }
 
+/** Source badge text per source, as the card renders it (English catalogue). */
+const SOURCE_BADGE_TEXT: Record<ApiRateLimitSource, RegExp> = {
+  default: /^default$/i,
+  environment: /^environment$/i,
+  setting: /^saved setting$/i,
+};
+
+/** Checks the source badge under each management API field against the source the API reports. */
+async function expectApiRateLimitSources(page: Page, sources: ApiRateLimitBudget['sources']): Promise<void> {
+  await expect(page.getByTestId('api-rate-limit-requests-source')).toHaveText(SOURCE_BADGE_TEXT[sources.requests]);
+  await expect(page.getByTestId('api-rate-limit-window-source')).toHaveText(SOURCE_BADGE_TEXT[sources.window_sec]);
+  await expect(page.getByTestId('api-rate-limit-burst-source')).toHaveText(SOURCE_BADGE_TEXT[sources.burst]);
+}
+
+/** Saves the management API card and resolves with the PUT response once it has returned. */
+async function saveApiRateLimitCard(page: Page) {
+  const saved = page.waitForResponse(
+    (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
+  );
+  await page.getByTestId('api-rate-limit-save').click();
+  return saved;
+}
+
 test.describe('Rate Limiting Configuration @security', () => {
   test.beforeEach(async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
@@ -156,9 +179,7 @@ test.describe('Rate Limiting Configuration @security', () => {
 
   test.describe('RPS Settings', () => {
     test('should display RPS input field', async ({ page }) => {
-      const rpsInput = page.getByLabel(/rps|requests per second/i).or(
-        page.locator('input[type="number"]').first()
-      );
+      const rpsInput = page.getByTestId('rate-limit-rps');
 
       const inputVisible = await rpsInput.isVisible().catch(() => false);
 
@@ -168,9 +189,7 @@ test.describe('Rate Limiting Configuration @security', () => {
     });
 
     test('should validate RPS input (minimum value)', async ({ page }) => {
-      const rpsInput = page.getByLabel(/rps|requests per second/i).or(
-        page.locator('input[type="number"]').first()
-      );
+      const rpsInput = page.getByTestId('rate-limit-rps');
 
       const inputVisible = await rpsInput.isVisible().catch(() => false);
 
@@ -189,9 +208,7 @@ test.describe('Rate Limiting Configuration @security', () => {
     });
 
     test('should accept valid RPS value', async ({ page }) => {
-      const rpsInput = page.getByLabel(/rps|requests per second/i).or(
-        page.locator('input[type="number"]').first()
-      );
+      const rpsInput = page.getByTestId('rate-limit-rps');
 
       const inputVisible = await rpsInput.isVisible().catch(() => false);
 
@@ -212,9 +229,7 @@ test.describe('Rate Limiting Configuration @security', () => {
 
   test.describe('Burst Settings', () => {
     test('should display burst limit input', async ({ page }) => {
-      const burstInput = page.getByLabel(/burst/i).or(
-        page.locator('input[type="number"]').nth(1)
-      );
+      const burstInput = page.getByTestId('rate-limit-burst');
 
       const inputVisible = await burstInput.isVisible().catch(() => false);
 
@@ -232,11 +247,8 @@ test.describe('Rate Limiting Configuration @security', () => {
       // at all. Matches the soft-guard pattern already used by the sibling RPS
       // and Burst input tests above, instead of a hard assertion that always
       // fails on a fresh environment.
-      const windowInput = page.getByLabel(/window|duration|period/i).or(
-        page.locator('select, input[type="number"]').filter({
-          hasText: /second|minute|hour/i
-        }).first()
-      );
+      // Test ids, not labels: the management API card has its own "Window (seconds)" field on the same page.
+      const windowInput = page.getByTestId('rate-limit-window');
 
       const inputVisible = await windowInput.isVisible().catch(() => false);
 
@@ -290,7 +302,7 @@ test.describe('Rate Limiting Configuration @security', () => {
       await restoreApiRateLimit(page, originalBudget);
     });
 
-    test.fixme('shows the effective management API budget with the source of each value', async ({ page }) => {
+    test('shows the effective management API budget with the source of each value', async ({ page }) => {
       const budget = await readApiRateLimit(page);
 
       await test.step('The card and its three inputs are shown', async () => {
@@ -308,27 +320,16 @@ test.describe('Rate Limiting Configuration @security', () => {
 
       await test.step('Each value shows where it comes from', async () => {
         // The environment may set the budget, so the source is read from the API rather than assumed to be default.
-        const sourceLabel: Record<ApiRateLimitSource, RegExp> = {
-          default: /default/i,
-          environment: /environment/i,
-          setting: /setting/i,
-        };
-        for (const source of Object.values(budget.sources)) {
-          await expect(page.getByText(sourceLabel[source]).first()).toBeVisible();
-        }
+        await expectApiRateLimitSources(page, budget.sources);
       });
     });
 
-    test.fixme('saving 120/60/30 persists the budget and shows the setting source after reload', async ({ page }) => {
+    test('saving 120/60/30 persists the budget and shows the setting source after reload', async ({ page }) => {
       await test.step('Enter the budget and save', async () => {
         await page.getByTestId('api-rate-limit-requests').fill('120');
         await page.getByTestId('api-rate-limit-window').fill('60');
         await page.getByTestId('api-rate-limit-burst').fill('30');
-        const saved = page.waitForResponse(
-          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
-        );
-        await page.getByTestId('api-rate-limit-save').click();
-        expect((await saved).ok()).toBeTruthy();
+        expect((await saveApiRateLimitCard(page)).ok()).toBeTruthy();
       });
 
       await test.step('Reload shows the saved values from the setting source', async () => {
@@ -341,11 +342,11 @@ test.describe('Rate Limiting Configuration @security', () => {
 
         const budget = await readApiRateLimit(page);
         expect(budget.sources).toEqual({ requests: 'setting', window_sec: 'setting', burst: 'setting' });
-        await expect(page.getByText(/setting/i).first()).toBeVisible();
+        await expectApiRateLimitSources(page, budget.sources);
       });
     });
 
-    test.fixme('an out-of-range value is rejected with the backend error', async ({ page }) => {
+    test('an out-of-range value is rejected with the backend error', async ({ page }) => {
       const budget = await readApiRateLimit(page);
       const outOfRange = budget.bounds.max_requests + 1;
 
@@ -360,7 +361,7 @@ test.describe('Rate Limiting Configuration @security', () => {
         expect(response.status()).toBe(400);
         const body = (await response.json()) as { error: string; error_code: string };
         expect(body.error_code).toBe('invalid_rate_limit_setting');
-        await expect(page.getByText(body.error, { exact: false })).toBeVisible();
+        await expect(page.getByTestId('api-rate-limit-error')).toContainText(body.error);
       });
 
       await test.step('The rejected value is not stored', async () => {
@@ -370,7 +371,7 @@ test.describe('Rate Limiting Configuration @security', () => {
       });
     });
 
-    test.fixme('clearing a field returns it to the environment or default value', async ({ page }) => {
+    test('clearing a field returns it to the environment or default value', async ({ page }) => {
       await test.step('Start from an unset budget', async () => {
         await clearApiRateLimit(page);
         await page.reload();
@@ -381,22 +382,14 @@ test.describe('Rate Limiting Configuration @security', () => {
 
       await test.step('Save a requests setting', async () => {
         await page.getByTestId('api-rate-limit-requests').fill('150');
-        const saved = page.waitForResponse(
-          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
-        );
-        await page.getByTestId('api-rate-limit-save').click();
-        expect((await saved).ok()).toBeTruthy();
+        expect((await saveApiRateLimitCard(page)).ok()).toBeTruthy();
         expect((await readApiRateLimit(page)).sources.requests).toBe('setting');
       });
 
       await test.step('Use default for requests and save', async () => {
-        // The "Use default" action is the first per-field clear control; the card lists fields requests, window, burst.
-        await page.getByRole('button', { name: /use default/i }).first().click();
-        const saved = page.waitForResponse(
-          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
-        );
-        await page.getByTestId('api-rate-limit-save').click();
-        expect((await saved).ok()).toBeTruthy();
+        // The button's accessible name comes from its aria-label, "Use default for {{field}}", with the field's label.
+        await page.getByRole('button', { name: 'Use default for Requests', exact: true }).click();
+        expect((await saveApiRateLimitCard(page)).ok()).toBeTruthy();
       });
 
       await test.step('The environment or default value applies again', async () => {
