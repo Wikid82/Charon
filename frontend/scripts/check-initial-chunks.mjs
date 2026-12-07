@@ -162,7 +162,11 @@ if (isMain) {
       for (const failure of result.failures) console.error(`  ${failure}`)
       process.exit(1)
     }
-    console.log('PASS: no lazy Lucide module in the initial set, growth within bound')
+    console.log(
+      result.baselineBytes !== null
+        ? 'PASS: no lazy Lucide module in the initial set, growth within bound'
+        : 'PASS: no lazy Lucide module in the initial set (no --baseline given, growth not checked)',
+    )
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)

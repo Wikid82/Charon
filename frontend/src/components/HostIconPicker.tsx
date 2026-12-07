@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useHostIcon } from '../hooks/useHostIcon'
@@ -14,7 +14,7 @@ import type { IconView, SetIconRequest } from '../api/hostIconTypes'
 export type PendingIcon =
   /** selfh.st, Lucide or emoji: one PUT. `preview` is what the form shows before saving. */
   | { kind: 'set'; request: SetIconRequest; preview: IconView }
-  /** An image chosen in the Upload tab. The object URL is revoked when the choice changes or the picker unmounts. */
+  /** An image chosen in the Upload tab. `previewUrl` is a `data:` URL, which the CSP allows for images. */
   | { kind: 'upload'; file: File; previewUrl: string }
   /** Remove the host's current icon. */
   | { kind: 'remove' }
@@ -43,15 +43,6 @@ export default function HostIconPicker({ hostUuid, hostName, pending, onPendingC
   const saved = useHostIcon(hostUuid)
   const savedIcon: IconView | null = saved.data?.icon ?? null
   const hasIcon = pending ? pending.kind !== 'remove' : savedIcon !== null
-
-  // Free the preview object URL when the upload choice is replaced, cleared or the picker unmounts.
-  useEffect(() => {
-    if (pending?.kind !== 'upload') {
-      return
-    }
-    const previewUrl = pending.previewUrl
-    return () => URL.revokeObjectURL(previewUrl)
-  }, [pending])
 
   const choose = (choice: PendingIcon) => {
     onPendingChange(choice)

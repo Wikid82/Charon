@@ -1,6 +1,7 @@
 import client from './client'
 
 import type { IconView } from './hostIconTypes'
+import type { PermissionMode } from './users'
 
 /** One host on the launcher, as returned by `GET /auth/accessible-hosts`. `url` is the launch address. */
 export interface AccessibleHost {
@@ -14,7 +15,7 @@ export interface AccessibleHost {
 /** Response of `GET /auth/accessible-hosts`. Hosts arrive sorted by name, case-insensitively. */
 export interface AccessibleHostsResponse {
   hosts: AccessibleHost[]
-  permission_mode: string
+  permission_mode: PermissionMode
 }
 
 /**

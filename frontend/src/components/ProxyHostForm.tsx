@@ -598,6 +598,9 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const [uptimeMaxRetries, setUptimeMaxRetries] = useState(3)
   // The icon is staged here and saved after the host, so a host save never waits on the icon choice.
   const [pendingIcon, setPendingIcon] = useState<PendingIcon | null>(null)
+  // Set when the host saved but its icon did not. The form stays open and the next Save only retries the icon,
+  // so a retry never creates the host a second time.
+  const [iconRetryUuid, setIconRetryUuid] = useState<string | null>(null)
   const hostIcons = useHostIconMutations()
 
   // Wildcard domain detection for DNS-01 challenge requirement
@@ -658,16 +661,21 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
         security_header_profile_id: normalizeReferenceID(payloadWithoutUptime.security_header_profile_id),
         certificate_id: normalizeReferenceID(payloadWithoutUptime.certificate_id),
       }
-      const res = await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
+      // On an icon retry the host is already saved, so it is not sent again.
+      const res = iconRetryUuid
+        ? undefined
+        : await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
 
-      // The host is already saved, so an icon failure is reported without rolling the host back.
-      const savedUuid = res ? res.uuid : host?.uuid
+      // The host is already saved, so an icon failure keeps it and leaves the form open with the icon still staged.
+      const savedUuid = iconRetryUuid ?? (res ? res.uuid : host?.uuid)
       if (pendingIcon && savedUuid) {
         try {
           await applyPendingIcon(savedUuid, pendingIcon, !host)
         } catch (iconErr: unknown) {
           const reason = iconErr instanceof Error ? iconErr.message : String(iconErr)
           toast.error(t('proxyHosts.icon.saveFailedHostSaved', { error: reason }))
+          setIconRetryUuid(savedUuid)
+          return
         }
       }
 

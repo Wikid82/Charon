@@ -8,6 +8,7 @@ import {
   uploadHostIcon,
 } from '../api/hostIcons'
 import { useDebouncedValue } from './useDebouncedValue'
+import { ACCESSIBLE_HOSTS_QUERY_KEY } from './useLauncher'
 
 import type { SetIconRequest } from '../api/hostIconTypes'
 
@@ -27,7 +28,7 @@ export const hostIconQueryKey = (uuid: string | undefined) => ['host-icon', uuid
 async function invalidateIconCaches(queryClient: QueryClient, uuid: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: hostIconQueryKey(uuid) }),
-    queryClient.invalidateQueries({ queryKey: ['accessible-hosts'] }),
+    queryClient.invalidateQueries({ queryKey: ACCESSIBLE_HOSTS_QUERY_KEY }),
     queryClient.invalidateQueries({ queryKey: ['uptimeSummary'] }),
   ])
 }

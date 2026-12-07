@@ -114,8 +114,6 @@ async function saveForm(user: ReturnType<typeof userEvent.setup>, name: string) 
 describe('ProxyHostForm icon submit chain', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    URL.createObjectURL = vi.fn(() => 'blob:x')
-    URL.revokeObjectURL = vi.fn()
   })
 
   it('saves a new host first, then sets the staged icon on the UUID the create returned', async () => {
@@ -146,7 +144,7 @@ describe('ProxyHostForm icon submit chain', () => {
     await waitFor(() => expect(api.setHostIcon).toHaveBeenCalledWith('saved-uuid', { source: 'emoji', emoji: '🎁' }))
   })
 
-  it('keeps the saved host and reports the icon error when the icon call fails after the save', async () => {
+  it('keeps the form open with the icon staged when the icon call fails after the host save', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn(() => Promise.resolve({ uuid: 'new-uuid' }))
     const onCancel = vi.fn()
@@ -157,8 +155,29 @@ describe('ProxyHostForm icon submit chain', () => {
     await saveForm(user, 'Kept host')
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Choose a single emoji')))
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled()
+  })
+
+  it('retries only the icon on the next save, without creating the host again', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn(() => Promise.resolve({ uuid: 'new-uuid' }))
+    const onCancel = vi.fn()
+    api.setHostIcon
+      .mockRejectedValueOnce(serverError('Icon service unavailable'))
+      .mockResolvedValueOnce({ host_uuid: 'new-uuid', icon: { source: 'emoji', emoji: '🎁' }, updated_at: '' })
+    renderForm({ onSubmit, onCancel })
+
+    await stageEmoji(user, '🎁')
+    await saveForm(user, 'Retried host')
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: /^save$/i }))
+
+    await waitFor(() => expect(onCancel).toHaveBeenCalled())
     expect(onSubmit).toHaveBeenCalledTimes(1)
-    expect(onCancel).toHaveBeenCalled()
+    expect(api.setHostIcon).toHaveBeenCalledTimes(2)
+    expect(api.setHostIcon).toHaveBeenLastCalledWith('new-uuid', { source: 'emoji', emoji: '🎁' })
   })
 
   it('removes an existing icon on edit when the choice is removal', async () => {

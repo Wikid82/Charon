@@ -221,6 +221,7 @@
       "uploadLabel": "Upload an image (PNG, JPEG or WebP)",
       "uploadType": "Icons must be PNG, JPEG or WebP images.",
       "uploadTooLarge": "Icon files must be 512 KB or smaller.",
+      "uploadReadFailed": "The selected file could not be read. Choose it again.",
       "searchSymbols": "Search symbols",
       "symbolPrompt": "Type a word to search the symbol set.",
       "symbolNoMatch": "No symbols match “{{query}}”.",

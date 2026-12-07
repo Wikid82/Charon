@@ -112,13 +112,26 @@ export function LibraryPanel({
   )
 }
 
+/**
+ * Reads a file as a `data:` URL for the preview. A data URL is used rather than a `blob:` object URL because the
+ * app's Content-Security-Policy allows `img-src data:` but not `blob:`.
+ */
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the selected file'))
+    reader.readAsDataURL(file)
+  })
+}
+
 /** Uploads an image after a client-side check of its type and size. The server decides on its own content check. */
 export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => void }) {
   const { t } = useTranslation()
   const inputId = useId()
   const [error, setError] = useState<string | null>(null)
 
-  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (!file) {
       return
@@ -132,7 +145,12 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
       return
     }
     setError(null)
-    onChoose({ kind: 'upload', file, previewUrl: URL.createObjectURL(file) })
+    try {
+      const previewUrl = await readAsDataUrl(file)
+      onChoose({ kind: 'upload', file, previewUrl })
+    } catch {
+      setError(t('proxyHosts.icon.uploadReadFailed'))
+    }
   }
 
   return (

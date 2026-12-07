@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
+import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import * as hostIconsApi from '../../api/hostIcons'
@@ -42,6 +43,20 @@ function renderPicker(
   return { ...utils, onPendingChange }
 }
 
+/** Picker that keeps its pending choice in state, the way the host form does. */
+function StatefulPicker() {
+  const [pending, setPending] = useState<PendingIcon | null>(null)
+  return <HostIconPicker hostName="Box" pending={pending} onPendingChange={setPending} />
+}
+
+function renderStatefulPicker() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <StatefulPicker />
+    </QueryClientProvider>
+  )
+}
+
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /change icon/i }))
   return screen.findByRole('dialog')
@@ -50,8 +65,6 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 describe('HostIconPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    URL.createObjectURL = vi.fn(() => 'blob:preview-1')
-    URL.revokeObjectURL = vi.fn()
     api.searchIconLibrary.mockResolvedValue(LIBRARY_RESULT)
   })
 
@@ -87,12 +100,12 @@ describe('HostIconPicker', () => {
       expect(screen.getByText('⭐')).toBeInTheDocument()
     })
 
-    it('previews an uploaded file from its object URL', () => {
+    it('previews an uploaded file from its data URL', () => {
       renderPicker({
-        pending: { kind: 'upload', file: new File(['x'], 'a.png', { type: 'image/png' }), previewUrl: 'blob:up' },
+        pending: { kind: 'upload', file: new File(['x'], 'a.png', { type: 'image/png' }), previewUrl: 'data:image/png;base64,eA==' },
       })
 
-      expect(screen.getByTestId('host-icon-preview-image')).toHaveAttribute('src', 'blob:up')
+      expect(screen.getByTestId('host-icon-preview-image')).toHaveAttribute('src', 'data:image/png;base64,eA==')
     })
 
     it('previews a selfh.st choice from its CDN preview with no referrer', () => {
@@ -115,26 +128,6 @@ describe('HostIconPicker', () => {
       expect(screen.getByText('J')).toBeInTheDocument()
     })
 
-    it('revokes the upload preview URL when the choice is cleared', () => {
-      const pending: PendingIcon = {
-        kind: 'upload',
-        file: new File(['x'], 'a.png', { type: 'image/png' }),
-        previewUrl: 'blob:to-free',
-      }
-      const { rerender } = render(
-        <QueryClientProvider client={new QueryClient()}>
-          <HostIconPicker hostName="Box" pending={pending} onPendingChange={vi.fn()} />
-        </QueryClientProvider>
-      )
-
-      rerender(
-        <QueryClientProvider client={new QueryClient()}>
-          <HostIconPicker hostName="Box" pending={null} onPendingChange={vi.fn()} />
-        </QueryClientProvider>
-      )
-
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:to-free')
-    })
   })
 
   describe('dialog', () => {
@@ -325,8 +318,45 @@ describe('HostIconPicker', () => {
       const file = new File([new Uint8Array([1, 2, 3])], 'icon.png', { type: 'image/png' })
       await user.upload(within(dialog).getByLabelText(/upload an image/i), file)
 
-      expect(onPendingChange).toHaveBeenCalledWith({ kind: 'upload', file, previewUrl: 'blob:preview-1' })
+      expect(onPendingChange).toHaveBeenCalledWith({
+        kind: 'upload',
+        file,
+        previewUrl: expect.stringMatching(/^data:image\//),
+      })
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('shows the uploaded image as a data: URL preview, which the CSP allows', async () => {
+      const user = userEvent.setup()
+      renderStatefulPicker()
+
+      const dialog = await openDialog(user)
+      await user.click(within(dialog).getByRole('tab', { name: 'Upload' }))
+      await user.upload(
+        within(dialog).getByLabelText(/upload an image/i),
+        new File([new Uint8Array([1, 2, 3])], 'icon.png', { type: 'image/png' })
+      )
+
+      const img = await screen.findByTestId('host-icon-preview-image')
+      expect(img.getAttribute('src')).toMatch(/^data:image\//)
+    })
+
+    it('shows a read error and stages nothing when the file cannot be read', async () => {
+      const user = userEvent.setup()
+      const { onPendingChange } = renderPicker()
+      vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+        this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>)
+      })
+
+      const dialog = await openDialog(user)
+      await user.click(within(dialog).getByRole('tab', { name: 'Upload' }))
+      await user.upload(
+        within(dialog).getByLabelText(/upload an image/i),
+        new File([new Uint8Array([1, 2, 3])], 'icon.png', { type: 'image/png' })
+      )
+
+      expect(await within(dialog).findByText(/could not be read/i)).toBeInTheDocument()
+      expect(onPendingChange).not.toHaveBeenCalled()
     })
 
     it('ignores a cleared file selection', async () => {

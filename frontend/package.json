@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.build.json && vite build",
+    "postbuild": "npm run check:chunks",
+    "check:chunks": "node scripts/check-initial-chunks.mjs --dist dist",
     "pretype-check": "npm ci --silent --ignore-scripts",
     "type-check": "tsc --noEmit",
     "audit:ci": "audit-ci --config ./audit-ci.json",
