@@ -2500,9 +2500,12 @@
     }
   },
   "passthrough": {
-    "title": "Bienvenue",
-    "description": "Votre compte a un accès passthrough. Vous pouvez accéder directement à vos services assignés — aucune interface de gestion n'est disponible.",
-    "noAccessToManagement": "Vous n'avez pas accès à l'interface de gestion."
+    "title": "Vos applications",
+    "loading": "Chargement de vos applications",
+    "loadError": "Impossible de charger vos applications.",
+    "retry": "Réessayer",
+    "emptyTitle": "Aucune application pour le moment",
+    "empty": "Aucune application ne vous a encore été partagée. Demandez à la personne qui gère ce serveur."
   },
   "hecate": {
     "page": {

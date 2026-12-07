@@ -6,9 +6,8 @@
  * enabled, non-wildcard proxy host. A visit that started at an internal page returns there after
  * sign-in; a foreign `rd` destination is covered by proxy-host-forward-auth.spec.ts.
  *
- * Every test is test.fixme until its implementation commit lands (see the commit slicing in GitHub
- * #2201). The fixture hosts and users are created through the management API under the admin storage
- * state; the launcher is then read as the passthrough user through the login page.
+ * The fixture hosts and users are created through the management API under the admin storage state; the
+ * launcher is then read as the passthrough user through the login page.
  */
 
 import { readFileSync } from "node:fs";
@@ -109,7 +108,7 @@ function launcherHeading(page: Page) {
 
 /**
  * Any passthrough landing page is identified by its level-1 heading. The redirect tests use this so they
- * do not depend on the launcher copy, which arrives with the launcher page (its own commit).
+ * do not depend on the launcher copy.
  */
 function landingHeading(page: Page) {
   return page.getByRole("heading", { level: 1 });
@@ -225,7 +224,7 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       await clearIcons();
     });
 
-    test.fixme(
+    test(
       "launcher lists only granted, enabled, non-wildcard hosts with the right link",
       async ({ page }) => {
         await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
@@ -262,14 +261,14 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       },
     );
 
-    test.fixme("a host without an icon shows its first letter", async ({ page }) => {
+    test("a host without an icon shows its first letter", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
       await waitForLoadingComplete(page);
 
       await expect(tileFor(page, fixtures.recipes.name).getByText("R", { exact: true })).toBeVisible();
     });
 
-    test.fixme("an uploaded icon appears on the launcher", async ({ page }) => {
+    test("an uploaded icon appears on the launcher", async ({ page }) => {
       await test.step("admin uploads a PNG icon for the Audiobooks host", async () => {
         const response = await management.post(`/api/v1/proxy-hosts/${fixtures.audiobooks.uuid}/icon`, {
           multipart: { icon: { name: "icon.png", mimeType: "image/png", buffer: PNG_ICON } },
@@ -290,7 +289,7 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       });
     });
 
-    test.fixme(
+    test(
       "a Lucide icon and an emoji icon render on the launcher without an icon request",
       async ({ page }) => {
         await test.step("admin sets a Lucide gift icon and an emoji icon", async () => {
@@ -341,7 +340,7 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       },
     );
 
-    test.fixme(
+    test(
       "a new passthrough user created without a permission mode sees the empty state",
       async ({ page }) => {
         const run = `${fixtures.run}-empty`;
@@ -374,14 +373,14 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       await clearIcons();
     });
 
-    test.fixme("the launcher heading takes focus when the page loads", async ({ page }) => {
+    test("the launcher heading takes focus when the page loads", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
       await waitForLoadingComplete(page);
 
       await expect(launcherHeading(page)).toBeFocused();
     });
 
-    test.fixme("tiles are reachable with the keyboard in launcher order", async ({ page }) => {
+    test("tiles are reachable with the keyboard in launcher order", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
       await waitForLoadingComplete(page);
 
@@ -393,7 +392,7 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       await expect(recipes).toBeFocused();
     });
 
-    test.fixme("clicking a tile navigates to the host's launch URL", async ({ page }) => {
+    test("clicking a tile navigates to the host's launch URL", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
       await waitForLoadingComplete(page);
 
@@ -406,7 +405,7 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
       expect(await launchRequest).toBeTruthy();
     });
 
-    test.fixme("logout returns the passthrough user to the sign-in page", async ({ page }) => {
+    test("logout returns the passthrough user to the sign-in page", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
       await waitForLoadingComplete(page);
 

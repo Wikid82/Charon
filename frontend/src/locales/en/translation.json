@@ -2501,9 +2501,12 @@
     }
   },
   "passthrough": {
-    "title": "Welcome",
-    "description": "Your account has passthrough access. You can reach your assigned services directly — no management interface is available.",
-    "noAccessToManagement": "You do not have access to the management interface."
+    "title": "Your apps",
+    "loading": "Loading your apps",
+    "loadError": "Your apps could not be loaded.",
+    "retry": "Try again",
+    "emptyTitle": "No apps yet",
+    "empty": "No apps have been shared with you yet. Ask the person who runs this server."
   },
   "hecate": {
     "page": {

@@ -2500,9 +2500,12 @@
     }
   },
   "passthrough": {
-    "title": "Willkommen",
-    "description": "Ihr Konto hat Passthrough-Zugriff. Sie können Ihre zugewiesenen Dienste direkt erreichen — keine Verwaltungsoberfläche verfügbar.",
-    "noAccessToManagement": "Sie haben keinen Zugriff auf die Verwaltungsoberfläche."
+    "title": "Ihre Apps",
+    "loading": "Ihre Apps werden geladen",
+    "loadError": "Ihre Apps konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "emptyTitle": "Noch keine Apps",
+    "empty": "Es wurden noch keine Apps mit Ihnen geteilt. Fragen Sie die Person, die diesen Server betreibt."
   },
   "hecate": {
     "page": {

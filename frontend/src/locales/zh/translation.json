@@ -2500,9 +2500,12 @@
     }
   },
   "passthrough": {
-    "title": "欢迎",
-    "description": "您的账户拥有 Passthrough 访问权限。您可以直接访问分配给您的服务 — 无管理界面可用。",
-    "noAccessToManagement": "您无权访问管理界面。"
+    "title": "您的应用",
+    "loading": "正在加载您的应用",
+    "loadError": "无法加载您的应用。",
+    "retry": "重试",
+    "emptyTitle": "暂无应用",
+    "empty": "尚未与您共享任何应用。请询问管理此服务器的人员。"
   },
   "hecate": {
     "page": {
