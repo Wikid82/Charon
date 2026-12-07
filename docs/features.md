@@ -108,7 +108,7 @@ Control your security modules with a single click. The Security Dashboard provid
 
 - **ACL Toggle** — Enable/disable Access Control Lists without editing config files
 - **WAF Toggle** — Turn the Web Application Firewall on/off in real-time
-- **Rate Limiting Toggle** — Activate or deactivate request rate limits instantly
+- **Rate Limiting Toggle** — Turn on request speed limits for your sites and Charon's management interface instantly
 
 **Key Features:**
 
@@ -179,7 +179,7 @@ Stop common attacks like SQL injection, cross-site scripting (XSS), and path tra
 
 ### ⏱️ Rate Limiting
 
-Prevent abuse by limiting how many requests a user or IP address can make. Stop brute-force attacks, API abuse, and resource exhaustion with simple, configurable limits.
+Prevent abuse by limiting how many requests a visitor or program can make, to your sites and to Charon's management interface. Stop brute-force attacks, API abuse, and resource exhaustion with simple, configurable limits.
 
 → [Learn More](features/rate-limiting.md)
 

@@ -266,12 +266,14 @@ test.describe('Emergency Access & Rate Limiting', () => {
     });
 
     await test.step('Burst until rate limit hits 429', async () => {
+      // GET /api/v1/auth/me is exempt from the management API budget (api_budget_exempt.go), so the burst uses a
+      // read that the budget counts for a bearer-authenticated admin.
       const maxAttempts = 10;
       let attempts = stageBBurstUsed;
       let rateLimitHit = false;
 
       while (attempts < maxAttempts) {
-        const response = await request.get('/api/v1/auth/me', {
+        const response = await request.get('/api/v1/proxy-hosts', {
           headers: {
             Authorization: `Bearer ${token}`,
           },

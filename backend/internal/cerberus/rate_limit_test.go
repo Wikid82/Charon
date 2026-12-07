@@ -219,8 +219,8 @@ func TestCerberusRateLimitMiddleware_InvalidSettingsIgnored(t *testing.T) {
 		require.NoError(t, db.Create(&models.Setting{Key: k, Value: v}).Error)
 	}
 	cerb := New(enabledLimitConfig(2, 60, 2), db)
-	requests, window, burst := cerb.effectiveRateLimit()
-	assert.Equal(t, []int{2, 60, 2}, []int{requests, window, burst})
+	budget := cerb.EffectiveAPIRateLimit()
+	assert.Equal(t, []int{2, 60, 2}, []int{budget.Requests, budget.WindowSec, budget.Burst})
 }
 
 func TestCerberusRateLimitMiddleware_SettingsDisableOverride(t *testing.T) {
@@ -235,14 +235,13 @@ func TestCerberusRateLimitMiddleware_SettingsDisableOverride(t *testing.T) {
 
 func TestCerberusRateLimitMiddleware_DefaultsWhenUnset(t *testing.T) {
 	cerb := New(config.SecurityConfig{RateLimitMode: "enabled"}, nil)
-	requests, window, burst := cerb.effectiveRateLimit()
-	assert.Equal(t, []int{100, 60, 20}, []int{requests, window, burst})
+	budget := cerb.EffectiveAPIRateLimit()
+	assert.Equal(t, []int{100, 60, 20}, []int{budget.Requests, budget.WindowSec, budget.Burst})
 }
 
 func TestCerberusRateLimitMiddleware_WindowFallback(t *testing.T) {
 	cerb := New(enabledLimitConfig(1, 0, 1), nil)
-	_, window, _ := cerb.effectiveRateLimit()
-	assert.Equal(t, 60, window)
+	assert.Equal(t, 60, cerb.EffectiveAPIRateLimit().WindowSec)
 	r := newLimitedRouter(cerb, nil, "/")
 	assert.Equal(t, http.StatusOK, serve(r, http.MethodGet, "/", "10.0.0.1:1234", nil).Code)
 	assert.Equal(t, http.StatusTooManyRequests, serve(r, http.MethodGet, "/", "10.0.0.1:1234", nil).Code)

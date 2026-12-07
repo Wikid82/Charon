@@ -465,7 +465,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	api.Use(credentials.Optional())
 	// Rate Limiting (Emergency/Go-layer) runs after optional auth so authenticated
 	// admin control-plane requests can be exempted safely.
-	api.Use(cerb.RateLimitMiddleware())
+	api.Use(cerb.RateLimitMiddleware(apiBudgetExemptRoutes...))
 	// Cerberus middleware (ACL, WAF Stats, CrowdSec Tracking) runs after Auth
 	// because ACLs need to know if user is authenticated admin to apply whitelist bypass
 	api.Use(cerb.Middleware())
@@ -1343,6 +1343,9 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)
 		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
 		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)
+		apiRateLimitHandler := handlers.NewAPIRateLimitHandler(db, cerb)
+		managementAdmin.GET("/security/api-rate-limit", apiRateLimitHandler.Get)
+		managementAdmin.PUT("/security/api-rate-limit", handlers.LimitSmallJSONBody(), apiRateLimitHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)
 		proxyHostHandler.RegisterRoutes(management)
 

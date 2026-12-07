@@ -1970,6 +1970,8 @@ func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
 	}
 	assert.True(t, registered["GET /api/v1/security/forward-auth"])
 	assert.True(t, registered["PUT /api/v1/security/forward-auth"])
+	assert.True(t, registered["GET /api/v1/security/api-rate-limit"])
+	assert.True(t, registered["PUT /api/v1/security/api-rate-limit"])
 }
 
 // TestRegister_ResetsLegacyForwardAuthFlagsAtStartup verifies a host whose gateway flag predates the gateway is reset
