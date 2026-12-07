@@ -198,6 +198,40 @@
         "outsideCookieDomain": "此主机的域名必须位于登录网关的 Cookie 域之下。",
         "selfUpstream": "“需要 Charon 登录”无法保护转发到 Charon 自身的主机。"
       }
+    },
+    "icon": {
+      "label": "图标",
+      "help": "可选。显示在应用页面和运行时间页面的主机名称旁。",
+      "change": "更改图标",
+      "remove": "移除图标",
+      "dialogTitle": "选择图标",
+      "tabs": {
+        "library": "图标库",
+        "upload": "上传",
+        "symbol": "符号",
+        "emoji": "表情"
+      },
+      "searchLibrary": "搜索图标库",
+      "searching": "正在搜索…",
+      "noResults": "没有与此搜索匹配的图标。",
+      "suggested": "推荐",
+      "libraryUnavailable": "暂时无法连接图标库。您可以上传图片，或选择符号或表情。",
+      "attributionFrom": "图标来自",
+      "attributionLicense": "许可证 {{license}}",
+      "uploadLabel": "上传图片（PNG、JPEG 或 WebP）",
+      "uploadType": "图标必须是 PNG、JPEG 或 WebP 图片。",
+      "uploadTooLarge": "图标文件不能超过 512 KB。",
+      "searchSymbols": "搜索符号",
+      "symbolPrompt": "输入一个词以搜索符号集。",
+      "symbolNoMatch": "没有与“{{query}}”匹配的符号。",
+      "symbolLimit": "正在显示前 {{count}} 个结果。输入更多内容可缩小范围。",
+      "foreground": "前景色",
+      "background": "背景色",
+      "contrastHint": "这些颜色可能不易区分。",
+      "useThisIcon": "使用此图标",
+      "emojiLabel": "表情",
+      "emojiHint": "输入或粘贴一个表情。也可以使用系统的表情键盘。",
+      "saveFailedHostSaved": "代理主机已保存，但其图标未能保存：{{error}}"
     }
   },
   "redirectionHosts": {

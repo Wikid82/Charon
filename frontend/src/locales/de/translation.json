@@ -198,6 +198,40 @@
         "outsideCookieDomain": "Die Domain dieses Hosts muss unter der Cookie-Domain des Anmeldegateways liegen.",
         "selfUpstream": "Die Charon-Anmeldung kann keinen Host schützen, der an Charon selbst weiterleitet."
       }
+    },
+    "icon": {
+      "label": "Symbol",
+      "help": "Optional. Wird neben dem Host-Namen auf der App-Seite und der Uptime-Seite angezeigt.",
+      "change": "Symbol ändern",
+      "remove": "Symbol entfernen",
+      "dialogTitle": "Symbol auswählen",
+      "tabs": {
+        "library": "Bibliothek",
+        "upload": "Hochladen",
+        "symbol": "Symbol",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Symbolbibliothek durchsuchen",
+      "searching": "Suche läuft…",
+      "noResults": "Keine Symbole zu dieser Suche gefunden.",
+      "suggested": "Vorschlag",
+      "libraryUnavailable": "Die Symbolbibliothek ist gerade nicht erreichbar. Sie können stattdessen ein Bild hochladen oder ein Symbol bzw. Emoji wählen.",
+      "attributionFrom": "Symbole von",
+      "attributionLicense": "lizenziert unter {{license}}",
+      "uploadLabel": "Bild hochladen (PNG, JPEG oder WebP)",
+      "uploadType": "Symbole müssen PNG-, JPEG- oder WebP-Bilder sein.",
+      "uploadTooLarge": "Symboldateien dürfen höchstens 512 KB groß sein.",
+      "searchSymbols": "Symbole durchsuchen",
+      "symbolPrompt": "Geben Sie ein Wort ein, um die Symbolsammlung zu durchsuchen.",
+      "symbolNoMatch": "Keine Symbole passen zu „{{query}}“.",
+      "symbolLimit": "Die ersten {{count}} Treffer werden angezeigt. Geben Sie mehr ein, um die Liste einzugrenzen.",
+      "foreground": "Vordergrundfarbe",
+      "background": "Hintergrundfarbe",
+      "contrastHint": "Diese Farben lassen sich möglicherweise schwer voneinander unterscheiden.",
+      "useThisIcon": "Dieses Symbol verwenden",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Geben Sie ein Emoji ein oder fügen Sie es ein. Die Emoji-Tastatur Ihres Systems funktioniert ebenfalls.",
+      "saveFailedHostSaved": "Der Proxy-Host wurde gespeichert, aber sein Symbol konnte nicht gespeichert werden: {{error}}"
     }
   },
   "redirectionHosts": {

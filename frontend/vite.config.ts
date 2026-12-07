@@ -26,6 +26,19 @@ function themeScriptAfterStylesheets(): Plugin {
   }
 }
 
+/**
+ * Lucide modules that must stay out of the eagerly loaded `vendor-ui` chunk. They are the per-icon modules, the
+ * ~150 KB dynamic icon map (`dynamicIconImports`), the `lucide-react/dynamic` entry and `DynamicIcon`. The last two
+ * import the map statically, so leaving either in `vendor-ui` would pull the map into every page load. They fall
+ * through to default chunking, so they load only with the lazy `LucideGlyph` and picker symbol grid.
+ */
+const isLazyLucide = (id: string) =>
+  id.includes('node_modules/lucide-react/') &&
+  (id.includes('/dist/esm/icons/') ||
+    id.includes('dynamicIconImports') ||
+    id.includes('DynamicIcon') ||
+    id.includes('/lucide-react/dynamic'))
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react(), themeScriptAfterStylesheets()],
@@ -50,7 +63,7 @@ export default defineConfig({
           if (id.includes('node_modules/i18next') || id.includes('node_modules/react-i18next')) {
             return 'vendor-i18n'
           }
-          if (id.includes('node_modules/@radix-ui') || id.includes('node_modules/lucide-react')) {
+          if (id.includes('node_modules/@radix-ui') || (id.includes('node_modules/lucide-react') && !isLazyLucide(id))) {
             return 'vendor-ui'
           }
           if (id.includes('node_modules/@tanstack')) {

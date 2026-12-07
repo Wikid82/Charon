@@ -198,6 +198,40 @@
         "outsideCookieDomain": "Le domaine de cet hôte doit se trouver sous le domaine de cookies de la passerelle de connexion.",
         "selfUpstream": "Exiger une connexion à Charon ne peut pas protéger un hôte qui redirige vers Charon lui-même."
       }
+    },
+    "icon": {
+      "label": "Icône",
+      "help": "Facultatif. Affichée à côté du nom de l’hôte sur la page des applications et la page de disponibilité.",
+      "change": "Changer l’icône",
+      "remove": "Supprimer l’icône",
+      "dialogTitle": "Choisir une icône",
+      "tabs": {
+        "library": "Bibliothèque",
+        "upload": "Importer",
+        "symbol": "Symbole",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Rechercher dans la bibliothèque d’icônes",
+      "searching": "Recherche en cours…",
+      "noResults": "Aucune icône ne correspond à cette recherche.",
+      "suggested": "Suggérée",
+      "libraryUnavailable": "La bibliothèque d’icônes est injoignable pour le moment. Vous pouvez importer une image ou choisir un symbole ou un emoji.",
+      "attributionFrom": "Icônes de",
+      "attributionLicense": "sous licence {{license}}",
+      "uploadLabel": "Importer une image (PNG, JPEG ou WebP)",
+      "uploadType": "Les icônes doivent être des images PNG, JPEG ou WebP.",
+      "uploadTooLarge": "Les fichiers d’icône doivent faire 512 Ko au maximum.",
+      "searchSymbols": "Rechercher des symboles",
+      "symbolPrompt": "Saisissez un mot pour rechercher dans la collection de symboles.",
+      "symbolNoMatch": "Aucun symbole ne correspond à « {{query}} ».",
+      "symbolLimit": "Affichage des {{count}} premiers résultats. Saisissez davantage de texte pour affiner la liste.",
+      "foreground": "Couleur de premier plan",
+      "background": "Couleur d’arrière-plan",
+      "contrastHint": "Ces couleurs peuvent être difficiles à distinguer.",
+      "useThisIcon": "Utiliser cette icône",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Saisissez ou collez un emoji. Le clavier d’emoji de votre système fonctionne aussi.",
+      "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}"
     }
   },
   "redirectionHosts": {

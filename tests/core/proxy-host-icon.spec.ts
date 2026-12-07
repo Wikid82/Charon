@@ -9,7 +9,7 @@
  * mocked Charon library endpoint. Downloading and re-encoding a library icon is covered by the Go
  * httptest suites, not here.
  *
- * Every test is test.fixme until its implementation commit lands (GitHub #2201).
+ * The picker lives in the proxy host form, a role=dialog itself. The icon dialog is found by its title.
  */
 
 import { readFileSync } from "node:fs";
@@ -38,13 +38,13 @@ async function openHostForm(page: Page): Promise<void> {
   await page.goto("/proxy-hosts");
   await waitForLoadingComplete(page);
   await page.getByRole("row", { name: new RegExp(hostName) }).getByRole("button", { name: /edit/i }).click();
-  await expect(page.getByLabel(/^name$/i)).toHaveValue(hostName);
+  await expect(page.getByLabel(/^name/i)).toHaveValue(hostName);
 }
 
 /** Opens the icon dialog from the form's "Change" button and waits for it to be shown. */
 async function openIconDialog(page: Page): Promise<void> {
   await page.getByRole("button", { name: /change icon/i }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /choose an icon/i })).toBeVisible();
 }
 
 /** Saves the host form and waits for the save request to finish. */
@@ -104,7 +104,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
   });
 
   test.describe("library tab (selfh.st)", () => {
-    test.fixme("library search shows a suggestion for a host without an icon, results and CC BY attribution", async ({
+    test("library search shows a suggestion for a host without an icon, results and CC BY attribution", async ({
       page,
     }) => {
       await page.route("**/api/v1/host-icons/library*", async (route) => {
@@ -150,7 +150,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       });
     });
 
-    test.fixme("library tab shows the unavailable message when Charon cannot reach the library, and other tabs still work", async ({
+    test("library tab shows the unavailable message when Charon cannot reach the library, and other tabs still work", async ({
       page,
     }) => {
       await page.route("**/api/v1/host-icons/library*", async (route) => {
@@ -167,18 +167,18 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await expect(page.getByText(/can't be reached right now/i)).toBeVisible();
 
       await page.getByRole("tab", { name: /upload/i }).click();
-      await expect(page.getByLabel(/upload|choose file/i)).toBeVisible();
+      await expect(page.getByLabel(/^upload an image/i)).toBeVisible();
     });
   });
 
   test.describe("upload tab", () => {
-    test.fixme("admin uploads a PNG icon in the proxy host form and it persists after reload", async ({
+    test("admin uploads a PNG icon in the proxy host form and it persists after reload", async ({
       page,
     }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /upload/i }).click();
-      await page.getByLabel(/upload|choose file/i).setInputFiles({
+      await page.getByLabel(/^upload an image/i).setInputFiles({
         name: "icon.png",
         mimeType: "image/png",
         buffer: PNG_ICON,
@@ -186,23 +186,22 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await saveHostForm(page);
 
       await test.step("the API stores an upload icon for the host", async () => {
-        expect(await storedIcon()).toEqual(expect.objectContaining({ source: "upload" }));
+        await expect.poll(storedIcon).toEqual(expect.objectContaining({ source: "upload" }));
       });
 
       await test.step("the saved icon is still shown after a reload", async () => {
-        await page.reload();
-        await waitForLoadingComplete(page);
+        await openHostForm(page);
         await openIconDialog(page);
         await expect(page.getByRole("button", { name: /remove icon/i })).toBeVisible();
       });
     });
 
-    test.fixme("an SVG upload is refused with a message naming the accepted formats", async ({ page }) => {
+    test("an SVG upload is refused with a message naming the accepted formats", async ({ page }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /upload/i }).click();
       // The file is named .png, so the client pre-check passes and the server's content sniffing decides.
-      await page.getByLabel(/upload|choose file/i).setInputFiles({
+      await page.getByLabel(/^upload an image/i).setInputFiles({
         name: "evil.png",
         mimeType: "image/png",
         buffer: SVG_WITH_SCRIPT,
@@ -210,10 +209,10 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await saveHostForm(page);
 
       await expect(page.getByText(/PNG.*JPEG.*WebP|PNG, JPEG or WebP/i)).toBeVisible();
-      expect(await storedIcon()).toBeNull();
+      await expect.poll(storedIcon).toBeNull();
     });
 
-    test.fixme("the client refuses an upload over 512 KiB before any request is sent", async ({ page }) => {
+    test("the client refuses an upload over 512 KiB before any request is sent", async ({ page }) => {
       const uploadRequests: string[] = [];
       page.on("request", (request) => {
         if (request.method() === "POST" && ICON_UPLOAD_PATTERN.test(new URL(request.url()).pathname)) {
@@ -224,7 +223,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /upload/i }).click();
-      await page.getByLabel(/upload|choose file/i).setInputFiles({
+      await page.getByLabel(/^upload an image/i).setInputFiles({
         name: "too-big.png",
         mimeType: "image/png",
         buffer: Buffer.alloc(FIVE_HUNDRED_TWELVE_KIB + 1),
@@ -236,7 +235,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
   });
 
   test.describe("symbol tab (Lucide)", () => {
-    test.fixme("admin picks a Lucide symbol with colours and it persists after reload", async ({ page }) => {
+    test("admin picks a Lucide symbol with colours and it persists after reload", async ({ page }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /symbol/i }).click();
@@ -248,7 +247,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await saveHostForm(page);
 
       await test.step("the API stores the Lucide name and both colours", async () => {
-        expect(await storedIcon()).toEqual(
+        await expect.poll(storedIcon).toEqual(
           expect.objectContaining({
             source: "lucide",
             lucide_name: "gift",
@@ -259,7 +258,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       });
     });
 
-    test.fixme("a low-contrast colour pair shows a hint but can still be chosen", async ({ page }) => {
+    test("a low-contrast colour pair shows a hint but can still be chosen", async ({ page }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /symbol/i }).click();
@@ -274,7 +273,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
   });
 
   test.describe("emoji tab", () => {
-    test.fixme("admin picks an emoji and it persists after reload", async ({ page }) => {
+    test("admin picks an emoji and it persists after reload", async ({ page }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /emoji/i }).click();
@@ -283,11 +282,11 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await saveHostForm(page);
 
       await test.step("the API stores the emoji as text", async () => {
-        expect(await storedIcon()).toEqual(expect.objectContaining({ source: "emoji", emoji: "🎁" }));
+        await expect.poll(storedIcon).toEqual(expect.objectContaining({ source: "emoji", emoji: "🎁" }));
       });
     });
 
-    test.fixme("the emoji field keeps only the first emoji when several are typed", async ({ page }) => {
+    test("the emoji field keeps only the first emoji when several are typed", async ({ page }) => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /emoji/i }).click();
@@ -298,7 +297,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
   });
 
   test.describe("removing an icon", () => {
-    test.fixme("removing the icon restores the letter fallback", async ({ page }) => {
+    test("removing the icon restores the letter fallback", async ({ page }) => {
       const emojiResponse = await management.put(`/api/v1/proxy-hosts/${hostUuid}/icon`, {
         data: { source: "emoji", emoji: "🎁" },
       });
@@ -310,12 +309,11 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await saveHostForm(page);
 
       await test.step("the API no longer has an icon for the host", async () => {
-        expect(await storedIcon()).toBeNull();
+        await expect.poll(storedIcon).toBeNull();
       });
 
       await test.step("the picker falls back to the host's first letter", async () => {
-        await openIconDialog(page);
-        await page.getByRole("button", { name: /close|cancel/i }).click();
+        await openHostForm(page);
         await expect(page.getByText(hostName.charAt(0).toUpperCase(), { exact: true })).toBeVisible();
       });
     });

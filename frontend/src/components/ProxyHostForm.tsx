@@ -16,6 +16,7 @@ import { useDocker } from '../hooks/useDocker'
 import { useDockerStatus } from '../hooks/useDockerStatus'
 import { useDomains } from '../hooks/useDomains'
 import { useForwardAuthStatus } from '../hooks/useForwardAuth'
+import { useHostIconMutations } from '../hooks/useHostIcon'
 import { useRemoteServers } from '../hooks/useRemoteServers'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import { forwardAuthProblemMessage } from '../utils/forwardAuthProblems'
@@ -23,6 +24,7 @@ import { isLikelyDockerContainerIP, isPrivateOrDockerIP } from '../utils/validat
 import AccessListSelector from './AccessListSelector'
 import { DNSDetectionResult } from './DNSDetectionResult'
 import DNSProviderSelector from './DNSProviderSelector'
+import HostIconPicker, { type PendingIcon } from './HostIconPicker'
 import ProxyGroupSelector from './ProxyGroupSelector'
 import { SecurityScoreDisplay } from './SecurityScoreDisplay'
 import { Alert } from './ui/Alert'
@@ -122,7 +124,8 @@ const WEBSOCKET_PRESETS: readonly ApplicationPreset[] = ['plex', 'jellyfin', 'em
 
 interface ProxyHostFormProps {
   host?: ProxyHost
-  onSubmit: (data: Partial<ProxyHost>) => Promise<void>
+  /** Saves the host. Resolves with the saved host, whose UUID the icon call needs on create. */
+  onSubmit: (data: Partial<ProxyHost>) => Promise<Pick<ProxyHost, 'uuid'> | void>
   onCancel: () => void
 }
 
@@ -445,14 +448,15 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   // Readiness is an administrator-only read; for other users the toggle stays disabled with the admin note.
   const forwardAuth = useForwardAuthStatus({ enabled: isAdmin })
   const forwardAuthReady = forwardAuth.data?.ready === true
+  const firstForwardAuthProblem = forwardAuth.data?.problems?.[0]
   const forwardAuthNotice = !isAdmin
     ? t('proxyHosts.forwardAuth.adminOnly')
     : forwardAuthReady
       ? null
       : forwardAuth.data || forwardAuth.isError
         ? t('proxyHosts.forwardAuth.notReadyPrefix', {
-            reason: forwardAuth.data?.problems[0]
-              ? forwardAuthProblemMessage(forwardAuth.data.problems[0], t)
+            reason: firstForwardAuthProblem
+              ? forwardAuthProblemMessage(firstForwardAuthProblem, t)
               : t('proxyHosts.forwardAuth.errors.notReady'),
           })
         : null
@@ -592,11 +596,31 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const [addUptime, setAddUptime] = useState(true)
   const [uptimeInterval, setUptimeInterval] = useState(60)
   const [uptimeMaxRetries, setUptimeMaxRetries] = useState(3)
+  // The icon is staged here and saved after the host, so a host save never waits on the icon choice.
+  const [pendingIcon, setPendingIcon] = useState<PendingIcon | null>(null)
+  const hostIcons = useHostIconMutations()
 
   // Wildcard domain detection for DNS-01 challenge requirement
   const hasWildcardDomain = formData.domain_names
     ?.split(',')
     .some(d => d.trim().startsWith('*'))
+
+  /** Saves a staged icon for a saved host. On a new host there is no icon to remove, so a removal is a no-op. */
+  const applyPendingIcon = async (uuid: string, icon: PendingIcon, isNewHost: boolean): Promise<void> => {
+    switch (icon.kind) {
+      case 'set':
+        await hostIcons.setIcon({ uuid, request: icon.request })
+        return
+      case 'upload':
+        await hostIcons.uploadIcon({ uuid, file: icon.file })
+        return
+      case 'remove':
+        if (!isNewHost) {
+          await hostIcons.removeIcon(uuid)
+        }
+        return
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -635,6 +659,17 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
         certificate_id: normalizeReferenceID(payloadWithoutUptime.certificate_id),
       }
       const res = await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
+
+      // The host is already saved, so an icon failure is reported without rolling the host back.
+      const savedUuid = res ? res.uuid : host?.uuid
+      if (pendingIcon && savedUuid) {
+        try {
+          await applyPendingIcon(savedUuid, pendingIcon, !host)
+        } catch (iconErr: unknown) {
+          const reason = iconErr instanceof Error ? iconErr.message : String(iconErr)
+          toast.error(t('proxyHosts.icon.saveFailedHostSaved', { error: reason }))
+        }
+      }
 
       // if user asked to add uptime, request server to sync monitors (never for standard users)
       if (showUptimeOption && addUptime) {
@@ -809,6 +844,13 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
               </p>
             )}
           </div>
+
+          <HostIconPicker
+            hostUuid={host?.uuid}
+            hostName={formData.name ?? ''}
+            pending={pendingIcon}
+            onPendingChange={setPendingIcon}
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Docker Container Quick Select */}

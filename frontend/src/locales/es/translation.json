@@ -198,6 +198,40 @@
         "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
         "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
       }
+    },
+    "icon": {
+      "label": "Icono",
+      "help": "Opcional. Se muestra junto al nombre del host en la página de aplicaciones y en la de uptime.",
+      "change": "Cambiar icono",
+      "remove": "Quitar icono",
+      "dialogTitle": "Elige un icono",
+      "tabs": {
+        "library": "Biblioteca",
+        "upload": "Subir",
+        "symbol": "Símbolo",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Buscar en la biblioteca de iconos",
+      "searching": "Buscando…",
+      "noResults": "Ningún icono coincide con la búsqueda.",
+      "suggested": "Sugerido",
+      "libraryUnavailable": "La biblioteca de iconos no se puede consultar en este momento. Puedes subir una imagen o elegir un símbolo o un emoji.",
+      "attributionFrom": "Iconos de",
+      "attributionLicense": "licencia {{license}}",
+      "uploadLabel": "Subir una imagen (PNG, JPEG o WebP)",
+      "uploadType": "Los iconos deben ser imágenes PNG, JPEG o WebP.",
+      "uploadTooLarge": "Los archivos de icono deben pesar 512 KB o menos.",
+      "searchSymbols": "Buscar símbolos",
+      "symbolPrompt": "Escribe una palabra para buscar en el conjunto de símbolos.",
+      "symbolNoMatch": "Ningún símbolo coincide con «{{query}}».",
+      "symbolLimit": "Mostrando los primeros {{count}} resultados. Escribe más para reducir la lista.",
+      "foreground": "Color de primer plano",
+      "background": "Color de fondo",
+      "contrastHint": "Es posible que estos colores sean difíciles de distinguir.",
+      "useThisIcon": "Usar este icono",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
+      "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}"
     }
   },
   "redirectionHosts": {
