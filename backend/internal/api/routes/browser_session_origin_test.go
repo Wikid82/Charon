@@ -40,7 +40,7 @@ func newBrowserSessionFixture(t *testing.T) *browserSessionFixture {
 	cfg := config.Config{JWTSecret: "test-secret"}
 	require.NoError(t, Register(context.Background(), router, db, cfg))
 
-	admin := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-browser-session@example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := &models.User{UUID: uuid.NewString(), Email: "admin-browser-session@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
 	token, err := services.NewAuthService(db, cfg).GenerateToken(admin)
 	require.NoError(t, err)

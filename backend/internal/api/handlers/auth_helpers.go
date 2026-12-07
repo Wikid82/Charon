@@ -18,3 +18,11 @@ func requireUserID(c *gin.Context) (uint, bool) {
 	}
 	return userID, true
 }
+
+// authMethod names the credential that signed the request: "api_key" for an API key, otherwise "session".
+func authMethod(c *gin.Context) string {
+	if middleware.CallerCredential(c) == middleware.CredentialAPIKey {
+		return string(middleware.CredentialAPIKey)
+	}
+	return string(middleware.CredentialSession)
+}

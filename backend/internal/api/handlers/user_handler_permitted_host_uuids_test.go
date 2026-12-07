@@ -50,7 +50,7 @@ func hostAccessSetup(t *testing.T) (*UserHandler, *gorm.DB, uint, []models.Proxy
 	t.Helper()
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
-	admin := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "host-admin@example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := models.User{UUID: uuid.NewString(), Email: "host-admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(&admin).Error)
 
 	hosts := []models.ProxyHost{
@@ -61,7 +61,7 @@ func hostAccessSetup(t *testing.T) (*UserHandler, *gorm.DB, uint, []models.Proxy
 		require.NoError(t, db.Create(&hosts[i]).Error)
 	}
 
-	target := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "target@example.com", Name: "Target", Enabled: true, PermissionMode: models.PermissionModeAllowAll}
+	target := models.User{UUID: uuid.NewString(), Email: "target@example.com", Name: "Target", Enabled: true, PermissionMode: models.PermissionModeAllowAll}
 	require.NoError(t, db.Create(&target).Error)
 	require.NoError(t, db.Model(&target).Association("PermittedHosts").Append(&hosts[0]))
 
@@ -207,7 +207,7 @@ func TestUserHostAccess_GetUserReturnsUUIDs(t *testing.T) {
 func TestUserHostAccess_GetUserEmptyListIsArray(t *testing.T) {
 	handler, db, adminID, _, _ := hostAccessSetup(t)
 	r := hostAccessAdminRouter(handler, adminID)
-	bare := models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "bare@example.com", Name: "Bare", Enabled: true}
+	bare := models.User{UUID: uuid.NewString(), Email: "bare@example.com", Name: "Bare", Enabled: true}
 	require.NoError(t, db.Create(&bare).Error)
 
 	w := hostAccessSend(t, r, http.MethodGet, fmt.Sprintf("/users/%d", bare.ID), nil)

@@ -294,6 +294,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	} else if hashed > 0 {
 		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
 	}
+	// Plaintext API keys from the previous release are discarded, never accepted, so nothing depends on them. A failure is
+	// logged and retried on the next start.
+	if cleared, err := services.DiscardLegacyAPIKeys(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to discard legacy API keys; retrying on next start")
+	} else if cleared > 0 {
+		logger.Log().WithField("count", cleared).Info("Discarded legacy plaintext API keys")
+	}
 	// Sign-in gateway flags that earlier builds stored without enforcing them are turned off once, before the first Caddy
 	// apply (#1395). A failure is logged and retried on the next start.
 	if _, err := services.ResetLegacyForwardAuthFlags(db); err != nil {
@@ -442,10 +449,20 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Auth routes
 	authService := services.NewAuthService(db, cfg)
 	authHandler := handlers.NewAuthHandlerWithDB(authService, db, cfg.Security.TrustedProxies)
-	authMiddleware := middleware.AuthMiddleware(authService)
+	// Always-on per-client sign-in throttle (issue #1317). It runs after the Cerberus ACL (an ACL deny consumes no
+	// budget) and before the credential checks, so unauthenticated floods are counted per client. auth.Use must run
+	// before auth.Group: Gin copies the parent's handler chain into a child group.
+	authRateLimiter, throttleErr := middleware.NewAuthRateLimiter(cfg.Security.AuthRateLimit, cfg.Security.TrustedProxies)
+	if throttleErr != nil {
+		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
+	}
+	// The resolver is the one place a request's credential is decided: a session token or an API key. Every
+	// credential-checking middleware below shares it, so the rules cannot drift between routes.
+	credentials := middleware.NewCredentialResolver(authService, services.NewAPIKeyService(db, time.Now), authRateLimiter)
+	authMiddleware := credentials.Middleware()
 
 	api := router.Group("/api/v1")
-	api.Use(middleware.OptionalAuth(authService))
+	api.Use(credentials.Optional())
 	// Rate Limiting (Emergency/Go-layer) runs after optional auth so authenticated
 	// admin control-plane requests can be exempted safely.
 	api.Use(cerb.RateLimitMiddleware())
@@ -471,6 +488,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
 	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
 	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
+	backupService.AddRestoreFixup("legacy_api_keys", services.DiscardLegacyAPIKeysFixup)                        // a backup taken before the discard holds plaintext keys that it clears again
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}
@@ -517,14 +535,6 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	dataRoot := filepath.Dir(cfg.DatabasePath)
 	securityNotificationHandler := handlers.NewSecurityNotificationHandler(notificationService)
 
-	// Always-on per-client sign-in throttle (issue #1317). It runs after the
-	// Cerberus ACL (an ACL deny consumes no budget) and before AuthMiddleware, so
-	// unauthenticated floods are counted per client. auth.Use must run before
-	// auth.Group: Gin copies the parent's handler chain into a child group.
-	authRateLimiter, throttleErr := middleware.NewAuthRateLimiter(cfg.Security.AuthRateLimit, cfg.Security.TrustedProxies)
-	if throttleErr != nil {
-		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
-	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
 	authHandler.SetPasswordAttemptGuard(authRateLimiter)
 	authHandler.SetVerifyFailureCharger(authRateLimiter)
@@ -549,6 +559,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// Self-service session routes — accessible to all authenticated users including passthrough
 	authSession := auth.Group("", authMiddleware)
+	authSession.Use(middleware.EnforceCredentialPolicy())
 	authSession.Use(middleware.RequireSameOriginForBrowserAuth(browserOrigin))
 	authSession.POST("/logout", authHandler.Logout)
 	authSession.POST("/refresh", authHandler.Refresh)
@@ -603,6 +614,9 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	protected := api.Group("/")
 	protected.Use(authMiddleware)
+	// Refuses API keys on session-only routes. It is registered before any subgroup, so every route under protected
+	// is checked against the credential policy table.
+	protected.Use(middleware.EnforceCredentialPolicy())
 	// Every unsafe method on this group is checked for cross-origin browser requests. Requests with an Authorization
 	// header and non-browser clients pass, and safe methods are not checked. Registered before any subgroup so that
 	// management, managementAdmin and the security groups inherit it.
@@ -612,6 +626,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		protected.GET("/user/profile", userHandler.GetProfile)
 		protected.POST("/user/profile", userHandler.UpdateProfile)
 		protected.POST("/user/api-key", userHandler.RegenerateAPIKey)
+		protected.DELETE("/user/api-key", userHandler.RevokeAPIKey)
 
 		// Changelog / "What's New" — self-service, all authenticated
 		// roles (RolePassthrough rejected in-handler via
@@ -1386,7 +1401,7 @@ func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, c
 	api := router.Group("/api/v1")
 	authService := services.NewAuthService(db, cfg)
 	authenticatedAdmin := api.Group("/")
-	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.RequireRole(models.RoleAdmin))
+	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.EnforceCredentialPolicy(), middleware.RequireRole(models.RoleAdmin))
 	authenticatedAdmin.Use(middleware.RequireSameOriginForBrowserAuth(browserOrigin))
 	importHandler.RegisterRoutes(authenticatedAdmin)
 

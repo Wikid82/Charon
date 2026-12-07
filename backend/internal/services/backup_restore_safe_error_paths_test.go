@@ -48,7 +48,7 @@ func newLiveDBRestoreErrorTestService(t *testing.T) (*BackupService, *gorm.DB) {
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.ProxyHost{}, &models.BackupRecord{}))
 	require.NoError(t, db.Create(&models.User{
 		UUID: uuid.NewString(), Email: "restore-error@example.com", Name: "Restore Error",
-		Role: models.RoleUser, Enabled: true, APIKey: uuid.NewString(),
+		Role: models.RoleUser, Enabled: true,
 	}).Error)
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID: uuid.NewString(), DomainNames: "example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080,

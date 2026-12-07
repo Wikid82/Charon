@@ -39,7 +39,6 @@ func seedPendingInvite(t *testing.T, db *gorm.DB, email, token string) *models.U
 	expires := time.Now().Add(time.Hour)
 	user := models.User{
 		UUID:            uuid.New().String(),
-		APIKey:          uuid.New().String(),
 		Email:           email,
 		Role:            models.RoleUser,
 		InviteTokenHash: util.HashInviteToken(token),
@@ -208,7 +207,7 @@ func TestInviteService_LookupEmptyTokenIsNotFound(t *testing.T) {
 	db := openInviteTestDB(t)
 	svc := newTestInviteService(db)
 	// An account with no invite has an empty token; it must never match an empty lookup.
-	require.NoError(t, CreateKeepingSent(db, &models.User{UUID: uuid.New().String(), APIKey: uuid.New().String(), Email: "plain@example.com"}, []string{"enabled"}))
+	require.NoError(t, CreateKeepingSent(db, &models.User{UUID: uuid.New().String(), Email: "plain@example.com"}, []string{"enabled"}))
 
 	user, err := svc.Lookup("")
 	assert.ErrorIs(t, err, ErrInviteNotFound)

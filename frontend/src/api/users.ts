@@ -215,22 +215,32 @@ export const resendInvite = async (id: number): Promise<InviteUserResponse> => {
 
 // --- Self-service profile endpoints (merged from api/user.ts) ---
 
-/** Current user profile information. */
+/** Current user profile information. The API key itself is never part of the profile. */
 export interface UserProfile {
   id: number
   email: string
   name: string
   role: 'admin' | 'user' | 'passthrough'
   has_api_key: boolean
-  api_key_masked: string
+  api_key_prefix: string
+  api_key_created_at: string | null
+  api_key_last_used_at: string | null
+  auth_method: 'session' | 'api_key'
 }
 
-/** Response from API key regeneration. */
-export interface RegenerateApiKeyResponse {
-  message: string
-  has_api_key: boolean
-  api_key_masked: string
-  api_key_updated: string
+/** Metadata of an API key, as shown on the profile. */
+export type ApiKeyMetadata = Pick<ApiKeyIssued, 'api_key_prefix' | 'api_key_created_at'>
+
+/** A newly issued API key. `api_key` is the full secret and is returned exactly once. */
+export interface ApiKeyIssued {
+  api_key: string
+  api_key_prefix: string
+  api_key_created_at: string
+}
+
+/** Response from API key revocation. */
+export interface RevokeApiKeyResponse {
+  has_api_key: false
 }
 
 /**
@@ -253,10 +263,19 @@ export const updateProfile = async (data: { name: string; email: string; current
 }
 
 /**
- * Regenerates the current user's API key.
- * @returns Promise resolving to object containing the new API key
+ * Generates or replaces the current user's API key. The previous key stops working immediately.
+ * @returns Promise resolving to the new key, returned once
  */
-export const regenerateApiKey = async (): Promise<RegenerateApiKeyResponse> => {
-  const response = await client.post<RegenerateApiKeyResponse>('/user/api-key')
+export const regenerateApiKey = async (): Promise<ApiKeyIssued> => {
+  const response = await client.post<ApiKeyIssued>('/user/api-key')
+  return response.data
+}
+
+/**
+ * Revokes the current user's API key so that no key works for the user.
+ * @returns Promise resolving to RevokeApiKeyResponse
+ */
+export const revokeApiKey = async (): Promise<RevokeApiKeyResponse> => {
+  const response = await client.delete<RevokeApiKeyResponse>('/user/api-key')
   return response.data
 }

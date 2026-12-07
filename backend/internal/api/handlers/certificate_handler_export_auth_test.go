@@ -68,7 +68,7 @@ func newExportHarness(t *testing.T, guard PasswordAttemptGuard, preMiddleware ..
 
 func (e *exportHarness) createUser(role models.UserRole) (user *models.User, token string) {
 	e.t.Helper()
-	u := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
+	u := &models.User{UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
 	require.NoError(e.t, u.SetPassword(exportTestPassword))
 	require.NoError(e.t, e.db.Create(u).Error)
 	token, err := e.auth.GenerateToken(u)

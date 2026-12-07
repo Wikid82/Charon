@@ -138,7 +138,7 @@ func sessionCookie(token string) *http.Cookie {
 func seedForwardAuthUser(t testing.TB, db *gorm.DB, mode models.PermissionMode, permitted ...*models.ProxyHost) *models.User {
 	t.Helper()
 	user := &models.User{
-		UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "U",
+		UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "U",
 		Role: models.RoleUser, Enabled: true, PermissionMode: mode,
 	}
 	require.NoError(t, user.SetPassword("password123"))

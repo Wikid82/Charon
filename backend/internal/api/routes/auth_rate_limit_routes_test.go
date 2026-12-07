@@ -42,9 +42,16 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	}
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
+	// One connection, as in production (database.Connect). A shared-cache memory database with several connections
+	// fails a write with "database table is locked" whenever a background write (such as an audit entry) overlaps it.
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
 	router := gin.New()
 	require.NoError(t, router.SetTrustedProxies(nil))
 	require.NoError(t, Register(context.Background(), router, db, cfg))
+	// The import routes are mounted outside Register (cmd/api); mount them so the key refusal test covers them too.
+	RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil))
 	return &throttledApp{t: t, router: router, db: db, auth: services.NewAuthService(db, cfg)}
 }
 
@@ -56,7 +63,7 @@ func withAuthBudget(login, session int) config.Config {
 
 func (a *throttledApp) createUser(role models.UserRole) (user *models.User, token string) {
 	a.t.Helper()
-	u := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
+	u := &models.User{UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Role: role, Enabled: true}
 	require.NoError(a.t, u.SetPassword("correct-password"))
 	require.NoError(a.t, a.db.Create(u).Error)
 	token, err := a.auth.GenerateToken(u)

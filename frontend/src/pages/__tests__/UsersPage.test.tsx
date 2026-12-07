@@ -27,6 +27,7 @@ vi.mock('../../api/users', () => ({
   getProfile: vi.fn(),
   updateProfile: vi.fn(),
   regenerateApiKey: vi.fn(),
+  revokeApiKey: vi.fn(),
 }))
 
 vi.mock('../../hooks/useAuth', () => ({
@@ -58,6 +59,25 @@ vi.mock('../../utils/toast', () => ({
     error: vi.fn(),
   },
 }))
+
+const profileWithKey: usersApi.UserProfile = {
+  id: 1,
+  email: 'admin@example.com',
+  name: 'Admin User',
+  role: 'admin',
+  has_api_key: true,
+  api_key_prefix: 'charon_Ab3dE',
+  api_key_created_at: '2026-01-01T00:00:00Z',
+  api_key_last_used_at: null,
+  auth_method: 'session',
+}
+
+const profileWithoutKey: usersApi.UserProfile = {
+  ...profileWithKey,
+  has_api_key: false,
+  api_key_prefix: '',
+  api_key_created_at: null,
+}
 
 const mockUsers = [
   {
@@ -853,7 +873,7 @@ describe('UsersPage', () => {
 
     it('toggles the password change section', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -879,7 +899,7 @@ describe('UsersPage', () => {
 
     it('submits password change successfully', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -910,7 +930,7 @@ describe('UsersPage', () => {
 
     it('shows error toast on password change failure', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
       vi.mocked(useAuth).mockReturnValue({
         user: { user_id: 1, role: 'admin', name: 'Admin User', email: 'admin@example.com' },
         changePassword: vi.fn().mockRejectedValue(new Error('Invalid current password')),
@@ -945,11 +965,15 @@ describe('UsersPage', () => {
       })
     })
 
-    it('regenerates API key when user confirms', async () => {
+    it('regenerates API key after confirmation and reveals the new key once', async () => {
+      const newKey = 'charon_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'old-****' } as never)
-      vi.mocked(usersApi.regenerateApiKey).mockResolvedValue({ api_key_masked: 'new-****' } as never)
-      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
+      vi.mocked(usersApi.regenerateApiKey).mockResolvedValue({
+        api_key: newKey,
+        api_key_prefix: 'charon_abcde',
+        api_key_created_at: '2026-02-01T00:00:00Z',
+      })
 
       renderWithQueryClient(<UsersPage />)
 
@@ -957,23 +981,23 @@ describe('UsersPage', () => {
       expect(await screen.findByText('My Profile')).toBeInTheDocument()
 
       await user.click(screen.getAllByRole('button', { name: /Edit User/i })[0])
-      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: /My Profile/i })).toBeInTheDocument()
 
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Regenerate API Key/i })).toBeInTheDocument()
-      })
+      await user.click(await screen.findByRole('button', { name: /Regenerate API Key/i }))
+      const confirm = await screen.findByRole('alertdialog')
+      expect(usersApi.regenerateApiKey).not.toHaveBeenCalled()
 
-      await user.click(screen.getByRole('button', { name: /Regenerate API Key/i }))
+      await user.click(within(confirm).getByRole('button', { name: /^Regenerate$/ }))
 
-      await waitFor(() => {
-        expect(usersApi.regenerateApiKey).toHaveBeenCalled()
-      })
+      const reveal = await screen.findByRole('dialog', { name: /api key/i })
+      expect(within(reveal).getByText(newKey)).toBeInTheDocument()
+      expect(usersApi.regenerateApiKey).toHaveBeenCalledTimes(1)
     })
 
     it('updates self profile and shows profile updated toast', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
       vi.mocked(usersApi.updateProfile).mockResolvedValue({ message: 'ok' } as never)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -1016,9 +1040,9 @@ describe('UsersPage', () => {
       })
     })
 
-    it('displays masked API key text when profile query resolves', async () => {
+    it('displays the API key prefix when profile query resolves', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'SK-****-masktest' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -1029,13 +1053,37 @@ describe('UsersPage', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
       await waitFor(() => {
-        expect(screen.getByText('SK-****-masktest')).toBeInTheDocument()
+        expect(screen.getByText('charon_Ab3dE…')).toBeInTheDocument()
       })
+    })
+
+    it('hides the API key section for pass-through users', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+      vi.mocked(useAuth).mockReturnValue({
+        user: { user_id: 1, role: 'passthrough', name: 'Admin User', email: 'admin@example.com' },
+        changePassword: vi.fn(),
+        refetchUser: vi.fn(),
+        isAuthenticated: true,
+        isLoading: false,
+        login: vi.fn(),
+        logout: vi.fn(),
+      } as never)
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      expect(await screen.findByText('My Profile')).toBeInTheDocument()
+
+      await user.click(screen.getAllByRole('button', { name: /Edit User/i })[0])
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+
+      expect(screen.queryByRole('button', { name: /API Key/i })).toBeNull()
+      expect(usersApi.getProfile).not.toHaveBeenCalled()
     })
 
     it('shows password mismatch alert when new and confirm passwords differ', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: '' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithoutKey)
 
       renderWithQueryClient(<UsersPage />)
 

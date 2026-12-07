@@ -1453,7 +1453,7 @@ test.describe('User Management', () => {
       await test.step('Verify API Key section is present (self-only section)', async () => {
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByText('API Key', { exact: true })).toBeVisible();
-        await expect(dialog.getByRole('button', { name: 'Regenerate API Key' })).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Generate API Key', exact: true })).toBeVisible();
       });
     });
 
@@ -1510,7 +1510,7 @@ test.describe('User Management', () => {
 
       await test.step('Verify API Key section is NOT visible (other-user edit)', async () => {
         const dialog = page.getByRole('dialog');
-        await expect(dialog.getByText('Regenerate API Key')).toBeHidden();
+        await expect(dialog.getByRole('button', { name: /^(Generate|Regenerate|Revoke) API Key$/ })).toBeHidden();
       });
 
       await test.step('Cleanup: close modal and delete the test user', async () => {

@@ -16,7 +16,7 @@ Charon automatically gets, installs, and renews free security certificates for e
 
 ### 🔑 Your Secrets Stay Secret (Encryption)
 
-Passwords, API keys, and other sensitive settings you store in Charon — like credentials for your DNS provider or a notification webhook — are encrypted before they're saved. Even someone with direct access to Charon's storage can't read them in plain text. Backups can optionally be locked with your own passphrase too, so a copied backup file is useless without it.
+Your passwords and API keys are stored as one-way scrambles, so they can't be read back even by someone with direct access to Charon's storage. Other sensitive settings you store in Charon, like credentials for your DNS provider or a notification webhook, are encrypted before they're saved, so they can't be read in plain text either. Backups can optionally be locked with your own passphrase too, so a copied backup file is useless without it.
 
 ### 🕵️ A Neighborhood Watch for Your Server (CrowdSec)
 

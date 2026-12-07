@@ -160,6 +160,10 @@ func (h *AccessListHandler) Update(c *gin.Context) {
 		return
 	}
 
+	if h.refuseKeyOnManagementList(c, acl.ID) {
+		return
+	}
+
 	// The edit is judged before it is saved: a change to a list that protects Charon's own interface must not lock the
 	// calling administrator out.
 	if !h.guardListEdit(c, acl.ID, &updates) {
@@ -211,6 +215,10 @@ func (h *AccessListHandler) Delete(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	if h.refuseKeyOnManagementList(c, acl.ID) {
 		return
 	}
 
@@ -358,6 +366,24 @@ func accessListDecisionText(reason string) string {
 func (h *AccessListHandler) GetTemplates(c *gin.Context) {
 	templates := h.service.GetTemplates()
 	c.JSON(http.StatusOK, templates)
+}
+
+// refuseKeyOnManagementList answers 403 session_required when an API key caller names a list that protects Charon's own
+// interface. Such a list is changed or removed only by a signed-in session. It reports whether the request was refused.
+func (h *AccessListHandler) refuseKeyOnManagementList(c *gin.Context, id uint) bool {
+	if middleware.CallerCredential(c) != middleware.CredentialAPIKey {
+		return false
+	}
+	managed, err := h.service.ManagementUses(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return true
+	}
+	if !managed {
+		return false
+	}
+	middleware.RefuseAPIKeyCaller(c)
+	return true
 }
 
 // guardListEdit judges an edit to the list with id before it is saved. It returns false when the edit was refused

@@ -83,7 +83,7 @@ func (h *OrthrusHandler) SetProxyResolver(r orthrusProxyStatusResolver) {
 // RegisterRoutes wires the Orthrus agent endpoints. The agent list/summary
 // reads that back the role=user-reachable proxy-host create/edit flow are
 // registered on read; agent provisioning, mutation, revocation and the
-// detail endpoints (install snippets embed a bootstrap token; proxy-status
+// detail endpoints (install snippets name the auth key only as a placeholder; proxy-status
 // exposes agent internals) are registered on admin (deny-by-default for
 // role=user). Callers that do not need the split may pass the same group for
 // both.

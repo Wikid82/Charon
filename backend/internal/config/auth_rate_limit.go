@@ -14,6 +14,8 @@ const (
 	EnvAuthRateLimitLoginWindow     = "CHARON_AUTH_RATELIMIT_LOGIN_WINDOW"
 	EnvAuthRateLimitSessionRequests = "CHARON_AUTH_RATELIMIT_SESSION_REQUESTS"
 	EnvAuthRateLimitSessionWindow   = "CHARON_AUTH_RATELIMIT_SESSION_WINDOW"
+	EnvAuthRateLimitScriptRequests  = "CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS" //nolint:gosec // G101: an environment variable name, not a credential
+	EnvAuthRateLimitScriptWindow    = "CHARON_AUTH_RATELIMIT_APIKEY_WINDOW"   //nolint:gosec // G101: an environment variable name, not a credential
 )
 
 // Production defaults and bounds for the sign-in throttle.
@@ -22,6 +24,8 @@ const (
 	DefaultAuthLoginWindowSec   = 600
 	DefaultAuthSessionRequests  = 60
 	DefaultAuthSessionWindowSec = 60
+	DefaultAuthScriptRequests   = 600
+	DefaultAuthScriptWindowSec  = 60
 
 	MinAuthRateLimitRequests  = 1
 	MaxAuthRateLimitRequests  = 10_000
@@ -37,6 +41,9 @@ type AuthRateLimitConfig struct {
 	LoginWindowSec   int
 	SessionRequests  int
 	SessionWindowSec int
+	// ScriptRequests and ScriptWindowSec budget the requests made with each API key (the key budget).
+	ScriptRequests  int
+	ScriptWindowSec int
 }
 
 // normalizeBudgetField resolves one budget field: 0 means "use the default"
@@ -68,6 +75,8 @@ func (c AuthRateLimitConfig) Normalize() (effective AuthRateLimitConfig, warning
 		{&c.LoginWindowSec, DefaultAuthLoginWindowSec, MinAuthRateLimitWindowSec, MaxAuthRateLimitWindowSec, EnvAuthRateLimitLoginWindow},
 		{&c.SessionRequests, DefaultAuthSessionRequests, MinAuthRateLimitRequests, MaxAuthRateLimitRequests, EnvAuthRateLimitSessionRequests},
 		{&c.SessionWindowSec, DefaultAuthSessionWindowSec, MinAuthRateLimitWindowSec, MaxAuthRateLimitWindowSec, EnvAuthRateLimitSessionWindow},
+		{&c.ScriptRequests, DefaultAuthScriptRequests, MinAuthRateLimitRequests, MaxAuthRateLimitRequests, EnvAuthRateLimitScriptRequests},
+		{&c.ScriptWindowSec, DefaultAuthScriptWindowSec, MinAuthRateLimitWindowSec, MaxAuthRateLimitWindowSec, EnvAuthRateLimitScriptWindow},
 	}
 	for _, f := range fields {
 		var warning string
@@ -88,6 +97,8 @@ func loadAuthRateLimitConfig() (cfg AuthRateLimitConfig, warnings []string) {
 		LoginWindowSec:   getEnvIntStrictAny(EnvAuthRateLimitLoginWindow),
 		SessionRequests:  getEnvIntStrictAny(EnvAuthRateLimitSessionRequests),
 		SessionWindowSec: getEnvIntStrictAny(EnvAuthRateLimitSessionWindow),
+		ScriptRequests:   getEnvIntStrictAny(EnvAuthRateLimitScriptRequests),
+		ScriptWindowSec:  getEnvIntStrictAny(EnvAuthRateLimitScriptWindow),
 	}
 
 	enabled := strings.TrimSpace(os.Getenv(EnvAuthRateLimitEnabled))

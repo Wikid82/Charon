@@ -1477,7 +1477,6 @@ func TestMigrateViewerToPassthrough(t *testing.T) {
 	// Seed a user with the legacy "viewer" role
 	viewer := models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "viewer@example.com",
 		Role:    models.UserRole("viewer"),
 		Enabled: true,
@@ -1630,7 +1629,6 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 
 	userAcct := &models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "user-crowdsec-authz@example.com",
 		Role:    models.RoleUser,
 		Enabled: true,
@@ -1641,7 +1639,6 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 
 	adminAcct := &models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "admin-crowdsec-authz@example.com",
 		Role:    models.RoleAdmin,
 		Enabled: true,
@@ -1734,6 +1731,7 @@ var userOKMutationAllowlist = map[string]string{
 	"POST /api/v1/auth/forward-auth/session":                           "caller mints their own sign-in gateway cookie",
 	"POST /api/v1/user/profile":                                        "caller updates their own profile",
 	"POST /api/v1/user/api-key":                                        "caller regenerates their own API key",
+	"DELETE /api/v1/user/api-key":                                      "caller revokes their own API key",
 	"POST /api/v1/changelog/ack":                                       "caller acknowledges the changelog for themselves",
 	"POST /api/v1/changelog/opt-in":                                    "caller sets their own changelog opt-in",
 	"PUT /api/v1/users/:id":                                            "UpdateUser has a deliberate self-service branch (own name/password); admin-only fields are rejected in-handler",
@@ -1826,7 +1824,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 	// seeded accounts well clear of that so the walk can't delete its own
 	// credentials mid-run.
 	userAcct := &models.User{
-		ID: 90000001, UUID: uuid.NewString(), APIKey: uuid.NewString(),
+		ID: 90000001, UUID: uuid.NewString(),
 		Email: "mgmt-guard-user@example.com", Role: models.RoleUser, Enabled: true,
 	}
 	require.NoError(t, db.Create(userAcct).Error)
@@ -1834,7 +1832,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 	require.NoError(t, err)
 
 	adminAcct := &models.User{
-		ID: 90000002, UUID: uuid.NewString(), APIKey: uuid.NewString(),
+		ID: 90000002, UUID: uuid.NewString(),
 		Email: "mgmt-guard-admin@example.com", Role: models.RoleAdmin, Enabled: true,
 	}
 	require.NoError(t, db.Create(adminAcct).Error)
