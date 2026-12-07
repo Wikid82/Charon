@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	filippo.io/age v1.4.0
 	github.com/Wikid82/Hermes v0.3.11
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/distribution/reference v0.6.0
 	github.com/gin-contrib/gzip v1.2.10
 	github.com/gin-gonic/gin v1.12.0
