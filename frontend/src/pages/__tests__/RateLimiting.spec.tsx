@@ -76,6 +76,20 @@ describe('RateLimiting page', () => {
     mockAuthAs('user')
   })
 
+  it('labels the proxy limit fields by window and bounds them to the backend maximums', async () => {
+    vi.mocked(securityApi.getSecurityStatus).mockResolvedValue(mockStatusEnabled)
+    vi.mocked(securityApi.getSecurityConfig).mockResolvedValue(mockSecurityConfig)
+
+    renderWithProviders(<RateLimiting />)
+
+    expect(await screen.findByRole('heading', { name: 'Proxy rate limit (per site)' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Requests per window')).toBe(screen.getByTestId('rate-limit-rps'))
+    expect(screen.getByText('Maximum requests one client can make in each time window')).toBeInTheDocument()
+    expect(screen.getByTestId('rate-limit-rps')).toHaveAttribute('max', '100000')
+    expect(screen.getByTestId('rate-limit-burst')).toHaveAttribute('max', '10000')
+    expect(screen.getByTestId('rate-limit-window')).toHaveAttribute('max', '86400')
+  })
+
   it('shows the management API limit card to administrators only', async () => {
     mockAuthAs('admin')
     vi.mocked(securityApi.getSecurityStatus).mockResolvedValue(mockStatusEnabled)
@@ -416,7 +430,7 @@ describe('RateLimiting page', () => {
     await waitFor(() => {
       expect(screen.getByText('Rate limiting is active and protecting your services')).toBeInTheDocument()
     })
-    expect(screen.getByText('10 requests/sec • Burst: 5 • Window: 60s')).toBeInTheDocument()
+    expect(screen.getByText('10 requests per 60s window • Burst: 5')).toBeInTheDocument()
     expect(screen.getByText('Time window for rate calculations')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save Configuration' })).toBeInTheDocument()
     expect(screen.queryByText('rateLimiting.activeDescription')).not.toBeInTheDocument()

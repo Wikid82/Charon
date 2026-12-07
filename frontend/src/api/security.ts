@@ -104,6 +104,16 @@ export const STANDARD_RATE_LIMIT = {
 } as const
 
 /**
+ * Largest value the backend accepts for each rate-limit field, for both the proxy limit and the management API budget.
+ * The inputs use these as their `max`, so the browser and the server agree on the range.
+ */
+export const RATE_LIMIT_MAX = {
+  requests: 100000,
+  windowSec: 86400,
+  burst: 10000,
+} as const
+
+/**
  * Security configuration payload for a partial update. Every key is optional: a key that is absent (or null)
  * keeps the stored value, and an explicit empty string, 0 or false is applied.
  */
