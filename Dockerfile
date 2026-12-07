@@ -75,7 +75,7 @@ ARG BUSYBOX_VERSION=1.38.0
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
-ARG CROWDSEC_VERSION=1.8.3-rc2
+ARG CROWDSEC_VERSION=1.8.3
 
 # ---- Shared Go Security Patches ----
 # renovate: datasource=github-tags depName=expr-lang/expr extractVersion=^v(?<version>.+)$
