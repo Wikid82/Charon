@@ -99,7 +99,7 @@ func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
 	settingsHandler := handlers.NewSettingsHandler(db)
 
 	api := r.Group("/api")
-	userHandler.RegisterRoutes(api)
+	registerUserRoutesForTest(api, userHandler)
 
 	// Settings routes
 	api.GET("/settings/smtp", settingsHandler.GetSMTPConfig)
@@ -625,7 +625,7 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 	userHandler := handlers.NewUserHandler(db, nil)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	api := r.Group("/api")
-	userHandler.RegisterRoutes(api)
+	registerUserRoutesForTest(api, userHandler)
 
 	// Create user with valid invite for testing
 	expires := time.Now().Add(24 * time.Hour)
@@ -663,3 +663,24 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 type allowAllPasswordGuard struct{}
 
 func (allowAllPasswordGuard) AllowPasswordAttempt(*gin.Context) bool { return true }
+
+// registerUserRoutesForTest mounts the user-management routes these tests exercise. It mirrors the production
+// wiring in routes.go, which the tests in this package do not build.
+func registerUserRoutesForTest(api *gin.RouterGroup, h *handlers.UserHandler) {
+	api.GET("/setup", h.GetSetupStatus)
+	api.POST("/setup", h.Setup)
+	api.GET("/profile", h.GetProfile)
+	api.PUT("/profile", h.UpdateProfile)
+	api.POST("/regenerate-api-key", h.RegenerateAPIKey)
+
+	api.GET("/users", h.ListUsers)
+	api.POST("/users", h.CreateUser)
+	api.POST("/users/invite", h.InviteUser)
+	api.GET("/users/:id", h.GetUser)
+	api.PUT("/users/:id", h.UpdateUser)
+	api.DELETE("/users/:id", h.DeleteUser)
+	api.PUT("/users/:id/permissions", h.UpdateUserPermissions)
+
+	api.GET("/invite/validate", h.ValidateInvite)
+	api.POST("/invite/accept", h.AcceptInvite)
+}

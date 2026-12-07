@@ -98,8 +98,8 @@ func serve(r *gin.Engine, method, path, remoteAddr string, headers map[string]st
 
 func setRole(role string, userID uint) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Set("role", role)
-		c.Set("userID", userID)
+		middleware.SetCaller(c, userID, role)
+		middleware.SetCallerCredential(c, middleware.CredentialSession)
 		c.Next()
 	}
 }
@@ -306,8 +306,8 @@ func TestCerberusRateLimitMiddleware_DecodedRawPathForAdmin(t *testing.T) {
 	req.URL.Path = "/api/v1/security%2Frules"
 	req.URL.RawPath = "/api/v1/security%2Frules"
 	ctx.Request = req
-	ctx.Set("role", "admin")
-	ctx.Set("userID", uint(1))
+	middleware.SetCaller(ctx, 1, "admin")
+	middleware.SetCallerCredential(ctx, middleware.CredentialSession)
 	assert.True(t, cerb.isAdminSecurityControlPlaneRequest(ctx))
 
 	ctx.Request.URL.RawPath = "/api/v1/security%zz"

@@ -49,6 +49,8 @@ type UserHandler struct {
 	MailService *services.MailService
 	securitySvc *services.SecurityService
 	invites     *services.InviteService
+	// apiKeys issues, revokes and authenticates the per-user API keys.
+	apiKeys *services.APIKeyService
 	// passwordGuard throttles password verification; nil allows every attempt.
 	passwordGuard PasswordAttemptGuard
 	// setupCode checks the first-run setup code; nil accepts no code.
@@ -76,6 +78,7 @@ func NewUserHandler(db *gorm.DB, authService *services.AuthService) *UserHandler
 		MailService:  services.NewMailService(db),
 		securitySvc:  services.NewSecurityService(db),
 		invites:      services.NewInviteService(db),
+		apiKeys:      services.NewAPIKeyService(db, time.Now),
 		setupLimiter: ratelimit.MustNewKeyedLimiter(ratelimit.Config{Rate: rate, Burst: burst}),
 	}
 }
@@ -110,27 +113,6 @@ func (h *UserHandler) logUserAudit(c *gin.Context, action string, user *models.U
 		IPAddress:     c.ClientIP(),
 		UserAgent:     c.Request.UserAgent(),
 	})
-}
-
-func (h *UserHandler) RegisterRoutes(r *gin.RouterGroup) {
-	r.GET("/setup", h.GetSetupStatus)
-	r.POST("/setup", h.Setup)
-	r.GET("/profile", h.GetProfile)
-	r.POST("/regenerate-api-key", h.RegenerateAPIKey)
-	r.PUT("/profile", h.UpdateProfile)
-
-	// User management (admin only)
-	r.GET("/users", h.ListUsers)
-	r.POST("/users", h.CreateUser)
-	r.POST("/users/invite", h.InviteUser)
-	r.GET("/users/:id", h.GetUser)
-	r.PUT("/users/:id", h.UpdateUser)
-	r.DELETE("/users/:id", h.DeleteUser)
-	r.PUT("/users/:id/permissions", h.UpdateUserPermissions)
-
-	// Invite acceptance (public)
-	r.GET("/invite/validate", h.ValidateInvite)
-	r.POST("/invite/accept", h.AcceptInvite)
 }
 
 // GetSetupStatus checks if the application needs initial setup (i.e., no users exist).
@@ -314,59 +296,109 @@ func rejectPassthrough(c *gin.Context, action string) bool {
 	return false
 }
 
-// RegenerateAPIKey generates a new API key for the authenticated user.
+// loadAPIKeyOwner returns the signed-in user whose key is being changed. It answers the failure itself: 401 for no
+// caller, 404 for a user that no longer exists, 500 for a database failure.
+func (h *UserHandler) loadAPIKeyOwner(c *gin.Context) (*models.User, bool) {
+	userID, ok := requireUserID(c)
+	if !ok {
+		return nil, false
+	}
+	var user models.User
+	if err := h.DB.First(&user, userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+			return nil, false
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update API key"})
+		return nil, false
+	}
+	return &user, true
+}
+
+// RegenerateAPIKey issues the signed-in user a new API key and returns it once. The previous key stops working at
+// once. Only the key's hash is stored, so the key cannot be shown again. Session callers only.
 func (h *UserHandler) RegenerateAPIKey(c *gin.Context) {
 	if rejectPassthrough(c, "manage API keys") {
 		return
 	}
-	userID, ok := requireUserID(c)
+	user, ok := h.loadAPIKeyOwner(c)
 	if !ok {
 		return
 	}
 
-	// Only the hash is stored. The plaintext key is returned here once and is not retrievable afterwards.
-	plaintext, prefix, created, err := services.NewAPIKeyService(h.DB, time.Now).Generate(userID)
+	plaintext, prefix, created, err := h.apiKeys.Generate(user.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update API key"})
 		return
 	}
 
+	action := "api_key_created"
+	if user.APIKeyHash != nil {
+		action = "api_key_regenerated"
+	}
+	h.logUserAudit(c, action, user, map[string]any{"api_key_prefix": prefix})
+
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{
-		"message":            "API key regenerated successfully",
-		"has_api_key":        true,
-		"api_key_masked":     maskSecretForResponse(prefix),
-		"api_key_updated":    created.UTC().Format(time.RFC3339),
 		"api_key":            plaintext,
 		"api_key_prefix":     prefix,
 		"api_key_created_at": created.UTC().Format(time.RFC3339),
 	})
 }
 
-// GetProfile returns the current user's profile including API key.
-func (h *UserHandler) GetProfile(c *gin.Context) {
-	if rejectPassthrough(c, "access profile") {
+// RevokeAPIKey removes the signed-in user's API key so that no key works for that user. Revoking a user who has no
+// key succeeds and writes no audit entry. Session callers only.
+func (h *UserHandler) RevokeAPIKey(c *gin.Context) {
+	if rejectPassthrough(c, "manage API keys") {
 		return
 	}
-	userID, ok := requireUserID(c)
+	user, ok := h.loadAPIKeyOwner(c)
 	if !ok {
 		return
 	}
 
-	var user models.User
-	if err := h.DB.First(&user, userID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+	hadKey := user.APIKeyHash != nil
+	if err := h.apiKeys.Revoke(user.ID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to revoke API key"})
+		return
+	}
+	if hadKey {
+		h.logUserAudit(c, "api_key_revoked", user, map[string]any{"api_key_prefix": user.APIKeyPrefix})
+	}
+
+	c.JSON(http.StatusOK, gin.H{"has_api_key": false})
+}
+
+// GetProfile returns the signed-in user's profile with the metadata of the API key. The key itself is never returned
+// here, and auth_method reports which credential signed this request.
+func (h *UserHandler) GetProfile(c *gin.Context) {
+	if rejectPassthrough(c, "access profile") {
+		return
+	}
+	user, ok := h.loadAPIKeyOwner(c)
+	if !ok {
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id":             user.ID,
-		"email":          user.Email,
-		"name":           user.Name,
-		"role":           user.Role,
-		"has_api_key":    user.APIKeyHash != nil,
-		"api_key_masked": maskSecretForResponse(user.APIKeyPrefix),
+		"id":                   user.ID,
+		"email":                user.Email,
+		"name":                 user.Name,
+		"role":                 user.Role,
+		"has_api_key":          user.APIKeyHash != nil,
+		"api_key_prefix":       user.APIKeyPrefix,
+		"api_key_created_at":   formatOptionalTime(user.APIKeyCreatedAt),
+		"api_key_last_used_at": formatOptionalTime(user.APIKeyLastUsedAt),
+		"auth_method":          authMethod(c),
 	})
+}
+
+// formatOptionalTime renders a timestamp as RFC 3339 in UTC, or null when it is unset.
+func formatOptionalTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UTC().Format(time.RFC3339)
 }
 
 type UpdateProfileRequest struct {

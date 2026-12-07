@@ -1731,6 +1731,7 @@ var userOKMutationAllowlist = map[string]string{
 	"POST /api/v1/auth/forward-auth/session":                           "caller mints their own sign-in gateway cookie",
 	"POST /api/v1/user/profile":                                        "caller updates their own profile",
 	"POST /api/v1/user/api-key":                                        "caller regenerates their own API key",
+	"DELETE /api/v1/user/api-key":                                      "caller revokes their own API key",
 	"POST /api/v1/changelog/ack":                                       "caller acknowledges the changelog for themselves",
 	"POST /api/v1/changelog/opt-in":                                    "caller sets their own changelog opt-in",
 	"PUT /api/v1/users/:id":                                            "UpdateUser has a deliberate self-service branch (own name/password); admin-only fields are rejected in-handler",

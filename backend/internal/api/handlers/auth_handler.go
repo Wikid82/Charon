@@ -312,6 +312,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		"name":              u.Name,
 		"email":             u.Email,
 		"changelog_opt_out": u.ChangelogOptOut,
+		"auth_method":       authMethod(c),
 	})
 }
 

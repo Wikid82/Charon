@@ -15,6 +15,8 @@ var authRateLimitEnvVars = []string{
 	EnvAuthRateLimitLoginWindow,
 	EnvAuthRateLimitSessionRequests,
 	EnvAuthRateLimitSessionWindow,
+	EnvAuthRateLimitAPIKeyRequests,
+	EnvAuthRateLimitAPIKeyWindow,
 }
 
 // clearAuthRateLimitEnv isolates tests from any ambient auth throttle settings.
@@ -39,6 +41,8 @@ func secureDefaults() AuthRateLimitConfig {
 		LoginWindowSec:   600,
 		SessionRequests:  60,
 		SessionWindowSec: 60,
+		APIKeyRequests:   600,
+		APIKeyWindowSec:  60,
 	}
 }
 
@@ -76,7 +80,7 @@ func TestLoadAuthRateLimitConfig_Overrides(t *testing.T) {
 	assert.Empty(t, warnings)
 	norm, warnings := raw.Normalize()
 	assert.Empty(t, warnings)
-	assert.Equal(t, AuthRateLimitConfig{LoginRequests: 300, LoginWindowSec: 60, SessionRequests: 600, SessionWindowSec: 120}, norm)
+	assert.Equal(t, AuthRateLimitConfig{LoginRequests: 300, LoginWindowSec: 60, SessionRequests: 600, SessionWindowSec: 120, APIKeyRequests: 600, APIKeyWindowSec: 60}, norm)
 }
 
 func TestLoadAuthRateLimitConfig_MalformedSentinel(t *testing.T) {
@@ -143,12 +147,12 @@ func TestAuthRateLimitConfig_NormalizeBounds(t *testing.T) {
 		{
 			name: "upper bounds accepted",
 			in:   AuthRateLimitConfig{LoginRequests: 10_000, LoginWindowSec: 86_400, SessionRequests: 10_000, SessionWindowSec: 86_400},
-			want: AuthRateLimitConfig{LoginRequests: 10_000, LoginWindowSec: 86_400, SessionRequests: 10_000, SessionWindowSec: 86_400},
+			want: AuthRateLimitConfig{LoginRequests: 10_000, LoginWindowSec: 86_400, SessionRequests: 10_000, SessionWindowSec: 86_400, APIKeyRequests: 600, APIKeyWindowSec: 60},
 		},
 		{
 			name: "lower bounds accepted",
 			in:   AuthRateLimitConfig{LoginRequests: 1, LoginWindowSec: 1, SessionRequests: 1, SessionWindowSec: 1},
-			want: AuthRateLimitConfig{LoginRequests: 1, LoginWindowSec: 1, SessionRequests: 1, SessionWindowSec: 1},
+			want: AuthRateLimitConfig{LoginRequests: 1, LoginWindowSec: 1, SessionRequests: 1, SessionWindowSec: 1, APIKeyRequests: 600, APIKeyWindowSec: 60},
 		},
 		{
 			name: "over bounds fall back with warnings",
@@ -168,7 +172,7 @@ func TestAuthRateLimitConfig_NormalizeBounds(t *testing.T) {
 		{
 			name: "disabled flag preserved",
 			in:   AuthRateLimitConfig{Disabled: true},
-			want: AuthRateLimitConfig{Disabled: true, LoginRequests: 10, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60},
+			want: AuthRateLimitConfig{Disabled: true, LoginRequests: 10, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60, APIKeyRequests: 600, APIKeyWindowSec: 60},
 		},
 	}
 	for _, tc := range cases {

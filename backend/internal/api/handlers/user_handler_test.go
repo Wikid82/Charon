@@ -292,7 +292,7 @@ func TestUserHandler_GetProfile_SecretEchoContract(t *testing.T) {
 	assert.False(t, hasPassword)
 	assert.False(t, hasPasswordHash)
 	assert.False(t, hasInviteToken)
-	assert.Equal(t, "********", payload["api_key_masked"])
+	assert.NotContains(t, payload, "api_key_masked", "the masked key field is replaced by the prefix contract")
 }
 
 func TestUserHandler_ListUsers_SecretEchoContract(t *testing.T) {
@@ -368,8 +368,7 @@ func TestUserHandler_RegenerateAPIKey(t *testing.T) {
 	var resp map[string]any
 	err := json.Unmarshal(w.Body.Bytes(), &resp)
 	require.NoError(t, err, "Failed to unmarshal response")
-	assert.Equal(t, "API key regenerated successfully", resp["message"])
-	assert.Equal(t, "********", resp["api_key_masked"])
+	assert.Equal(t, resp["api_key_prefix"], resp["api_key"].(string)[:12])
 
 	plaintext, ok := resp["api_key"].(string)
 	require.True(t, ok, "response must return the new key once")
@@ -413,33 +412,8 @@ func TestUserHandler_GetProfile(t *testing.T) {
 	assert.Equal(t, user.Email, resp["email"])
 	assert.Equal(t, false, resp["has_api_key"])
 	// Key material is never exposed in JSON; only the derived flags are.
-	for _, field := range []string{"api_key", "api_key_hash", "api_key_prefix", "api_key_created_at"} {
+	for _, field := range []string{"api_key", "api_key_hash"} {
 		assert.NotContains(t, resp, field, "%s must not be exposed in profile response", field)
-	}
-}
-
-func TestUserHandler_RegisterRoutes(t *testing.T) {
-	handler, _ := setupUserHandler(t)
-	r := gin.New()
-	api := r.Group("/api")
-	handler.RegisterRoutes(api)
-
-	routes := r.Routes()
-	expectedRoutes := map[string]string{
-		"/api/setup":              "GET,POST",
-		"/api/profile":            "GET",
-		"/api/regenerate-api-key": "POST",
-	}
-
-	for path := range expectedRoutes {
-		found := false
-		for _, route := range routes {
-			if route.Path == path {
-				found = true
-				break
-			}
-		}
-		assert.True(t, found, "Route %s not found", path)
 	}
 }
 
