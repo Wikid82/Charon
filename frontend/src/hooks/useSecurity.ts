@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { wafErrorMessage } from '../api/errorBody'
 import {
+  getApiRateLimit,
   getSecurityStatus,
   getManagementAccess,
   getTrustedProxies,
@@ -12,6 +13,7 @@ import {
   saveTrustedProxies,
   getSecurityConfig,
   getLoginProtectionStatus,
+  updateApiRateLimit,
   updateSecurityConfig,
   generateBreakGlassToken,
   enableCerberus,
@@ -21,6 +23,7 @@ import {
   getRuleSets,
   upsertRuleSet,
   deleteRuleSet,
+  type ApiRateLimitUpdate,
   type UpsertRuleSetPayload,
   type SecurityConfigPayload,
   type CreateDecisionPayload,
@@ -91,6 +94,25 @@ export function useResetTrustedProxies() {
     mutationFn: () => resetTrustedProxies(),
     onSuccess: (data) => {
       qc.setQueryData(TRUSTED_PROXIES_QUERY_KEY, data)
+    },
+  })
+}
+
+/** The one query key for the management API budget. */
+export const API_RATE_LIMIT_QUERY_KEY = ['apiRateLimit'] as const
+
+/** Management API budget in force. Pass `enabled: false` for non-admins, whose requests would be refused. */
+export function useApiRateLimit({ enabled }: { enabled: boolean }) {
+  return useQuery({ queryKey: API_RATE_LIMIT_QUERY_KEY, queryFn: getApiRateLimit, enabled, retry: false })
+}
+
+/** Saves the management API budget and refreshes the budget in force. Refusals reach the caller's error state. */
+export function useUpdateApiRateLimit() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (update: ApiRateLimitUpdate) => updateApiRateLimit(update),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: API_RATE_LIMIT_QUERY_KEY })
     },
   })
 }

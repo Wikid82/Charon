@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { STANDARD_RATE_LIMIT } from '../api/security'
 import { updateSetting } from '../api/settings'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
+import { ApiRateLimitCard } from '../components/security/ApiRateLimitCard'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
@@ -267,6 +268,8 @@ export default function RateLimiting() {
             </div>
           </Card>
         )}
+
+        <ApiRateLimitCard />
       </div>
     </>
   )

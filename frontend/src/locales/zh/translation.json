@@ -850,6 +850,29 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "管理 API 限制",
+    "description": "限制每个 API 密钥或其他凭据调用管理 API 的频率。上方的速率限制开关会同时启用此限制和代理限制。",
+    "disabledNote": "速率限制已关闭，因此不会应用此限制。请打开上方的开关以应用。",
+    "requests": "请求数",
+    "window": "时间窗口（秒）",
+    "burst": "突发",
+    "range": "允许范围：1 至 {{max}}",
+    "useDefault": "使用默认值",
+    "useDefaultFor": "为{{field}}使用默认值",
+    "pendingDefault": "保存后使用默认值",
+    "sources": {
+      "default": "默认",
+      "environment": "环境变量",
+      "setting": "已保存的设置"
+    },
+    "save": "保存管理 API 限制",
+    "saved": "管理 API 限制已更新",
+    "saveFailed": "保存管理 API 限制失败",
+    "invalidValue": "请输入整数。",
+    "lowRateWarning": "该预算平均低于每秒 1 个请求。Web 界面本身会发出大量 API 调用，因此可能会被限速。管理页面不受限制，因此您始终可以在此处进行更改。",
+    "loadError": "无法加载管理 API 限制。"
+  },
   "rateLimiting": {
     "title": "速率限制配置",
     "description": "控制请求速率以保护您的服务免受滥用",

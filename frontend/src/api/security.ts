@@ -482,3 +482,56 @@ export const saveManagementAccess = async (listUuids: string[]): Promise<Managem
   const response = await client.put<ManagementAccessResponse>('/security/management-access', { list_uuids: listUuids })
   return response.data
 }
+
+/** One field of the management API budget: `requests` per `window_sec`, with `burst` allowed above the rate. */
+export type ApiRateLimitField = 'requests' | 'window_sec' | 'burst'
+
+/** Where an effective management API budget value comes from. */
+export type ApiRateLimitSource = 'default' | 'environment' | 'setting'
+
+/** Inclusive maximum of each management API budget field, as the backend validates them. */
+export interface ApiRateLimitBounds {
+  max_requests: number
+  max_window_sec: number
+  max_burst: number
+}
+
+/**
+ * Management API budget in force (`/security/api-rate-limit`, administrators only). `enabled` tells whether the
+ * shared rate-limit switch is on, so the card can say whether the limit applies.
+ */
+export interface ApiRateLimitBudget {
+  enabled: boolean
+  requests: number
+  window_sec: number
+  burst: number
+  sources: Record<ApiRateLimitField, ApiRateLimitSource>
+  bounds: ApiRateLimitBounds
+}
+
+/**
+ * Body of a management API budget save. An absent field is unchanged, `null` clears the saved value so the
+ * environment or default applies again, and a number saves it.
+ */
+export type ApiRateLimitUpdate = Partial<Record<ApiRateLimitField, number | null>>
+
+/**
+ * Gets the management API budget in force (administrators only).
+ * @returns Promise resolving to ApiRateLimitBudget
+ * @throws {AxiosError} If the request fails (403 for non-admins)
+ */
+export const getApiRateLimit = async (): Promise<ApiRateLimitBudget> => {
+  const response = await client.get<ApiRateLimitBudget>('/security/api-rate-limit')
+  return response.data
+}
+
+/**
+ * Saves the management API budget (administrators only). Refusals carry `error` and `error_code`.
+ * @param update - Fields to change; see ApiRateLimitUpdate
+ * @returns Promise resolving to the budget now in force
+ * @throws {AxiosError} If a value is out of range (400 with `error_code` `invalid_rate_limit_setting`)
+ */
+export const updateApiRateLimit = async (update: ApiRateLimitUpdate): Promise<ApiRateLimitBudget> => {
+  const response = await client.put<ApiRateLimitBudget>('/security/api-rate-limit', update)
+  return response.data
+}

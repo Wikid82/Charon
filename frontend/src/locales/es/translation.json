@@ -850,6 +850,29 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "Límite de la API de administración",
+    "description": "Limita con qué frecuencia cada clave de API u otra credencial puede llamar a la API de administración. El interruptor de limitación de tasa de arriba activa este límite junto con el límite del proxy.",
+    "disabledNote": "La limitación de tasa está desactivada, así que este límite no se aplica. Activa el interruptor de arriba para aplicarlo.",
+    "requests": "Solicitudes",
+    "window": "Ventana (segundos)",
+    "burst": "Ráfaga",
+    "range": "Permitido: de 1 a {{max}}",
+    "useDefault": "Usar valor predeterminado",
+    "useDefaultFor": "Usar valor predeterminado de {{field}}",
+    "pendingDefault": "Predeterminado tras guardar",
+    "sources": {
+      "default": "Predeterminado",
+      "environment": "Entorno",
+      "setting": "Ajuste guardado"
+    },
+    "save": "Guardar límite de la API de administración",
+    "saved": "Límite de la API de administración actualizado",
+    "saveFailed": "No se pudo guardar el límite de la API de administración",
+    "invalidValue": "Introduce un número entero.",
+    "lowRateWarning": "Este presupuesto es inferior a 1 solicitud por segundo de media. La propia interfaz web hace muchas llamadas a la API, así que podría limitarse. Las páginas de administración están exentas, así que siempre puedes cambiarlo aquí.",
+    "loadError": "No se pudo cargar el límite de la API de administración."
+  },
   "rateLimiting": {
     "title": "Configuración de Limitación de Tasa",
     "description": "Controla las tasas de solicitudes para proteger tus servicios del abuso",

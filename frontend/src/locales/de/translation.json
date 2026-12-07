@@ -850,6 +850,29 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "Limit der Verwaltungs-API",
+    "description": "Begrenzt, wie oft jeder API-Schlüssel oder andere Zugangsdaten die Verwaltungs-API aufrufen können. Der Schalter für Ratenbegrenzung oben aktiviert dieses Limit zusammen mit dem Proxy-Limit.",
+    "disabledNote": "Die Ratenbegrenzung ist aus, daher wird dieses Limit nicht angewendet. Aktiviere den Schalter oben, um es anzuwenden.",
+    "requests": "Anfragen",
+    "window": "Zeitfenster (Sekunden)",
+    "burst": "Burst",
+    "range": "Erlaubt: 1 bis {{max}}",
+    "useDefault": "Standard verwenden",
+    "useDefaultFor": "Standard verwenden für {{field}}",
+    "pendingDefault": "Standard nach dem Speichern",
+    "sources": {
+      "default": "Standard",
+      "environment": "Umgebung",
+      "setting": "Gespeicherte Einstellung"
+    },
+    "save": "Limit der Verwaltungs-API speichern",
+    "saved": "Limit der Verwaltungs-API aktualisiert",
+    "saveFailed": "Limit der Verwaltungs-API konnte nicht gespeichert werden",
+    "invalidValue": "Bitte eine ganze Zahl eingeben.",
+    "lowRateWarning": "Dieses Budget liegt im Durchschnitt unter 1 Anfrage pro Sekunde. Die Weboberfläche selbst macht viele API-Aufrufe und kann daher gedrosselt werden. Admin-Seiten sind ausgenommen, daher kannst du es hier immer ändern.",
+    "loadError": "Das Limit der Verwaltungs-API konnte nicht geladen werden."
+  },
   "rateLimiting": {
     "title": "Ratenbegrenzungskonfiguration",
     "description": "Anforderungsraten kontrollieren, um Ihre Dienste vor Missbrauch zu schützen",
