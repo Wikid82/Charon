@@ -9,11 +9,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/testutil"
 )
 
 func setupAPIRateLimitDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityAudit{}))
 	return db
@@ -116,4 +117,17 @@ func TestSaveAPIRateLimit_StorageFailureIsReturned(t *testing.T) {
 	err := SaveAPIRateLimit(db, APIRateLimitUpdate{Requests: rateLimitIntPtr(10)}, "user:1")
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrInvalidAPIRateLimit)
+}
+
+// A failed audit write rolls back the settings written in the same transaction, so no budget is saved unaudited.
+func TestSaveAPIRateLimit_AuditFailureRollsBackSettings(t *testing.T) {
+	db := setupAPIRateLimitDB(t)
+	require.NoError(t, SaveAPIRateLimit(db, APIRateLimitUpdate{Burst: rateLimitIntPtr(30)}, "user:1"))
+	require.NoError(t, db.Migrator().DropTable(&models.SecurityAudit{}))
+
+	err := SaveAPIRateLimit(db, APIRateLimitUpdate{Requests: rateLimitIntPtr(10), Clear: []string{models.SecurityRateLimitBurstSettingKey}}, "user:1")
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrInvalidAPIRateLimit)
+	assert.Equal(t, map[string]string{models.SecurityRateLimitBurstSettingKey: "30"}, settingValues(t, db))
 }

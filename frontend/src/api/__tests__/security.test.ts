@@ -371,3 +371,32 @@ describe('management access API', () => {
     expect(client.put).toHaveBeenCalledWith('/security/management-access', { list_uuids: ['list-1'] })
   })
 })
+
+describe('management API rate limit API', () => {
+  const budget: security.ApiRateLimitBudget = {
+    enabled: true,
+    requests: 120,
+    window_sec: 60,
+    burst: 20,
+    sources: { requests: 'setting', window_sec: 'default', burst: 'environment' },
+    bounds: { max_requests: 100000, max_window_sec: 86400, max_burst: 10000 },
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('GETs /security/api-rate-limit', async () => {
+    vi.mocked(client.get).mockResolvedValue({ data: budget })
+
+    await expect(security.getApiRateLimit()).resolves.toEqual(budget)
+    expect(client.get).toHaveBeenCalledWith('/security/api-rate-limit')
+  })
+
+  it('PUTs the update as given, keeping null to clear a field', async () => {
+    vi.mocked(client.put).mockResolvedValue({ data: budget })
+
+    await expect(security.updateApiRateLimit({ requests: 120, burst: null })).resolves.toEqual(budget)
+    expect(client.put).toHaveBeenCalledWith('/security/api-rate-limit', { requests: 120, burst: null })
+  })
+})

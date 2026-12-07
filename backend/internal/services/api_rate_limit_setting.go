@@ -120,8 +120,8 @@ func validateAPIRateLimitUpdate(sets map[string]string, clears []string) error {
 	return nil
 }
 
-// apiRateLimitAuditDetails describes the change in a fixed order. Each field shows its new value, or "default" when it
-// is cleared or left alone. The values are numbers, so nothing sensitive is recorded.
+// apiRateLimitAuditDetails describes the change in a fixed order. Each field shows its new value, "default" when it is
+// cleared, or "unchanged" when it is left alone. The values are numbers, so nothing sensitive is recorded.
 func apiRateLimitAuditDetails(update APIRateLimitUpdate) string {
 	cleared := make(map[string]bool, len(update.Clear))
 	for _, key := range update.Clear {
