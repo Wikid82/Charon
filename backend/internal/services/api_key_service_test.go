@@ -235,6 +235,32 @@ func TestAPIKeyService_RevokeInvalidatesAndIsIdempotent(t *testing.T) {
 	assert.ErrorIs(t, err, ErrAPIKeyInvalid)
 }
 
+func TestAPIKeyService_GenerateStorageFailureIsReported(t *testing.T) {
+	svc, _, db := newAPIKeyTestService(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	plaintext, _, _, err := svc.Generate(1)
+	require.Error(t, err)
+	assert.Empty(t, plaintext, "a key that was not stored is never handed out")
+}
+
+func TestAPIKeyService_AuthenticateSurfacesLastUsedWriteFailure(t *testing.T) {
+	svc, _, db := newAPIKeyTestService(t)
+	plaintext, _, _, err := svc.Generate(seedAPIKeyUser(t, db, "keys-last-used-fail@example.com", models.RoleUser).ID)
+	require.NoError(t, err)
+	writeFailure := errors.New("injected last-used write failure")
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register("test:fail_update", func(tx *gorm.DB) {
+		_ = tx.AddError(writeFailure)
+	}))
+
+	user, err := svc.Authenticate(plaintext)
+	require.ErrorIs(t, err, writeFailure)
+	assert.False(t, errors.Is(err, ErrAPIKeyInvalid), "a storage failure is not a wrong key")
+	assert.Nil(t, user)
+}
+
 func TestAPIKeyService_RevokeFailureIsReported(t *testing.T) {
 	svc, _, db := newAPIKeyTestService(t)
 	sqlDB, err := db.DB()

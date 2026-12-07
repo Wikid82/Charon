@@ -301,6 +301,22 @@ func TestCredentialResolver_NoKeyServiceRefusesKeysWithoutLookup(t *testing.T) {
 	assert.Zero(t, f.queries)
 }
 
+func TestCredentialResolver_KeyLookupFailureIsRefusedButNotCharged(t *testing.T) {
+	cfg := defaultKeyBudget()
+	cfg.LoginRequests = 1
+	f := newCredentialFixture(t, cfg)
+	r := f.router(f.resolver())
+	key := f.newKey(f.user())
+	// Without the users table the lookup fails with a storage error, not ErrAPIKeyInvalid.
+	require.NoError(t, f.db.Migrator().DropTable(&models.User{}))
+
+	for range 3 {
+		w := serve(r, "/api/v1/proxy-hosts", bearer(key), "")
+		assert.Equal(t, http.StatusUnauthorized, w.Code, "a storage failure is refused, never a 429: it is not a wrong key")
+		assert.Contains(t, w.Body.String(), "Invalid token")
+	}
+}
+
 func TestCredentialResolver_NoCredentialAnswers401(t *testing.T) {
 	f := newCredentialFixture(t, defaultKeyBudget())
 	w := serve(f.router(f.resolver()), "/api/v1/proxy-hosts", nil, "")

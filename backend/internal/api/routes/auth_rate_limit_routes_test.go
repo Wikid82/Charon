@@ -42,6 +42,11 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	}
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
+	// One connection, as in production (database.Connect). A shared-cache memory database with several connections
+	// fails a write with "database table is locked" whenever a background write (such as an audit entry) overlaps it.
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
 	router := gin.New()
 	require.NoError(t, router.SetTrustedProxies(nil))
 	require.NoError(t, Register(context.Background(), router, db, cfg))
