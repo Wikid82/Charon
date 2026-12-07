@@ -8,8 +8,66 @@
  * - Per-route settings
  */
 
+import type { Page } from '@playwright/test';
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { waitForLoadingComplete } from '../utils/wait-helpers';
+
+/**
+ * Management API limit (GitHub #2069). Served by GET/PUT /api/v1/security/api-rate-limit (see the backend
+ * handler). A setting always wins over the environment and built-in default, and a null value clears it.
+ * The API limiter exempts an admin signed in with a session on /api/v1/security, /api/v1/settings and
+ * /api/v1/config, so these tests can save a low budget and still reach the restore calls.
+ */
+const API_RATE_LIMIT_PATH = '/api/v1/security/api-rate-limit';
+
+type ApiRateLimitSource = 'default' | 'environment' | 'setting';
+
+interface ApiRateLimitBudget {
+  enabled: boolean;
+  requests: number;
+  window_sec: number;
+  burst: number;
+  sources: Record<'requests' | 'window_sec' | 'burst', ApiRateLimitSource>;
+  bounds: { max_requests: number; max_window_sec: number; max_burst: number };
+}
+
+/** Body for PUT: a number saves the field, null clears it so the environment or default applies again. */
+interface ApiRateLimitUpdate {
+  requests: number | null;
+  window_sec: number | null;
+  burst: number | null;
+}
+
+async function readApiRateLimit(page: Page): Promise<ApiRateLimitBudget> {
+  const response = await page.request.get(API_RATE_LIMIT_PATH);
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()) as ApiRateLimitBudget;
+}
+
+async function putApiRateLimit(page: Page, update: ApiRateLimitUpdate) {
+  return page.request.put(API_RATE_LIMIT_PATH, { data: update });
+}
+
+/** Clears all three fields so the environment or default applies. */
+async function clearApiRateLimit(page: Page): Promise<void> {
+  const response = await putApiRateLimit(page, { requests: null, window_sec: null, burst: null });
+  expect(response.ok()).toBeTruthy();
+}
+
+/**
+ * Puts back what the budget was before a test. A field that was a saved setting gets its value written back;
+ * any other field is cleared, because the settings API cannot delete a key any other way.
+ */
+async function restoreApiRateLimit(page: Page, original: ApiRateLimitBudget): Promise<void> {
+  const valueIfSetting = (field: keyof ApiRateLimitBudget['sources'], value: number) =>
+    original.sources[field] === 'setting' ? value : null;
+
+  await putApiRateLimit(page, {
+    requests: valueIfSetting('requests', original.requests),
+    window_sec: valueIfSetting('window_sec', original.window_sec),
+    burst: valueIfSetting('burst', original.burst),
+  });
+}
 
 test.describe('Rate Limiting Configuration @security', () => {
   test.beforeEach(async ({ page, adminUser }) => {
@@ -217,6 +275,136 @@ test.describe('Rate Limiting Configuration @security', () => {
         await backLink.click();
         await waitForLoadingComplete(page);
       }
+    });
+  });
+
+  test.describe('Management API Limit', () => {
+    let originalBudget: ApiRateLimitBudget;
+
+    test.beforeEach(async ({ page }) => {
+      originalBudget = await readApiRateLimit(page);
+    });
+
+    // A saved low budget would throttle the remaining specs, so every test puts the budget back here.
+    test.afterEach(async ({ page }) => {
+      await restoreApiRateLimit(page, originalBudget);
+    });
+
+    test.fixme('shows the effective management API budget with the source of each value', async ({ page }) => {
+      const budget = await readApiRateLimit(page);
+
+      await test.step('The card and its three inputs are shown', async () => {
+        await expect(page.getByRole('heading', { name: /management api limit/i })).toBeVisible();
+        await expect(page.getByTestId('api-rate-limit-requests')).toBeVisible();
+        await expect(page.getByTestId('api-rate-limit-window')).toBeVisible();
+        await expect(page.getByTestId('api-rate-limit-burst')).toBeVisible();
+      });
+
+      await test.step('Each input shows the effective value from the API', async () => {
+        await expect(page.getByTestId('api-rate-limit-requests')).toHaveValue(String(budget.requests));
+        await expect(page.getByTestId('api-rate-limit-window')).toHaveValue(String(budget.window_sec));
+        await expect(page.getByTestId('api-rate-limit-burst')).toHaveValue(String(budget.burst));
+      });
+
+      await test.step('Each value shows where it comes from', async () => {
+        // The environment may set the budget, so the source is read from the API rather than assumed to be default.
+        const sourceLabel: Record<ApiRateLimitSource, RegExp> = {
+          default: /default/i,
+          environment: /environment/i,
+          setting: /setting/i,
+        };
+        for (const source of Object.values(budget.sources)) {
+          await expect(page.getByText(sourceLabel[source]).first()).toBeVisible();
+        }
+      });
+    });
+
+    test.fixme('saving 120/60/30 persists the budget and shows the setting source after reload', async ({ page }) => {
+      await test.step('Enter the budget and save', async () => {
+        await page.getByTestId('api-rate-limit-requests').fill('120');
+        await page.getByTestId('api-rate-limit-window').fill('60');
+        await page.getByTestId('api-rate-limit-burst').fill('30');
+        const saved = page.waitForResponse(
+          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
+        );
+        await page.getByTestId('api-rate-limit-save').click();
+        expect((await saved).ok()).toBeTruthy();
+      });
+
+      await test.step('Reload shows the saved values from the setting source', async () => {
+        await page.reload();
+        await waitForLoadingComplete(page);
+
+        await expect(page.getByTestId('api-rate-limit-requests')).toHaveValue('120');
+        await expect(page.getByTestId('api-rate-limit-window')).toHaveValue('60');
+        await expect(page.getByTestId('api-rate-limit-burst')).toHaveValue('30');
+
+        const budget = await readApiRateLimit(page);
+        expect(budget.sources).toEqual({ requests: 'setting', window_sec: 'setting', burst: 'setting' });
+        await expect(page.getByText(/setting/i).first()).toBeVisible();
+      });
+    });
+
+    test.fixme('an out-of-range value is rejected with the backend error', async ({ page }) => {
+      const budget = await readApiRateLimit(page);
+      const outOfRange = budget.bounds.max_requests + 1;
+
+      await test.step('Enter a requests value above the backend maximum and save', async () => {
+        await page.getByTestId('api-rate-limit-requests').fill(String(outOfRange));
+        const rejected = page.waitForResponse(
+          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
+        );
+        await page.getByTestId('api-rate-limit-save').click();
+        const response = await rejected;
+
+        expect(response.status()).toBe(400);
+        const body = (await response.json()) as { error: string; error_code: string };
+        expect(body.error_code).toBe('invalid_rate_limit_setting');
+        await expect(page.getByText(body.error, { exact: false })).toBeVisible();
+      });
+
+      await test.step('The rejected value is not stored', async () => {
+        const after = await readApiRateLimit(page);
+        expect(after.requests).toBe(budget.requests);
+        expect(after.sources.requests).toBe(budget.sources.requests);
+      });
+    });
+
+    test.fixme('clearing a field returns it to the environment or default value', async ({ page }) => {
+      await test.step('Start from an unset budget', async () => {
+        await clearApiRateLimit(page);
+        await page.reload();
+        await waitForLoadingComplete(page);
+      });
+
+      const baseline = await readApiRateLimit(page);
+
+      await test.step('Save a requests setting', async () => {
+        await page.getByTestId('api-rate-limit-requests').fill('150');
+        const saved = page.waitForResponse(
+          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
+        );
+        await page.getByTestId('api-rate-limit-save').click();
+        expect((await saved).ok()).toBeTruthy();
+        expect((await readApiRateLimit(page)).sources.requests).toBe('setting');
+      });
+
+      await test.step('Use default for requests and save', async () => {
+        // The "Use default" action is the first per-field clear control; the card lists fields requests, window, burst.
+        await page.getByRole('button', { name: /use default/i }).first().click();
+        const saved = page.waitForResponse(
+          (response) => response.url().includes(API_RATE_LIMIT_PATH) && response.request().method() === 'PUT'
+        );
+        await page.getByTestId('api-rate-limit-save').click();
+        expect((await saved).ok()).toBeTruthy();
+      });
+
+      await test.step('The environment or default value applies again', async () => {
+        const after = await readApiRateLimit(page);
+        expect(after.sources.requests).not.toBe('setting');
+        expect(after.requests).toBe(baseline.requests);
+        await expect(page.getByTestId('api-rate-limit-requests')).toHaveValue(String(baseline.requests));
+      });
     });
   });
 
