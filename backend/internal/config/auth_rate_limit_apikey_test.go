@@ -9,27 +9,27 @@ import (
 
 func TestAuthRateLimitConfig_APIKeyDefaults(t *testing.T) {
 	clearAuthRateLimitEnv(t)
-	t.Setenv(EnvAuthRateLimitAPIKeyRequests, "")
-	t.Setenv(EnvAuthRateLimitAPIKeyWindow, "")
+	t.Setenv(EnvAuthRateLimitScriptRequests, "")
+	t.Setenv(EnvAuthRateLimitScriptWindow, "")
 
 	raw, warnings := loadAuthRateLimitConfig()
 	assert.Empty(t, warnings)
 	norm, _ := raw.Normalize()
-	assert.Equal(t, 600, norm.APIKeyRequests)
-	assert.Equal(t, 60, norm.APIKeyWindowSec)
+	assert.Equal(t, 600, norm.ScriptRequests)
+	assert.Equal(t, 60, norm.ScriptWindowSec)
 }
 
 func TestLoadAuthRateLimitConfig_APIKeyOverrides(t *testing.T) {
 	clearAuthRateLimitEnv(t)
-	t.Setenv(EnvAuthRateLimitAPIKeyRequests, "50")
-	t.Setenv(EnvAuthRateLimitAPIKeyWindow, " 30 ")
+	t.Setenv(EnvAuthRateLimitScriptRequests, "50")
+	t.Setenv(EnvAuthRateLimitScriptWindow, " 30 ")
 
 	raw, warnings := loadAuthRateLimitConfig()
 	assert.Empty(t, warnings)
 	norm, warnings := raw.Normalize()
 	assert.Empty(t, warnings)
-	assert.Equal(t, 50, norm.APIKeyRequests)
-	assert.Equal(t, 30, norm.APIKeyWindowSec)
+	assert.Equal(t, 50, norm.ScriptRequests)
+	assert.Equal(t, 30, norm.ScriptWindowSec)
 }
 
 func TestLoadAuthRateLimitConfig_APIKeyMalformedFallsBackWithWarning(t *testing.T) {
@@ -39,8 +39,8 @@ func TestLoadAuthRateLimitConfig_APIKeyMalformedFallsBackWithWarning(t *testing.
 		check  func(AuthRateLimitConfig) int
 		want   int
 	}{
-		{EnvAuthRateLimitAPIKeyRequests, "0", func(c AuthRateLimitConfig) int { return c.APIKeyRequests }, DefaultAuthAPIKeyRequests},
-		{EnvAuthRateLimitAPIKeyWindow, "soon", func(c AuthRateLimitConfig) int { return c.APIKeyWindowSec }, DefaultAuthAPIKeyWindowSec},
+		{EnvAuthRateLimitScriptRequests, "0", func(c AuthRateLimitConfig) int { return c.ScriptRequests }, DefaultAuthScriptRequests},
+		{EnvAuthRateLimitScriptWindow, "soon", func(c AuthRateLimitConfig) int { return c.ScriptWindowSec }, DefaultAuthScriptWindowSec},
 	}
 	for _, tc := range cases {
 		t.Run(tc.envVar, func(t *testing.T) {
@@ -57,13 +57,13 @@ func TestLoadAuthRateLimitConfig_APIKeyMalformedFallsBackWithWarning(t *testing.
 }
 
 func TestAuthRateLimitConfig_APIKeyBounds(t *testing.T) {
-	low, warnings := AuthRateLimitConfig{APIKeyRequests: -1, APIKeyWindowSec: 0}.Normalize()
-	assert.Equal(t, DefaultAuthAPIKeyRequests, low.APIKeyRequests)
-	assert.Equal(t, DefaultAuthAPIKeyWindowSec, low.APIKeyWindowSec)
+	low, warnings := AuthRateLimitConfig{ScriptRequests: -1, ScriptWindowSec: 0}.Normalize()
+	assert.Equal(t, DefaultAuthScriptRequests, low.ScriptRequests)
+	assert.Equal(t, DefaultAuthScriptWindowSec, low.ScriptWindowSec)
 	assert.Len(t, warnings, 1, "a malformed request count warns; an unset window does not")
 
-	high, warnings := AuthRateLimitConfig{APIKeyRequests: MaxAuthRateLimitRequests + 1, APIKeyWindowSec: MaxAuthRateLimitWindowSec + 1}.Normalize()
-	assert.Equal(t, DefaultAuthAPIKeyRequests, high.APIKeyRequests)
-	assert.Equal(t, DefaultAuthAPIKeyWindowSec, high.APIKeyWindowSec)
+	high, warnings := AuthRateLimitConfig{ScriptRequests: MaxAuthRateLimitRequests + 1, ScriptWindowSec: MaxAuthRateLimitWindowSec + 1}.Normalize()
+	assert.Equal(t, DefaultAuthScriptRequests, high.ScriptRequests)
+	assert.Equal(t, DefaultAuthScriptWindowSec, high.ScriptWindowSec)
 	assert.Len(t, warnings, 2)
 }

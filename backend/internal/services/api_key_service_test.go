@@ -137,15 +137,15 @@ func TestAPIKeyService_AuthenticateRejectsUnknownAndMalformedKeys(t *testing.T) 
 	_, _, _, err := svc.Generate(user.ID)
 	require.NoError(t, err)
 
-	wellFormedButUnknown := APIKeyPrefix + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	wellFormedButUnknown := TokenMarker + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	for name, raw := range map[string]string{
 		"empty":          "",
 		"no prefix":      strings.Repeat("a", 43),
-		"wrong length":   APIKeyPrefix + "short",
+		"wrong length":   TokenMarker + "short",
 		"unknown key":    wellFormedButUnknown,
 		"jwt-shaped":     "eyJhbGciOiJIUzI1NiJ9.e30.sig",
-		"prefix only":    APIKeyPrefix,
-		"wrong trailing": APIKeyPrefix + strings.Repeat("!", 43),
+		"prefix only":    TokenMarker,
+		"wrong trailing": TokenMarker + strings.Repeat("!", 43),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := svc.Authenticate(raw)
@@ -286,16 +286,16 @@ func TestAPIKeyService_RevokeFailureIsReported(t *testing.T) {
 }
 
 func TestLooksLikeAPIKey(t *testing.T) {
-	valid := APIKeyPrefix + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	valid := TokenMarker + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	assert.True(t, LooksLikeAPIKey(valid))
 
 	for name, token := range map[string]string{
 		"empty":            "",
-		"no prefix":        strings.TrimPrefix(valid, APIKeyPrefix),
+		"no prefix":        strings.TrimPrefix(valid, TokenMarker),
 		"short body":       valid[:len(valid)-1],
 		"long body":        valid + "A",
-		"standard base64":  APIKeyPrefix + strings.Repeat("+", 43),
-		"invalid alphabet": APIKeyPrefix + strings.Repeat("%", 43),
+		"standard base64":  TokenMarker + strings.Repeat("+", 43),
+		"invalid alphabet": TokenMarker + strings.Repeat("%", 43),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.False(t, LooksLikeAPIKey(token))

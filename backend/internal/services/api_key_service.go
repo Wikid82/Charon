@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	// APIKeyPrefix starts every API key so clients and scanners can recognise one.
-	APIKeyPrefix = "charon_"
+	// TokenMarker starts every API key so clients and scanners can recognise one.
+	TokenMarker = "charon_"
 	// apiKeyRandomBytes is the entropy of a key: 32 bytes, encoded as 43 base64url characters.
 	apiKeyRandomBytes = 32
 	// apiKeyDisplayLength is how many leading characters of a key are kept for display ("charon_Ab3dE").
@@ -51,11 +51,11 @@ func (s *APIKeyService) Generate(userID uint) (plaintext, prefix string, created
 	if _, err := rand.Read(raw); err != nil {
 		return "", "", time.Time{}, fmt.Errorf("generate api key entropy: %w", err)
 	}
-	plaintext = APIKeyPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	plaintext = TokenMarker + base64.RawURLEncoding.EncodeToString(raw)
 	prefix = plaintext[:apiKeyDisplayLength]
 	created = s.now()
 
-	hash := hashAPIKey(plaintext)
+	hash := hashToken(plaintext)
 	res := s.db.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{
 		"api_key_hash":         hash,
 		"api_key_prefix":       prefix,
@@ -92,7 +92,7 @@ func (s *APIKeyService) Authenticate(raw string) (*models.User, error) {
 		return nil, ErrAPIKeyInvalid
 	}
 	var user models.User
-	err := s.db.Where("api_key_hash = ?", hashAPIKey(raw)).First(&user).Error
+	err := s.db.Where("api_key_hash = ?", hashToken(raw)).First(&user).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrAPIKeyInvalid
 	}
@@ -120,7 +120,7 @@ func (s *APIKeyService) Authenticate(raw string) (*models.User, error) {
 // LooksLikeAPIKey reports whether token has the shape of an API key: the prefix followed by 32 random bytes in
 // unpadded base64url. It does not check the key against the database.
 func LooksLikeAPIKey(token string) bool {
-	body, found := strings.CutPrefix(token, APIKeyPrefix)
+	body, found := strings.CutPrefix(token, TokenMarker)
 	if !found {
 		return false
 	}
@@ -128,8 +128,8 @@ func LooksLikeAPIKey(token string) bool {
 	return err == nil && len(decoded) == apiKeyRandomBytes
 }
 
-// hashAPIKey returns the SHA-256 hex digest that is stored in place of a key.
-func hashAPIKey(raw string) string {
+// hashToken returns the SHA-256 hex digest that is stored in place of a key.
+func hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }

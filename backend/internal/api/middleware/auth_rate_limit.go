@@ -168,7 +168,7 @@ func NewAuthRateLimiter(cfg config.AuthRateLimitConfig, trustedProxies []string,
 	if a.session, err = newClassLimiter(cfg.SessionRequests, cfg.SessionWindowSec, a.now, a.evictionHook(AuthRateLimitSession)); err != nil {
 		return nil, fmt.Errorf("create session throttle: %w", err)
 	}
-	if a.apiKey, err = newClassLimiter(cfg.APIKeyRequests, cfg.APIKeyWindowSec, a.now, a.evictionHook(AuthRateLimitAPIKey)); err != nil {
+	if a.apiKey, err = newClassLimiter(cfg.ScriptRequests, cfg.ScriptWindowSec, a.now, a.evictionHook(AuthRateLimitAPIKey)); err != nil {
 		return nil, fmt.Errorf("create api key throttle: %w", err)
 	}
 	if a.account, err = newClassLimiter(cfg.LoginRequests, cfg.LoginWindowSec, a.now, a.evictionHook(AuthRateLimitAccount)); err != nil {
@@ -376,7 +376,7 @@ func (a *AuthRateLimiter) Status() AuthRateLimitStatus {
 		Enabled:                   !a.cfg.Disabled,
 		Login:                     AuthRateLimitBudget{Requests: a.cfg.LoginRequests, WindowSeconds: a.cfg.LoginWindowSec},
 		Session:                   AuthRateLimitBudget{Requests: a.cfg.SessionRequests, WindowSeconds: a.cfg.SessionWindowSec},
-		APIKey:                    AuthRateLimitBudget{Requests: a.cfg.APIKeyRequests, WindowSeconds: a.cfg.APIKeyWindowSec},
+		APIKey:                    AuthRateLimitBudget{Requests: a.cfg.ScriptRequests, WindowSeconds: a.cfg.ScriptWindowSec},
 		TrustedProxyCount:         a.trusted.Len(),
 		UntrustedForwardedHeaders: a.detector.snapshot(),
 	}

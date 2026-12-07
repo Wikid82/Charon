@@ -193,7 +193,7 @@ func TestAPIKey_BadKeysSpendLoginBudgetThenReturn429(t *testing.T) {
 func TestAPIKey_ValidKeyUsesItsOwnBudget(t *testing.T) {
 	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 10, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
-		APIKeyRequests: 2, APIKeyWindowSec: 60,
+		ScriptRequests: 2, ScriptWindowSec: 60,
 	}}}
 	f := newKeyFixture(t, cfg)
 	key := f.createKey()
@@ -286,7 +286,7 @@ func countKeyLookups(t *testing.T, f *keyFixture) *int {
 func TestAPIKey_SpentLoginBudgetSkipsKeyLookup(t *testing.T) {
 	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 1, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
-		APIKeyRequests: 100, APIKeyWindowSec: 60,
+		ScriptRequests: 100, ScriptWindowSec: 60,
 	}}}
 	f := newKeyFixture(t, cfg)
 	key := f.createKey()

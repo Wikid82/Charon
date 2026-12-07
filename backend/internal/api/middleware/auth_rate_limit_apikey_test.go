@@ -24,14 +24,14 @@ func newAPIKeyLimiterContext(t *testing.T) (*gin.Context, *httptest.ResponseReco
 }
 
 func TestAuthRateLimiter_StatusReportsAPIKeyBudget(t *testing.T) {
-	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{APIKeyRequests: 42, APIKeyWindowSec: 90}, nil)
+	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{ScriptRequests: 42, ScriptWindowSec: 90}, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, AuthRateLimitBudget{Requests: 42, WindowSeconds: 90}, lim.Status().APIKey)
 }
 
 func TestAuthRateLimiter_AllowAPIKeyBudgetIsPerUser(t *testing.T) {
-	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{APIKeyRequests: 1, APIKeyWindowSec: 60}, nil)
+	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{ScriptRequests: 1, ScriptWindowSec: 60}, nil)
 	require.NoError(t, err)
 
 	c, _ := newAPIKeyLimiterContext(t)
@@ -46,7 +46,7 @@ func TestAuthRateLimiter_AllowAPIKeyBudgetIsPerUser(t *testing.T) {
 }
 
 func TestAuthRateLimiter_AllowAPIKeyDisabledPasses(t *testing.T) {
-	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{Disabled: true, APIKeyRequests: 1, APIKeyWindowSec: 60}, nil)
+	lim, err := NewAuthRateLimiter(config.AuthRateLimitConfig{Disabled: true, ScriptRequests: 1, ScriptWindowSec: 60}, nil)
 	require.NoError(t, err)
 
 	for range 3 {

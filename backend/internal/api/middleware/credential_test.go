@@ -52,7 +52,7 @@ func newCredentialFixture(t *testing.T, cfg config.AuthRateLimitConfig) *credent
 // defaultKeyBudget is a sign-in budget that never interferes with the key tests unless a test lowers it.
 func defaultKeyBudget() config.AuthRateLimitConfig {
 	return config.AuthRateLimitConfig{LoginRequests: 100, LoginWindowSec: 600, SessionRequests: 100, SessionWindowSec: 60,
-		APIKeyRequests: 100, APIKeyWindowSec: 60}
+		ScriptRequests: 100, ScriptWindowSec: 60}
 }
 
 func (f *credentialFixture) user() *models.User {
@@ -247,7 +247,7 @@ func TestCredentialResolver_KeyInCookieOrQueryIsNotACredential(t *testing.T) {
 func TestCredentialResolver_KeyCheckIsChargedToItsOwnBudget(t *testing.T) {
 	cfg := defaultKeyBudget()
 	cfg.LoginRequests = 1
-	cfg.APIKeyRequests = 3
+	cfg.ScriptRequests = 3
 	f := newCredentialFixture(t, cfg)
 	r := f.router(f.resolver())
 	key := f.newKey(f.user())
@@ -412,7 +412,7 @@ func (f *credentialFixture) sharedRouter(resolver *CredentialResolver) *gin.Engi
 
 func TestCredentialResolver_ValidKeyIsLookedUpOnceAndChargedOncePerRequest(t *testing.T) {
 	cfg := defaultKeyBudget()
-	cfg.APIKeyRequests = 2
+	cfg.ScriptRequests = 2
 	f := newCredentialFixture(t, cfg)
 	r := f.sharedRouter(f.resolver())
 	key := f.newKey(f.user())

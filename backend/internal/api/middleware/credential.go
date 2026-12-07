@@ -60,7 +60,7 @@ func (r *CredentialResolver) Resolve(c *gin.Context, strict bool) (user *models.
 
 	// Any header value that starts with the key prefix is a key presentation, even when malformed, so a wrong key is
 	// always charged. A session token never begins with the prefix, so this cannot shadow a JWT.
-	if fromHeader && strings.HasPrefix(token, services.APIKeyPrefix) {
+	if fromHeader && strings.HasPrefix(token, services.TokenMarker) {
 		return r.resolveAPIKey(c, token, strict)
 	}
 
