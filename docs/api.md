@@ -2134,6 +2134,47 @@ DELETE /import/cancel?session_uuid=770e8400-e29b-41d4-a716-446655440000
 
 ---
 
+## Launcher Access Checks
+
+Both routes identify proxy hosts by their **UUID**, never by a numeric ID. They are available to every signed-in role, and API keys may call them.
+
+### `GET /auth/accessible-hosts`
+
+Lists the enabled proxy hosts the caller may open.
+
+**Response 200:**
+
+```json
+{
+  "hosts": [
+    { "uuid": "6f1c8a2e-0000-4000-8000-000000000001", "name": "Audiobooks" }
+  ],
+  "permission_mode": "deny_all"
+}
+```
+
+- Each host carries `uuid` and `name` only. The numeric `id` and `domain_names` were removed in v0 with no deprecation window.
+
+### `GET /auth/check-host/:uuid`
+
+Reports whether the caller may open one proxy host.
+
+**Path Parameters:**
+
+- `uuid` - The proxy host UUID
+
+**Response 200:**
+
+```json
+{ "host_uuid": "6f1c8a2e-0000-4000-8000-000000000001", "can_access": true }
+```
+
+**Response 404:** `{"error": "Proxy host not found"}` when no host has that UUID. This applies in every permission mode, so an unknown UUID never answers `can_access: true`.
+
+The `host_id` field from earlier versions was removed.
+
+---
+
 ## Rate Limiting
 
 Two independent limiters can answer `429 Too Many Requests`. Both use the same response:
@@ -2158,7 +2199,7 @@ A per-client token bucket in front of `/api/v1/auth/*` and every route that veri
 
 Budgets are set with `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` (default `600`) and `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` (default `60` seconds).
 
-All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:uuid` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
 Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
 

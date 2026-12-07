@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
@@ -1171,38 +1172,71 @@ func TestAuthHandler_GetAccessibleHosts_UserNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
+// checkHostAccessRouter wires CheckHostAccess behind a fixed session user ID, mirroring the authSession group.
+func checkHostAccessRouter(handler *AuthHandler, userID uint) *gin.Engine {
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userID", userID)
+		c.Next()
+	})
+	r.GET("/hosts/:uuid/access", handler.CheckHostAccess)
+	return r
+}
+
 func TestAuthHandler_CheckHostAccess_Unauthorized(t *testing.T) {
 	t.Parallel()
 	handler, _ := setupAuthHandlerWithDB(t)
 	r := gin.New()
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
+	r.GET("/hosts/:uuid/access", handler.CheckHostAccess)
 
-	req := httptest.NewRequest("GET", "/hosts/1/access", http.NoBody)
+	req := httptest.NewRequest("GET", "/hosts/"+uuid.NewString()+"/access", http.NoBody)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
-func TestAuthHandler_CheckHostAccess_InvalidHostID(t *testing.T) {
+// TestAuthHandler_CheckHostAccess_UnknownUUIDIsNotFoundInEveryMode is the regression test for the defect where an
+// unknown host under allow_all answered can_access: true. An unknown UUID must be 404 whatever the permission mode.
+func TestAuthHandler_CheckHostAccess_UnknownUUIDIsNotFoundInEveryMode(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []models.PermissionMode{models.PermissionModeAllowAll, models.PermissionModeDenyAll} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			handler, db := setupAuthHandlerWithDB(t)
+			user := &models.User{UUID: uuid.NewString(), Email: "unknown-" + string(mode) + "@example.com", Enabled: true, PermissionMode: mode}
+			require.NoError(t, db.Create(user).Error)
+
+			r := checkHostAccessRouter(handler, user.ID)
+			req := httptest.NewRequest(http.MethodGet, "/hosts/"+uuid.NewString()+"/access", http.NoBody)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusNotFound, w.Code)
+			var resp map[string]any
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+			assert.Equal(t, "Proxy host not found", resp["error"])
+			assert.NotContains(t, resp, "can_access")
+		})
+	}
+}
+
+// TestAuthHandler_CheckHostAccess_NumericIDNoLongerResolves confirms the numeric lookup is gone: a numeric ID that
+// matches a real host's row is not a UUID, so it answers 404.
+func TestAuthHandler_CheckHostAccess_NumericIDNoLongerResolves(t *testing.T) {
 	t.Parallel()
 	handler, db := setupAuthHandlerWithDB(t)
+	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Numeric", DomainNames: "numeric.example.com", Enabled: true}
+	require.NoError(t, db.Create(host).Error)
+	user := &models.User{UUID: uuid.NewString(), Email: "numeric@example.com", Enabled: true, PermissionMode: models.PermissionModeAllowAll}
+	require.NoError(t, db.Create(user).Error)
 
-	user := &models.User{UUID: uuid.NewString(), Email: "check@example.com", Enabled: true}
-	db.Create(user)
-
-	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Set("userID", user.ID)
-		c.Next()
-	})
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
-
-	req := httptest.NewRequest("GET", "/hosts/invalid/access", http.NoBody)
+	r := checkHostAccessRouter(handler, user.ID)
+	req := httptest.NewRequest(http.MethodGet, "/hosts/"+strconv.FormatUint(uint64(host.ID), 10)+"/access", http.NoBody)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusBadRequest, w.Code)
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
 func TestAuthHandler_CheckHostAccess_Allowed(t *testing.T) {
@@ -1210,7 +1244,7 @@ func TestAuthHandler_CheckHostAccess_Allowed(t *testing.T) {
 	handler, db := setupAuthHandlerWithDB(t)
 
 	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Test Host", DomainNames: "test.example.com", Enabled: true}
-	db.Create(host)
+	require.NoError(t, db.Create(host).Error)
 
 	user := &models.User{
 		UUID:           uuid.NewString(),
@@ -1218,23 +1252,19 @@ func TestAuthHandler_CheckHostAccess_Allowed(t *testing.T) {
 		Enabled:        true,
 		PermissionMode: models.PermissionModeAllowAll,
 	}
-	db.Create(user)
+	require.NoError(t, db.Create(user).Error)
 
-	r := gin.New()
-	r.Use(func(c *gin.Context) {
-		c.Set("userID", user.ID)
-		c.Next()
-	})
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
-
-	req := httptest.NewRequest("GET", "/hosts/1/access", http.NoBody)
+	r := checkHostAccessRouter(handler, user.ID)
+	req := httptest.NewRequest("GET", "/hosts/"+host.UUID+"/access", http.NoBody)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	var resp map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, host.UUID, resp["host_uuid"])
 	assert.Equal(t, true, resp["can_access"])
+	assert.NotContains(t, resp, "host_id")
 }
 
 func TestAuthHandler_CheckHostAccess_Denied(t *testing.T) {
@@ -1242,7 +1272,7 @@ func TestAuthHandler_CheckHostAccess_Denied(t *testing.T) {
 	handler, db := setupAuthHandlerWithDB(t)
 
 	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Protected Host", DomainNames: "protected.example.com", Enabled: true}
-	db.Create(host)
+	require.NoError(t, db.Create(host).Error)
 
 	user := &models.User{
 		UUID:           uuid.NewString(),
@@ -1250,23 +1280,71 @@ func TestAuthHandler_CheckHostAccess_Denied(t *testing.T) {
 		Enabled:        true,
 		PermissionMode: models.PermissionModeDenyAll,
 	}
-	db.Create(user)
+	require.NoError(t, db.Create(user).Error)
+
+	r := checkHostAccessRouter(handler, user.ID)
+	req := httptest.NewRequest("GET", "/hosts/"+host.UUID+"/access", http.NoBody)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, host.UUID, resp["host_uuid"])
+	assert.Equal(t, false, resp["can_access"])
+}
+
+func TestAuthHandler_CheckHostAccess_HostLookupFailure(t *testing.T) {
+	t.Parallel()
+	handler, db := setupAuthHandlerWithDB(t)
+	user := &models.User{UUID: uuid.NewString(), Email: "lookupfail@example.com", Enabled: true}
+	require.NoError(t, db.Create(user).Error)
+	// Dropping the table after the user has loaded makes the host lookup itself fail, not the "not found" path.
+	require.NoError(t, db.Migrator().DropTable(&models.ProxyHost{}))
+
+	r := checkHostAccessRouter(handler, user.ID)
+	req := httptest.NewRequest(http.MethodGet, "/hosts/"+uuid.NewString()+"/access", http.NoBody)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Contains(t, w.Body.String(), "Failed to fetch host")
+}
+
+// TestAuthHandler_GetAccessibleHosts_ResponseShape pins the launcher contract: uuid and name per host, with the
+// numeric id and domain_names removed.
+func TestAuthHandler_GetAccessibleHosts_ResponseShape(t *testing.T) {
+	t.Parallel()
+	handler, db := setupAuthHandlerWithDB(t)
+
+	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Shape Host", DomainNames: "shape.example.com", Enabled: true}
+	require.NoError(t, db.Create(host).Error)
+	user := &models.User{UUID: uuid.NewString(), Email: "shape@example.com", Enabled: true, PermissionMode: models.PermissionModeAllowAll}
+	require.NoError(t, db.Create(user).Error)
 
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		c.Set("userID", user.ID)
 		c.Next()
 	})
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
+	r.GET("/hosts", handler.GetAccessibleHosts)
 
-	req := httptest.NewRequest("GET", "/hosts/1/access", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/hosts", http.NoBody)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusOK, w.Code)
-	var resp map[string]any
-	_ = json.Unmarshal(w.Body.Bytes(), &resp)
-	assert.Equal(t, false, resp["can_access"])
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp struct {
+		Hosts          []map[string]any `json:"hosts"`
+		PermissionMode string           `json:"permission_mode"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Len(t, resp.Hosts, 1)
+	assert.Equal(t, host.UUID, resp.Hosts[0]["uuid"])
+	assert.Equal(t, "Shape Host", resp.Hosts[0]["name"])
+	assert.NotContains(t, resp.Hosts[0], "id")
+	assert.NotContains(t, resp.Hosts[0], "domain_names")
+	assert.Equal(t, string(models.PermissionModeAllowAll), resp.PermissionMode)
 }
 
 func TestAuthHandler_Logout_InvalidatesBearerSession(t *testing.T) {
@@ -1550,9 +1628,9 @@ func TestAuthHandler_CheckHostAccess_DatabaseUnavailable(t *testing.T) {
 		c.Set("userID", uint(1))
 		c.Next()
 	})
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
+	r.GET("/hosts/:uuid/access", handler.CheckHostAccess)
 
-	req := httptest.NewRequest(http.MethodGet, "/hosts/1/access", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/hosts/"+uuid.NewString()+"/access", http.NoBody)
 	res := httptest.NewRecorder()
 	r.ServeHTTP(res, req)
 
@@ -1569,9 +1647,9 @@ func TestAuthHandler_CheckHostAccess_UserNotFound(t *testing.T) {
 		c.Set("userID", uint(999999))
 		c.Next()
 	})
-	r.GET("/hosts/:hostId/access", handler.CheckHostAccess)
+	r.GET("/hosts/:uuid/access", handler.CheckHostAccess)
 
-	req := httptest.NewRequest(http.MethodGet, "/hosts/1/access", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/hosts/"+uuid.NewString()+"/access", http.NoBody)
 	res := httptest.NewRecorder()
 	r.ServeHTTP(res, req)
 

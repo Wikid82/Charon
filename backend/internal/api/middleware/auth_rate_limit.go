@@ -69,7 +69,7 @@ var authRouteClasses = map[string]AuthRateLimitClass{
 	"GET /api/v1/auth/me":                    AuthRateLimitExempt,
 	"POST /api/v1/auth/logout":               AuthRateLimitExempt,
 	"GET /api/v1/auth/accessible-hosts":      AuthRateLimitExempt,
-	"GET /api/v1/auth/check-host/:hostId":    AuthRateLimitExempt,
+	"GET /api/v1/auth/check-host/:uuid":      AuthRateLimitExempt,
 }
 
 // AuthRouteClasses returns a copy of the route classification table.

@@ -32,7 +32,7 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"GET /api/v1/auth/verify":                CredentialAPIKeyOK, // public: gateway check reads the gateway cookie only
 	"GET /api/v1/auth/me":                    CredentialAPIKeyOK,
 	"GET /api/v1/auth/accessible-hosts":      CredentialAPIKeyOK,
-	"GET /api/v1/auth/check-host/:hostId":    CredentialAPIKeyOK,
+	"GET /api/v1/auth/check-host/:uuid":      CredentialAPIKeyOK,
 	"POST /api/v1/auth/change-password":      CredentialSessionOnly,
 	"POST /api/v1/auth/refresh":              CredentialSessionOnly,
 	"POST /api/v1/auth/logout":               CredentialSessionOnly,

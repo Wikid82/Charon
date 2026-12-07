@@ -566,7 +566,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.GET("/me", authHandler.Me)
 	authSession.POST("/change-password", authHandler.ChangePassword)
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
-	authSession.GET("/check-host/:hostId", authHandler.CheckHostAccess)
+	authSession.GET("/check-host/:uuid", authHandler.CheckHostAccess)
 	authSession.POST("/forward-auth/session", authHandler.ForwardAuthSession)
 
 	// User handler (public endpoints)

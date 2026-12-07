@@ -213,7 +213,7 @@ func TestRegister_ExemptAuthRoutesNeverThrottled(t *testing.T) {
 		{http.MethodGet, "/api/v1/auth/me"},
 		{http.MethodGet, "/api/v1/auth/verify"},
 		{http.MethodGet, "/api/v1/auth/accessible-hosts"},
-		{http.MethodGet, "/api/v1/auth/check-host/1"},
+		{http.MethodGet, "/api/v1/auth/check-host/" + uuid.NewString()},
 	} {
 		for i := 0; i < 15; i++ {
 			assert.NotEqual(t, http.StatusTooManyRequests, app.do(r[0], r[1], token, "", nil).Code, r[1])
