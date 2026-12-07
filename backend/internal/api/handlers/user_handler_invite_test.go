@@ -41,14 +41,16 @@ func openInviteHTTPDB(t *testing.T) *gorm.DB {
 }
 
 // newInviteHTTPRouter mounts the public invite routes on a gin engine and returns the handler too.
-func newInviteHTTPRouter(db *gorm.DB) (*gin.Engine, *UserHandler) {
-	return newInviteHTTPRouterWithGuard(db, nil)
+func newInviteHTTPRouter(t *testing.T, db *gorm.DB) (*gin.Engine, *UserHandler) {
+	return newInviteHTTPRouterWithGuard(t, db, nil)
 }
 
 // newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil admits every attempt).
-func newInviteHTTPRouterWithGuard(db *gorm.DB, guard PasswordAttemptGuard) (*gin.Engine, *UserHandler) {
+func newInviteHTTPRouterWithGuard(t *testing.T, db *gorm.DB, guard PasswordAttemptGuard) (*gin.Engine, *UserHandler) {
 	gin.SetMode(gin.TestMode)
 	h := NewUserHandler(db, nil)
+	// Stop the audit writer before the database and its temp dir are torn down (#2197).
+	t.Cleanup(h.securitySvc.Close)
 	if guard == nil {
 		guard = allowAllPasswordGuard{}
 	}
@@ -125,7 +127,7 @@ func TestAcceptInvite_ConcurrentRequestsOneSucceeds(t *testing.T) {
 
 	for round := 0; round < rounds; round++ {
 		db := openInviteHTTPDB(t)
-		r, handler := newInviteHTTPRouter(db)
+		r, handler := newInviteHTTPRouter(t, db)
 		token := fmt.Sprintf("handler-race-token-%d", round)
 		invitee := seedInviteHTTPUser(t, db, fmt.Sprintf("handler-race-%d@example.com", round), token, futureExpiry())
 
@@ -188,7 +190,7 @@ func TestAcceptInvite_ConcurrentRequestsOneSucceeds(t *testing.T) {
 
 func TestAcceptInvite_ReplayIsNotFound(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	seedInviteHTTPUser(t, db, "replay@example.com", "handler-replay", futureExpiry())
 
 	first := postInviteAccept(t, r, map[string]string{"token": "handler-replay", "name": "First", "password": "first-password"}, "192.0.2.10:1")
@@ -201,7 +203,7 @@ func TestAcceptInvite_ReplayIsNotFound(t *testing.T) {
 
 func TestAcceptInvite_ExpiredReturnsGoneAndMarks(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	invitee := seedInviteHTTPUser(t, db, "gone@example.com", "handler-gone", pastExpiry())
 
 	w := postInviteAccept(t, r, map[string]string{"token": "handler-gone", "name": "Gone", "password": "gone-password"}, "192.0.2.11:1")
@@ -215,7 +217,7 @@ func TestAcceptInvite_ExpiredReturnsGoneAndMarks(t *testing.T) {
 
 func TestAcceptInvite_NilExpiryReturnsGone(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	seedInviteHTTPUser(t, db, "unset@example.com", "handler-unset", nil)
 
 	w := postInviteAccept(t, r, map[string]string{"token": "handler-unset", "name": "Unset", "password": "unset-password"}, "192.0.2.12:1")
@@ -224,7 +226,7 @@ func TestAcceptInvite_NilExpiryReturnsGone(t *testing.T) {
 
 func TestAcceptInvite_AccountWithPasswordReturnsConflict(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	invitee := seedInviteHTTPUser(t, db, "claimed@example.com", "handler-claimed", futureExpiry())
 	require.NoError(t, db.Model(invitee).Update("password_hash", "admin-set-hash").Error)
 
@@ -239,7 +241,7 @@ func TestAcceptInvite_AccountWithPasswordReturnsConflict(t *testing.T) {
 
 func TestAcceptInvite_LegacyEnabledInviteAccepts(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	invitee := seedInviteHTTPUser(t, db, "legacyhttp@example.com", "handler-legacy", futureExpiry())
 	require.NoError(t, db.Model(invitee).Update("enabled", true).Error)
 
@@ -249,7 +251,7 @@ func TestAcceptInvite_LegacyEnabledInviteAccepts(t *testing.T) {
 
 func TestAcceptInvite_PasswordOverLimitReportsSetPasswordFailure(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	seedInviteHTTPUser(t, db, "longpw@example.com", "handler-longpw", futureExpiry())
 
 	// bcrypt refuses more than 72 bytes; the response text is unchanged from before the service split.
@@ -260,7 +262,7 @@ func TestAcceptInvite_PasswordOverLimitReportsSetPasswordFailure(t *testing.T) {
 
 func TestAcceptInvite_StorageFailureHidesDetail(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	require.NoError(t, db.Migrator().DropTable(&models.User{}))
 
 	w := postInviteAccept(t, r, map[string]string{"token": "handler-storage", "name": "Storage", "password": "storage-password"}, "192.0.2.16:1")
@@ -271,7 +273,7 @@ func TestAcceptInvite_StorageFailureHidesDetail(t *testing.T) {
 
 func TestValidateInvite_ReportsStateParity(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 
 	seedInviteHTTPUser(t, db, "valid@example.com", "validate-open", futureExpiry())
 	seedInviteHTTPUser(t, db, "lapsed@example.com", "validate-lapsed", pastExpiry())
@@ -312,7 +314,7 @@ func TestValidateInvite_ReportsStateParity(t *testing.T) {
 
 func TestValidateInvite_StorageFailureReturnsServerError(t *testing.T) {
 	db := openInviteHTTPDB(t)
-	r, _ := newInviteHTTPRouter(db)
+	r, _ := newInviteHTTPRouter(t, db)
 	require.NoError(t, db.Migrator().DropTable(&models.User{}))
 
 	req := httptest.NewRequest(http.MethodGet, "/invite/validate?token=anything", http.NoBody)
@@ -325,7 +327,7 @@ func TestValidateInvite_StorageFailureReturnsServerError(t *testing.T) {
 func TestAcceptInvite_GuardDenialStopsBeforeLookup(t *testing.T) {
 	db := openInviteHTTPDB(t)
 	guard := &fakePasswordGuard{allow: false}
-	r, _ := newInviteHTTPRouterWithGuard(db, guard)
+	r, _ := newInviteHTTPRouterWithGuard(t, db, guard)
 	seedInviteHTTPUser(t, db, "budget@example.com", "handler-budget", futureExpiry())
 	// With the table gone, any lookup would answer 500. A 429 proves the budget is charged first.
 	require.NoError(t, db.Migrator().DropTable(&models.User{}))
@@ -338,7 +340,7 @@ func TestAcceptInvite_GuardDenialStopsBeforeLookup(t *testing.T) {
 func TestAcceptInvite_EveryAttemptIsCharged(t *testing.T) {
 	db := openInviteHTTPDB(t)
 	guard := &fakePasswordGuard{allow: true}
-	r, _ := newInviteHTTPRouterWithGuard(db, guard)
+	r, _ := newInviteHTTPRouterWithGuard(t, db, guard)
 	seedInviteHTTPUser(t, db, "charged@example.com", "handler-charged", futureExpiry())
 
 	wrong := postInviteAccept(t, r, map[string]string{"token": "handler-wrong", "name": "Wrong", "password": "wrong-password"}, "192.0.2.21:1")
@@ -352,7 +354,7 @@ func TestAcceptInvite_EveryAttemptIsCharged(t *testing.T) {
 func TestAcceptInvite_MalformedBodyDoesNotChargeBudget(t *testing.T) {
 	db := openInviteHTTPDB(t)
 	guard := &fakePasswordGuard{allow: true}
-	r, _ := newInviteHTTPRouterWithGuard(db, guard)
+	r, _ := newInviteHTTPRouterWithGuard(t, db, guard)
 
 	req := httptest.NewRequest(http.MethodPost, "/invite/accept", strings.NewReader(`{"token":`))
 	req.Header.Set("Content-Type", "application/json")
