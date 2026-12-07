@@ -87,6 +87,7 @@ func TestCredentialRouteInventory_SessionOnlyDecisions(t *testing.T) {
 		"PATCH /api/v1/security/acl",
 		"PUT /api/v1/security/forward-auth",
 		"PATCH /api/v1/security/rate-limit",
+		"PUT /api/v1/security/api-rate-limit",
 		"POST /api/v1/security/config",
 		"POST /api/v1/security/decisions",
 		"PUT /api/v1/security/management-access",

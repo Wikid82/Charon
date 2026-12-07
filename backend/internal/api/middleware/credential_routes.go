@@ -226,6 +226,8 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"PUT /api/v1/security/management-access":          CredentialSessionOnly,
 	"GET /api/v1/security/notifications/settings":     CredentialAPIKeyOK,
 	"PUT /api/v1/security/notifications/settings":     CredentialSessionOnly,
+	"GET /api/v1/security/api-rate-limit":             CredentialAPIKeyOK,
+	"PUT /api/v1/security/api-rate-limit":             CredentialSessionOnly,
 	"GET /api/v1/security/rate-limit/presets":         CredentialAPIKeyOK,
 	"PATCH /api/v1/security/rate-limit":               CredentialSessionOnly,
 	"POST /api/v1/security/rate-limit/disable":        CredentialSessionOnly,

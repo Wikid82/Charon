@@ -1343,6 +1343,9 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)
 		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
 		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)
+		apiRateLimitHandler := handlers.NewAPIRateLimitHandler(db, cerb)
+		managementAdmin.GET("/security/api-rate-limit", apiRateLimitHandler.Get)
+		managementAdmin.PUT("/security/api-rate-limit", handlers.LimitSmallJSONBody(), apiRateLimitHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)
 		proxyHostHandler.RegisterRoutes(management)
 

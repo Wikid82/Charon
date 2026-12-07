@@ -14,6 +14,10 @@ const (
 	SecurityWAFEnabledSettingKey       = "security.waf.enabled"
 	SecurityRateLimitEnabledSettingKey = "security.rate_limit.enabled"
 	SecurityACLEnabledSettingKey       = "security.acl.enabled"
+	// Settings keys for the management API budget. Unset means the environment or the built-in default applies.
+	SecurityRateLimitRequestsSettingKey = "security.rate_limit.requests"
+	SecurityRateLimitWindowSettingKey   = "security.rate_limit.window"
+	SecurityRateLimitBurstSettingKey    = "security.rate_limit.burst"
 )
 
 // ModuleRowDecision reads a module's state from the default SecurityConfig row. set is false when the row has no

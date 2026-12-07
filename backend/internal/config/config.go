@@ -312,9 +312,9 @@ func loadSecurityConfig() (settings SecurityConfig, warnings []string) {
 		CrowdSecConfigDir:  crowdSecDir,
 		WAFMode:            getEnvAny("disabled", "CERBERUS_SECURITY_WAF_MODE", "CHARON_SECURITY_WAF_MODE", "CPM_SECURITY_WAF_MODE"),
 		RateLimitMode:      getEnvAny("disabled", "CERBERUS_SECURITY_RATELIMIT_MODE", "CHARON_SECURITY_RATELIMIT_MODE", "CPM_SECURITY_RATELIMIT_MODE"),
-		RateLimitRequests:  getEnvIntAny(100, "CERBERUS_SECURITY_RATELIMIT_REQUESTS", "CHARON_SECURITY_RATELIMIT_REQUESTS"),
-		RateLimitWindowSec: getEnvIntAny(60, "CERBERUS_SECURITY_RATELIMIT_WINDOW", "CHARON_SECURITY_RATELIMIT_WINDOW"),
-		RateLimitBurst:     getEnvIntAny(20, "CERBERUS_SECURITY_RATELIMIT_BURST", "CHARON_SECURITY_RATELIMIT_BURST"),
+		RateLimitRequests:  getEnvPositiveIntAny("CERBERUS_SECURITY_RATELIMIT_REQUESTS", "CHARON_SECURITY_RATELIMIT_REQUESTS"),
+		RateLimitWindowSec: getEnvPositiveIntAny("CERBERUS_SECURITY_RATELIMIT_WINDOW", "CHARON_SECURITY_RATELIMIT_WINDOW"),
+		RateLimitBurst:     getEnvPositiveIntAny("CERBERUS_SECURITY_RATELIMIT_BURST", "CHARON_SECURITY_RATELIMIT_BURST"),
 		ACLMode:            getEnvAny("disabled", "CERBERUS_SECURITY_ACL_MODE", "CHARON_SECURITY_ACL_MODE", "CPM_SECURITY_ACL_MODE"),
 		CerberusEnabled:    getEnvAny("true", "CERBERUS_SECURITY_CERBERUS_ENABLED", "CHARON_SECURITY_CERBERUS_ENABLED", "CPM_SECURITY_CERBERUS_ENABLED") != "false",
 	}
@@ -426,15 +426,12 @@ func parsePluginSignatures(raw string) (map[string]string, error) {
 	return signatures, nil
 }
 
-// getEnvIntAny checks a list of environment variable names, attempts to parse as int.
-// Returns first successfully parsed value. Returns fallback if none found or parsing failed.
-func getEnvIntAny(fallback int, keys ...string) int {
+// getEnvPositiveIntAny returns the first set key as an integer when it parses to a value above zero, and 0 otherwise.
+// Zero means "not configured by the environment", so callers can tell an explicit setting from a default.
+func getEnvPositiveIntAny(keys ...string) int {
 	valStr := getEnvAny("", keys...)
-	if valStr == "" {
-		return fallback
-	}
-	if val, err := strconv.Atoi(valStr); err == nil {
+	if val, err := strconv.Atoi(valStr); err == nil && val > 0 {
 		return val
 	}
-	return fallback
+	return 0
 }
