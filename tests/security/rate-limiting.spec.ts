@@ -76,6 +76,12 @@ const SOURCE_BADGE_TEXT: Record<ApiRateLimitSource, RegExp> = {
   setting: /^saved setting$/i,
 };
 
+/**
+ * Returns `preferred`, or the next value when `preferred` is already `current`. The card only sends a field the
+ * user changed, so an edit to the value in force would not be saved.
+ */
+const valueDifferingFrom = (current: number, preferred: number): number => (current === preferred ? preferred + 1 : preferred);
+
 /** Checks the source badge under each management API field against the source the API reports. */
 async function expectApiRateLimitSources(page: Page, sources: ApiRateLimitBudget['sources']): Promise<void> {
   await expect(page.getByTestId('api-rate-limit-requests-source')).toHaveText(SOURCE_BADGE_TEXT[sources.requests]);
@@ -325,10 +331,16 @@ test.describe('Rate Limiting Configuration @security', () => {
     });
 
     test('saving 120/60/30 persists the budget and shows the setting source after reload', async ({ page }) => {
+      // The card sends only fields the user changed, so each value must differ from the baseline or it is not saved.
+      const baseline = await readApiRateLimit(page);
+      const requests = valueDifferingFrom(baseline.requests, 120);
+      const windowSec = valueDifferingFrom(baseline.window_sec, 60);
+      const burst = valueDifferingFrom(baseline.burst, 30);
+
       await test.step('Enter the budget and save', async () => {
-        await page.getByTestId('api-rate-limit-requests').fill('120');
-        await page.getByTestId('api-rate-limit-window').fill('60');
-        await page.getByTestId('api-rate-limit-burst').fill('30');
+        await page.getByTestId('api-rate-limit-requests').fill(String(requests));
+        await page.getByTestId('api-rate-limit-window').fill(String(windowSec));
+        await page.getByTestId('api-rate-limit-burst').fill(String(burst));
         expect((await saveApiRateLimitCard(page)).ok()).toBeTruthy();
       });
 
@@ -336,11 +348,14 @@ test.describe('Rate Limiting Configuration @security', () => {
         await page.reload();
         await waitForLoadingComplete(page);
 
-        await expect(page.getByTestId('api-rate-limit-requests')).toHaveValue('120');
-        await expect(page.getByTestId('api-rate-limit-window')).toHaveValue('60');
-        await expect(page.getByTestId('api-rate-limit-burst')).toHaveValue('30');
+        await expect(page.getByTestId('api-rate-limit-requests')).toHaveValue(String(requests));
+        await expect(page.getByTestId('api-rate-limit-window')).toHaveValue(String(windowSec));
+        await expect(page.getByTestId('api-rate-limit-burst')).toHaveValue(String(burst));
 
         const budget = await readApiRateLimit(page);
+        expect(budget.requests).toBe(requests);
+        expect(budget.window_sec).toBe(windowSec);
+        expect(budget.burst).toBe(burst);
         expect(budget.sources).toEqual({ requests: 'setting', window_sec: 'setting', burst: 'setting' });
         await expectApiRateLimitSources(page, budget.sources);
       });
@@ -381,7 +396,8 @@ test.describe('Rate Limiting Configuration @security', () => {
       const baseline = await readApiRateLimit(page);
 
       await test.step('Save a requests setting', async () => {
-        await page.getByTestId('api-rate-limit-requests').fill('150');
+        // Must differ from the baseline, or the card does not send the field and the save is disabled.
+        await page.getByTestId('api-rate-limit-requests').fill(String(valueDifferingFrom(baseline.requests, 150)));
         expect((await saveApiRateLimitCard(page)).ok()).toBeTruthy();
         expect((await readApiRateLimit(page)).sources.requests).toBe('setting');
       });
