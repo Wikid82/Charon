@@ -788,7 +788,7 @@ func TestUserHandler_CreateUser_DuplicateEmail(t *testing.T) {
 func TestUserHandler_CreateUser_WithPermittedHosts(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
-	host := &models.ProxyHost{Name: "Host 1", DomainNames: "host1.example.com", Enabled: true}
+	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Host 1", DomainNames: "host1.example.com", Enabled: true}
 	db.Create(host)
 
 	r := gin.New()
@@ -799,11 +799,11 @@ func TestUserHandler_CreateUser_WithPermittedHosts(t *testing.T) {
 	r.POST("/users", handler.CreateUser)
 
 	body := map[string]any{
-		"email":           "withhosts@example.com",
-		"name":            "User With Hosts",
-		"password":        "password123",
-		"permission_mode": "deny_all",
-		"permitted_hosts": []uint{host.ID},
+		"email":                "withhosts@example.com",
+		"name":                 "User With Hosts",
+		"password":             "password123",
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{host.UUID},
 	}
 	jsonBody, _ := json.Marshal(body)
 	req := httptest.NewRequest("POST", "/users", bytes.NewBuffer(jsonBody))
@@ -1224,7 +1224,7 @@ func TestUserHandler_UpdateUserPermissions_NotFound(t *testing.T) {
 func TestUserHandler_UpdateUserPermissions_Success(t *testing.T) {
 	handler, db := setupUserHandlerWithProxyHosts(t)
 
-	host := &models.ProxyHost{Name: "Host 1", DomainNames: "host1.example.com", Enabled: true}
+	host := &models.ProxyHost{UUID: uuid.NewString(), Name: "Host 1", DomainNames: "host1.example.com", Enabled: true}
 	db.Create(host)
 
 	user := &models.User{
@@ -1243,8 +1243,8 @@ func TestUserHandler_UpdateUserPermissions_Success(t *testing.T) {
 	r.PUT("/users/:id/permissions", handler.UpdateUserPermissions)
 
 	body := map[string]any{
-		"permission_mode": "deny_all",
-		"permitted_hosts": []uint{host.ID},
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{host.UUID},
 	}
 	jsonBody, _ := json.Marshal(body)
 	req := httptest.NewRequest("PUT", "/users/1/permissions", bytes.NewBuffer(jsonBody))
@@ -1589,9 +1589,9 @@ func TestUserHandler_InviteUser_WithPermittedHosts(t *testing.T) {
 	r.POST("/users/invite", handler.InviteUser)
 
 	body := map[string]any{
-		"email":           "invitee-perms@example.com",
-		"permission_mode": "deny_all",
-		"permitted_hosts": []uint{host.ID},
+		"email":                "invitee-perms@example.com",
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{host.UUID},
 	}
 	jsonBody, _ := json.Marshal(body)
 	req := httptest.NewRequest("POST", "/users/invite", bytes.NewBuffer(jsonBody))
@@ -2346,13 +2346,13 @@ func TestUserHandler_CreateUser_EmptyPermittedHosts(t *testing.T) {
 	})
 	r.POST("/users", handler.CreateUser)
 
-	// Create user with deny_all mode but empty permitted_hosts
+	// Create user with deny_all mode but an empty permitted_host_uuids list
 	body := map[string]any{
-		"email":           "emptyhosts@example.com",
-		"name":            "Empty Hosts User",
-		"password":        "password123",
-		"permission_mode": "deny_all",
-		"permitted_hosts": []uint{},
+		"email":                "emptyhosts@example.com",
+		"name":                 "Empty Hosts User",
+		"password":             "password123",
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{},
 	}
 	jsonBody, _ := json.Marshal(body)
 	req := httptest.NewRequest("POST", "/users", bytes.NewBuffer(jsonBody))
@@ -2378,13 +2378,13 @@ func TestUserHandler_CreateUser_NonExistentPermittedHosts(t *testing.T) {
 	})
 	r.POST("/users", handler.CreateUser)
 
-	// Create user with non-existent host IDs
+	// A UUID that matches no proxy host must refuse the whole create, never save a partial list.
 	body := map[string]any{
-		"email":           "nonexistenthosts@example.com",
-		"name":            "Non-Existent Hosts User",
-		"password":        "password123",
-		"permission_mode": "deny_all",
-		"permitted_hosts": []uint{999, 1000},
+		"email":                "nonexistenthosts@example.com",
+		"name":                 "Non-Existent Hosts User",
+		"password":             "password123",
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{uuid.NewString()},
 	}
 	jsonBody, _ := json.Marshal(body)
 	req := httptest.NewRequest("POST", "/users", bytes.NewBuffer(jsonBody))
@@ -2392,12 +2392,11 @@ func TestUserHandler_CreateUser_NonExistentPermittedHosts(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusCreated, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 
-	// Verify user was created but no hosts were associated (non-existent IDs are ignored)
-	var user models.User
-	db.Preload("PermittedHosts").Where("email = ?", "nonexistenthosts@example.com").First(&user)
-	assert.Len(t, user.PermittedHosts, 0)
+	var count int64
+	db.Model(&models.User{}).Where("email = ?", "nonexistenthosts@example.com").Count(&count)
+	assert.Zero(t, count, "a rejected create must not leave a user behind")
 }
 
 // ============= ResendInvite Tests =============

@@ -68,6 +68,7 @@ const mockUsers = [
     role: 'admin' as const,
     enabled: true,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -80,6 +81,7 @@ const mockUsers = [
     enabled: true,
     invite_status: 'accepted' as const,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -92,6 +94,7 @@ const mockUsers = [
     enabled: false,
     invite_status: 'pending' as const,
     permission_mode: 'deny_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -104,14 +107,17 @@ const mockUsers = [
     enabled: true,
     invite_status: 'accepted' as const,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
 ]
 
+const TEST_HOST_UUID = '6f1c2a3e-1111-4b2c-9d8e-0a1b2c3d4e5f'
+
 const mockProxyHosts = [
   {
-    uuid: '1',
+    uuid: TEST_HOST_UUID,
     name: 'Test Host',
     domain_names: 'test.example.com',
     forward_scheme: 'http',
@@ -272,7 +278,38 @@ describe('UsersPage', () => {
         email: 'new@example.com',
         role: 'user',
         permission_mode: 'allow_all',
-        permitted_hosts: [],
+        permitted_host_uuids: [],
+      })
+    })
+  })
+
+  it('sends the selected host uuid when inviting a user', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+    vi.mocked(usersApi.inviteUser).mockResolvedValue({
+      id: 5,
+      uuid: 'invited-user',
+      email: 'new@example.com',
+      role: 'user',
+      invite_token_masked: '********',
+      invite_url: '[REDACTED]',
+      email_sent: true,
+      expires_at: '2024-01-03T00:00:00Z',
+    })
+
+    renderWithQueryClient(<UsersPage />)
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+    fireEvent.change(await screen.findByPlaceholderText('user@example.com'), { target: { value: 'new@example.com' } })
+    await user.click(screen.getByLabelText(/Test Host/))
+    await user.click(screen.getByRole('button', { name: /^Send Invite$/i }))
+
+    await waitFor(() => {
+      expect(usersApi.inviteUser).toHaveBeenCalledWith({
+        email: 'new@example.com',
+        role: 'user',
+        permission_mode: 'allow_all',
+        permitted_host_uuids: [TEST_HOST_UUID],
       })
     })
   })
@@ -341,7 +378,7 @@ describe('UsersPage', () => {
     await waitFor(() => {
       expect(usersApi.updateUserPermissions).toHaveBeenCalledWith(2, {
         permission_mode: 'deny_all',
-        permitted_hosts: expect.arrayContaining([expect.any(Number)]),
+        permitted_host_uuids: [TEST_HOST_UUID],
       })
       expect(toast.success).toHaveBeenCalledWith('Permissions updated')
     })
@@ -374,8 +411,48 @@ describe('UsersPage', () => {
     await waitFor(() => {
       expect(usersApi.updateUserPermissions).toHaveBeenCalledWith(2, {
         permission_mode: 'deny_all',
-        permitted_hosts: [],
+        permitted_host_uuids: [],
       })
+    })
+  })
+
+  it('shows existing host selections as checked in the edit permissions dialog', async () => {
+    const usersWithAccess = mockUsers.map((u) =>
+      u.id === 2 ? { ...u, permission_mode: 'deny_all' as const, permitted_host_uuids: [TEST_HOST_UUID] } : u
+    )
+    vi.mocked(usersApi.listUsers).mockResolvedValue(usersWithAccess)
+
+    renderWithQueryClient(<UsersPage />)
+
+    expect(await screen.findByText('Regular User')).toBeInTheDocument()
+    const firstEditable = screen.getAllByTitle('Edit Permissions').find((btn) => !(btn as HTMLButtonElement).disabled)
+    expect(firstEditable).toBeTruthy()
+
+    const user = userEvent.setup()
+    await user.click(firstEditable!)
+    await screen.findByText(/Edit Permissions/i)
+
+    expect((screen.getByLabelText(/Test Host/) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('surfaces the server error message when saving permissions is refused', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+    vi.mocked(usersApi.updateUserPermissions).mockRejectedValue({
+      response: { status: 400, data: { error: 'permitted_hosts is no longer accepted; use permitted_host_uuids' } },
+    })
+
+    renderWithQueryClient(<UsersPage />)
+
+    expect(await screen.findByText('Regular User')).toBeInTheDocument()
+    const firstEditable = screen.getAllByTitle('Edit Permissions').find((btn) => !(btn as HTMLButtonElement).disabled)
+
+    const user = userEvent.setup()
+    await user.click(firstEditable!)
+    await screen.findByText(/Edit Permissions/i)
+    await user.click(screen.getByRole('button', { name: 'Save Permissions' }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('permitted_hosts is no longer accepted; use permitted_host_uuids')
     })
   })
 

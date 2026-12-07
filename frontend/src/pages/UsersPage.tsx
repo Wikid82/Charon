@@ -51,13 +51,51 @@ import { toast } from '../utils/toast'
 
 
 /**
- * Builds a handler that adds a host id to a selection, or removes it when already selected.
+ * Builds a handler that adds a host uuid to a selection, or removes it when already selected.
  * Shared by the invite and permissions modals so the toggle logic lives in one place.
  */
 const createHostToggle =
-  (setSelectedHosts: (updater: (prev: number[]) => number[]) => void) =>
-  (hostId: number) =>
-    setSelectedHosts((prev) => (prev.includes(hostId) ? prev.filter((id) => id !== hostId) : [...prev, hostId]))
+  (setSelectedHostUuids: (updater: (prev: string[]) => string[]) => void) =>
+  (hostUuid: string) =>
+    setSelectedHostUuids((prev) =>
+      prev.includes(hostUuid) ? prev.filter((uuid) => uuid !== hostUuid) : [...prev, hostUuid]
+    )
+
+interface HostAccessListProps {
+  proxyHosts: ProxyHost[]
+  selectedHostUuids: string[]
+  onToggle: (hostUuid: string) => void
+  maxHeightClass: string
+}
+
+/** Checklist of proxy hosts keyed by uuid, used by both the invite and permissions modals. */
+function HostAccessList({ proxyHosts, selectedHostUuids, onToggle, maxHeightClass }: HostAccessListProps) {
+  const { t } = useTranslation()
+
+  return (
+    <div className={`${maxHeightClass} overflow-y-auto border border-gray-700 rounded-lg`}>
+      {proxyHosts.length === 0 && <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>}
+      {proxyHosts.map((host) => (
+        <label
+          key={host.uuid}
+          className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
+        >
+          <input
+            aria-label={host.name || host.domain_names}
+            type="checkbox"
+            checked={selectedHostUuids.includes(host.uuid)}
+            onChange={() => onToggle(host.uuid)}
+            className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
+          />
+          <div>
+            <p className="text-sm text-white">{host.name || host.domain_names}</p>
+            <p className="text-xs text-gray-500">{host.domain_names}</p>
+          </div>
+        </label>
+      ))}
+    </div>
+  )
+}
 
 interface InviteModalProps {
   isOpen: boolean
@@ -73,7 +111,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
   const [emailError, setEmailError] = useState<string | null>(null)
   const [role, setRole] = useState<'user' | 'admin' | 'passthrough'>('user')
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('allow_all')
-  const [selectedHosts, setSelectedHosts] = useState<number[]>([])
+  const [selectedHostUuids, setSelectedHostUuids] = useState<string[]>([])
   const [inviteResult, setInviteResult] = useState<{
     inviteUrl: string
     emailSent: boolean
@@ -134,7 +172,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
         email,
         role,
         permission_mode: permissionMode,
-        permitted_hosts: selectedHosts,
+        permitted_host_uuids: selectedHostUuids,
       }
       return inviteUser(request)
     },
@@ -180,13 +218,13 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
     setEmailError(null)
     setRole('user' as 'user' | 'admin' | 'passthrough')
     setPermissionMode('allow_all')
-    setSelectedHosts([])
+    setSelectedHostUuids([])
     setInviteResult(null)
     setUrlPreview(null)
     onClose()
   }
 
-  const toggleHost = createHostToggle(setSelectedHosts)
+  const toggleHost = createHostToggle(setSelectedHostUuids)
 
   if (!isOpen) return null
 
@@ -332,34 +370,12 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
                     <label className="block text-sm font-medium text-gray-300 mb-1.5">
                       {permissionMode === 'allow_all' ? t('users.blockedHosts') : t('users.allowedHosts')}
                     </label>
-                    <div className="max-h-48 overflow-y-auto border border-gray-700 rounded-lg">
-                      {proxyHosts.length === 0 ? (
-                        <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>
-                      ) : (
-                        proxyHosts.map((host) => (
-                          <label
-                            key={host.uuid}
-                            className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
-                          >
-                            <input
-                              aria-label={host.name || host.domain_names}
-                              type="checkbox"
-                              checked={selectedHosts.includes(
-                                parseInt(host.uuid.split('-')[0], 16) || 0
-                              )}
-                              onChange={() =>
-                                toggleHost(parseInt(host.uuid.split('-')[0], 16) || 0)
-                              }
-                              className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
-                            />
-                            <div>
-                              <p className="text-sm text-white">{host.name || host.domain_names}</p>
-                              <p className="text-xs text-gray-500">{host.domain_names}</p>
-                            </div>
-                          </label>
-                        ))
-                      )}
-                    </div>
+                    <HostAccessList
+                      proxyHosts={proxyHosts}
+                      selectedHostUuids={selectedHostUuids}
+                      onToggle={toggleHost}
+                      maxHeightClass="max-h-48"
+                    />
                   </div>
                 </>
               )}
@@ -425,12 +441,12 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
   const queryClient = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('allow_all')
-  const [selectedHosts, setSelectedHosts] = useState<number[]>([])
+  const [selectedHostUuids, setSelectedHostUuids] = useState<string[]>([])
 
   // Update state when user changes
   useSeedOnChange(user, (seedUser) => {
     setPermissionMode(seedUser.permission_mode || 'allow_all')
-    setSelectedHosts(seedUser.permitted_hosts || [])
+    setSelectedHostUuids(seedUser.permitted_host_uuids ?? [])
   })
 
   const handleClose = useCallback(() => {
@@ -444,7 +460,7 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
       if (!user) return
       const request: UpdateUserPermissionsRequest = {
         permission_mode: permissionMode,
-        permitted_hosts: selectedHosts,
+        permitted_host_uuids: selectedHostUuids,
       }
       return updateUserPermissions(user.id, request)
     },
@@ -459,7 +475,7 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
     },
   })
 
-  const toggleHost = createHostToggle(setSelectedHosts)
+  const toggleHost = createHostToggle(setSelectedHostUuids)
 
   if (!isOpen || !user) return null
 
@@ -514,34 +530,12 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
             <label className="block text-sm font-medium text-gray-300 mb-1.5">
               {permissionMode === 'allow_all' ? t('users.blockedHosts') : t('users.allowedHosts')}
             </label>
-            <div className="max-h-64 overflow-y-auto border border-gray-700 rounded-lg">
-              {proxyHosts.length === 0 ? (
-                <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>
-              ) : (
-                proxyHosts.map((host) => (
-                  <label
-                    key={host.uuid}
-                    className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
-                  >
-                    <input
-                      aria-label={host.name || host.domain_names}
-                      type="checkbox"
-                      checked={selectedHosts.includes(
-                        parseInt(host.uuid.split('-')[0], 16) || 0
-                      )}
-                      onChange={() =>
-                        toggleHost(parseInt(host.uuid.split('-')[0], 16) || 0)
-                      }
-                      className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
-                    />
-                    <div>
-                      <p className="text-sm text-white">{host.name || host.domain_names}</p>
-                      <p className="text-xs text-gray-500">{host.domain_names}</p>
-                    </div>
-                  </label>
-                ))
-              )}
-            </div>
+            <HostAccessList
+              proxyHosts={proxyHosts}
+              selectedHostUuids={selectedHostUuids}
+              onToggle={toggleHost}
+              maxHeightClass="max-h-64"
+            />
           </div>
 
           <div className="flex gap-3 pt-4 border-t border-gray-700">

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -448,22 +449,102 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 	result := make([]gin.H, len(users))
 	for i, u := range users {
 		result[i] = gin.H{
-			"id":              u.ID,
-			"uuid":            u.UUID,
-			"email":           u.Email,
-			"name":            u.Name,
-			"role":            u.Role,
-			"enabled":         u.Enabled,
-			"last_login":      u.LastLogin,
-			"invite_status":   u.InviteStatus,
-			"invited_at":      u.InvitedAt,
-			"permission_mode": u.PermissionMode,
-			"created_at":      u.CreatedAt,
-			"updated_at":      u.UpdatedAt,
+			"id":                   u.ID,
+			"uuid":                 u.UUID,
+			"email":                u.Email,
+			"name":                 u.Name,
+			"role":                 u.Role,
+			"enabled":              u.Enabled,
+			"last_login":           u.LastLogin,
+			"invite_status":        u.InviteStatus,
+			"invited_at":           u.InvitedAt,
+			"permission_mode":      u.PermissionMode,
+			"permitted_host_uuids": permittedHostUUIDs(u.PermittedHosts),
+			"created_at":           u.CreatedAt,
+			"updated_at":           u.UpdatedAt,
 		}
 	}
 
 	c.JSON(http.StatusOK, result)
+}
+
+var (
+	// errRetiredPermittedHostsField rejects the numeric permitted_hosts field that clients can no longer send.
+	errRetiredPermittedHostsField = errors.New("permitted_hosts is no longer accepted; send permitted_host_uuids")
+	// errInvalidPermittedHostUUID rejects a permitted_host_uuids entry that is not a UUID.
+	errInvalidPermittedHostUUID = errors.New("permitted_host_uuids must contain valid proxy host UUIDs")
+	// errUnknownPermittedHost rejects a permitted_host_uuids entry that matches no proxy host.
+	errUnknownPermittedHost = errors.New("permitted_host_uuids contains a proxy host that does not exist")
+)
+
+// permittedHostsRequest is the host-access field shared by the user write requests.
+type permittedHostsRequest struct {
+	PermittedHostUUIDs []string `json:"permitted_host_uuids"`
+	// RetiredPermittedHosts is bound only so a request that still sends the numeric field is refused, not ignored.
+	RetiredPermittedHosts json.RawMessage `json:"permitted_hosts"`
+}
+
+// normalizedHostUUIDs validates the request's host UUIDs. Entries are trimmed, canonicalised and de-duplicated.
+// An absent or empty list resolves to an empty slice, which clears the exceptions on update.
+func (r permittedHostsRequest) normalizedHostUUIDs() ([]string, error) {
+	if r.RetiredPermittedHosts != nil {
+		return nil, errRetiredPermittedHostsField
+	}
+
+	seen := make(map[string]struct{}, len(r.PermittedHostUUIDs))
+	uuids := make([]string, 0, len(r.PermittedHostUUIDs))
+	for _, raw := range r.PermittedHostUUIDs {
+		parsed, err := uuid.Parse(strings.TrimSpace(raw))
+		if err != nil {
+			return nil, errInvalidPermittedHostUUID
+		}
+		canonical := parsed.String()
+		if _, dup := seen[canonical]; dup {
+			continue
+		}
+		seen[canonical] = struct{}{}
+		uuids = append(uuids, canonical)
+	}
+	return uuids, nil
+}
+
+// assignPermittedHosts replaces the user's permitted hosts with the proxy hosts named by uuids. It must run inside
+// the caller's transaction so a failed lookup leaves the user untouched.
+func assignPermittedHosts(tx *gorm.DB, user *models.User, uuids []string) error {
+	var hosts []models.ProxyHost
+	if len(uuids) > 0 {
+		if err := tx.Where("uuid IN ?", uuids).Find(&hosts).Error; err != nil {
+			return fmt.Errorf("load permitted hosts: %w", err)
+		}
+		if len(hosts) != len(uuids) {
+			return errUnknownPermittedHost
+		}
+	}
+	if err := tx.Model(user).Association("PermittedHosts").Replace(hosts); err != nil {
+		return fmt.Errorf("replace permitted hosts: %w", err)
+	}
+	return nil
+}
+
+// respondPermittedHostInputError answers 400 when err is a host-access input error and reports whether it did.
+func respondPermittedHostInputError(c *gin.Context, err error) bool {
+	if !errors.Is(err, errRetiredPermittedHostsField) &&
+		!errors.Is(err, errInvalidPermittedHostUUID) &&
+		!errors.Is(err, errUnknownPermittedHost) {
+		return false
+	}
+	c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	return true
+}
+
+// permittedHostUUIDs lists the UUIDs of the given hosts in sorted order. It is never nil, so JSON carries [].
+func permittedHostUUIDs(hosts []models.ProxyHost) []string {
+	uuids := make([]string, 0, len(hosts))
+	for _, host := range hosts {
+		uuids = append(uuids, host.UUID)
+	}
+	slices.Sort(uuids)
+	return uuids
 }
 
 // CreateUserRequest represents the request body for creating a user.
@@ -473,7 +554,7 @@ type CreateUserRequest struct {
 	Password       string `json:"password" binding:"required,min=8"`
 	Role           string `json:"role"`
 	PermissionMode string `json:"permission_mode"`
-	PermittedHosts []uint `json:"permitted_hosts"`
+	permittedHostsRequest
 }
 
 // CreateUser creates a new user with a password (admin only).
@@ -500,6 +581,11 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	// Default permission mode to "allow_all"
 	if req.PermissionMode == "" {
 		req.PermissionMode = "allow_all"
+	}
+
+	hostUUIDs, hostErr := req.normalizedHostUUIDs()
+	if respondPermittedHostInputError(c, hostErr) {
+		return
 	}
 
 	// Check if email already exists
@@ -533,22 +619,13 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		if err := tx.Create(&user).Error; err != nil {
 			return err
 		}
-
-		// Add permitted hosts if specified
-		if len(req.PermittedHosts) > 0 {
-			var hosts []models.ProxyHost
-			if err := tx.Where("id IN ?", req.PermittedHosts).Find(&hosts).Error; err != nil {
-				return err
-			}
-			if err := tx.Model(&user).Association("PermittedHosts").Replace(hosts); err != nil {
-				return err
-			}
-		}
-
-		return nil
+		return assignPermittedHosts(tx, &user, hostUUIDs)
 	})
 
 	if err != nil {
+		if respondPermittedHostInputError(c, err) {
+			return
+		}
 		// The email check above runs outside the transaction, so a concurrent create can lose at the unique index.
 		if isUniqueConstraintError(err) {
 			c.JSON(http.StatusConflict, gin.H{"error": "Email already in use"})
@@ -578,7 +655,7 @@ type InviteUserRequest struct {
 	Email          string `json:"email" binding:"required,email"`
 	Role           string `json:"role"`
 	PermissionMode string `json:"permission_mode"`
-	PermittedHosts []uint `json:"permitted_hosts"`
+	permittedHostsRequest
 }
 
 // generateSecureToken creates a cryptographically secure invite token.
@@ -615,6 +692,11 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 	// Default permission mode to "allow_all"
 	if req.PermissionMode == "" {
 		req.PermissionMode = "allow_all"
+	}
+
+	hostUUIDs, hostErr := req.normalizedHostUUIDs()
+	if respondPermittedHostInputError(c, hostErr) {
+		return
 	}
 
 	// Check if email already exists
@@ -654,22 +736,13 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 		if txErr := services.CreateKeepingSent(tx, &user, []string{"enabled"}); txErr != nil {
 			return txErr
 		}
-
-		// Add permitted hosts if specified
-		if len(req.PermittedHosts) > 0 {
-			var hosts []models.ProxyHost
-			if findErr := tx.Where("id IN ?", req.PermittedHosts).Find(&hosts).Error; findErr != nil {
-				return findErr
-			}
-			if assocErr := tx.Model(&user).Association("PermittedHosts").Replace(hosts); assocErr != nil {
-				return assocErr
-			}
-		}
-
-		return nil
+		return assignPermittedHosts(tx, &user, hostUUIDs)
 	})
 
 	if err != nil {
+		if respondPermittedHostInputError(c, err) {
+			return
+		}
 		// A concurrent invite for the same address can pass the check above and lose at the unique index.
 		if isUniqueConstraintError(err) {
 			c.JSON(http.StatusConflict, gin.H{"error": "Email already in use"})
@@ -792,26 +865,20 @@ func (h *UserHandler) GetUser(c *gin.Context) {
 		return
 	}
 
-	// Build permitted host IDs list
-	permittedHostIDs := make([]uint, len(user.PermittedHosts))
-	for i, host := range user.PermittedHosts {
-		permittedHostIDs[i] = host.ID
-	}
-
 	c.JSON(http.StatusOK, gin.H{
-		"id":              user.ID,
-		"uuid":            user.UUID,
-		"email":           user.Email,
-		"name":            user.Name,
-		"role":            user.Role,
-		"enabled":         user.Enabled,
-		"last_login":      user.LastLogin,
-		"invite_status":   user.InviteStatus,
-		"invited_at":      user.InvitedAt,
-		"permission_mode": user.PermissionMode,
-		"permitted_hosts": permittedHostIDs,
-		"created_at":      user.CreatedAt,
-		"updated_at":      user.UpdatedAt,
+		"id":                   user.ID,
+		"uuid":                 user.UUID,
+		"email":                user.Email,
+		"name":                 user.Name,
+		"role":                 user.Role,
+		"enabled":              user.Enabled,
+		"last_login":           user.LastLogin,
+		"invite_status":        user.InviteStatus,
+		"invited_at":           user.InvitedAt,
+		"permission_mode":      user.PermissionMode,
+		"permitted_host_uuids": permittedHostUUIDs(user.PermittedHosts),
+		"created_at":           user.CreatedAt,
+		"updated_at":           user.UpdatedAt,
 	})
 }
 
@@ -1090,7 +1157,7 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 // UpdateUserPermissionsRequest represents the request body for updating user permissions.
 type UpdateUserPermissionsRequest struct {
 	PermissionMode string `json:"permission_mode" binding:"required,oneof=allow_all deny_all"`
-	PermittedHosts []uint `json:"permitted_hosts"`
+	permittedHostsRequest
 }
 
 // ResendInvite regenerates and resends an invitation to a pending user (admin only).
@@ -1188,29 +1255,24 @@ func (h *UserHandler) UpdateUserPermissions(c *gin.Context) {
 		return
 	}
 
+	hostUUIDs, err := req.normalizedHostUUIDs()
+	if respondPermittedHostInputError(c, err) {
+		return
+	}
+
 	err = h.DB.Transaction(func(tx *gorm.DB) error {
 		// Update permission mode
 		if txErr := tx.Model(&user).Update("permission_mode", req.PermissionMode).Error; txErr != nil {
 			return txErr
 		}
-
-		// Update permitted hosts
-		var hosts []models.ProxyHost
-		if len(req.PermittedHosts) > 0 {
-			if findErr := tx.Where("id IN ?", req.PermittedHosts).Find(&hosts).Error; findErr != nil {
-				return findErr
-			}
-		}
-
-		if assocErr := tx.Model(&user).Association("PermittedHosts").Replace(hosts); assocErr != nil {
-			return assocErr
-		}
-
-		return nil
+		return assignPermittedHosts(tx, &user, hostUUIDs)
 	})
 
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update permissions: " + err.Error()})
+		if respondPermittedHostInputError(c, err) {
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update permissions"})
 		return
 	}
 

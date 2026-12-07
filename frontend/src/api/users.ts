@@ -15,7 +15,7 @@ export interface User {
   invite_status?: 'pending' | 'accepted' | 'expired'
   invited_at?: string
   permission_mode: PermissionMode
-  permitted_hosts?: number[]
+  permitted_host_uuids: string[]
   created_at: string
   updated_at: string
 }
@@ -27,7 +27,7 @@ export interface CreateUserRequest {
   password: string
   role?: string
   permission_mode?: PermissionMode
-  permitted_hosts?: number[]
+  permitted_host_uuids?: string[]
 }
 
 /** Request payload for inviting a user. */
@@ -35,7 +35,7 @@ export interface InviteUserRequest {
   email: string
   role?: string
   permission_mode?: PermissionMode
-  permitted_hosts?: number[]
+  permitted_host_uuids?: string[]
 }
 
 /** Response from user invitation. */
@@ -61,7 +61,7 @@ export interface UpdateUserRequest {
 /** Request payload for updating user permissions. */
 export interface UpdateUserPermissionsRequest {
   permission_mode: PermissionMode
-  permitted_hosts: number[]
+  permitted_host_uuids: string[]
 }
 
 /** Response from invite validation. */

@@ -71,7 +71,7 @@ type User struct {
 
 	// Permission system for forward auth / user gateway
 	PermissionMode PermissionMode `json:"permission_mode" gorm:"default:'allow_all'"` // "allow_all" or "deny_all"
-	PermittedHosts []ProxyHost    `json:"permitted_hosts,omitempty" gorm:"many2many:user_permitted_hosts;"`
+	PermittedHosts []ProxyHost    `json:"-" gorm:"many2many:user_permitted_hosts;"`   // Serialized as permitted_host_uuids by the handlers
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

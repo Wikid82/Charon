@@ -15,9 +15,9 @@
  * The upstream is the upstream-headers compose service, which echoes the HTTP_* headers it receives
  * and the request body length (e2e/header-echo.cgi).
  *
- * Scenarios that need a user restricted to specific hosts are test.fixme: the permissions API
- * (PUT /api/v1/users/:id/permissions) takes numeric proxy host IDs, and proxy host responses expose
- * only the uuid. Every other scenario runs.
+ * The passthrough user is restricted to specific hosts through PUT /api/v1/users/:id/permissions,
+ * which takes proxy host UUIDs (permitted_host_uuids). The host-restriction scenario restores the
+ * default allow_all mode in a finally block, so the scenarios after it see an unrestricted user.
  *
  * The scenarios share app.public_url, which the gateway needs for its sign-in redirect. The describe
  * is serial and restores the previous value in afterAll. Nothing in the repo locks that setting
@@ -135,6 +135,24 @@ async function fetchEcho(
   return parseEcho(await response.text());
 }
 
+/** Host grant for a user: allow_all reaches every host except the listed ones, deny_all only the listed ones. */
+interface HostPermissions {
+  permission_mode: "allow_all" | "deny_all";
+  permitted_host_uuids: string[];
+}
+
+/** Replaces a user's host permissions through PUT /api/v1/users/:id/permissions. */
+async function setUserHostPermissions(
+  management: APIRequestContext,
+  userId: string,
+  permissions: HostPermissions,
+): Promise<void> {
+  const response = await management.put(`/api/v1/users/${userId}/permissions`, {
+    data: permissions,
+  });
+  expect(response.ok(), "permissions update should succeed").toBeTruthy();
+}
+
 /** Reads a setting value from the management API; the settings map is keyed by setting name. */
 async function readSetting(
   management: APIRequestContext,
@@ -218,7 +236,7 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
     expect(settingResponse.ok()).toBeTruthy();
 
     // A new user keeps the default allow_all permission mode with no exceptions, so it reaches every
-    // gateway host. Restricting it to one host needs the host-ID fix noted at the top of this file.
+    // gateway host. The host-restriction scenario narrows it and restores it afterwards.
     const passthroughUser = {
       email: `passthrough-${run}@test.local`,
       name: `Passthrough ${run}`,
@@ -463,23 +481,41 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
     expect(echo.bodyLength).toBe(Buffer.byteLength(payload));
   });
 
-  // Fixme: needs a user restricted to specific hosts. PUT /api/v1/users/:id/permissions takes numeric
-  // proxy host IDs (models.ProxyHost), and the proxy host response exposes only the uuid, so the spec
-  // cannot deny the other host. Enable once the permissions API accepts host UUIDs or the E2E side can
-  // resolve numeric IDs.
-  test.fixme("a user without permission on the host gets 403", async () => {
-    const token = await signInToken(management, fixtures.passthroughUser);
-    const cookie = await mintGatewayCookie(management, token);
+  test("a user without permission on the host gets 403", async () => {
+    await test.step("Restrict the passthrough user to the app host only", async () => {
+      await setUserHostPermissions(management, fixtures.passthroughUserId, {
+        permission_mode: "deny_all",
+        permitted_host_uuids: [fixtures.appHostUuid],
+      });
+    });
 
-    const response = await proxyRequest(
-      proxyApi,
-      fixtures.otherHost,
-      ECHO_PATH,
-      {
-        headers: { Cookie: `${COOKIE_NAME}=${cookie}` },
-      },
-    );
-    expect(response.status()).toBe(403);
+    try {
+      // The permission write invalidates the gateway's decision cache. The cookie is minted after the
+      // write so the check runs against the new grant.
+      const token = await signInToken(management, fixtures.passthroughUser);
+      const cookie = await mintGatewayCookie(management, token);
+      const cookieHeaders = { Cookie: `${COOKIE_NAME}=${cookie}` };
+
+      await test.step("The granted app host is proxied with 200", async () => {
+        await fetchEcho(proxyApi, fixtures.appHost, { headers: cookieHeaders });
+      });
+
+      await test.step("The other host outside the grant is refused with 403", async () => {
+        const response = await proxyRequest(
+          proxyApi,
+          fixtures.otherHost,
+          ECHO_PATH,
+          { headers: cookieHeaders },
+        );
+        expect(response.status()).toBe(403);
+      });
+    } finally {
+      // Back to the default allow_all mode with no exceptions for the scenarios that follow.
+      await setUserHostPermissions(management, fixtures.passthroughUserId, {
+        permission_mode: "allow_all",
+        permitted_host_uuids: [],
+      });
+    }
   });
 
   test("logout revokes the gateway cookie so the next navigation is redirected again", async () => {

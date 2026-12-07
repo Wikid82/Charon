@@ -765,6 +765,54 @@ Authorization: Bearer <token>
 
 ---
 
+#### User Host Access
+
+Proxy hosts are referenced by their `uuid`. Numeric host IDs are never accepted or returned. These endpoints are administrator-only.
+
+Affected endpoints: `POST /users` (create), `POST /users/invite` (invite), and `PUT /users/:id/permissions` (update).
+
+```http
+PUT /users/:id/permissions
+Content-Type: application/json
+Authorization: Bearer <admin-token>
+```
+
+**Request Body:**
+
+```json
+{
+  "permission_mode": "deny_all",
+  "permitted_host_uuids": ["3f9c2a1e-8b7d-4c6e-9a10-2d5f6b7c8d9e"]
+}
+```
+
+**Fields:**
+
+- `permitted_host_uuids` (string array) - UUIDs of the proxy hosts the exceptions apply to. Entries are trimmed and de-duplicated. An explicit empty array clears the list.
+- The create and invite requests accept the same `permitted_host_uuids` field. Omitting it means no exceptions.
+
+**Validation:**
+
+- A request that still sends the removed numeric `permitted_hosts` field (even as `null`) is rejected.
+- A value that is not a UUID, or a UUID that matches no proxy host, is rejected.
+- A rejected request returns `400` with `{"error": "..."}` and changes nothing. A partial list is never saved.
+
+**Response fields for users (`GET /users/:id`, `GET /users`):**
+
+- `permitted_host_uuids` (string array, sorted, never `null`) replaces the former numeric `permitted_hosts` list. Full proxy host objects are not included.
+
+```json
+{
+  "id": 2,
+  "uuid": "7a1e0c3b-5d2f-4e8a-b9c1-6f0d2e4a8b7c",
+  "email": "jane@example.com",
+  "permission_mode": "deny_all",
+  "permitted_host_uuids": ["3f9c2a1e-8b7d-4c6e-9a10-2d5f6b7c8d9e"]
+}
+```
+
+---
+
 #### Test URL Connectivity
 
 Test if a public URL is reachable from the server. Private and reserved addresses are not accepted.
