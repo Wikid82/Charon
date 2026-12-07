@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -281,4 +282,101 @@ func TestUserHostAccess_PermittedHostsNotSerialized(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "permitted_hosts")
 	assert.NotContains(t, string(raw), "leak")
+}
+
+// failProxyHostLookups makes every proxy host query fail, standing in for a database error during host resolution.
+func failProxyHostLookups(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_proxy_host_lookup", func(tx *gorm.DB) {
+		if tx.Statement.Table == "proxy_hosts" {
+			_ = tx.AddError(errors.New("simulated proxy host lookup failure"))
+		}
+	}))
+}
+
+// dropPermittedHostsJoin removes the join table so the association replace fails after the lookup succeeds.
+func dropPermittedHostsJoin(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.Exec("DROP TABLE IF EXISTS user_permitted_hosts").Error)
+}
+
+func TestUserHostAccess_LookupFailureRollsBackCreate(t *testing.T) {
+	handler, db, adminID, hosts, _ := hostAccessSetup(t)
+	failProxyHostLookups(t, db)
+	r := hostAccessAdminRouter(handler, adminID)
+
+	w := hostAccessSend(t, r, http.MethodPost, "/users", hostAccessBody("create", "lookup-fail@example.com", map[string]any{
+		"permitted_host_uuids": []string{hosts[0].UUID},
+	}))
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+
+	var count int64
+	require.NoError(t, db.Model(&models.User{}).Where("email = ?", "lookup-fail@example.com").Count(&count).Error)
+	assert.Zero(t, count, "a failed host lookup must roll back the user insert")
+}
+
+func TestUserHostAccess_LookupFailureRollsBackInvite(t *testing.T) {
+	handler, db, adminID, hosts, _ := hostAccessSetup(t)
+	failProxyHostLookups(t, db)
+	r := hostAccessAdminRouter(handler, adminID)
+
+	w := hostAccessSend(t, r, http.MethodPost, "/users/invite", hostAccessBody("invite", "invite-lookup-fail@example.com", map[string]any{
+		"permitted_host_uuids": []string{hosts[0].UUID},
+	}))
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+
+	var count int64
+	require.NoError(t, db.Model(&models.User{}).Where("email = ?", "invite-lookup-fail@example.com").Count(&count).Error)
+	assert.Zero(t, count, "a failed host lookup must roll back the invited user")
+}
+
+func TestUserHostAccess_LookupFailureLeavesPermissionsUnchanged(t *testing.T) {
+	handler, db, adminID, hosts, target := hostAccessSetup(t)
+	failProxyHostLookups(t, db)
+	r := hostAccessAdminRouter(handler, adminID)
+
+	w := hostAccessSend(t, r, http.MethodPut, fmt.Sprintf("/users/%d/permissions", target.ID), map[string]any{
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{hosts[1].UUID},
+	})
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+
+	var unchanged models.User
+	require.NoError(t, db.First(&unchanged, target.ID).Error)
+	assert.Equal(t, models.PermissionModeAllowAll, unchanged.PermissionMode)
+}
+
+func TestUserHostAccess_ReplaceFailureRollsBackPermissions(t *testing.T) {
+	handler, db, adminID, hosts, target := hostAccessSetup(t)
+	dropPermittedHostsJoin(t, db)
+	r := hostAccessAdminRouter(handler, adminID)
+
+	w := hostAccessSend(t, r, http.MethodPut, fmt.Sprintf("/users/%d/permissions", target.ID), map[string]any{
+		"permission_mode":      "deny_all",
+		"permitted_host_uuids": []string{hosts[1].UUID},
+	})
+	assert.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+
+	var unchanged models.User
+	require.NoError(t, db.First(&unchanged, target.ID).Error)
+	assert.Equal(t, models.PermissionModeAllowAll, unchanged.PermissionMode, "the mode update must roll back with the failed replace")
+}
+
+func TestUserHostAccess_ReplaceFailureRollsBackCreateAndInvite(t *testing.T) {
+	handler, db, adminID, hosts, _ := hostAccessSetup(t)
+	dropPermittedHostsJoin(t, db)
+	r := hostAccessAdminRouter(handler, adminID)
+
+	for _, tc := range []struct{ endpoint, email string }{
+		{"create", "replace-create@example.com"},
+		{"invite", "replace-invite@example.com"},
+	} {
+		w := hostAccessSend(t, r, http.MethodPost, map[string]string{"create": "/users", "invite": "/users/invite"}[tc.endpoint],
+			hostAccessBody(tc.endpoint, tc.email, map[string]any{"permitted_host_uuids": []string{hosts[0].UUID}}))
+		assert.Equal(t, http.StatusInternalServerError, w.Code, tc.endpoint+": "+w.Body.String())
+
+		var count int64
+		require.NoError(t, db.Model(&models.User{}).Where("email = ?", tc.email).Count(&count).Error)
+		assert.Zero(t, count, tc.endpoint+" must roll back the user insert")
+	}
 }
