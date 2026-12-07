@@ -361,7 +361,7 @@ fork/offline fallback.
 #### API Layer (`internal/api/`)
 
 - **Handlers:** Process HTTP requests, validate input, return responses
-- **Middleware:** CORS, GZIP, authentication, logging, metrics, panic recovery
+- **Middleware:** CORS, GZIP, authentication (session tokens and API keys, see [Management API Authentication & Authorization](#management-api-authentication--authorization)), logging, metrics, panic recovery
 - **Request origin:** The `SelfHop` middleware is first in the engine's chain. For proxy hosts whose upstream is Charon itself, Caddy attaches an authenticated per-boot header (`internal/caddy/self_upstream.go`); the middleware verifies it and records the client address, scheme and host (`RequestOrigin`) for later handlers. Shared helpers live in `internal/security/selfhop`.
 - **Caddy admin API:** Caddy serves its admin API on a unix socket (`CHARON_CADDY_ADMIN_API`, default `data/run/caddy-admin.sock`; `/app/data/run/caddy-admin.sock` in the container), created with mode 0600 inside a 0700 directory. No TCP admin listener exists by default, so traffic proxied through a host cannot reach it. The Go client dials the socket (`internal/caddy/client.go`); `charon caddy-admin listen|prepare|get <path>` is the in-container diagnostic. Loopback TCP URLs from older configs are ignored with a startup warning.
 - **Caller identity:** Handlers read the signed-in caller through shared accessors in `backend/internal/api/middleware/ctxkeys.go`, enforced by a guard test
@@ -671,7 +671,7 @@ check.
 - **CaddyConfig:** Generated Caddy configuration (audit trail)
 - **SSLCertificate:** Certificate metadata and renewal status
 - **AccessList:** IP whitelist/blacklist rules
-- **User:** Authentication and authorization
+- **User:** Authentication and authorization, including the optional API key (only its SHA-256 hash, prefix and timestamps are stored)
 - **Setting:** Key-value configuration storage
 - **ImportSession:** Import job tracking
 - **RequestLog:** Per-request stats record (HostID, Timestamp, Method, StatusCode, BytesSent, DurationMs, ClientIPHash)
@@ -1141,7 +1141,18 @@ pin (the stage already carries ~40 such pins).
 - **Never throttled:** validated emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server. These are exempt from this login-protection bucket only; the emergency reset route has its own limit (see [Emergency Break-Glass Protocol](#emergency-break-glass-protocol)).
 - **Configuration:** environment variables only (table below). `AuthRateLimitConfig`'s zero value is the secure default.
 - **Admin status:** `GET /api/v1/security/login-protection` (admin only) returns the effective budgets, the effective trusted-proxy count, the key Charon derives for the caller, and the forwarded-header observations. The Security dashboard renders it as a card.
+- **API key budget:** class `api_key` (default 600 requests per 60 s, per key, keyed by the key's user ID) draws on its own bucket, so a key never spends the `login` or `session` budgets. A presented key that does not match is charged to `login` by client address, and a `login` bucket that is already spent answers `429` before the key is looked up. A key whose user is disabled, locked or deleted is treated as an unmatched key and is charged the same way. Metric labels: `class="api_key"`.
 - Buckets are in memory and reset on restart. Details: `docs/features/login-protection.md`.
+
+**API key authentication** (`middleware/credential.go`, `services/api_key_service.go`):
+
+- **Format and storage:** a key is `charon_` followed by 32 random bytes in unpadded base64url. Only its SHA-256 hash is stored (`users.api_key_hash`, unique, nullable); the plaintext is returned once by `POST /api/v1/user/api-key` and never persisted. One key per user; regenerating replaces the hash. `DELETE /api/v1/user/api-key` clears the hash, prefix and timestamps. Last use is written at most once a minute.
+- **Where read:** only from the `Authorization: Bearer` header, and only when the value starts with `charon_`. A cookie, query-string token or the gateway check (`/auth/verify`, which reads only the gateway cookie) never carries a key. A header that begins with the prefix is always treated as a key, even when malformed, so wrong keys are always charged.
+- **Who:** a valid key authenticates as its user and inherits that user's role. Disabled, locked and deleted users are refused with the same `ErrAPIKeyInvalid` as an unknown key.
+- **Route classes:** `credentialRouteClasses` (`middleware/credential_routes.go`) marks every `/api/v1` route `api_key_ok` or `session_only`. `EnforceCredentialPolicy` answers `403` `{"error_code":"session_required"}` for a key on a `session_only` route. A route missing from the table is `session_only`, so new routes never grant keys by default. An inventory test fails when the table and the registered routes disagree.
+- **Fail closed:** when the throttle is not wired, the resolver refuses keys rather than accepting them unthrottled.
+- **Profile fields:** `GET /api/v1/user/profile` reports `has_api_key`, `api_key_prefix`, `api_key_created_at`, `api_key_last_used_at` and `auth_method` (`session` or `api_key`). The key is never returned there.
+- **Upgrade:** the legacy plaintext column (`users.api_key`, mapped by `LegacyAPIKey`) is discarded at start-up; those keys were never accepted, so no user loses a working credential.
 
 **Route-group boundary** (`backend/internal/api/routes/routes.go`):
 
@@ -1649,6 +1660,8 @@ Operator runbook: `docs/ci/toolchain-image.md`.
 | `CHARON_AUTH_RATELIMIT_LOGIN_WINDOW` | Login-class window in seconds (1-86,400) | `600` | No |
 | `CHARON_AUTH_RATELIMIT_SESSION_REQUESTS` | Session-class burst size (1-10,000) | `60` | No |
 | `CHARON_AUTH_RATELIMIT_SESSION_WINDOW` | Session-class window in seconds (1-86,400) | `60` | No |
+| `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` | API-key-class burst size per key (1-10,000) | `600` | No |
+| `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` | API-key-class window in seconds (1-86,400) | `60` | No |
 | `CHARON_CADDY_CONFIG_ROOT` | Caddy autosave config root | `/config` | No |
 | `CHARON_CADDY_LOG_DIR` | Caddy log directory | `/var/log/caddy` | No |
 | `CHARON_CROWDSEC_LOG_DIR` | CrowdSec log directory | `/var/log/crowdsec` | No |

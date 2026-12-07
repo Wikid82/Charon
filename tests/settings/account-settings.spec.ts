@@ -122,7 +122,11 @@ test.describe('Account Settings', () => {
 
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByText('API Key', { exact: true })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Regenerate API Key' })).toBeVisible();
+      // Keys are never auto-created: a user without one is offered "Generate", not "Regenerate".
+      await expect(dialog.getByText('No API key has been generated.')).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Generate API Key', exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Regenerate API Key', exact: true })).toBeHidden();
+      await expect(dialog.getByRole('button', { name: 'Revoke API Key', exact: true })).toBeHidden();
     });
 
     test('should have accessible structure in My Profile modal', async ({ page }) => {

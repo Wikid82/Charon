@@ -15,18 +15,14 @@ The REST API provides full control over Charon's functionality through HTTP endp
 
 ### Authentication
 
-All API requests require a Bearer token. Generate tokens in **Settings → API Tokens**.
+Most API requests need a signed-in credential sent in the `Authorization` header. For scripts, create an **API key** on the Users page, under **My Profile**. Charon shows the key once, so copy it then.
 
 ```bash
 # Include in all requests
-Authorization: Bearer your-api-token-here
+Authorization: Bearer charon_your-api-key-here
 ```
 
-Tokens support granular permissions:
-
-- **Read-only**: View configurations without modification
-- **Full access**: Complete CRUD operations
-- **Scoped**: Limit to specific resource types
+A key works with the same permissions as the account that created it. Some actions, such as changing passwords, managing users, and changing security settings, always need a normal password sign-in and refuse keys. The full rules are in the [API reference](../api.md#authentication).
 
 ## Why Use the API?
 

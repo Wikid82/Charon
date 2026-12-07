@@ -15,15 +15,60 @@ http://localhost:8080/api/v1
 
 ## Authentication
 
-Sign in with `POST /api/v1/auth/login`. Charon sets an `auth_token` session cookie. API clients may instead send the token as a bearer header:
+Charon accepts two kinds of credential:
 
-```http
-Authorization: Bearer <token>
+- **Session token** (what the web interface uses). Sign in with `POST /api/v1/auth/login`. Charon sets an `auth_token` session cookie. API clients may instead send the token as a bearer header:
+
+  ```http
+  Authorization: Bearer <token>
+  ```
+
+- **API key** (for scripts and automation). A long-lived key tied to one user account. Send it in the same bearer header: `Authorization: Bearer charon_...`. See [API Keys](#api-keys) below.
+
+Charon reads a session token only from the `Authorization` header or the `auth_token` cookie. A token placed in the address (`?token=...`) is ignored, so a request that carries only that token gets `401 Unauthorized`. Browser connections, including the live log stream, use the cookie. When a request has an `Authorization` header, that header decides the credential and the cookie is ignored.
+
+Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session or API key. Some routes additionally require the `admin` role, and some accept only a session (see [Sign-In-Only Actions](#sign-in-only-actions)).
+
+### API Keys
+
+An API key is a long random string that starts with `charon_`.
+
+- **Shown once.** The full key appears a single time, right after you generate it. Charon stores only a SHA-256 hash (a one-way scramble of the key), so a copy of Charon's data cannot be used as a key. Lost keys cannot be recovered; generate a new one.
+- **One key per user.** An account has at most one key. Generating a new key replaces the old one, and the old key stops working at once. Revoking a key makes it stop working immediately.
+- **Acts as the account's role.** A key has the same role as the user it belongs to, so an admin's key can do anything an admin can, except the sign-in-only actions below. Treat a key like a password.
+- **Stops with the account.** If the user is disabled or locked, or is deleted, their key stops working.
+- **Header only.** A key is recognised only in the `Authorization` header. It is ignored in the address (`?token=...`), in cookies, and by the sign-in gateway check (`GET /auth/verify`). A key cannot sign anyone in, and it cannot refresh a session.
+- **Wrong or missing keys** get `401 Unauthorized`.
+
+```bash
+curl -H "Authorization: Bearer charon_YOUR_KEY" http://localhost:8080/api/v1/proxy-hosts
 ```
 
-Charon reads the session token only from the `Authorization` header or the `auth_token` cookie. A token placed in the address (`?token=...`) is ignored, so a request that carries only that token gets `401 Unauthorized`. Browser connections, including the live log stream, use the cookie.
+Each key has its own request budget of 600 requests per 60 seconds by default. A wrong key counts against the sign-in budget for the caller's address. Once that budget is spent, even valid keys from that address get `429 Too Many Requests` until the window passes. See [Rate Limiting](#rate-limiting).
 
-Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session. Some routes additionally require the `admin` role.
+Create, regenerate and revoke keys from the profile panel on the Users page, or with the endpoints in [User Profile and API Key](#user-profile-and-api-key).
+
+#### Sign-In-Only Actions
+
+A key that calls a sign-in-only route gets `403 Forbidden` with the body:
+
+```json
+{
+  "error": "This action requires signing in with a password",
+  "error_code": "session_required"
+}
+```
+
+Sign-in-only routes are the ones that change secrets or access control. In summary, a key cannot:
+
+- **Manage its own account:** change the password, sign out, refresh the session, change the profile's email or password, or generate, regenerate or revoke an API key.
+- **Manage users:** create, invite, edit, delete or resend invites to users, or change their permissions.
+- **Create, reveal or export secrets:** certificate uploads and private key exports, DNS provider logins, notification provider secrets, the CrowdSec bouncer key, remote backup logins, tunnel credentials and agent keys.
+- **Work with backups:** create, download, upload or restore a backup, and change backup destinations or schedules.
+- **Change security controls:** the firewall (WAF), rate limits, access list switches, trusted proxies, management access, security header presets, CrowdSec administration, the GeoIP database, manual blocks, and turning security features on or off.
+- **Change whole-system settings:** app settings, bulk configuration writes, the SMTP password, encryption key rotation, plugin enable/disable, and feature flags. The emergency token and break-glass code are also sign-in only.
+
+Every other route is open to keys, still limited by the role of the key's user. For example, admin-only routes such as the audit log need an admin's key. Routes that are not on the approved list, including any added in a future release, are sign-in only until they are reviewed and explicitly allowed for keys.
 
 `GET /auth/verify` is the check Caddy runs before a host with **Require Charon sign-in** turned on (see [Require Charon Sign-In](features/forward-auth.md)). It is reachable without the normal session middleware and reads only the gateway cookie (`charon_fwd_auth`). It never reads a bearer token or the management session cookie. Its answers:
 
@@ -403,6 +448,70 @@ Errors from `PUT /security/forward-auth` carry an `error_code`:
 `POST /auth/forward-auth/session` answers `409` with `error_code` `forward_auth_not_configured` until the gateway is ready. A proxy host write that turns the switch on is refused with `400` and one of `forward_auth_not_ready`, `forward_auth_ip_domain`, `forward_auth_domain_outside_cookie_domain` or `forward_auth_self_upstream`.
 
 Throttling: the session route draws on the `session` budget, like the other `/auth` routes.
+
+### User Profile and API Key
+
+#### Get Profile
+
+Returns the signed-in user's profile. Works with a session or an API key. The key itself is never returned.
+
+```http
+GET /user/profile
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "id": 1,
+  "email": "you@example.com",
+  "name": "Jane Doe",
+  "role": "admin",
+  "has_api_key": true,
+  "api_key_prefix": "charon_Ab3dE",
+  "api_key_created_at": "2026-12-01T10:00:00Z",
+  "api_key_last_used_at": "2026-12-06T08:30:00Z",
+  "auth_method": "session"
+}
+```
+
+- `has_api_key`: `false` when the user has no key. The key fields are then empty (`api_key_created_at` and `api_key_last_used_at` are `null`).
+- `api_key_prefix`: the first 12 characters of the key, enough to tell keys apart.
+- `api_key_last_used_at`: when the key was last used, refreshed at most once a minute. `null` until the first use.
+- `auth_method`: `session` or `api_key`, showing which credential made this request.
+
+#### Generate or Regenerate API Key
+
+Creates a new key and replaces any existing one. The old key stops working at once. Sign-in only: a key cannot replace itself.
+
+```http
+POST /user/api-key
+Authorization: Bearer <session token>
+```
+
+Response `200 OK`:
+
+```json
+{
+  "api_key": "charon_...",
+  "api_key_prefix": "charon_Ab3dE",
+  "api_key_created_at": "2026-12-06T08:45:00Z"
+}
+```
+
+The `api_key` value is returned only in this response. The response is marked `no-store`, so browsers and proxies do not keep it. Store it when you receive it.
+
+#### Revoke API Key
+
+Removes the user's key so that no key works for that user. Revoking when no key exists also succeeds. Sign-in only.
+
+```http
+DELETE /user/api-key
+Authorization: Bearer <session token>
+```
+
+Response `200 OK`: `{"has_api_key": false}`
+
+---
 
 ### Application URL Endpoints
 

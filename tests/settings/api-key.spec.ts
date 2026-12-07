@@ -7,8 +7,7 @@
  * - regenerating or revoking the key invalidates it immediately;
  * - the key is refused on session-only routes (change-password) with 403 session_required.
  *
- * Every scenario is `test.fixme` until the implementation lands (commits 2-4 of #2068);
- * the final commit removes the fixme markers.
+ * Covers GitHub #2068.
  */
 
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
@@ -83,7 +82,7 @@ async function withKeyOnlyApi<T>(
 }
 
 test.describe('Profile API Key - UI', () => {
-  test.fixme('generate shows the full key once and never shows it again', async ({ page, adminUser }) => {
+  test('generate shows the full key once and never shows it again', async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await page.goto('/settings/users');
     await waitForLoadingComplete(page);
@@ -143,7 +142,7 @@ test.describe('Profile API Key - UI', () => {
 });
 
 test.describe('Profile API Key - Bearer credential', () => {
-  test.fixme('API key authenticates a Bearer request to GET /api/v1/proxy-hosts', async ({ baseURL, adminUser }) => {
+  test('API key authenticates a Bearer request to GET /api/v1/proxy-hosts', async ({ baseURL, adminUser }) => {
     const issued = await test.step('Generate a key with a password session', async () =>
       generateApiKey(baseURL, adminUser)
     );
@@ -164,7 +163,7 @@ test.describe('Profile API Key - Bearer credential', () => {
     });
   });
 
-  test.fixme('regenerating the key invalidates the previous key immediately', async ({ baseURL, adminUser }) => {
+  test('regenerating the key invalidates the previous key immediately', async ({ baseURL, adminUser }) => {
     const original = await test.step('Generate the original key', async () =>
       generateApiKey(baseURL, adminUser)
     );
@@ -189,7 +188,7 @@ test.describe('Profile API Key - Bearer credential', () => {
     });
   });
 
-  test.fixme('revoking the key invalidates it and revoke is idempotent', async ({ baseURL, adminUser }) => {
+  test('revoking the key invalidates it and revoke is idempotent', async ({ baseURL, adminUser }) => {
     const issued = await test.step('Generate a key', async () => generateApiKey(baseURL, adminUser));
 
     await test.step('Revoke the key from a password session', async () => {
@@ -213,7 +212,7 @@ test.describe('Profile API Key - Bearer credential', () => {
     });
   });
 
-  test.fixme('API key is refused on change-password with 403 session_required', async ({ baseURL, adminUser }) => {
+  test('API key is refused on change-password with 403 session_required', async ({ baseURL, adminUser }) => {
     const issued = await test.step('Generate a key', async () => generateApiKey(baseURL, adminUser));
 
     await test.step('Change-password with the key is refused as session-only', async () => {
