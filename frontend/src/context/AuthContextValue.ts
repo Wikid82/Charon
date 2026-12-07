@@ -1,8 +1,10 @@
 import { createContext } from 'react';
 
+import type { UserRole } from '../api/users';
+
 export interface User {
   user_id: number;
-  role: 'admin' | 'user' | 'passthrough';
+  role: UserRole;
   name?: string;
   email?: string;
   changelog_opt_out?: boolean;
@@ -10,7 +12,8 @@ export interface User {
 
 export interface AuthContextType {
   user: User | null;
-  login: (token?: string) => Promise<void>;
+  /** Resolves with the signed-in user, or null when a newer auth request superseded this one. */
+  login: (token?: string) => Promise<User | null>;
   logout: () => void;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   /**

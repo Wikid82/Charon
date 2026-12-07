@@ -13,7 +13,7 @@ nothing to do there but look at it.
 
 ---
 
-## The Two Kinds of Account
+## The Kinds of Account
 
 **Administrator**
 
@@ -74,6 +74,29 @@ encryption management. Standard users don't see those in the menu.
 
 ---
 
+## Passthrough Accounts: Your Apps Page
+
+A **passthrough** account is for family members and friends who only need to open
+a few of your apps. It has no access to Charon's management screens, so it never
+shows the admin menu.
+
+After signing in, a passthrough account lands on **Your apps**. This page shows one
+tile for each app the administrator has shared with that account. Each tile has the
+app's icon and name. Click a tile to open the app.
+
+- **Nothing is shared by default.** A new passthrough account starts with no apps.
+  An administrator must pick the apps it can open. Accounts created before this
+  change keep the access they already had.
+- **What sharing means depends on the app's sign-in setting.** With **Require Charon
+  sign-in** on for an app, only the people who have been given access can get in.
+  With it off, anyone with the app's address can open it, and sharing only decides
+  whether the app appears on the person's **Your apps** page. See
+  [Require Charon Sign-In](forward-auth.md#what-sharing-means).
+- **Icons** are picked by an administrator. See [App Icons](app-icons.md).
+- **Signing out** is the sign-out button on the **Your apps** page.
+
+---
+
 ## Adding Someone New
 
 New accounts are always created by an existing administrator, in
@@ -84,8 +107,9 @@ New accounts are always created by an existing administrator, in
 2. **Create directly** — the admin fills in the name, email, and a starting
    password and hands it over.
 
-Either way, the admin chooses whether the new person is an administrator or a
-standard user.
+Either way, the admin chooses whether the new person is an administrator, a
+standard user, or a passthrough account. A passthrough account starts with no apps
+shared, so the admin then picks which apps it can open.
 
 **Invite links**
 

@@ -34,6 +34,7 @@ func migrateModels(conn *gorm.DB) error {
 	if err := conn.AutoMigrate(
 		&models.ProxyGroup{}, // must precede ProxyHost (FK dependency)
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{}, // Proxy host launcher icon, one row per host (FK to ProxyHost)
 		&models.Location{},
 		&models.RedirectionHost{}, // Issue #1367: 301/302/307/308 redirect hosts (peer to ProxyHost)
 		&models.CaddyConfig{},

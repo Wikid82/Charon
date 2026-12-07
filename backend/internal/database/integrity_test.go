@@ -71,7 +71,7 @@ func TestClearMissingReferences_ReturnsParentLookupError(t *testing.T) {
 }
 
 func TestReferenceRules_EveryRuleHasAShape(t *testing.T) {
-	require.Len(t, ReferenceRules, 12)
+	require.Len(t, ReferenceRules, 13)
 	for _, rule := range ReferenceRules {
 		assert.NotEmpty(t, rule.Child)
 		assert.NotEmpty(t, rule.Column)

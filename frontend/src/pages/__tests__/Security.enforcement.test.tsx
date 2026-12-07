@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as crowdsecApi from '../../api/crowdsec'
+import * as forwardAuthApi from '../../api/forwardAuth'
 import * as securityApi from '../../api/security'
 import * as authHook from '../../hooks/useAuth'
 import { SECURITY_STATUS_QUERY_KEY } from '../../hooks/useSecurity'
@@ -14,6 +15,9 @@ import type { AuthContextType } from '../../context/AuthContextValue'
 
 vi.mock('../../api/security')
 vi.mock('../../api/crowdsec')
+// The page renders ForwardAuthCard for admins. Without this mock its status request leaves jsdom for a real
+// http://localhost, and whatever answers there becomes the card's data.
+vi.mock('../../api/forwardAuth')
 vi.mock('../../api/settings')
 vi.mock('../../hooks/useAuth')
 
@@ -58,6 +62,13 @@ describe('Security page enforcement lines', () => {
       },
     })
     vi.mocked(crowdsecApi.statusCrowdsec).mockResolvedValue({ running: false, pid: 0, lapi_ready: false })
+    vi.mocked(forwardAuthApi.getForwardAuthStatus).mockResolvedValue({
+      cookie_domain: '',
+      public_url: '',
+      ready: false,
+      problems: [],
+      protected_hosts: 0,
+    })
   })
 
   it('shows the WAF line for a reason when the WAF is on but not applied', async () => {

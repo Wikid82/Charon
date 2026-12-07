@@ -1,5 +1,7 @@
 import client from './client';
 
+import type { IconView } from './hostIconTypes';
+
 /** Uptime monitor configuration. */
 export interface UptimeMonitor {
   id: string;
@@ -62,6 +64,8 @@ export interface MonitorSummary {
   uptime_24h: number | null;
   recent_beats: BeatDTO[];
   max_retries: number;
+  /** Linked proxy host's icon; null or absent when the monitor has none. (§3.5.8) */
+  icon?: IconView | null;
 }
 
 /** `GET /uptime/health` ingester + worker-pool health signal. (§3.5.5) */

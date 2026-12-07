@@ -1,6 +1,8 @@
 package models
 
 import (
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -64,4 +66,46 @@ type ProxyHost struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// domainList splits DomainNames into trimmed entries. Entries may be blank.
+func (h *ProxyHost) domainList() []string {
+	parts := strings.Split(h.DomainNames, ",")
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	return parts
+}
+
+// FirstDomain returns the first trimmed domain ("" when none).
+func (h *ProxyHost) FirstDomain() string {
+	return h.domainList()[0]
+}
+
+// LaunchDomain returns the first domain that is not a wildcard, or "" when every domain is a wildcard or blank.
+func (h *ProxyHost) LaunchDomain() string {
+	for _, domain := range h.domainList() {
+		if domain != "" && !strings.HasPrefix(domain, "*") {
+			return domain
+		}
+	}
+	return ""
+}
+
+// PublicURL returns scheme://domain for the given domain: https when SSLForced, else http.
+func (h *ProxyHost) PublicURL(domain string) string {
+	scheme := "http"
+	if h.SSLForced {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s", scheme, domain)
+}
+
+// DisplayName returns Name, or domain when Name is empty. Callers pass the fallback domain they want: uptime uses
+// FirstDomain and the launcher uses LaunchDomain.
+func (h *ProxyHost) DisplayName(domain string) string {
+	if h.Name == "" {
+		return domain
+	}
+	return h.Name
 }

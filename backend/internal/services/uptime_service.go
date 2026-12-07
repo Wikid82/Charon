@@ -226,18 +226,8 @@ func (s *UptimeService) SyncMonitors() error {
 		var monitor models.UptimeMonitor
 		err := s.DB.Where("proxy_host_id = ?", host.ID).First(&monitor).Error
 
-		domains := strings.Split(host.DomainNames, ",")
-		firstDomain := ""
-		if len(domains) > 0 {
-			firstDomain = strings.TrimSpace(domains[0])
-		}
-
-		// Construct the public URL
-		scheme := "http"
-		if host.SSLForced {
-			scheme = "https"
-		}
-		publicURL := fmt.Sprintf("%s://%s", scheme, firstDomain)
+		firstDomain := host.FirstDomain()
+		publicURL := host.PublicURL(firstDomain)
 		internalURL := net.JoinHostPort(host.ForwardHost, strconv.Itoa(host.ForwardPort))
 
 		// The upstream host for grouping is the ForwardHost
@@ -246,10 +236,7 @@ func (s *UptimeService) SyncMonitors() error {
 		switch err {
 		case gorm.ErrRecordNotFound:
 			// Create new monitor
-			name := host.Name
-			if name == "" {
-				name = firstDomain
-			}
+			name := host.DisplayName(firstDomain)
 
 			// Find or create UptimeHost
 			uptimeHostID := s.ensureUptimeHost(upstreamHost, name)
@@ -270,10 +257,7 @@ func (s *UptimeService) SyncMonitors() error {
 			}
 		case nil:
 			// Always sync the name from proxy host
-			newName := host.Name
-			if newName == "" {
-				newName = firstDomain
-			}
+			newName := host.DisplayName(firstDomain)
 			needsSave := false
 
 			if monitor.Name != newName {
@@ -1179,24 +1163,9 @@ func (s *UptimeService) SyncMonitorForHost(hostID uint) error {
 	}
 
 	// Update monitor fields based on current proxy host values
-	domains := strings.Split(host.DomainNames, ",")
-	firstDomain := ""
-	if len(domains) > 0 {
-		firstDomain = strings.TrimSpace(domains[0])
-	}
-
-	scheme := "http"
-	if host.SSLForced {
-		scheme = "https"
-	}
-
-	newName := host.Name
-	if newName == "" {
-		newName = firstDomain
-	}
-
-	monitor.Name = newName
-	monitor.URL = fmt.Sprintf("%s://%s", scheme, firstDomain)
+	firstDomain := host.FirstDomain()
+	monitor.Name = host.DisplayName(firstDomain)
+	monitor.URL = host.PublicURL(firstDomain)
 	monitor.UpstreamHost = host.ForwardHost
 
 	return s.DB.Save(&monitor).Error
@@ -1469,23 +1438,11 @@ func (s *UptimeService) SyncAndCheckForHost(hostID uint) {
 	var monitor models.UptimeMonitor
 	err := s.DB.Where("proxy_host_id = ?", host.ID).First(&monitor).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		domains := strings.Split(host.DomainNames, ",")
-		firstDomain := ""
-		if len(domains) > 0 {
-			firstDomain = strings.TrimSpace(domains[0])
-		}
-
-		scheme := "http"
-		if host.SSLForced {
-			scheme = "https"
-		}
-		publicURL := fmt.Sprintf("%s://%s", scheme, firstDomain)
+		firstDomain := host.FirstDomain()
+		publicURL := host.PublicURL(firstDomain)
 		upstreamHost := host.ForwardHost
 
-		name := host.Name
-		if name == "" {
-			name = firstDomain
-		}
+		name := host.DisplayName(firstDomain)
 
 		uptimeHostID := s.ensureUptimeHost(upstreamHost, name)
 

@@ -199,11 +199,9 @@ export default function ProxyHosts() {
     setShowForm(true)
   }
 
-  const handleSubmit = async (data: Partial<ProxyHost>) => {
-    await (editingHost ? updateHost(editingHost.uuid, data) : createHost(data));
-    setShowForm(false)
-    setEditingHost(undefined)
-  }
+  // The form closes itself once its icon step has run, so it is not unmounted before a staged icon is saved.
+  const handleSubmit = (data: Partial<ProxyHost>): Promise<ProxyHost> =>
+    editingHost ? updateHost(editingHost.uuid, data) : createHost(data);
 
   const handleDeleteClick = (host: ProxyHost) => {
     setHostToDelete(host)

@@ -23,6 +23,22 @@ Each app can be reached over plain HTTP or over HTTPS. When you choose HTTPS, Ch
 
 ---
 
+### 🏠 App Launcher for Family & Friends
+
+People you share apps with don't need to learn Charon. Each passthrough account signs in to a "Your apps" page with one tile per app it may open, and a click opens the app. Admins choose which apps each account sees.
+
+→ [Learn More](features/user-accounts.md#passthrough-accounts-your-apps-page)
+
+---
+
+### 🖼️ App Icons
+
+Give each app a picture so it's easy to spot. Choose from a library of self-hosted app icons, upload your own image, pick a simple symbol with two colors, or use an emoji.
+
+→ [Learn More](features/app-icons.md)
+
+---
+
 ### 🗂️ Proxy Host Groups
 
 Keep a large list of sites tidy by organizing your proxy hosts into groups. Drag and drop hosts between groups on the Proxy Hosts page, assign a group to several hosts at once, or just pick a group right from a host's create/edit form — whichever is quickest in the moment.

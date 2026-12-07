@@ -198,6 +198,42 @@
         "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
         "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
       }
+    },
+    "icon": {
+      "label": "Icono",
+      "help": "Opcional. Se muestra junto al nombre del host en la página de aplicaciones y en la de uptime.",
+      "change": "Cambiar icono",
+      "remove": "Quitar icono",
+      "dialogTitle": "Elige un icono",
+      "tabs": {
+        "library": "Biblioteca",
+        "upload": "Subir",
+        "symbol": "Símbolo",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Buscar en la biblioteca de iconos",
+      "searching": "Buscando…",
+      "noResults": "Ningún icono coincide con la búsqueda.",
+      "suggested": "Sugerido",
+      "libraryUnavailable": "La biblioteca de iconos no se puede consultar en este momento. Puedes subir una imagen o elegir un símbolo o un emoji.",
+      "attributionFrom": "Iconos de",
+      "attributionLicense": "licencia {{license}}",
+      "uploadLabel": "Subir una imagen (PNG, JPEG o WebP)",
+      "uploadType": "Los iconos deben ser imágenes PNG, JPEG o WebP.",
+      "uploadTooLarge": "Los archivos de icono deben pesar 512 KB o menos.",
+      "uploadReadFailed": "No se pudo leer el archivo seleccionado. Vuelva a elegirlo.",
+      "searchSymbols": "Buscar símbolos",
+      "symbolPrompt": "Escribe una palabra para buscar en el conjunto de símbolos.",
+      "symbolNoMatch": "Ningún símbolo coincide con «{{query}}».",
+      "symbolLimit": "Mostrando los primeros {{count}} resultados. Escribe más para reducir la lista.",
+      "foreground": "Color de primer plano",
+      "background": "Color de fondo",
+      "contrastHint": "Es posible que estos colores sean difíciles de distinguir.",
+      "useThisIcon": "Usar este icono",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
+      "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}",
+      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono."
     }
   },
   "redirectionHosts": {
@@ -1181,6 +1217,9 @@
     "denyAllWhitelist": "Denegar Todo (Lista Blanca)",
     "allowAllDescription": "El usuario puede acceder a todos los hosts EXCEPTO los seleccionados abajo",
     "denyAllDescription": "El usuario SOLO puede acceder a los hosts seleccionados abajo",
+    "grantMeaningHelp": "Con «Requerir inicio de sesión en Charon» activado, esta lista decide quién puede abrir la aplicación. Con la opción desactivada, la aplicación sigue siendo accesible para cualquiera que conozca su dirección, y esta lista solo decide si aparece en la página de aplicaciones de la persona.",
+    "grantEnforced": "Inicio de sesión requerido",
+    "grantListedOnly": "Solo listada",
     "blockedHosts": "Hosts Bloqueados",
     "allowedHosts": "Hosts Permitidos",
     "noProxyHosts": "No hay proxy hosts configurados",
@@ -2463,9 +2502,12 @@
     }
   },
   "passthrough": {
-    "title": "Bienvenido",
-    "description": "Su cuenta tiene acceso passthrough. Puede acceder a sus servicios asignados directamente — no hay interfaz de gestión disponible.",
-    "noAccessToManagement": "No tiene acceso a la interfaz de gestión."
+    "title": "Sus aplicaciones",
+    "loading": "Cargando sus aplicaciones",
+    "loadError": "No se pudieron cargar sus aplicaciones.",
+    "retry": "Intentar de nuevo",
+    "emptyTitle": "Aún no hay aplicaciones",
+    "empty": "Todavía no se ha compartido ninguna aplicación con usted. Pregunte a la persona que administra este servidor."
   },
   "hecate": {
     "page": {

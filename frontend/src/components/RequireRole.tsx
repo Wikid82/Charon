@@ -3,8 +3,10 @@ import { Navigate } from 'react-router'
 
 import { useAuth } from '../hooks/useAuth'
 
+import type { UserRole } from '../api/users'
+
 interface RequireRoleProps {
-  allowed: Array<'admin' | 'user' | 'passthrough'>
+  allowed: UserRole[]
   children: React.ReactNode
 }
 

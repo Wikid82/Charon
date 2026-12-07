@@ -182,8 +182,6 @@ export default function Layout({ children }: LayoutProps) {
       ]
     },
   ].filter(item => {
-    // Passthrough users see no navigation — they're redirected to /passthrough
-    if (user?.role === 'passthrough') return false
     // Optional Features Logic
     // Default to visible (true) if flags are loading or undefined
     if (item.name === t('navigation.uptime')) return featureFlags?.['feature.uptime.enabled'] !== false

@@ -198,6 +198,42 @@
         "outsideCookieDomain": "The domain of this host must be under the sign-in gateway cookie domain.",
         "selfUpstream": "Require Charon sign-in cannot protect a host that forwards to Charon itself."
       }
+    },
+    "icon": {
+      "label": "Icon",
+      "help": "Optional. Shown next to the host name on the app page and the uptime page.",
+      "change": "Change icon",
+      "remove": "Remove icon",
+      "dialogTitle": "Choose an icon",
+      "tabs": {
+        "library": "Library",
+        "upload": "Upload",
+        "symbol": "Symbol",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Search the icon library",
+      "searching": "Searching…",
+      "noResults": "No icons match that search.",
+      "suggested": "Suggested",
+      "libraryUnavailable": "The icon library can't be reached right now. You can upload an image or pick a symbol or emoji instead.",
+      "attributionFrom": "Icons from",
+      "attributionLicense": "licensed {{license}}",
+      "uploadLabel": "Upload an image (PNG, JPEG or WebP)",
+      "uploadType": "Icons must be PNG, JPEG or WebP images.",
+      "uploadTooLarge": "Icon files must be 512 KB or smaller.",
+      "uploadReadFailed": "The selected file could not be read. Choose it again.",
+      "searchSymbols": "Search symbols",
+      "symbolPrompt": "Type a word to search the symbol set.",
+      "symbolNoMatch": "No symbols match “{{query}}”.",
+      "symbolLimit": "Showing the first {{count}} matches. Type more to narrow the list.",
+      "foreground": "Foreground colour",
+      "background": "Background colour",
+      "contrastHint": "These colours may be hard to tell apart.",
+      "useThisIcon": "Use this icon",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Type or paste one emoji. Your system emoji keyboard works too.",
+      "saveFailedHostSaved": "Your proxy host was saved, but its icon could not be saved: {{error}}",
+      "retryCreateNote": "Host saved. Save retries only the icon."
     }
   },
   "redirectionHosts": {
@@ -1181,6 +1217,9 @@
     "denyAllWhitelist": "Deny All (Whitelist)",
     "allowAllDescription": "User can access all hosts EXCEPT those selected below",
     "denyAllDescription": "User can ONLY access hosts selected below",
+    "grantMeaningHelp": "With Require Charon sign-in on, this list decides who can open the app. With it off, the app stays reachable by anyone who has its address and this list only decides whether it appears on the person's app page.",
+    "grantEnforced": "Sign-in required",
+    "grantListedOnly": "Listed only",
     "blockedHosts": "Blocked Hosts",
     "allowedHosts": "Allowed Hosts",
     "noProxyHosts": "No proxy hosts configured",
@@ -2464,9 +2503,12 @@
     }
   },
   "passthrough": {
-    "title": "Welcome",
-    "description": "Your account has passthrough access. You can reach your assigned services directly — no management interface is available.",
-    "noAccessToManagement": "You do not have access to the management interface."
+    "title": "Your apps",
+    "loading": "Loading your apps",
+    "loadError": "Your apps could not be loaded.",
+    "retry": "Try again",
+    "emptyTitle": "No apps yet",
+    "empty": "No apps have been shared with you yet. Ask the person who runs this server."
   },
   "hecate": {
     "page": {
