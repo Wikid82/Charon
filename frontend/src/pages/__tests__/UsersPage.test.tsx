@@ -1057,10 +1057,10 @@ describe('UsersPage', () => {
       })
     })
 
-    it('hides the API key section for pass-through users', async () => {
+    it('hides the API key section when editing another user', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
       vi.mocked(useAuth).mockReturnValue({
-        user: { user_id: 1, role: 'passthrough', name: 'Admin User', email: 'admin@example.com' },
+        user: { user_id: 1, role: 'admin', name: 'Admin User', email: 'admin@example.com' },
         changePassword: vi.fn(),
         refetchUser: vi.fn(),
         isAuthenticated: true,
@@ -1072,9 +1072,9 @@ describe('UsersPage', () => {
       renderWithQueryClient(<UsersPage />)
 
       const user = userEvent.setup()
-      expect(await screen.findByText('My Profile')).toBeInTheDocument()
+      expect(await screen.findByText('Regular User')).toBeInTheDocument()
 
-      await user.click(screen.getAllByRole('button', { name: /Edit User/i })[0])
+      await user.click(screen.getAllByTitle('Edit User')[1])
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
       expect(screen.queryByRole('button', { name: /API Key/i })).toBeNull()

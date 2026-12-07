@@ -87,9 +87,8 @@ async function clearIcons(): Promise<void> {
   }
 }
 
-/** Signs in through the login page with the given credentials and waits for the app to settle. */
-async function signIn(page: Page, email: string, password: string): Promise<void> {
-  await page.goto("/login");
+/** Fills and submits the sign-in form on the page the browser is already showing (no reload). */
+async function submitSignInForm(page: Page, email: string, password: string): Promise<void> {
   await waitForLoadingComplete(page);
   await page.getByLabel(/email/i).fill(email);
   // The field, not the "Show password" button, which the label query also matches.
@@ -97,9 +96,23 @@ async function signIn(page: Page, email: string, password: string): Promise<void
   await page.getByRole("button", { name: /sign in/i }).click();
 }
 
+/** Signs in through the login page with the given credentials and waits for the app to settle. */
+async function signIn(page: Page, email: string, password: string): Promise<void> {
+  await page.goto("/login");
+  await submitSignInForm(page, email, password);
+}
+
 /** The launcher's heading is the page's identity for passthrough users (copy from the passthrough.title key). */
 function launcherHeading(page: Page) {
   return page.getByRole("heading", { name: /your apps/i });
+}
+
+/**
+ * Any passthrough landing page is identified by its level-1 heading. The redirect tests use this so they
+ * do not depend on the launcher copy, which arrives with the launcher page (its own commit).
+ */
+function landingHeading(page: Page) {
+  return page.getByRole("heading", { level: 1 });
 }
 
 /** One launcher tile is a link whose accessible name is the host's display name. */
@@ -167,21 +180,17 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
     await context.close();
   });
 
-  test.beforeEach(async () => {
-    await clearIcons();
-  });
-
   test.describe("redirect after sign-in", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
 
-    test.fixme("passthrough sign-in without rd lands on /passthrough", async ({ page }) => {
+    test("passthrough sign-in without rd lands on /passthrough", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
 
       await expect(page).toHaveURL(/\/passthrough$/);
-      await expect(launcherHeading(page)).toBeVisible();
+      await expect(landingHeading(page)).toBeVisible();
     });
 
-    test.fixme(
+    test(
       "passthrough user is sent to /passthrough from /, /proxy-hosts, /settings, /tasks/backups",
       async ({ page }) => {
         await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);
@@ -191,17 +200,18 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
           await test.step(`navigate to ${path}`, async () => {
             await page.goto(path);
             await expect(page).toHaveURL(/\/passthrough$/);
-            await expect(launcherHeading(page)).toBeVisible();
+            await expect(landingHeading(page)).toBeVisible();
           });
         }
       },
     );
 
-    test.fixme("admin sign-in returns to the page first requested", async ({ page }) => {
+    test("admin sign-in returns to the page first requested", async ({ page }) => {
+      // The guard redirects in-app and sets state.from; signing in on that page (not a reload) keeps it.
       await page.goto("/certificates");
       await expect(page).toHaveURL(/\/login/);
 
-      await signIn(page, ADMIN_EMAIL, TEST_PASSWORD);
+      await submitSignInForm(page, ADMIN_EMAIL, TEST_PASSWORD);
 
       await expect(page).toHaveURL(/\/certificates$/);
     });
@@ -209,6 +219,11 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
 
   test.describe("launcher contents", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
+
+    // Icon tests need every fixture host icon-free first; only these describes touch icons.
+    test.beforeEach(async () => {
+      await clearIcons();
+    });
 
     test.fixme(
       "launcher lists only granted, enabled, non-wildcard hosts with the right link",
@@ -354,6 +369,10 @@ test.describe("Passthrough landing and app launcher (GitHub #2201)", () => {
 
   test.describe("launcher page behaviour", () => {
     test.use({ storageState: { cookies: [], origins: [] } });
+
+    test.beforeEach(async () => {
+      await clearIcons();
+    });
 
     test.fixme("the launcher heading takes focus when the page loads", async ({ page }) => {
       await signIn(page, fixtures.passthroughUser.email, fixtures.passthroughUser.password);

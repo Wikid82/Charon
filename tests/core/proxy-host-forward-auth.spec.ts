@@ -605,7 +605,7 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       expect(await rdRequest).not.toBeNull();
     });
 
-    test.fixme("a foreign rd is ignored: no request leaves the management origin and the user stays in Charon", async ({
+    test("a foreign rd is ignored: no request leaves the management origin and the user stays in Charon", async ({
       page,
     }) => {
       const foreignRd = "https://evil.example.org/steal";

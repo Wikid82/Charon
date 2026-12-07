@@ -90,7 +90,7 @@ describe('<Login /> gateway return (rd)', () => {
 
     await fillAndSubmit()
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }))
     expect(forwardAuthApi.startForwardAuthSession).toHaveBeenCalledWith('https://evil.example.org/steal')
     expect(location.assign).not.toHaveBeenCalled()
   })
@@ -102,7 +102,7 @@ describe('<Login /> gateway return (rd)', () => {
 
     await fillAndSubmit()
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }))
     expect(location.assign).not.toHaveBeenCalled()
   })
 
@@ -112,7 +112,7 @@ describe('<Login /> gateway return (rd)', () => {
 
     await fillAndSubmit()
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }))
     expect(forwardAuthApi.startForwardAuthSession).not.toHaveBeenCalled()
   })
 
@@ -129,7 +129,7 @@ describe('<Login /> gateway return (rd)', () => {
     vi.mocked(forwardAuthApi.startForwardAuthSession).mockResolvedValue({ redirect: null })
     renderLogin('?rd=' + encodeURIComponent('https://evil.example.org/'), { role: 'user' })
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/'))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true }))
     expect(location.assign).not.toHaveBeenCalled()
   })
 

@@ -566,11 +566,10 @@ interface UserDetailModalProps {
 
 function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps) {
   const { t } = useTranslation()
-  const { changePassword, user: authUser } = useAuth()
+  const { changePassword } = useAuth()
   const queryClient = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
-  // Pass-through users have no profile or API key; the section and profile fetch are hidden for them.
-  const showApiKeySection = isSelf && authUser?.role !== 'passthrough'
+  const showApiKeySection = isSelf
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
