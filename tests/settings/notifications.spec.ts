@@ -1291,6 +1291,7 @@ test.describe('Notification Providers', () => {
       let capturedPreviewPayload: Record<string, unknown> | null = null;
       let capturedTestPayload: Record<string, unknown> | null = null;
       const providers: Array<Record<string, unknown>> = [];
+      // Payloads are read from requests awaited after each click, not from route handlers that may still be running.
 
       await test.step('Mock provider list/create and preview/test endpoints', async () => {
         await page.route('**/api/v1/notifications/providers', async (route, request) => {
@@ -1304,10 +1305,9 @@ test.describe('Notification Providers', () => {
           }
 
           if (request.method() === 'POST') {
-            capturedCreatePayload = (await request.postDataJSON()) as Record<string, unknown>;
             const created = {
               id: 'discord-regression-id',
-              ...capturedCreatePayload,
+              ...((await request.postDataJSON()) as Record<string, unknown>),
             };
             providers.splice(0, providers.length, created);
             await route.fulfill({
@@ -1321,8 +1321,7 @@ test.describe('Notification Providers', () => {
           await route.continue();
         });
 
-        await page.route('**/api/v1/notifications/providers/preview', async (route, request) => {
-          capturedPreviewPayload = (await request.postDataJSON()) as Record<string, unknown>;
+        await page.route('**/api/v1/notifications/providers/preview', async (route) => {
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -1330,8 +1329,7 @@ test.describe('Notification Providers', () => {
           });
         });
 
-        await page.route('**/api/v1/notifications/providers/test', async (route, request) => {
-          capturedTestPayload = (await request.postDataJSON()) as Record<string, unknown>;
+        await page.route('**/api/v1/notifications/providers/test', async (route) => {
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
@@ -1360,11 +1358,19 @@ test.describe('Notification Providers', () => {
         await page.getByTestId('provider-name').fill(providerName);
         await expect(page.getByTestId('provider-type')).toHaveValue('discord');
         await page.getByTestId('provider-url').fill(discordURL);
+        const previewRequestPromise = page.waitForRequest(
+          (request) => request.method() === 'POST' && /\/api\/v1\/notifications\/providers\/preview$/.test(request.url())
+        );
         await page.getByTestId('provider-preview-btn').click();
+        capturedPreviewPayload = (await (await previewRequestPromise).postDataJSON()) as Record<string, unknown>;
       });
 
       await test.step('Save Discord provider', async () => {
+        const createRequestPromise = page.waitForRequest(
+          (request) => request.method() === 'POST' && /\/api\/v1\/notifications\/providers$/.test(request.url())
+        );
         await page.getByTestId('provider-save-btn').click();
+        capturedCreatePayload = (await (await createRequestPromise).postDataJSON()) as Record<string, unknown>;
       });
 
       await test.step('Send test from saved provider row', async () => {
@@ -1580,6 +1586,153 @@ test.describe('Notification Providers', () => {
         await expect(page.getByTestId('notify-remote-servers')).not.toBeChecked();
         await expect(page.getByTestId('notify-domains')).not.toBeChecked();
         await expect(page.getByTestId('notify-uptime')).not.toBeChecked();
+      });
+    });
+
+    /**
+     * Test: CrowdSec events box is offered on the provider form
+     * Priority: P1
+     */
+    test('should offer a CrowdSec events box that is off by default', async ({ page }) => {
+      await test.step('Click Add Provider button', async () => {
+        const addButton = page.getByRole('button', { name: /add.*provider/i });
+        await addButton.click();
+      });
+
+      await test.step('Wait for form to render', async () => {
+        await expect(page.getByTestId('provider-name')).toBeVisible({ timeout: 5000 });
+      });
+
+      await test.step('CrowdSec box is present and unticked', async () => {
+        const crowdsecBox = page.getByRole('checkbox', { name: 'CrowdSec Decisions' });
+        await expect(crowdsecBox).toBeVisible();
+        await expect(crowdsecBox).not.toBeChecked();
+        await expect(crowdsecBox).toMatchAriaSnapshot('- checkbox "CrowdSec Decisions"');
+      });
+    });
+
+    /**
+     * Test: Ticking the CrowdSec events box sends the flag in the create request
+     * Priority: P1
+     */
+    test('should send the CrowdSec events flag when the box is ticked', async ({ page }) => {
+      const providerName = generateProviderName('crowdsec-events');
+      const capturedCreatePayloads: Array<Record<string, unknown>> = [];
+
+      await test.step('Capture the create request and return a created provider', async () => {
+        await page.route('**/api/v1/notifications/providers', async (route, request) => {
+          if (request.method() === 'POST') {
+            const payload = (await request.postDataJSON()) as Record<string, unknown>;
+            capturedCreatePayloads.push(payload);
+            await route.fulfill({
+              status: 201,
+              contentType: 'application/json',
+              body: JSON.stringify({ id: 'crowdsec-create-id', enabled: true, ...payload }),
+            });
+            return;
+          }
+          await route.continue();
+        });
+      });
+
+      await test.step('Fill provider form and tick the CrowdSec box', async () => {
+        await page.getByRole('button', { name: /add.*provider/i }).click();
+        await expect(page.getByTestId('provider-name')).toBeVisible({ timeout: 5000 });
+
+        await page.getByTestId('provider-name').fill(providerName);
+        await page.getByTestId('provider-url').fill('https://discord.com/api/webhooks/crowdsec/test');
+        await page.getByRole('checkbox', { name: 'CrowdSec Decisions' }).check();
+      });
+
+      await test.step('Save provider and verify the create payload', async () => {
+        const createResponsePromise = waitForAPIResponse(
+          page,
+          /\/api\/v1\/notifications\/providers$/,
+          { status: 201 }
+        );
+        await page.getByTestId('provider-save-btn').click();
+        await createResponsePromise;
+
+        expect(capturedCreatePayloads).toHaveLength(1);
+        expect(capturedCreatePayloads[0].notify_security_crowdsec_decisions).toBe(true);
+      });
+    });
+
+    /**
+     * Test: A stored CrowdSec events flag survives an edit
+     * Priority: P1
+     */
+    test('should keep a stored CrowdSec events flag when the provider is edited', async ({ page }) => {
+      const providers = [
+        {
+          id: 'crowdsec-edit-id',
+          name: 'CrowdSec Stored Provider',
+          type: 'discord',
+          url: 'https://discord.com/api/webhooks/crowdsec/stored',
+          enabled: true,
+          notify_proxy_hosts: false,
+          notify_remote_servers: false,
+          notify_domains: false,
+          notify_certs: false,
+          notify_uptime: false,
+          notify_security_waf_blocks: false,
+          notify_security_acl_denies: false,
+          notify_security_rate_limit_hits: false,
+          notify_security_crowdsec_decisions: true,
+        },
+      ];
+      const capturedUpdatePayloads: Array<Record<string, unknown>> = [];
+
+      await test.step('Mock the stored provider and capture the update request', async () => {
+        await page.route('**/api/v1/notifications/providers', async (route, request) => {
+          if (request.method() === 'GET') {
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify(providers),
+            });
+            return;
+          }
+          await route.continue();
+        });
+
+        await page.route('**/api/v1/notifications/providers/*', async (route, request) => {
+          if (request.method() === 'PUT') {
+            const payload = (await request.postDataJSON()) as Record<string, unknown>;
+            capturedUpdatePayloads.push(payload);
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              body: JSON.stringify({ success: true }),
+            });
+            return;
+          }
+          await route.continue();
+        });
+      });
+
+      await test.step('Reload and open the stored provider for editing', async () => {
+        await page.reload();
+        await waitForLoadingComplete(page);
+        await expect(page.getByText('CrowdSec Stored Provider').first()).toBeVisible({ timeout: 10000 });
+        await page.getByRole('button', { name: 'Edit' }).first().click();
+      });
+
+      await test.step('CrowdSec box is still ticked in the edit form', async () => {
+        await expect(page.getByRole('checkbox', { name: 'CrowdSec Decisions' })).toBeChecked();
+      });
+
+      await test.step('Save without changes and verify the flag is sent as true', async () => {
+        const updateResponsePromise = waitForAPIResponse(
+          page,
+          /\/api\/v1\/notifications\/providers\/crowdsec-edit-id$/,
+          { status: 200 }
+        );
+        await page.getByTestId('provider-save-btn').click();
+        await updateResponsePromise;
+
+        expect(capturedUpdatePayloads).toHaveLength(1);
+        expect(capturedUpdatePayloads[0].notify_security_crowdsec_decisions).toBe(true);
       });
     });
   });

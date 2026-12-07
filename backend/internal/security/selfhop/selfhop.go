@@ -38,6 +38,9 @@ const (
 	PeerPlaceholder = "{http.request.remote.host}"
 	// ForwardedPlaceholder expands to the X-Forwarded-For header as the client sent it.
 	ForwardedPlaceholder = "{http.request.header.X-Forwarded-For}"
+	// SnapshotPlaceholder stands in for the hop secret in saved config snapshots. Forward hosts containing it are
+	// refused at save time; a snapshot holding it anywhere else is not restored.
+	SnapshotPlaceholder = "CHARON_SELF_HOP_SECRET_REDACTED" //nolint:gosec // marker text, not a credential
 
 	secretBytes     = 32
 	minSecretLength = 32
@@ -67,6 +70,13 @@ func ParseSecret(value string) (*Secret, error) {
 		return nil, errors.New("secret too short")
 	}
 	return &Secret{value: value}, nil
+}
+
+// ContainsReservedText reports whether s contains SnapshotPlaceholder, ignoring
+// letter case and position. Case folding is Unicode aware, so a letter that folds
+// to an ASCII letter of the placeholder also matches.
+func ContainsReservedText(s string) bool {
+	return strings.Contains(strings.ToUpper(s), SnapshotPlaceholder)
 }
 
 // Reveal returns the raw value. It is only meant for building proxy configuration.
@@ -164,7 +174,8 @@ func (l *LocalAddrs) Contains(ip net.IP) bool {
 // IsLocalHost reports whether a dial host names this machine: a loopback or
 // unspecified address, an interface address, "localhost" or the host name.
 func (l *LocalAddrs) IsLocalHost(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
+	host = strings.TrimSpace(strings.TrimSuffix(strings.Trim(strings.TrimSpace(host), "[]"), "."))
+	host = strings.ToLower(host)
 	if host == "" {
 		return false
 	}

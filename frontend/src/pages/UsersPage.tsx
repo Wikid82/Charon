@@ -15,7 +15,6 @@ import {
   ExternalLink,
   AlertTriangle,
   Pencil,
-  Key,
   Lock,
   UserCircle,
 } from 'lucide-react'
@@ -34,8 +33,9 @@ import {
   resendInvite,
   getProfile,
   updateProfile,
-  regenerateApiKey, type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest
+  type User, type InviteUserRequest, type PermissionMode, type UpdateUserPermissionsRequest
 } from '../api/users'
+import { ProfileApiKeySection } from '../components/ProfileApiKeySection'
 import { Alert, AlertDescription } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -51,13 +51,51 @@ import { toast } from '../utils/toast'
 
 
 /**
- * Builds a handler that adds a host id to a selection, or removes it when already selected.
+ * Builds a handler that adds a host uuid to a selection, or removes it when already selected.
  * Shared by the invite and permissions modals so the toggle logic lives in one place.
  */
 const createHostToggle =
-  (setSelectedHosts: (updater: (prev: number[]) => number[]) => void) =>
-  (hostId: number) =>
-    setSelectedHosts((prev) => (prev.includes(hostId) ? prev.filter((id) => id !== hostId) : [...prev, hostId]))
+  (setSelectedHostUuids: (updater: (prev: string[]) => string[]) => void) =>
+  (hostUuid: string) =>
+    setSelectedHostUuids((prev) =>
+      prev.includes(hostUuid) ? prev.filter((uuid) => uuid !== hostUuid) : [...prev, hostUuid]
+    )
+
+interface HostAccessListProps {
+  proxyHosts: ProxyHost[]
+  selectedHostUuids: string[]
+  onToggle: (hostUuid: string) => void
+  maxHeightClass: string
+}
+
+/** Checklist of proxy hosts keyed by uuid, used by both the invite and permissions modals. */
+function HostAccessList({ proxyHosts, selectedHostUuids, onToggle, maxHeightClass }: HostAccessListProps) {
+  const { t } = useTranslation()
+
+  return (
+    <div className={`${maxHeightClass} overflow-y-auto border border-gray-700 rounded-lg`}>
+      {proxyHosts.length === 0 && <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>}
+      {proxyHosts.map((host) => (
+        <label
+          key={host.uuid}
+          className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
+        >
+          <input
+            aria-label={host.name || host.domain_names}
+            type="checkbox"
+            checked={selectedHostUuids.includes(host.uuid)}
+            onChange={() => onToggle(host.uuid)}
+            className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
+          />
+          <div>
+            <p className="text-sm text-white">{host.name || host.domain_names}</p>
+            <p className="text-xs text-gray-500">{host.domain_names}</p>
+          </div>
+        </label>
+      ))}
+    </div>
+  )
+}
 
 interface InviteModalProps {
   isOpen: boolean
@@ -73,7 +111,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
   const [emailError, setEmailError] = useState<string | null>(null)
   const [role, setRole] = useState<'user' | 'admin' | 'passthrough'>('user')
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('allow_all')
-  const [selectedHosts, setSelectedHosts] = useState<number[]>([])
+  const [selectedHostUuids, setSelectedHostUuids] = useState<string[]>([])
   const [inviteResult, setInviteResult] = useState<{
     inviteUrl: string
     emailSent: boolean
@@ -134,7 +172,7 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
         email,
         role,
         permission_mode: permissionMode,
-        permitted_hosts: selectedHosts,
+        permitted_host_uuids: selectedHostUuids,
       }
       return inviteUser(request)
     },
@@ -180,13 +218,13 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
     setEmailError(null)
     setRole('user' as 'user' | 'admin' | 'passthrough')
     setPermissionMode('allow_all')
-    setSelectedHosts([])
+    setSelectedHostUuids([])
     setInviteResult(null)
     setUrlPreview(null)
     onClose()
   }
 
-  const toggleHost = createHostToggle(setSelectedHosts)
+  const toggleHost = createHostToggle(setSelectedHostUuids)
 
   if (!isOpen) return null
 
@@ -332,34 +370,12 @@ function InviteModal({ isOpen, onClose, proxyHosts }: InviteModalProps) {
                     <label className="block text-sm font-medium text-gray-300 mb-1.5">
                       {permissionMode === 'allow_all' ? t('users.blockedHosts') : t('users.allowedHosts')}
                     </label>
-                    <div className="max-h-48 overflow-y-auto border border-gray-700 rounded-lg">
-                      {proxyHosts.length === 0 ? (
-                        <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>
-                      ) : (
-                        proxyHosts.map((host) => (
-                          <label
-                            key={host.uuid}
-                            className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
-                          >
-                            <input
-                              aria-label={host.name || host.domain_names}
-                              type="checkbox"
-                              checked={selectedHosts.includes(
-                                parseInt(host.uuid.split('-')[0], 16) || 0
-                              )}
-                              onChange={() =>
-                                toggleHost(parseInt(host.uuid.split('-')[0], 16) || 0)
-                              }
-                              className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
-                            />
-                            <div>
-                              <p className="text-sm text-white">{host.name || host.domain_names}</p>
-                              <p className="text-xs text-gray-500">{host.domain_names}</p>
-                            </div>
-                          </label>
-                        ))
-                      )}
-                    </div>
+                    <HostAccessList
+                      proxyHosts={proxyHosts}
+                      selectedHostUuids={selectedHostUuids}
+                      onToggle={toggleHost}
+                      maxHeightClass="max-h-48"
+                    />
                   </div>
                 </>
               )}
@@ -425,12 +441,12 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
   const queryClient = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
   const [permissionMode, setPermissionMode] = useState<PermissionMode>('allow_all')
-  const [selectedHosts, setSelectedHosts] = useState<number[]>([])
+  const [selectedHostUuids, setSelectedHostUuids] = useState<string[]>([])
 
   // Update state when user changes
   useSeedOnChange(user, (seedUser) => {
     setPermissionMode(seedUser.permission_mode || 'allow_all')
-    setSelectedHosts(seedUser.permitted_hosts || [])
+    setSelectedHostUuids(seedUser.permitted_host_uuids ?? [])
   })
 
   const handleClose = useCallback(() => {
@@ -444,7 +460,7 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
       if (!user) return
       const request: UpdateUserPermissionsRequest = {
         permission_mode: permissionMode,
-        permitted_hosts: selectedHosts,
+        permitted_host_uuids: selectedHostUuids,
       }
       return updateUserPermissions(user.id, request)
     },
@@ -459,7 +475,7 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
     },
   })
 
-  const toggleHost = createHostToggle(setSelectedHosts)
+  const toggleHost = createHostToggle(setSelectedHostUuids)
 
   if (!isOpen || !user) return null
 
@@ -514,34 +530,12 @@ function PermissionsModal({ isOpen, onClose, user, proxyHosts }: PermissionsModa
             <label className="block text-sm font-medium text-gray-300 mb-1.5">
               {permissionMode === 'allow_all' ? t('users.blockedHosts') : t('users.allowedHosts')}
             </label>
-            <div className="max-h-64 overflow-y-auto border border-gray-700 rounded-lg">
-              {proxyHosts.length === 0 ? (
-                <p className="p-3 text-sm text-gray-500">{t('users.noProxyHosts')}</p>
-              ) : (
-                proxyHosts.map((host) => (
-                  <label
-                    key={host.uuid}
-                    className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
-                  >
-                    <input
-                      aria-label={host.name || host.domain_names}
-                      type="checkbox"
-                      checked={selectedHosts.includes(
-                        parseInt(host.uuid.split('-')[0], 16) || 0
-                      )}
-                      onChange={() =>
-                        toggleHost(parseInt(host.uuid.split('-')[0], 16) || 0)
-                      }
-                      className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
-                    />
-                    <div>
-                      <p className="text-sm text-white">{host.name || host.domain_names}</p>
-                      <p className="text-xs text-gray-500">{host.domain_names}</p>
-                    </div>
-                  </label>
-                ))
-              )}
-            </div>
+            <HostAccessList
+              proxyHosts={proxyHosts}
+              selectedHostUuids={selectedHostUuids}
+              onToggle={toggleHost}
+              maxHeightClass="max-h-64"
+            />
           </div>
 
           <div className="flex gap-3 pt-4 border-t border-gray-700">
@@ -572,16 +566,18 @@ interface UserDetailModalProps {
 
 function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps) {
   const { t } = useTranslation()
-  const { changePassword } = useAuth()
+  const { changePassword, user: authUser } = useAuth()
   const queryClient = useQueryClient()
   const dialogRef = useRef<HTMLDivElement>(null)
+  // Pass-through users have no profile or API key; the section and profile fetch are hidden for them.
+  const showApiKeySection = isSelf && authUser?.role !== 'passthrough'
+  const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPasswordSection, setShowPasswordSection] = useState(false)
-  const [apiKeyMasked, setApiKeyMasked] = useState('')
 
   useSeedOnChange(user, (seedUser) => {
     setName(seedUser.name || '')
@@ -592,18 +588,15 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
     setConfirmPassword('')
   })
 
-  // Fetch profile for API key info when editing self
+  // Fetch the profile for the API key panel when editing self
   const { data: profile } = useQuery({
     queryKey: ['profile'],
     queryFn: getProfile,
-    enabled: isOpen && isSelf,
+    enabled: isOpen && showApiKeySection,
   })
 
-  useSeedOnChange(profile, (loaded) => {
-    setApiKeyMasked(loaded.api_key_masked || '')
-  })
-
-  useFocusTrap(dialogRef, isOpen, onClose)
+  // Escape closes the key dialogs first, so the profile stays open while one is showing
+  useFocusTrap(dialogRef, isOpen && !keyDialogOpen, onClose)
 
   const profileMutation = useMutation({
     mutationFn: async () => {
@@ -638,19 +631,6 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
     onError: (error: unknown) => {
       const err = error as { message?: string }
       toast.error(err.message || t('users.passwordChangeFailed'))
-    },
-  })
-
-  const regenApiKeyMutation = useMutation({
-    mutationFn: regenerateApiKey,
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['profile'] })
-      setApiKeyMasked(data.api_key_masked)
-      toast.success(t('users.apiKeyRegenerated'))
-    },
-    onError: (error: unknown) => {
-      const err = error as { response?: { data?: { error?: string } } }
-      toast.error(err.response?.data?.error || t('users.apiKeyRegenerateFailed'))
     },
   })
 
@@ -754,28 +734,9 @@ function UserDetailModal({ isOpen, onClose, user, isSelf }: UserDetailModalProps
               </div>
             )}
 
-            {/* API Key Section — self only */}
-            {isSelf && (
-              <div className="border-t border-gray-700 pt-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <Key className="h-4 w-4 text-gray-400" />
-                  <span className="text-sm font-medium text-gray-300">{t('users.apiKey')}</span>
-                </div>
-                {apiKeyMasked && (
-                  <p className="text-sm font-mono text-gray-500 mb-2">{apiKeyMasked}</p>
-                )}
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    if (confirm(t('users.apiKeyConfirm'))) {
-                      regenApiKeyMutation.mutate()
-                    }
-                  }}
-                  isLoading={regenApiKeyMutation.isPending}
-                >
-                  {t('users.regenerateApiKey')}
-                </Button>
-              </div>
+            {/* API Key Section — self only, not for pass-through users */}
+            {showApiKeySection && (
+              <ProfileApiKeySection profile={profile} onDialogOpenChange={setKeyDialogOpen} />
             )}
           </div>
         </div>

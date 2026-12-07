@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import client from '../api/client'
 import { getSetupStatus } from '../api/setup'
@@ -12,6 +12,7 @@ import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { TRUSTED_PROXIES_DOCS_URL } from '../constants/docs'
 import { useAuth } from '../hooks/useAuth'
+import { useStartForwardAuthSession } from '../hooks/useForwardAuth'
 import { rateLimitMessage } from '../utils/rateLimit'
 import { toast } from '../utils/toast'
 
@@ -24,7 +25,38 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [showResetInfo, setShowResetInfo] = useState(false)
   const [throttleNotice, setThrottleNotice] = useState<string | null>(null)
-  const { login } = useAuth()
+  const { login, user } = useAuth()
+  // The page the user asked for before signing in (rd), set by the sign-in gateway redirect.
+  const [searchParams] = useSearchParams()
+  const rd = searchParams.get('rd') ?? ''
+  const { mutateAsync: startGatewaySession } = useStartForwardAuthSession()
+  // Set once the page starts leaving, so the submit path and the already-signed-in path never both run.
+  const leavingRef = useRef(false)
+
+  // Leaves the sign-in page. With a valid rd the gateway issues its cookie and the browser goes to the URL it
+  // returned; a foreign or rejected rd is ignored and the user lands on the dashboard.
+  const finishSignIn = useCallback(async () => {
+    if (leavingRef.current) return
+    leavingRef.current = true
+    if (rd) {
+      const redirect = await startGatewaySession(rd).then(
+        (session) => session.redirect,
+        () => null,
+      )
+      if (redirect) {
+        window.location.assign(redirect)
+        return
+      }
+    }
+    navigate('/')
+  }, [rd, navigate, startGatewaySession])
+
+  // A user who is already signed in and arrives with rd is sent on without seeing the form.
+  useEffect(() => {
+    if (rd && user) {
+      void finishSignIn()
+    }
+  }, [rd, user, finishSignIn])
 
   // Guards against a "state update after unmount" race: if the component
   // unmounts (e.g. navigation away, or test teardown) while handleSubmit's
@@ -60,7 +92,7 @@ export default function Login() {
       await login(token)
       await queryClient.invalidateQueries({ queryKey: ['setupStatus'] })
       toast.success(t('auth.loginSuccess'))
-      navigate('/')
+      await finishSignIn()
     } catch (err) {
       const throttled = rateLimitMessage(t, err)
       if (throttled) {
@@ -77,6 +109,16 @@ export default function Login() {
         setLoading(false)
       }
     }
+  }
+
+  if (rd && user) {
+    return (
+      <ConfigReloadOverlay
+        message={t('auth.loggingIn')}
+        submessage={t('auth.loggingInSub')}
+        type="coin"
+      />
+    )
   }
 
   if (isCheckingSetup) {

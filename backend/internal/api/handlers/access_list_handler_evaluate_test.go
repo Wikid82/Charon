@@ -141,6 +141,7 @@ func TestAccessListDecisionText(t *testing.T) {
 		services.ReasonCountryNotAllowed: "Blocked by geo whitelist: country is not in the allowed countries",
 		services.ReasonCountryBlocked:    "Blocked by geo blacklist: country is in the blocked countries",
 		services.ReasonNoCountry:         "No country found for IP",
+		services.ReasonLocalNetwork:      "Local network address - allowed by the country allow-list",
 		services.ReasonNotLocalNetwork:   "Not a private network IP (RFC1918)",
 		services.ReasonIPNotAllowed:      "Not in whitelist",
 		services.ReasonIPBlocked:         "Blocked by blacklist rule",

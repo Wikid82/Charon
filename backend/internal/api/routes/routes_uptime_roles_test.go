@@ -41,7 +41,7 @@ func TestRegister_UptimeMonitorWritesAreAdminOnly(t *testing.T) {
 
 	authSvc := services.NewAuthService(db, cfg)
 	tokenFor := func(role models.UserRole) string {
-		acct := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: string(role) + "-uptime-roles@example.com", Role: role, Enabled: true}
+		acct := &models.User{UUID: uuid.NewString(), Email: string(role) + "-uptime-roles@example.com", Role: role, Enabled: true}
 		require.NoError(t, db.Create(acct).Error)
 		token, tokenErr := authSvc.GenerateToken(acct)
 		require.NoError(t, tokenErr)

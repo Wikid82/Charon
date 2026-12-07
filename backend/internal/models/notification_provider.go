@@ -12,8 +12,8 @@ import (
 type NotificationProvider struct {
 	ID             string     `gorm:"primaryKey" json:"id"`
 	Name           string     `json:"name" gorm:"index"`
-	Type           string     `json:"type" gorm:"index"`                         // discord (only supported type in current rollout)
-	URL            string     `json:"url"`                                       // Discord webhook URL (HTTPS format required)
+	Type           string     `json:"type" gorm:"index"`                         // provider type; see services.IsSupportedNotificationProviderType
+	URL            string     `json:"url"`                                       // destination URL (or recipients for email, chat id for Telegram, user key for Pushover)
 	Token          string     `gorm:"-" json:"-"`                                // In-memory credential (e.g., Gotify token); stored as LegacyToken or TokenEnc
 	LegacyToken    string     `gorm:"column:token" json:"-"`                     // Stored credential as entered when no encryption key is configured (empty on encrypted rows)
 	HasToken       bool       `json:"has_token" gorm:"-"`                        // Computed: indicates whether a token is set (never exposes raw value)

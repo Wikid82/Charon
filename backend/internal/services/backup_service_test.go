@@ -55,12 +55,10 @@ func TestBackupService_CreateAndList(t *testing.T) {
 
 	cfg := &config.Config{DatabasePath: dbPath}
 	service := NewBackupService(cfg, nil, nil)
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
-	defer service.Stop()                      // Prevent goroutine leaks
+	defer service.Stop() // Prevent goroutine leaks
 
 	// Test Create
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 	assert.FileExists(t, filepath.Join(service.BackupDir, filename))
 
@@ -78,12 +76,8 @@ func TestBackupService_CreateAndList(t *testing.T) {
 
 	// Test Restore
 
-	err = service.RestoreBackup(filename)
+	err = applyBackupArchive(service, filename)
 	require.NoError(t, err)
-
-	// DB file is staged for live rehydrate (not directly overwritten during unzip)
-	assert.NotEmpty(t, service.restoreDBPath)
-	assert.FileExists(t, service.restoreDBPath)
 
 	// Test Delete
 	err = service.DeleteBackup(filename)
@@ -103,7 +97,6 @@ func TestBackupService_Restore_ZipSlip(t *testing.T) {
 		BackupDir:    filepath.Join(tmpDir, "backups"),
 		DatabaseName: "charon.db",
 	}
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	_ = os.MkdirAll(service.BackupDir, 0o700)
 
 	// Create malicious zip
@@ -125,7 +118,7 @@ func TestBackupService_Restore_ZipSlip(t *testing.T) {
 	_ = zipFile.Close()
 
 	// Attempt restore
-	err = service.RestoreBackup("malicious.zip")
+	err = applyBackupArchive(service, "malicious.zip")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid file path in archive")
 }
@@ -183,7 +176,7 @@ func TestBackupService_CreateBackup_Errors(t *testing.T) {
 		service := NewBackupService(cfg, nil, nil)
 		defer service.Stop() // Prevent goroutine leaks
 
-		_, err := service.CreateBackup()
+		_, err := service.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 		assert.Error(t, err)
 	})
 
@@ -202,7 +195,7 @@ func TestBackupService_CreateBackup_Errors(t *testing.T) {
 			BackupDir: backupDir,
 		}
 
-		_, err := service.CreateBackup()
+		_, err := service.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 		assert.Error(t, err)
 	})
 }
@@ -217,7 +210,7 @@ func TestBackupService_RestoreBackup_Errors(t *testing.T) {
 		// #nosec G301 -- Test backup directory needs standard Unix permissions
 		_ = os.MkdirAll(service.BackupDir, 0o755)
 
-		err := service.RestoreBackup("nonexistent.zip")
+		_, err := service.RestoreBackupSafe("nonexistent.zip", "")
 		assert.Error(t, err)
 	})
 
@@ -235,7 +228,7 @@ func TestBackupService_RestoreBackup_Errors(t *testing.T) {
 		// #nosec G306 -- Test fixture file simulating invalid zip
 		_ = os.WriteFile(badZip, []byte("not a zip"), 0o644)
 
-		err := service.RestoreBackup("bad.zip")
+		_, err := service.RestoreBackupSafe("bad.zip", "")
 		assert.Error(t, err)
 	})
 }
@@ -387,8 +380,7 @@ func TestBackupService_GetLastBackupTime(t *testing.T) {
 		defer service.Stop() // Prevent goroutine leaks
 
 		// Create a backup
-		_, err := service.CreateBackup()
-		require.NoError(t, err)
+		createManualBackupForTest(t, service)
 
 		lastBackup, err := service.GetLastBackupTime()
 		require.NoError(t, err)
@@ -495,23 +487,20 @@ func TestRunScheduledBackup_CleanupFails(t *testing.T) {
 	service := NewBackupService(cfg, nil, nil)
 	defer service.Stop() // Prevent goroutine leaks
 
-	createCalled := false
-	cleanupCalled := false
-	service.createBackupOpts = func(opts BackupOptions) (*models.BackupRecord, error) {
-		createCalled = true
-		return &models.BackupRecord{Filename: "backup_2026-01-01_00-00-00.zip"}, nil
-	}
+	cleanupCalls := 0
 	service.cleanupOld = func(keep int) (int, error) {
-		cleanupCalled = true
+		cleanupCalls++
 		assert.Equal(t, DefaultBackupRetention, keep)
 		return 0, fmt.Errorf("forced cleanup failure")
 	}
 
-	// Should not panic when cleanup fails.
+	// A prune failure is logged, not returned: the backup itself must survive.
 	service.RunScheduledBackup()
 
-	assert.True(t, createCalled)
-	assert.True(t, cleanupCalled)
+	assert.Equal(t, 1, cleanupCalls)
+	backups, err := service.ListBackups()
+	require.NoError(t, err)
+	assert.Len(t, backups, 1, "the scheduled backup must exist even though pruning failed")
 }
 
 // TestRunScheduledBackup_EncryptionEnabled_ProducesEncryptedBackup is the
@@ -686,8 +675,7 @@ func TestCreateBackup_CaddyDirMissing(t *testing.T) {
 	defer service.Stop() // Prevent goroutine leaks
 
 	// Should succeed with warning logged
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 
 	// Verify backup contains DB but not caddy/
@@ -714,8 +702,7 @@ func TestCreateBackup_CaddyDirUnreadable(t *testing.T) {
 	defer service.Stop() // Prevent goroutine leaks
 
 	// Should succeed with warning logged about caddy dir
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 }
 
@@ -928,7 +915,7 @@ func TestRestoreBackup_PathTraversal_FirstCheck(t *testing.T) {
 	_ = os.MkdirAll(service.BackupDir, 0o750) // #nosec G301 -- test fixture
 
 	// Test path traversal with filename containing path separator
-	err := service.RestoreBackup("../../../etc/passwd")
+	_, err := service.RestoreBackupSafe("../../../etc/passwd", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid filename")
 }
@@ -943,7 +930,7 @@ func TestRestoreBackup_PathTraversal_SecondCheck(t *testing.T) {
 
 	// Test with a filename that passes the first check but could still
 	// be problematic (this tests the second prefix check)
-	err := service.RestoreBackup("../otherfile.zip")
+	_, err := service.RestoreBackupSafe("../otherfile.zip", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid filename")
 }
@@ -983,7 +970,6 @@ func TestUnzip_DirectoryCreation(t *testing.T) {
 		BackupDir:    filepath.Join(tmpDir, "backups"),
 		DatabaseName: "charon.db",
 	}
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	_ = os.MkdirAll(service.BackupDir, 0o750)
 	_ = os.MkdirAll(service.DataDir, 0o750)
 
@@ -1009,7 +995,7 @@ func TestUnzip_DirectoryCreation(t *testing.T) {
 	_ = zipFile.Close()
 
 	// Restore the backup
-	err = service.RestoreBackup("nested.zip")
+	err = applyBackupArchive(service, "nested.zip")
 	require.NoError(t, err)
 
 	// Verify nested file was created
@@ -1049,7 +1035,7 @@ func TestUnzip_OpenFileError(t *testing.T) {
 	_ = os.Chmod(service.DataDir, 0o400)                    // #nosec G302 -- Test intentionally sets restrictive permissions
 	defer func() { _ = os.Chmod(service.DataDir, 0o755) }() // #nosec G302 -- Restoring permissions for cleanup
 
-	err = service.RestoreBackup("test.zip")
+	_, err = service.RestoreBackupSafe("test.zip", "")
 	assert.Error(t, err)
 }
 
@@ -1062,7 +1048,6 @@ func TestUnzip_FileOpenInZipError(t *testing.T) {
 		BackupDir:    filepath.Join(tmpDir, "backups"),
 		DatabaseName: "charon.db",
 	}
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	_ = os.MkdirAll(service.BackupDir, 0o750) // #nosec G301 -- test fixture
 	_ = os.MkdirAll(service.DataDir, 0o750)   // #nosec G301 -- test fixture
 
@@ -1084,7 +1069,7 @@ func TestUnzip_FileOpenInZipError(t *testing.T) {
 	_ = zipFile.Close()
 
 	// Restore should work
-	err = service.RestoreBackup("valid.zip")
+	err = applyBackupArchive(service, "valid.zip")
 	require.NoError(t, err)
 
 	// Verify file was restored
@@ -1202,7 +1187,7 @@ func TestUnzip_CopyError(t *testing.T) {
 	defer func() { _ = os.Chmod(subDir, 0o755) }() // #nosec G302 -- Restoring permissions for cleanup
 
 	// Restore should fail because we can't write to subdir
-	err = service.RestoreBackup("test.zip")
+	_, err = service.RestoreBackupSafe("test.zip", "")
 	assert.Error(t, err)
 }
 
@@ -1221,8 +1206,7 @@ func TestCreateBackup_ZipWriterCloseError(t *testing.T) {
 	defer service.Stop()
 
 	// Create a backup successfully
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 	assert.NotEmpty(t, filename)
 
 	// Verify the zip is valid by opening it
@@ -1305,7 +1289,6 @@ func TestRestoreBackup_CreatesNestedDirectories(t *testing.T) {
 		BackupDir:    filepath.Join(tmpDir, "backups"),
 		DatabaseName: "charon.db",
 	}
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	_ = os.MkdirAll(service.BackupDir, 0o750) // #nosec G301 -- test fixture
 
 	// Create a zip with deeply nested structure
@@ -1326,7 +1309,7 @@ func TestRestoreBackup_CreatesNestedDirectories(t *testing.T) {
 	_ = zipFile.Close()
 
 	// DataDir doesn't exist yet
-	err = service.RestoreBackup("nested.zip")
+	err = applyBackupArchive(service, "nested.zip")
 	require.NoError(t, err)
 
 	// Verify deeply nested file was created
@@ -1351,23 +1334,17 @@ func TestBackupService_FullCycle(t *testing.T) {
 
 	cfg := &config.Config{DatabasePath: dbPath}
 	service := NewBackupService(cfg, nil, nil)
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	defer service.Stop()
 
 	// Create backup
-	filename, err := service.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, service)
 
 	// Modify files
 	_ = os.WriteFile(filepath.Join(caddyDir, "config.json"), []byte(`{"modified": true}`), 0o600) // #nosec G306 -- test fixture
 
 	// Restore backup
-	err = service.RestoreBackup(filename)
+	err := applyBackupArchive(service, filename)
 	require.NoError(t, err)
-
-	// DB file is staged for live rehydrate (not directly overwritten during unzip)
-	assert.NotEmpty(t, service.restoreDBPath)
-	assert.FileExists(t, service.restoreDBPath)
 
 	caddyContent, _ := os.ReadFile(filepath.Join(caddyDir, "config.json")) // #nosec G304 -- test fixture path
 	assert.Equal(t, `{"original": true}`, string(caddyContent))
@@ -1449,7 +1426,6 @@ func TestBackupService_Unzip_ErrorPaths(t *testing.T) {
 		BackupDir:    filepath.Join(tmpDir, "backups"),
 		DatabaseName: "charon.db",
 	}
-	t.Cleanup(service.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
 	_ = os.MkdirAll(service.BackupDir, 0o750) // #nosec G301 -- test directory
 
 	t.Run("unzip with invalid zip file", func(t *testing.T) {
@@ -1458,7 +1434,7 @@ func TestBackupService_Unzip_ErrorPaths(t *testing.T) {
 		err := os.WriteFile(invalidZip, []byte("not a valid zip"), 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
 
-		err = service.RestoreBackup("invalid.zip")
+		_, err = service.RestoreBackupSafe("invalid.zip", "")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "zip")
 	})
@@ -1481,7 +1457,7 @@ func TestBackupService_Unzip_ErrorPaths(t *testing.T) {
 		_ = zipFile.Close()
 
 		// Should detect and block path traversal
-		err = service.RestoreBackup("traversal.zip")
+		err = applyBackupArchive(service, "traversal.zip")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid file path in archive")
 	})
@@ -1497,7 +1473,7 @@ func TestBackupService_Unzip_ErrorPaths(t *testing.T) {
 		_ = zipFile.Close()
 
 		// Empty zip should fail because required database entry is missing
-		err = service.RestoreBackup("empty.zip")
+		_, err = service.RestoreBackupSafe("empty.zip", "")
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "database entry")
 	})
@@ -1654,7 +1630,7 @@ func TestBackupService_RehydrateLiveDatabase_NilHandle(t *testing.T) {
 	tmpDir := t.TempDir()
 	svc := &BackupService{DataDir: tmpDir, DatabaseName: "charon.db"}
 
-	err := svc.RehydrateLiveDatabase(nil)
+	err := svc.rehydrateLiveDatabase(nil, filepath.Join(tmpDir, "unused.sqlite"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database handle is required")
 }
@@ -1673,14 +1649,10 @@ func TestBackupService_RehydrateLiveDatabase_MissingSource(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	svc := &BackupService{
-		DataDir:       dataDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: filepath.Join(tmpDir, "missing-restore.sqlite"),
-	}
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
 
 	require.NoError(t, os.Remove(dbPath))
-	err = svc.RehydrateLiveDatabase(db)
+	err = svc.rehydrateLiveDatabase(db, filepath.Join(tmpDir, "missing-restore.sqlite"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "restored database file missing")
 }
@@ -1702,50 +1674,39 @@ func TestBackupService_ExtractDatabaseFromBackup_MissingDBEntry(t *testing.T) {
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database entry charon.db not found")
 }
 
-func TestBackupService_RestoreBackup_ReplacesStagedRestoreSnapshot(t *testing.T) {
-	tmpDir := t.TempDir()
-	dataDir := filepath.Join(tmpDir, "data")
-	backupDir := filepath.Join(tmpDir, "backups")
-	require.NoError(t, os.MkdirAll(dataDir, 0o700))
-	require.NoError(t, os.MkdirAll(backupDir, 0o700))
+// TestBackupService_RestoreBackupSafe_RepeatedRestoreLeavesNoTempFiles runs two
+// restores in a row and asserts that neither leaves an extracted snapshot in
+// the temp directory.
+func TestBackupService_RestoreBackupSafe_RepeatedRestoreLeavesNoTempFiles(t *testing.T) {
+	tmpDir := useScopedTempDir(t)
+	svc := newHardeningTestService(t)
 
-	createBackupZipWithDB := func(name string, content []byte) {
-		path := filepath.Join(backupDir, name)
-		zipFile, err := os.Create(path) //nolint:gosec
+	first, err := svc.CreateBackupWithOptions(BackupOptions{Type: "manual"})
+	require.NoError(t, err)
+	second, err := svc.CreateBackupWithOptions(BackupOptions{Type: "manual"})
+	require.NoError(t, err)
+
+	for _, name := range []string{first.Filename, second.Filename} {
+		_, err := svc.RestoreBackupSafe(name, "")
 		require.NoError(t, err)
-		writer := zip.NewWriter(zipFile)
-		entry, err := writer.Create("charon.db")
-		require.NoError(t, err)
-		_, err = entry.Write(content)
-		require.NoError(t, err)
-		require.NoError(t, writer.Close())
-		require.NoError(t, zipFile.Close())
 	}
+	assertNoRestoreTempFiles(t, tmpDir)
+}
 
-	createBackupZipWithDB("backup-one.zip", []byte("one"))
-	createBackupZipWithDB("backup-two.zip", []byte("two"))
-
-	svc := &BackupService{
-		DataDir:       dataDir,
-		BackupDir:     backupDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: "",
+// applyBackupArchive runs the apply step of a restore for the named archive:
+// every entry except the database files is extracted into DataDir. The
+// validation and live-copy steps are skipped, so the archive need not hold a
+// valid SQLite database.
+func applyBackupArchive(svc *BackupService, filename string) error {
+	skipEntries := map[string]struct{}{
+		svc.DatabaseName:          {},
+		svc.DatabaseName + "-wal": {},
+		svc.DatabaseName + "-shm": {},
 	}
-	t.Cleanup(svc.discardRestoreSnapshot) // legacy RestoreBackup stages a snapshot in the temp dir
-
-	require.NoError(t, svc.RestoreBackup("backup-one.zip"))
-	firstRestore := svc.restoreDBPath
-	assert.NotEmpty(t, firstRestore)
-	assert.FileExists(t, firstRestore)
-
-	require.NoError(t, svc.RestoreBackup("backup-two.zip"))
-	secondRestore := svc.restoreDBPath
-	assert.NotEqual(t, firstRestore, secondRestore)
-	assert.NoFileExists(t, firstRestore)
-	assert.FileExists(t, secondRestore)
+	return svc.unzipWithSkip(filepath.Join(svc.BackupDir, filename), svc.DataDir, skipEntries)
 }

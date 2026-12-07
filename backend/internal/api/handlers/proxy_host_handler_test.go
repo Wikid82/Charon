@@ -32,6 +32,7 @@ func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&models.Location{},
 		&models.Notification{},
 		&models.NotificationProvider{},
+		&models.Setting{}, // the sign-in gateway reads its settings when a host turns it on
 	))
 
 	ns := services.NewNotificationService(db, nil)
@@ -2024,23 +2025,23 @@ func TestUpdate_ForwardAuthEnabled(t *testing.T) {
 	}
 	require.NoError(t, db.Create(host).Error)
 
-	// Test 1: PUT with forward_auth_enabled: true
+	// Test 1: PUT with forward_auth_enabled: true is refused while the sign-in gateway is not configured (#1395)
 	updateBody := `{"forward_auth_enabled": true}`
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, strings.NewReader(updateBody))
 	req.Header.Set("Content-Type", "application/json")
 	resp := httptest.NewRecorder()
 	router.ServeHTTP(resp, req)
-	require.Equal(t, http.StatusOK, resp.Code)
-
-	var updated models.ProxyHost
-	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &updated))
-	require.True(t, updated.ForwardAuthEnabled)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.Contains(t, resp.Body.String(), "forward_auth_not_ready")
 
 	var dbHost models.ProxyHost
 	require.NoError(t, db.First(&dbHost, "uuid = ?", host.UUID).Error)
-	require.True(t, dbHost.ForwardAuthEnabled)
+	require.False(t, dbHost.ForwardAuthEnabled)
 
-	// Test 2: PUT with forward_auth_enabled: false
+	// The flag is set directly here, as a host enabled before the gateway was configured would be stored.
+	require.NoError(t, db.Model(&models.ProxyHost{}).Where("uuid = ?", host.UUID).Update("forward_auth_enabled", true).Error)
+
+	// Test 2: PUT with forward_auth_enabled: false turns it off
 	updateBody = `{"forward_auth_enabled": false}`
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, strings.NewReader(updateBody))
 	req.Header.Set("Content-Type", "application/json")
@@ -2048,19 +2049,14 @@ func TestUpdate_ForwardAuthEnabled(t *testing.T) {
 	router.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)
 
+	var updated models.ProxyHost
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &updated))
 	require.False(t, updated.ForwardAuthEnabled)
 	require.NoError(t, db.First(&dbHost, "uuid = ?", host.UUID).Error)
 	require.False(t, dbHost.ForwardAuthEnabled)
 
-	// Test 3: PUT without field → value unchanged
-	updateBody = `{"forward_auth_enabled": true}`
-	req = httptest.NewRequest(http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, strings.NewReader(updateBody))
-	req.Header.Set("Content-Type", "application/json")
-	resp = httptest.NewRecorder()
-	router.ServeHTTP(resp, req)
-	require.Equal(t, http.StatusOK, resp.Code)
-
+	// Test 3: PUT without the field leaves the value unchanged
+	require.NoError(t, db.Model(&models.ProxyHost{}).Where("uuid = ?", host.UUID).Update("forward_auth_enabled", true).Error)
 	updateBody = `{"name": "Forward Auth Test Host Modified"}`
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, strings.NewReader(updateBody))
 	req.Header.Set("Content-Type", "application/json")

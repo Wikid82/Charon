@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ import (
 
 // webpushMaxConsecutiveFailures bounds how many consecutive non-404/410
 // send failures a WebPushSubscription row tolerates before being pruned as
-// presumed-dead (docs/plans/current_spec.md §3.5 step 4 / §3.8). A
+// presumed-dead (PR #1340). A
 // subscription survives up to webpushMaxConsecutiveFailures-1 consecutive
 // failures; on reaching this count it is deleted, bounding the table from
 // accumulating rows that fail forever for non-404/410 reasons (e.g. a push
@@ -45,7 +46,7 @@ var providerStatusPattern = regexp.MustCompile(`provider returned status (\d+)`)
 // extractHTTPStatusFromNotifyError parses the numeric HTTP status code out
 // of a notify.Sender.Send error's message, if one is present.
 //
-// This exists because, per docs/plans/current_spec.md §2.1/§7 risk 1,
+// This exists because, per the design review in PR #1340,
 // Hermes's transport.Wrapper.Send returns non-2xx failures as a
 // plain formatted string (fmt.Errorf("provider returned status %d[: %s]",
 // ...)) with no typed/sentinel error anywhere in transport/ or webpush/ —
@@ -78,7 +79,7 @@ func extractHTTPStatusFromNotifyError(err error) (status int, ok bool) {
 
 // dispatchWebPushViaNotify fans a single logical notification out to every
 // WebPushSubscription row under provider — one webpush.Client per row, all
-// sharing provider's VAPID identity (docs/plans/current_spec.md §3.5).
+// sharing provider's VAPID identity (PR #1340).
 //
 // Sends run sequentially within this already-backgrounded goroutine
 // (SendExternal already calls this via `go s.dispatchWebPushViaNotify(...)`
@@ -124,7 +125,18 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 		Data:      notifyMessageDataFromLegacyFlatMap(data),
 	}
 
-	for _, sub := range subscriptions {
+	// One total limit covers every subscription of this provider. Subscriptions not reached before it
+	// ends are skipped and do not count as failures.
+	fanCtx, cancelFan := context.WithTimeout(ctx, webPushFanOutTimeout)
+	defer cancelFan()
+
+	for i, sub := range subscriptions {
+		if fanCtx.Err() != nil {
+			logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).
+				WithField("skipped", len(subscriptions)-i).
+				Warn("Web Push sends stopped before every subscription was reached")
+			break
+		}
 		// A subscription that cannot be opened is skipped without a failure count: a missing key
 		// must not prune subscriptions.
 		auth, err := s.openSubscriptionAuth(sub)
@@ -143,13 +155,15 @@ func (s *NotificationService) dispatchWebPushViaNotify(ctx context.Context, prov
 			CustomTemplate:  customTemplate,
 		}, s.notifyWrapper)
 
-		sendErr := client.Send(ctx, msg)
+		sendCtx, cancelSend := sendContext(fanCtx)
+		sendErr := client.Send(sendCtx, msg)
+		cancelSend()
 		s.recordWebPushSendResult(sub, sendErr)
 	}
 }
 
 // recordWebPushSendResult applies the partial-failure handling policy for
-// one subscription's send outcome (docs/plans/current_spec.md §3.5 step 4):
+// one subscription's send outcome (PR #1340):
 //   - success: refresh LastSeenAt, reset FailureCount.
 //   - 404/410 (subscription is gone, per the standard Web Push convention):
 //     delete the row immediately.
@@ -169,6 +183,13 @@ func (s *NotificationService) recordWebPushSendResult(sub models.WebPushSubscrip
 		}).Error; err != nil {
 			logger.Log().WithError(err).WithField("subscription_id", sub.ID).Error("Failed to update Web Push subscription after successful send")
 		}
+		return
+	}
+
+	// A send stopped by its context ending (Charon shutting down) says nothing about the subscription,
+	// so it leaves the failure count alone. A deadline still counts: the push service did not answer in time.
+	if errors.Is(sendErr, context.Canceled) {
+		logger.Log().WithField("subscription_id", sub.ID).Info("Web Push send stopped before it finished")
 		return
 	}
 

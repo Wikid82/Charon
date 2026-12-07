@@ -35,7 +35,7 @@ func TestCleanupOldBackups_ExcludesPreRestoreRecordsFromRetention(t *testing.T) 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&models.BackupRecord{}))
+	require.NoError(t, db.AutoMigrate(&models.BackupRecord{}, &models.BackupRemoteCopy{}))
 
 	svc := &BackupService{DataDir: dataDir, BackupDir: backupDir, db: db}
 

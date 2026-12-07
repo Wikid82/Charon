@@ -27,7 +27,6 @@ func seedLegacyInvite(t *testing.T, db *gorm.DB, email, token string) *models.Us
 	expires := time.Now().Add(time.Hour)
 	user := models.User{
 		UUID:              uuid.New().String(),
-		APIKey:            uuid.New().String(),
 		Email:             email,
 		Role:              models.RoleUser,
 		LegacyInviteToken: token,

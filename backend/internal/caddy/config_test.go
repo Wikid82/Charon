@@ -56,10 +56,10 @@ func TestGenerateConfig_SingleHost(t *testing.T) {
 	route := server.Routes[0] // Main route is at index 0
 	require.Len(t, route.Match, 1)
 	require.Equal(t, []string{"media.example.com"}, route.Match[0].Host)
-	require.Len(t, route.Handle, 1)
+	require.Len(t, functionalHandlers(route.Handle), 1)
 	require.True(t, route.Terminal)
 
-	handler := route.Handle[0]
+	handler := functionalHandlers(route.Handle)[0]
 	require.Equal(t, "reverse_proxy", handler["handler"])
 }
 
@@ -101,7 +101,7 @@ func TestGenerateConfig_WebSocketEnabled(t *testing.T) {
 	config, err := GenerateConfig(hosts, "/tmp/caddy-data", "admin@example.com", "", "", false, false, false, false, true, "", nil, nil, nil, nil, nil)
 	require.NoError(t, err)
 	route := config.Apps.HTTP.Servers["charon_server"].Routes[0] // Main route is at index 0
-	handler := route.Handle[0]
+	handler := functionalHandlers(route.Handle)[0]
 
 	// Check WebSocket headers are present
 	require.NotNil(t, handler["headers"])
@@ -225,11 +225,12 @@ func TestGenerateConfig_Advanced(t *testing.T) {
 
 	// Check HSTS and BlockExploits handlers in main route
 	// Handlers are: [HSTS (non-deferred), HSTS (deferred), BlockExploits, ReverseProxy]
-	require.Len(t, mainRoute.Handle, 4)
+	require.Len(t, functionalHandlers(mainRoute.Handle), 4)
 
 	// Check HSTS pair
-	require.Equal(t, "headers", mainRoute.Handle[0]["handler"])
-	require.Equal(t, "headers", mainRoute.Handle[1]["handler"])
+	pipeline := functionalHandlers(mainRoute.Handle)
+	require.Equal(t, "headers", pipeline[0]["handler"])
+	require.Equal(t, "headers", pipeline[1]["handler"])
 }
 
 func TestGenerateConfig_ACMEStaging(t *testing.T) {

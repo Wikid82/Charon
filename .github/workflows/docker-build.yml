@@ -3,7 +3,8 @@ name: Docker Build, Publish & Test
 # This workflow replaced .github/workflows/docker-publish.yml (deleted in commit f640524b on Dec 21, 2025)
 # Enhancements over the previous workflow:
 # - SBOM generation and attestation for supply chain security
-# - CVE-2025-68156 verification for Caddy security patches
+# - CVE-2025-68156 expr-lang/expr floor check on the shipped Go binaries
+#   (scripts/ci/verify-expr-lang-floor.sh, blocking, before signing)
 # - Enhanced PR handling with dedicated scanning
 # - Improved workflow orchestration with supply-chain-verify.yml
 #
@@ -19,7 +20,7 @@ name: Docker Build, Publish & Test
 # - Artifact upload retained as fallback during migration period
 # - Reduced build timeout from 30min to 25min for faster feedback (with retry buffer)
 #
-# See: docs/plans/current_spec.md (Section 4.1 - docker-build.yml changes)
+# See: docs/plans/archive/current_spec.docker-cicd-backup.md (Section 4.1 - docker-build.yml changes)
 
 on:
   pull_request:
@@ -32,7 +33,7 @@ on:
     # (see the `-${{ github.event_name }}` suffix below) — this `if:` skip
     # is what stops the `pull_request` side from doing a redundant real
     # build now that group-based cancellation can no longer do it for us.
-    # See GH #1235 / docs/plans/current_spec.md for the full rationale.
+    # See GH #1235 for the full rationale.
     branches: [main, development]
   workflow_dispatch:
   # Reviewed as part of a default-branch/workflow_run reliability pass. This
@@ -117,7 +118,7 @@ jobs:
       created: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -137,7 +138,7 @@ jobs:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
       - name: Determine skip condition
         id: skip
@@ -305,7 +306,7 @@ jobs:
           else
             BRANCH_NAME="${TRIGGER_REF#refs/heads/}"
           fi
-          SHORT_SHA="$(echo "${{ env.TRIGGER_HEAD_SHA }}" | cut -c1-7)"
+          SHORT_SHA="$(echo "${TRIGGER_HEAD_SHA}" | cut -c1-7)"
 
           sanitize_tag() {
             local raw="$1"
@@ -448,9 +449,9 @@ jobs:
             io.charon.feature.branch=${{ steps.branch-tags.outputs.feature_branch_tag }}
 
       # The build-arg VERSION is the version the binary reports (/api/v1/health), so
-      # every channel is decided by scripts/ci/resolve-build-version.sh (§4.10). The
+      # every channel is decided by scripts/ci/resolve-build-version.sh (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). The
       # channel is chosen only from the normalized TRIGGER_* values and the release
-      # decision from "Detect release commit" (§4.5). Metadata-action output is not used.
+      # decision from "Detect release commit" (§4.5 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). Metadata-action output is not used.
       - name: Resolve build version
         id: build_version
         env:
@@ -514,8 +515,9 @@ jobs:
 
       - name: Assert PR output contract
         if: steps.skip.outputs.skip_build != 'true' && env.TRIGGER_EVENT == 'pull_request'
+        env:
+          IMAGE_REF: ${{ steps.pr_image_ref_output.outputs.image_ref }}
         run: |
-          IMAGE_REF="${{ steps.pr_image_ref_output.outputs.image_ref }}"
           if [[ -z "${IMAGE_REF}" ]]; then
             echo "❌ ERROR: image_ref output contract violated (empty output)"
             exit 1
@@ -526,15 +528,14 @@ jobs:
   # digests into one multi-platform manifest list, so each per-arch leg gets its own
   # right-sized timeout instead of sharing one budget. The custom Caddy/CrowdSec
   # compile no longer runs on either leg — both COPY --from the digest-pinned
-  # toolchain image (see docs/plans/current_spec.md §3.1); the builder stages were
+  # toolchain image (see PR #1300); the builder stages were
   # always $BUILDPLATFORM cross-compiled (never QEMU-emulated) regardless. QEMU on
   # build-arm64 still runs only the final arm64 stage's RUN lines (apk, setcap,
   # GeoIP fetch, verification).
   #
   # NOTE on retry mechanism: docker/build-push-action cannot be nested inside
   # nick-fields/retry (retry's `command:` only accepts a shell string, not a `uses:`
-  # step — verified against the action's own inputs). Per docs/plans/current_spec.md
-  # §3.2 point 2, the digest is still captured via the same --iidfile mechanism used
+  # step — verified against the action's own inputs). The digest is still captured via the same --iidfile mechanism used
   # today, which requires the raw `docker buildx build` CLI rather than the JS action.
   # Retry is therefore implemented the same way as today: raw buildx CLI wrapped in
   # nick-fields/retry at the step level (same action pin, same 3-attempts/10s-wait
@@ -565,7 +566,7 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -587,7 +588,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Download changelog data
@@ -686,7 +687,7 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -697,7 +698,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Download changelog data
@@ -783,7 +784,7 @@ jobs:
             echo "✅ arm64 build complete. Digest: ${DIGEST}"
 
   # Smoke-tests the amd64 image that build-amd64 already pushed, pinned by digest, BEFORE
-  # merge-and-publish moves any user-facing tag (docs/plans/current_spec.md §4.7). A failed
+  # merge-and-publish moves any user-facing tag (see PR #1873). A failed
   # check blocks the publish, so a broken What's New changelog cannot reach users.
   # ACCEPTED RISK: arm64 is not smoke-tested. It is built from the same source and embeds
   # the same changelog data, and a QEMU start would add several minutes per run.
@@ -800,7 +801,7 @@ jobs:
       packages: read
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -832,7 +833,7 @@ jobs:
             exit 1
           fi
 
-          # Every published image is versioned (§4.10). The release commit must report its
+          # Every published image is versioned (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md). The release commit must report its
           # released X.Y.Z. Every other build must report exactly the resolver output: plain
           # X.Y.Z on main, or X.Y.Z+dev.<sha7>, X.Y.Z+pr.<N> or X.Y.Z+branch.<sha7>. A
           # degraded "dev" or any other shape fails here, before anything is published.
@@ -865,7 +866,7 @@ jobs:
   # manifest list (twice — once per registry, since `imagetools create` requires source
   # and target to live in the same registry), then performs everything the old combined
   # job did after its build step: PR artifact save, Caddy/CrowdSec CVE verification,
-  # Trivy scan, SBOM generation+attestation, Cosign signing (of the merged digest), and
+  # Trivy scan, SBOM generation+attestation, SLSA build provenance (GHCR), Cosign signing (of the merged digest), and
   # the step summary.
   merge-and-publish:
     needs: [setup, build-amd64, build-arm64, smoke-whats-new]
@@ -877,14 +878,17 @@ jobs:
     if: needs.setup.result == 'success' && needs.build-amd64.result == 'success' && needs.build-arm64.result == 'success' && (needs.smoke-whats-new.result == 'success' || (needs.smoke-whats-new.result == 'skipped' && github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name != github.repository)) && needs.setup.outputs.skip_build != 'true'
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
+      SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Raised from 10 for the extra SBOM attestation and verification steps (#2148).
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: write
       security-events: write
-      id-token: write      # Required for SBOM attestation
-      attestations: write  # Required for SBOM attestation
+      id-token: write      # Required for keyless Cosign signing and SBOM/build provenance attestation
+      attestations: write  # Required for SBOM and build provenance attestation (actions/attest)
 
     outputs:
       # GHCR's index digest is canonical — scan-pr-image only ever scans GHCR.
@@ -893,7 +897,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -915,7 +919,7 @@ jobs:
           ref: ${{ env.TRIGGER_HEAD_SHA }}
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
@@ -938,22 +942,24 @@ jobs:
 
       - name: Create GHCR merged manifest list
         id: merge
+        env:
+          AMD64_DIGEST: ${{ needs.build-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.build-arm64.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           set -euo pipefail
 
-          AMD64_DIGEST="${{ needs.build-amd64.outputs.digest }}"
-          ARM64_DIGEST="${{ needs.build-arm64.outputs.digest }}"
 
           if [[ -z "${AMD64_DIGEST}" || -z "${ARM64_DIGEST}" ]]; then
             echo "::error::Missing per-platform digest(s) — amd64=${AMD64_DIGEST:-<empty>} arm64=${ARM64_DIGEST:-<empty>}"
             exit 1
           fi
 
-          mapfile -t ALL_TAGS <<< "${{ needs.setup.outputs.tags }}"
+          mapfile -t ALL_TAGS <<< "${TAGS}"
           GHCR_TAG_ARGS=()
           for t in "${ALL_TAGS[@]}"; do
             [[ -z "${t}" ]] && continue
-            if [[ "${t}" == ${{ env.GHCR_REGISTRY }}/* ]]; then
+            if [[ "${t}" == "${GHCR_REGISTRY}"/* ]]; then
               GHCR_TAG_ARGS+=(--tag "${t}")
             fi
           done
@@ -965,8 +971,8 @@ jobs:
 
           docker buildx imagetools create \
             "${GHCR_TAG_ARGS[@]}" \
-            "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${AMD64_DIGEST}" \
-            "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${ARM64_DIGEST}"
+            "${GHCR_REGISTRY}/${IMAGE_NAME}@${AMD64_DIGEST}" \
+            "${GHCR_REGISTRY}/${IMAGE_NAME}@${ARM64_DIGEST}"
 
           # GHCR_TAG_ARGS alternates ("--tag" value "--tag" value ...); index 1 is the
           # first tag *value*, used here as the stable reference to resolve the merged
@@ -986,17 +992,19 @@ jobs:
       - name: Create Docker Hub merged manifest list
         id: merge-dockerhub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          AMD64_DIGEST: ${{ needs.build-amd64.outputs.digest }}
+          ARM64_DIGEST: ${{ needs.build-arm64.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           set -euo pipefail
 
-          AMD64_DIGEST="${{ needs.build-amd64.outputs.digest }}"
-          ARM64_DIGEST="${{ needs.build-arm64.outputs.digest }}"
 
-          mapfile -t ALL_TAGS <<< "${{ needs.setup.outputs.tags }}"
+          mapfile -t ALL_TAGS <<< "${TAGS}"
           DOCKERHUB_TAG_ARGS=()
           for t in "${ALL_TAGS[@]}"; do
             [[ -z "${t}" ]] && continue
-            if [[ "${t}" == ${{ env.DOCKERHUB_REGISTRY }}/* ]]; then
+            if [[ "${t}" == "${DOCKERHUB_REGISTRY}"/* ]]; then
               DOCKERHUB_TAG_ARGS+=(--tag "${t}")
             fi
           done
@@ -1008,8 +1016,8 @@ jobs:
 
           docker buildx imagetools create \
             "${DOCKERHUB_TAG_ARGS[@]}" \
-            "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${AMD64_DIGEST}" \
-            "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${ARM64_DIGEST}"
+            "${DOCKERHUB_REGISTRY}/${IMAGE_NAME}@${AMD64_DIGEST}" \
+            "${DOCKERHUB_REGISTRY}/${IMAGE_NAME}@${ARM64_DIGEST}"
 
           PRIMARY_TAG="${DOCKERHUB_TAG_ARGS[1]}"
           echo "primary_tag=${PRIMARY_TAG}" >> "$GITHUB_OUTPUT"
@@ -1022,11 +1030,14 @@ jobs:
       # index digests are expected to be byte-identical. Fail closed on mismatch.
       - name: Verify GHCR/Docker Hub digest parity
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          GHCR_PRIMARY_TAG: ${{ steps.merge.outputs.primary_tag }}
+          DOCKERHUB_PRIMARY_TAG: ${{ steps.merge-dockerhub.outputs.primary_tag }}
         run: |
           set -euo pipefail
 
-          GHCR_DIGEST=$(docker buildx imagetools inspect "${{ steps.merge.outputs.primary_tag }}" --format '{{json .Manifest}}' | jq -r '.digest')
-          DOCKERHUB_DIGEST=$(docker buildx imagetools inspect "${{ steps.merge-dockerhub.outputs.primary_tag }}" --format '{{json .Manifest}}' | jq -r '.digest')
+          GHCR_DIGEST=$(docker buildx imagetools inspect "${GHCR_PRIMARY_TAG}" --format '{{json .Manifest}}' | jq -r '.digest')
+          DOCKERHUB_DIGEST=$(docker buildx imagetools inspect "${DOCKERHUB_PRIMARY_TAG}" --format '{{json .Manifest}}' | jq -r '.digest')
 
           echo "GHCR digest:       ${GHCR_DIGEST}"
           echo "Docker Hub digest: ${DOCKERHUB_DIGEST}"
@@ -1038,15 +1049,18 @@ jobs:
           echo "✅ GHCR/Docker Hub digest parity confirmed"
 
       # Collapses the previously-duplicated (3x) IMAGE_REF-resolution if/else block
-      # (see docs/plans/current_spec.md §2.3) into a single computed step output,
+      # into a single computed step output,
       # consumed by the Caddy/CrowdSec verification steps below.
       - name: Resolve merged image reference for verification
         id: image-ref
+        env:
+          SETUP_IMAGE_REF: ${{ needs.setup.outputs.image_ref }}
+          MERGE_DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
-          if [ "${{ env.TRIGGER_EVENT }}" = "pull_request" ]; then
-            IMAGE_REF="${{ needs.setup.outputs.image_ref }}"
+          if [ "${TRIGGER_EVENT}" = "pull_request" ]; then
+            IMAGE_REF="${SETUP_IMAGE_REF}"
           else
-            IMAGE_REF="${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}"
+            IMAGE_REF="${GHCR_REGISTRY}/${IMAGE_NAME}@${MERGE_DIGEST}"
           fi
 
           if [ -z "${IMAGE_REF}" ]; then
@@ -1061,8 +1075,9 @@ jobs:
       # image that the PR scan job will pull and validate.
       - name: Save Docker Image as Artifact
         if: success() && env.TRIGGER_EVENT == 'pull_request'
+        env:
+          IMAGE_REF: ${{ needs.setup.outputs.image_ref }}
         run: |
-          IMAGE_REF="${{ needs.setup.outputs.image_ref }}"
 
           if [[ -z "${IMAGE_REF}" ]]; then
             echo "❌ ERROR: image_ref output contract violated (empty image ref)"
@@ -1091,138 +1106,20 @@ jobs:
           path: /tmp/charon-pr-image.tar
           retention-days: 1  # Only needed for workflow duration
 
-      - name: Verify Caddy Security Patches (CVE-2025-68156)
-        timeout-minutes: 2
-        continue-on-error: true
+      # Blocking CVE-2025-68156 check: the expr-lang/expr version embedded in the shipped Go
+      # binaries (caddy, crowdsec, cscli) must be at or above the patched floor. The script
+      # pulls the merged image by digest and inspects copies of the binaries without ever
+      # running the image. Runs before signing so a failure stops the publish.
+      # See scripts/ci/verify-expr-lang-floor.sh.
+      - name: Verify expr-lang/expr patch floor in image binaries (CVE-2025-68156)
+        timeout-minutes: 10
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          echo "🔍 Verifying Caddy binary contains patched expr-lang/expr@v1.17.7..."
-          echo ""
+          set -euo pipefail
+          scripts/ci/verify-expr-lang-floor.sh --image "$IMAGE_REF"
 
-          IMAGE_REF="${{ steps.image-ref.outputs.image_ref }}"
-          echo "Using image: $IMAGE_REF"
-
-          echo ""
-          echo "==> Caddy version:"
-          timeout 30s docker run --rm --pull=never "$IMAGE_REF" caddy version || echo "⚠️ Caddy version check timed out or failed"
-
-          echo ""
-          echo "==> Extracting Caddy binary for inspection..."
-          CONTAINER_ID=$(docker create --pull=never "$IMAGE_REF")
-          docker cp "${CONTAINER_ID}:/usr/bin/caddy" ./caddy_binary
-          docker rm "$CONTAINER_ID"
-
-          echo ""
-          echo "==> Checking if Go toolchain is available locally..."
-          if command -v go >/dev/null 2>&1; then
-            echo "✅ Go found locally, inspecting binary dependencies..."
-            go version -m ./caddy_binary > caddy_deps.txt
-
-            echo ""
-            echo "==> Searching for expr-lang/expr dependency:"
-            if grep -i "expr-lang/expr" caddy_deps.txt; then
-              EXPR_VERSION=$(grep "expr-lang/expr" caddy_deps.txt | awk '{print $3}')
-              echo ""
-              echo "✅ Found expr-lang/expr: $EXPR_VERSION"
-
-              # Check if version is v1.17.7 or higher (vulnerable version is v1.16.9)
-              if echo "$EXPR_VERSION" | grep -E "^v1\.(1[7-9]|[2-9][0-9])\.[0-9]+$" >/dev/null; then
-                echo "✅ PASS: expr-lang version $EXPR_VERSION is patched (>= v1.17.7)"
-              else
-                echo "⚠️ WARNING: expr-lang version $EXPR_VERSION may be vulnerable (< v1.17.7)"
-                echo "Expected: v1.17.7 or higher to mitigate CVE-2025-68156"
-                exit 1
-              fi
-            else
-              echo "⚠️ expr-lang/expr not found in binary dependencies"
-              echo "This could mean:"
-              echo "  1. The dependency was stripped/optimized out"
-              echo "  2. Caddy was built without the expression evaluator"
-              echo "  3. Binary inspection failed"
-              echo ""
-              echo "Displaying all dependencies for review:"
-              cat caddy_deps.txt
-            fi
-          else
-            echo "⚠️ Go toolchain not available in CI environment"
-            echo "Cannot inspect binary modules - skipping dependency verification"
-            echo "Note: Runtime image does not require Go as Caddy is a standalone binary"
-          fi
-
-          # Cleanup
-          rm -f ./caddy_binary caddy_deps.txt
-
-          echo ""
-          echo "==> Verification complete"
-
-      - name: Verify CrowdSec Security Patches (CVE-2025-68156)
-        if: success()
-        continue-on-error: true
-        run: |
-          echo "🔍 Verifying CrowdSec binaries contain patched expr-lang/expr@v1.17.7..."
-          echo ""
-
-          IMAGE_REF="${{ steps.image-ref.outputs.image_ref }}"
-          echo "Using image: $IMAGE_REF"
-
-          echo ""
-          echo "==> CrowdSec cscli version:"
-          timeout 30s docker run --rm --pull=never "$IMAGE_REF" cscli version || echo "⚠️ CrowdSec version check timed out or failed (may not be installed for this architecture)"
-
-          echo ""
-          echo "==> Extracting cscli binary for inspection..."
-          CONTAINER_ID=$(docker create --pull=never "$IMAGE_REF")
-          docker cp "${CONTAINER_ID}:/usr/local/bin/cscli" ./cscli_binary 2>/dev/null || {
-            echo "⚠️ cscli binary not found - CrowdSec may not be available for this architecture"
-            docker rm "$CONTAINER_ID"
-            exit 0
-          }
-          docker rm "$CONTAINER_ID"
-
-          echo ""
-          echo "==> Checking if Go toolchain is available locally..."
-          if command -v go >/dev/null 2>&1; then
-            echo "✅ Go found locally, inspecting binary dependencies..."
-            go version -m ./cscli_binary > cscli_deps.txt
-
-            echo ""
-            echo "==> Searching for expr-lang/expr dependency:"
-            if grep -i "expr-lang/expr" cscli_deps.txt; then
-              EXPR_VERSION=$(grep "expr-lang/expr" cscli_deps.txt | awk '{print $3}')
-              echo ""
-              echo "✅ Found expr-lang/expr: $EXPR_VERSION"
-
-              # Check if version is v1.17.7 or higher (vulnerable version is v1.17.2)
-              if echo "$EXPR_VERSION" | grep -E "^v1\.(1[7-9]|[2-9][0-9])\.[7-9][0-9]*$|^v1\.17\.([7-9]|[1-9][0-9]+)$" >/dev/null; then
-                echo "✅ PASS: expr-lang version $EXPR_VERSION is patched (>= v1.17.7)"
-              else
-                echo "❌ FAIL: expr-lang version $EXPR_VERSION is vulnerable (< v1.17.7)"
-                echo "⚠️ WARNING: expr-lang version $EXPR_VERSION may be vulnerable (< v1.17.7)"
-                echo "Expected: v1.17.7 or higher to mitigate CVE-2025-68156"
-                exit 1
-              fi
-            else
-              echo "⚠️ expr-lang/expr not found in binary dependencies"
-              echo "This could mean:"
-              echo "  1. The dependency was stripped/optimized out"
-              echo "  2. CrowdSec was built without the expression evaluator"
-              echo "  3. Binary inspection failed"
-              echo ""
-              echo "Displaying all dependencies for review:"
-              cat cscli_deps.txt
-            fi
-          else
-            echo "⚠️ Go toolchain not available in CI environment"
-            echo "Cannot inspect binary modules - skipping dependency verification"
-            echo "Note: Runtime image does not require Go as CrowdSec is a standalone binary"
-          fi
-
-          # Cleanup
-          rm -f ./cscli_binary cscli_deps.txt
-
-          echo ""
-          echo "==> CrowdSec verification complete"
-
-      # Trivy `.cache/`-path empirical sanity check (docs/plans/current_spec.md §3.4):
+      # Trivy `.cache/`-path empirical sanity check (see PR #1232):
       # this is the first commit re-enabling GHA layer caching for these builders since
       # commit dd9d3433 disabled it to avoid a `.cache/go/pkg/mod/`-style false-positive.
       # As of commit f6361dc89, the relevant builder stages use BuildKit
@@ -1276,15 +1173,16 @@ jobs:
       - name: Record Trivy scan traceability
         if: env.TRIGGER_EVENT != 'pull_request' && steps.trivy-check.outputs.exists == 'true'
         env:
+          DIGEST: ${{ steps.merge.outputs.digest }}
           IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          CADDY_VERSION=$(docker run --rm --pull=never "${IMAGE_REF}" caddy version 2>/dev/null || echo "unknown")
+          CADDY_VERSION=$(timeout 30s docker run --rm --pull=never --entrypoint /usr/bin/caddy "${IMAGE_REF}" version 2>/dev/null || echo "unknown")
           {
             echo "## Trivy SARIF Traceability"
             echo ""
-            echo "- Category: ${{ env.TRIVY_SARIF_CATEGORY }}"
+            echo "- Category: ${TRIVY_SARIF_CATEGORY}"
             echo "- Image: ${IMAGE_REF}"
-            echo "- Digest: ${{ steps.merge.outputs.digest }}"
+            echo "- Digest: ${DIGEST}"
             echo "- Caddy version: ${CADDY_VERSION}"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -1307,10 +1205,13 @@ jobs:
 
       - name: Generate SBOM fallback with pinned Syft
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && always()
+        env:
+          PRIMARY_OUTCOME: ${{ steps.sbom_primary.outcome }}
+          DIGEST: ${{ steps.merge.outputs.digest }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ steps.sbom_primary.outcome }}" == "success" ]] && [[ -s sbom.cyclonedx.json ]] && jq -e . sbom.cyclonedx.json >/dev/null 2>&1; then
+          if [[ "${PRIMARY_OUTCOME}" == "success" ]] && [[ -s sbom.cyclonedx.json ]] && jq -e . sbom.cyclonedx.json >/dev/null 2>&1; then
             echo "Primary SBOM generation succeeded with valid JSON; skipping fallback"
             exit 0
           fi
@@ -1337,12 +1238,11 @@ jobs:
           tar -xzf "$TARBALL" syft
           chmod +x syft
 
-          DIGEST="${{ steps.merge.outputs.digest }}"
           if [[ -z "$DIGEST" ]]; then
             echo "::error::Digest from merge step is empty; the merge step did not complete successfully"
             exit 1
           fi
-          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o cyclonedx-json=sbom.cyclonedx.json
+          ./syft "${GHCR_REGISTRY}/${IMAGE_NAME}@${DIGEST}" -o cyclonedx-json=sbom.cyclonedx.json
 
       # Create verifiable attestation for the SBOM
       # (actions/attest-sbom is deprecated; actions/attest supports sbom-path natively)
@@ -1368,69 +1268,147 @@ jobs:
           sbom-path: sbom.cyclonedx.json
           push-to-registry: true
 
+      # SLSA build provenance for the GHCR copy (no sbom-path: this is the build attestation,
+      # not an SBOM). Docker Hub gets no provenance. Verified by "Verify build provenance (GHCR)".
+      # Same transient OIDC retry policy as the SBOM attestation above.
+      - name: Attest build provenance
+        id: attest-provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest build provenance (retry)
+        if: steps.attest-provenance.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true
+
       # Install Cosign for keyless signing
       - name: Install Cosign
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
-        uses: step-security/cosign-installer@7d5ca7d0ecba292387fa6f81cde2c05e53a2a6d7 # v4.1.2
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
 
-      # Sign GHCR image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
+      # Sign GHCR image with keyless signing (Sigstore/Fulcio). Retries on transient
+      # Fulcio/Rekor errors are handled by scripts/ci/cosign-ci.sh.
       - name: Sign GHCR Image
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing GHCR image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}; then
-              echo "✅ GHCR image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ GHCR signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ GHCR image signed successfully"
 
       # Sign Docker Hub image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
       - name: Sign Docker Hub Image
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing Docker Hub image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}; then
-              echo "✅ Docker Hub image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ Docker Hub signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ Docker Hub image signed successfully"
 
-      # Attach SBOM to Docker Hub image
-      - name: Attach SBOM to Docker Hub
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
         if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
         run: |
-          echo "Attaching SBOM to Docker Hub image..."
-          cosign attach sbom --sbom sbom.cyclonedx.json ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
-          echo "✅ SBOM attached to Docker Hub image"
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom.cyclonedx.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub image"
+
+      # Starts the single propagation window shared by this job's post-push verify steps, so
+      # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
+      - name: Start the verification propagation window
+        id: propagation
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        run: echo "deadline=$(( $(date +%s) + 900 ))" >> "$GITHUB_OUTPUT"
+
+      # Check that the signatures just written verify against this workflow's identity.
+      - name: Verify image signatures (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ GHCR image signature verified"
+
+      - name: Verify image signatures (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ Docker Hub image signature verified"
+
+      # Verify what was attested, in this job, against this workflow's identity.
+      - name: Verify SBOM attestations (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ GHCR SBOM attestation verified"
+
+      - name: Verify SBOM attestations (Docker Hub)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true' && env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ Docker Hub SBOM attestation verified"
+
+      # Proves the build provenance attested above is present on the GHCR copy and was produced
+      # by this workflow. This is the only in-job proof: PR runs skip attestation entirely.
+      - name: Verify build provenance (GHCR)
+        if: env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.merge.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type slsaprovenance1 --predicate-type https://slsa.dev/provenance/v1
+          echo "✅ GHCR build provenance verified"
 
       - name: Create summary
+        env:
+          MERGE_DIGEST: ${{ steps.merge.outputs.digest }}
+          TAGS: ${{ needs.setup.outputs.tags }}
         run: |
           {
             echo "## 🎉 Docker Image Built Successfully!"
             echo ""
             echo "### 📦 Image Details"
-            echo "- **GHCR**: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}"
-            echo "- **Docker Hub**: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}"
-            echo "- **Merged digest**: ${{ steps.merge.outputs.digest }}"
+            echo "- **GHCR**: ${GHCR_REGISTRY}/${IMAGE_NAME}"
+            echo "- **Docker Hub**: ${DOCKERHUB_REGISTRY}/${IMAGE_NAME}"
+            echo "- **Merged digest**: ${MERGE_DIGEST}"
             echo "- **Tags**: "
             echo '```'
-            echo "${{ needs.setup.outputs.tags }}"
+            echo "${TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -1462,7 +1440,7 @@ jobs:
       security-events: write
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -1473,13 +1451,14 @@ jobs:
 
       - name: Normalize image name
         run: |
-          IMAGE_NAME=$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_NAME=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE_NAME=${IMAGE_NAME}" >> "$GITHUB_ENV"
 
       - name: Load PR image reference
         id: pr-image
+        env:
+          DIGEST: ${{ needs.merge-and-publish.outputs.digest }}
         run: |
-          DIGEST="${{ needs.merge-and-publish.outputs.digest }}"
 
           if [[ -z "$DIGEST" ]]; then
             echo "❌ ERROR: merge-and-publish digest output is empty; cannot proceed without immutable reference"
@@ -1505,31 +1484,34 @@ jobs:
 
       - name: Inspect PR image metadata
         id: image-metadata
+        env:
+          PR_IMAGE_REF: ${{ steps.pr-image.outputs.image_ref }}
         run: |
-          echo "🔍 Inspecting image metadata for PR #${{ env.TRIGGER_PR_NUMBER }}..."
-          echo "Image: ${{ steps.pr-image.outputs.image_ref }}"
+          echo "🔍 Inspecting image metadata for PR #${TRIGGER_PR_NUMBER}..."
+          echo "Image: ${PR_IMAGE_REF}"
 
           # Pull the immutable digest reference to inspect labels.
-          docker pull "${{ steps.pr-image.outputs.image_ref }}"
+          docker pull "${PR_IMAGE_REF}"
 
-          LABEL_SHA=$(docker inspect "${{ steps.pr-image.outputs.image_ref }}" \
+          LABEL_SHA=$(docker inspect "${PR_IMAGE_REF}" \
             --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 
           echo "Image label SHA: ${LABEL_SHA}"
           echo "label_sha=${LABEL_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Validate image freshness
+        env:
+          LABEL_SHA: ${{ steps.image-metadata.outputs.label_sha }}
         run: |
-          LABEL_SHA="${{ steps.image-metadata.outputs.label_sha }}"
 
           if [[ -z "${LABEL_SHA}" ]]; then
             echo "❌ ERROR: Missing image revision label"
             exit 1
           fi
 
-          if [[ "${LABEL_SHA}" != "${{ env.TRIGGER_HEAD_SHA }}" ]]; then
+          if [[ "${LABEL_SHA}" != "${TRIGGER_HEAD_SHA}" ]]; then
             echo "❌ ERROR: Image SHA mismatch!"
-            echo "  Expected: ${{ env.TRIGGER_HEAD_SHA }}"
+            echo "  Expected: ${TRIGGER_HEAD_SHA}"
             echo "  Got:      ${LABEL_SHA}"
             echo "Image may be stale. Failing closed."
             exit 1
@@ -1617,7 +1599,7 @@ jobs:
           {
             echo "## PR Trivy SARIF Traceability"
             echo ""
-            echo "- Category: ${{ env.TRIVY_SARIF_CATEGORY }}"
+            echo "- Category: ${TRIVY_SARIF_CATEGORY}"
             echo "- Image: ${IMAGE_REF}"
             echo "- Digest: ${IMAGE_REF#*@}"
             echo "- Caddy version: ${CADDY_VERSION}"
@@ -1626,16 +1608,26 @@ jobs:
 
       - name: Create scan summary
         if: always()
+        env:
+          PR_IMAGE_REF: ${{ steps.pr-image.outputs.image_ref }}
+          PR_IMAGE_DIGEST: ${{ steps.pr-image.outputs.digest }}
+          LABEL_SHA_OUTPUT: ${{ steps.image-metadata.outputs.label_sha }}
+          TRIVY_OUTCOME: ${{ steps.trivy-scan.outcome }}
         run: |
+          if [[ "${TRIVY_OUTCOME}" == "success" ]]; then
+            SCAN_STATUS="✅ No critical vulnerabilities"
+          else
+            SCAN_STATUS="❌ Vulnerabilities detected"
+          fi
           {
             echo "## 🔒 PR Image Security Scan"
             echo ""
-            echo "- **Image**: ${{ steps.pr-image.outputs.image_ref }}"
-            echo "- **Image Digest**: ${{ steps.pr-image.outputs.digest }}"
-            echo "- **Image Revision Label SHA**: ${{ steps.image-metadata.outputs.label_sha || 'missing' }}"
-            echo "- **PR**: #${{ env.TRIGGER_PR_NUMBER }}"
-            echo "- **Commit**: ${{ env.TRIGGER_HEAD_SHA }}"
-            echo "- **Scan Status**: ${{ steps.trivy-scan.outcome == 'success' && '✅ No critical vulnerabilities' || '❌ Vulnerabilities detected' }}"
+            echo "- **Image**: ${PR_IMAGE_REF}"
+            echo "- **Image Digest**: ${PR_IMAGE_DIGEST}"
+            echo "- **Image Revision Label SHA**: ${LABEL_SHA_OUTPUT:-missing}"
+            echo "- **PR**: #${TRIGGER_PR_NUMBER}"
+            echo "- **Commit**: ${TRIGGER_HEAD_SHA}"
+            echo "- **Scan Status**: ${SCAN_STATUS}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Diagnose unsuppressed PR Trivy blockers
@@ -1750,8 +1742,10 @@ jobs:
 
       - name: Enforce PR Trivy security gate
         if: always()
+        env:
+          TRIVY_OUTCOME: ${{ steps.trivy-scan.outcome }}
         run: |
-          if [[ "${{ steps.trivy-scan.outcome }}" != "success" ]]; then
+          if [[ "${TRIVY_OUTCOME}" != "success" ]]; then
             echo "❌ Blocking merge: PR image has CRITICAL/HIGH vulnerabilities or scan failed"
             exit 1
           fi

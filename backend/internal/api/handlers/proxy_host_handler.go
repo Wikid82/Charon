@@ -449,6 +449,11 @@ func (h *ProxyHostHandler) SetCertificateService(certService services.Certificat
 	h.service.SetCertificateService(certService)
 }
 
+// SetForwardAuth wires the sign-in gateway service that checks forward-auth eligibility on proxy host writes.
+func (h *ProxyHostHandler) SetForwardAuth(fa *services.ForwardAuthService) {
+	h.service.SetForwardAuth(fa)
+}
+
 // RegisterRoutes registers proxy host routes.
 func (h *ProxyHostHandler) RegisterRoutes(router *gin.RouterGroup) {
 	body := limitRequestBody(maxHostRequestBodyBytes)
@@ -557,6 +562,11 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 	// restore the resolved value directly on the struct (mirrors Update).
 	host.ProxyGroupID = resolvedGroupID
 
+	// Raw Caddy configuration is session-only: an API key may not create a host that carries it.
+	if host.AdvancedConfig != "" && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+
 	// Validate and normalize advanced config if present
 	if host.AdvancedConfig != "" {
 		var parsed any
@@ -646,6 +656,7 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "proxy host not found"})
 		return
 	}
+	stored := *host
 	// Perform a partial update: only mutate fields present in payload
 	var payload map[string]any
 	if !bindJSON(c, &payload) {
@@ -810,6 +821,11 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 			host.AdvancedConfigBackup = host.AdvancedConfig
 			host.AdvancedConfig = ""
 		}
+	}
+
+	// An API key may not change raw configuration or the access control and headers of a host. Every other field is open.
+	if keyChangesProtectedHostFields(&stored, host) && middleware.RefuseAPIKeyCaller(c) {
+		return
 	}
 
 	before, written, err := h.service.UpdateAsSnapshot(host, isAdmin(c))
@@ -1115,8 +1131,9 @@ func (h *ProxyHostHandler) BulkUpdateGroup(c *gin.Context) {
 
 // BulkUpdateSecurityHeadersRequest represents the request body for bulk security header updates.
 type BulkUpdateSecurityHeadersRequest struct {
-	HostUUIDs               []string `json:"host_uuids" binding:"required"`
-	SecurityHeaderProfileID *uint    `json:"security_header_profile_id"` // nil means remove profile
+	HostUUIDs []string `json:"host_uuids" binding:"required"`
+	// SecurityHeaderProfileID is the profile uuid (the numeric id is accepted too); null removes the profile.
+	SecurityHeaderProfileID any `json:"security_header_profile_id"`
 }
 
 // BulkUpdateSecurityHeaders applies or removes a security header profile to multiple proxy hosts.
@@ -1132,10 +1149,16 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 		return
 	}
 
+	profileID, err := h.resolveSecurityHeaderProfileReference(req.SecurityHeaderProfileID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	// Validate profile exists if provided
-	if req.SecurityHeaderProfileID != nil {
+	if profileID != nil {
 		var profile models.SecurityHeaderProfile
-		if err := h.service.DB().First(&profile, *req.SecurityHeaderProfileID).Error; err != nil {
+		if err := h.service.DB().First(&profile, *profileID).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				c.JSON(http.StatusBadRequest, gin.H{"error": "security header profile not found"})
 				return
@@ -1169,7 +1192,7 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 
 		// Update security header profile ID
 		oldValue := host.SecurityHeaderProfileID
-		host.SecurityHeaderProfileID = req.SecurityHeaderProfileID
+		host.SecurityHeaderProfileID = profileID
 		if err := tx.Model(&host).Where("id = ?", host.ID).Select("SecurityHeaderProfileID", "UpdatedAt").Updates(&host).Error; err != nil {
 			failures = append(failures, map[string]string{
 				"uuid":  hostUUID,
@@ -1220,4 +1243,21 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 		"updated": updated,
 		"errors":  failures,
 	})
+}
+
+// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or the access list and
+// security header profile of a host. Those fields are session-only for API keys. A value that is sent unchanged is not
+// a change, so a key can still update the rest of a host that already carries its configuration.
+func keyChangesProtectedHostFields(before, after *models.ProxyHost) bool {
+	return before.AdvancedConfig != after.AdvancedConfig ||
+		!sameUintRef(before.AccessListID, after.AccessListID) ||
+		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID)
+}
+
+// sameUintRef reports whether two optional IDs hold the same value, or are both unset.
+func sameUintRef(a, b *uint) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }

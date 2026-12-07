@@ -2,8 +2,8 @@
 ---
 # agentskills.io specification v1.0
 name: "security-sign-cosign"
-version: "1.0.0"
-description: "Sign Docker images and artifacts with Cosign (Sigstore) for supply chain security"
+version: "1.1.0"
+description: "Sign Docker images and artifacts with Cosign v3 (Sigstore) for supply chain security"
 author: "Charon Project"
 license: "MIT"
 tags:
@@ -20,7 +20,7 @@ compatibility:
     - "bash"
 requirements:
   - name: "cosign"
-    version: ">=2.4.0"
+    version: ">=3.0.0"
     optional: false
     install_url: "https://github.com/sigstore/cosign"
   - name: "docker"
@@ -28,8 +28,12 @@ requirements:
     optional: true
     description: "Required only for Docker image signing"
 environment_variables:
+  - name: "COSIGN_VERSION"
+    description: "Pinned Cosign release the install hint and CI use (Renovate-managed)"
+    default: "v3.1.6"
+    required: false
   - name: "COSIGN_EXPERIMENTAL"
-    description: "Enable keyless signing (OIDC)"
+    description: "Keyless (1) vs key-based (0) switch for this script"
     default: "1"
     required: false
   - name: "COSIGN_YES"
@@ -55,12 +59,9 @@ parameters:
     description: "Docker image tag or file path"
     required: true
 outputs:
-  - name: "signature"
+  - name: "bundle"
     type: "file"
-    description: "Signature file (.sig for files, registry for images)"
-  - name: "certificate"
-    type: "file"
-    description: "Certificate file (.pem for files)"
+    description: "Sigstore bundle for files (<file>.sigstore.json: signature, certificate or public key, tlog proof)"
   - name: "exit_code"
     type: "number"
     description: "0 if signing succeeded, non-zero otherwise"
@@ -75,12 +76,12 @@ metadata:
 exit_codes:
   0: "Signing successful"
   1: "Signing failed"
-  2: "Missing dependencies or invalid parameters"
+  2: "Missing dependencies (including a Cosign version older than v3) or invalid parameters"
 ---
 
 # Security: Sign with Cosign
 
-Sign Docker images and files using Cosign (Sigstore) for supply chain security and artifact integrity verification.
+Sign Docker images and files using Cosign v3 (Sigstore) for supply chain security and artifact integrity verification.
 
 ## Overview
 
@@ -91,7 +92,7 @@ Signatures are stored in Rekor transparency log for public accountability and ca
 ## Features
 
 - Sign Docker images (stored in registry)
-- Sign arbitrary files (binaries, archives, etc.)
+- Sign arbitrary files (binaries, archives, etc.) into a single Sigstore bundle
 - Keyless signing with GitHub OIDC (CI/CD)
 - Key-based signing with local keys (development)
 - Automatic verification after signing
@@ -100,10 +101,29 @@ Signatures are stored in Rekor transparency log for public accountability and ca
 
 ## Prerequisites
 
-- Cosign 2.4.0 or higher
+- Cosign v3.1.6 (the pinned release; any v3.x works, v2 is rejected by the script)
 - Docker (for image signing)
 - GitHub account (for keyless signing with OIDC)
 - Or: Local key pair (for key-based signing)
+
+## Installation
+
+The script pins one Cosign release (`COSIGN_VERSION`, currently `v3.1.6`). Install that release from the
+official GitHub release, verified against the release's checksum file. Linux and macOS are supported on
+amd64 and arm64:
+
+```bash
+COSIGN_VERSION=v3.1.6
+BASE="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')                                      # linux or darwin
+ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')               # amd64 or arm64
+
+curl -sSfLO "${BASE}/cosign-${OS}-${ARCH}"
+curl -sSfLO "${BASE}/cosign_checksums.txt"
+grep " cosign-${OS}-${ARCH}\$" cosign_checksums.txt | shasum -a 256 -c -
+sudo install -m 0755 "cosign-${OS}-${ARCH}" /usr/local/bin/cosign
+cosign version
+```
 
 ## Usage
 
@@ -136,7 +156,7 @@ COSIGN_EXPERIMENTAL=0 COSIGN_PRIVATE_KEY="$(cat cosign.key)" \
 ### Sign File (Binary, Archive, etc.)
 
 ```bash
-# Sign a file (creates .sig and .pem files)
+# Sign a file (creates ./dist/charon-linux-amd64.sigstore.json)
 .claude/skills/scripts/skill-runner.sh \
   security-sign-cosign file ./dist/charon-linux-amd64
 ```
@@ -144,17 +164,22 @@ COSIGN_EXPERIMENTAL=0 COSIGN_PRIVATE_KEY="$(cat cosign.key)" \
 ### Verify Signature
 
 ```bash
-# Verify Docker image (keyless)
+# Verify Docker image (keyless). The identity is the exact, case-sensitive
+# workflow path and ref that signed the image; never use a match-all pattern.
 cosign verify ghcr.io/user/charon:latest \
-  --certificate-identity-regexp="https://github.com/user/repo" \
+  --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+
+# Verify file (keyless, from the .sigstore.json bundle)
+cosign verify-blob ./dist/charon-linux-amd64 \
+  --bundle ./dist/charon-linux-amd64.sigstore.json \
+  --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
   --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 
 # Verify file (key-based)
 cosign verify-blob ./dist/charon-linux-amd64 \
-  --signature ./dist/charon-linux-amd64.sig \
-  --certificate ./dist/charon-linux-amd64.pem \
-  --certificate-identity-regexp="https://github.com/user/repo" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+  --bundle ./dist/charon-linux-amd64.sigstore.json \
+  --key cosign.pub
 ```
 
 ## Parameters
@@ -168,10 +193,14 @@ cosign verify-blob ./dist/charon-linux-amd64 \
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| COSIGN_EXPERIMENTAL | No | 1 | Enable keyless signing (1=keyless, 0=key-based) |
+| COSIGN_VERSION | No | v3.1.6 | Pinned Cosign release (used in the install hint; Renovate-managed) |
+| COSIGN_EXPERIMENTAL | No | 1 | Keyless (1) vs key-based (0) switch for this script |
 | COSIGN_YES | No | true | Non-interactive mode |
 | COSIGN_PRIVATE_KEY | No | "" | Base64-encoded private key (for key-based signing) |
 | COSIGN_PASSWORD | No | "" | Password for private key |
+
+`COSIGN_EXPERIMENTAL` is only read by this script. Cosign v3 treats keyless signing as the default when no
+`--key` is passed, and key-based `sign-blob` produced the same result with `COSIGN_EXPERIMENTAL=0` and `=1`.
 
 ## Signing Modes
 
@@ -198,19 +227,18 @@ cosign verify-blob ./dist/charon-linux-amd64 \
 
 - Uses local private key files
 - Keys managed by developer
-- Suitable for air-gapped environments
+- Suitable for air-gapped environments (with an offline signing config, see Notes)
 - Requires secure key storage
 
 **Pros**:
-- Works offline
 - Full control over keys
-- No external dependencies
+- No external dependencies beyond the Sigstore signing config
 
 **Cons**:
 - Key management complexity
 - Risk of key compromise
 - Manual key rotation
-- No public transparency log
+- Default signing uses the public Sigstore trusted root and Rekor log
 
 ## Outputs
 
@@ -220,9 +248,8 @@ cosign verify-blob ./dist/charon-linux-amd64 \
 - Certificate (ephemeral for keyless)
 
 ### File Signing
-- `<filename>.sig`: Signature file
-- `<filename>.pem`: Certificate file (for keyless)
-- Rekor transparency log entry (for keyless)
+- `<filename>.sigstore.json`: Sigstore bundle (signature, certificate or public key, and Rekor proof). Cosign v3 writes this single file; the v2 `.sig` and `.pem` outputs no longer exist.
+- Rekor transparency log entry (for keyless and key-based signing)
 
 ## Examples
 
@@ -252,33 +279,40 @@ $ .claude/skills/scripts/skill-runner.sh \
 
 [INFO] Signing file: ./dist/charon-linux-amd64
 [COSIGN] Using keyless signing (GitHub OIDC)
-[COSIGN] Generating ephemeral certificate...
 [COSIGN] Signing with Fulcio certificate...
 [SUCCESS] File signed successfully
-[INFO] Signature: ./dist/charon-linux-amd64.sig
-[INFO] Certificate: ./dist/charon-linux-amd64.pem
-[INFO] Rekor entry: https://rekor.sigstore.dev/...
+[INFO] Bundle: ./dist/charon-linux-amd64.sigstore.json
+[INFO] Verification command:
+  cosign verify-blob ./dist/charon-linux-amd64 \
+    --bundle ./dist/charon-linux-amd64.sigstore.json \
+    --certificate-identity='https://github.com/USER/REPO/.github/workflows/WORKFLOW.yml@refs/heads/BRANCH' \
+    --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
 
 ### Example 3: CI/CD Pipeline (GitHub Actions)
 
 ```yaml
 - name: Install Cosign
-  uses: sigstore/cosign-installer@v3.8.1
+  uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
   with:
-    cosign-release: 'v2.4.1'
+    cosign-release: 'v3.1.6'
 
 - name: Sign Docker Image
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
-    IMAGE: ghcr.io/${{ github.repository }}
+    # Image names must be lower case; github.repository is not (Docker rejects upper case).
+    IMAGE: ghcr.io/wikid82/charon
   run: |
-    cosign sign --yes ${IMAGE}@${DIGEST}
+    cosign sign --yes "${IMAGE}@${DIGEST}"
 
 - name: Verify Signature
+  env:
+    DIGEST: ${{ steps.build-and-push.outputs.digest }}
+    IMAGE: ghcr.io/wikid82/charon
+    SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
   run: |
-    cosign verify ghcr.io/${{ github.repository }}@${DIGEST} \
-      --certificate-identity-regexp="https://github.com/${{ github.repository }}" \
+    cosign verify "${IMAGE}@${DIGEST}" \
+      --certificate-identity="${SIGNER_IDENTITY}" \
       --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
 ```
 
@@ -287,7 +321,7 @@ $ .claude/skills/scripts/skill-runner.sh \
 ```bash
 # Sign all binaries in dist/ directory
 for artifact in ./dist/charon-*; do
-  if [[ -f "$artifact" && ! "$artifact" == *.sig && ! "$artifact" == *.pem ]]; then
+  if [[ -f "$artifact" && ! "$artifact" == *.sigstore.json ]]; then
     echo "Signing: $(basename $artifact)"
     .claude/skills/scripts/skill-runner.sh security-sign-cosign file "$artifact"
   fi
@@ -343,8 +377,13 @@ COSIGN_PRIVATE_KEY="$(cat cosign-new.key)" ...
 **Cosign not installed**:
 ```bash
 Error: cosign command not found
-Solution: Install Cosign from https://github.com/sigstore/cosign
-Quick install: go install github.com/sigstore/cosign/v2/cmd/cosign@latest
+Solution: Install the pinned release (see Installation above)
+```
+
+**Cosign older than v3**:
+```bash
+Error: cosign v2.4.1 is too old; this script requires Cosign v3
+Solution: Upgrade to the pinned release (see Installation above)
 ```
 
 **Missing OIDC token (keyless)**:
@@ -376,14 +415,14 @@ Solution: Authenticate with: docker login <registry>
 If Rekor is unavailable, signing will fail. Fallback options:
 
 1. **Wait and retry**: Rekor usually recovers quickly
-2. **Use key-based signing**: Doesn't require Rekor
-3. **Sign without Rekor**: `cosign sign --insecure-ignore-tlog` (not recommended)
+2. **Use key-based signing**: Still uses the Sigstore signing config, so an offline signing config is needed (see Notes)
+3. **Sign without Rekor**: pass an offline config with `--signing-config` (see Notes; not recommended)
 
 ## Exit Codes
 
 - **0**: Signing successful
 - **1**: Signing failed
-- **2**: Missing dependencies or invalid parameters
+- **2**: Missing dependencies (including Cosign older than v3) or invalid parameters
 
 ## Related Skills
 
@@ -397,8 +436,8 @@ If Rekor is unavailable, signing will fail. Fallback options:
 - All signatures are public and verifiable
 - Rekor transparency log provides audit trail
 - Docker image signatures are stored in the registry, not locally
-- File signatures are stored as `.sig` files alongside the original
-- Certificates for keyless signing are ephemeral and stored with the signature
+- File signatures are stored as a single `.sigstore.json` bundle alongside the original
+- Cosign v3 fetches its signing config from the public Sigstore TUF repository when no `--signing-config` is given. Air-gapped environments must supply a local signing config without a transparency log service, for example `{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json","caUrls":[],"oidcUrls":[],"rekorTlogUrls":[],"tsaUrls":[]}`, and pass it with `--signing-config`. Verify such signatures with `--insecure-ignore-tlog`.
 
 ## Security Considerations
 
@@ -413,7 +452,7 @@ If Rekor is unavailable, signing will fail. Fallback options:
 
 ---
 
-**Last Updated**: 2026-01-10
+**Last Updated**: 2026-12-03
 **Maintained by**: Charon Project
 **Source**: Cosign (Sigstore)
 **Documentation**: https://docs.sigstore.dev/cosign/overview/

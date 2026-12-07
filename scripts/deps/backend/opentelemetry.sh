@@ -28,7 +28,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
         # Update go/toolchain directives so Renovate's golang updates have nothing to do
         go get go@latest toolchain@latest
         # -t includes test-only dependencies, which Renovate also tracks
-        go get go.opentelemetry.io/auto/sdk go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp go.opentelemetry.io/otel go.opentelemetry.io/otel/log go.opentelemetry.io/otel/metric go.opentelemetry.io/otel/trace
+        go get go.opentelemetry.io/auto/sdk go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp go.opentelemetry.io/otel go.opentelemetry.io/otel/log go.opentelemetry.io/otel/metric go.opentelemetry.io/otel/trace  go.opentelemetry.io/otel/exporters/stdout/stdoutlog@latest
         go mod tidy
         go mod verify
 

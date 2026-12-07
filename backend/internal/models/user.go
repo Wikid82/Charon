@@ -45,8 +45,7 @@ type User struct {
 	ID                  uint       `json:"-" gorm:"primaryKey"`
 	UUID                string     `json:"uuid" gorm:"uniqueIndex"`
 	Email               string     `json:"email" gorm:"uniqueIndex"`
-	APIKey              string     `json:"-" gorm:"uniqueIndex"` // For external API access, never exposed in JSON
-	PasswordHash        string     `json:"-"`                    // Never serialize password hash
+	PasswordHash        string     `json:"-"` // Never serialize password hash
 	Name                string     `json:"name"`
 	Role                UserRole   `json:"role" gorm:"default:'user'"`
 	Enabled             bool       `json:"enabled" gorm:"default:true"`
@@ -54,6 +53,16 @@ type User struct {
 	LockedUntil         *time.Time `json:"-"`
 	LastLogin           *time.Time `json:"last_login,omitempty"`
 	SessionVersion      uint       `json:"-" gorm:"default:0"`
+
+	// API key fields. Only the SHA-256 hash of a key is stored; the plaintext is shown once at generation.
+	// A NULL hash means the user has no key, and SQLite's UNIQUE index allows many NULLs.
+	APIKeyHash       *string    `json:"-" gorm:"uniqueIndex:idx_users_api_key_hash"`
+	APIKeyPrefix     string     `json:"-"`
+	APIKeyCreatedAt  *time.Time `json:"-"`
+	APIKeyLastUsedAt *time.Time `json:"-"` // updated at most once a minute
+	// LegacyAPIKey keeps the column the previous release wrote plaintext keys into. Keys there were never shown
+	// in full or accepted, so start-up discards them and the column stays NULL. It has no index tag.
+	LegacyAPIKey *string `json:"-" gorm:"column:api_key"`
 
 	// Changelog / "What's New" tracking
 	LastSeenVersion string `json:"last_seen_version" gorm:"default:''"`
@@ -71,7 +80,7 @@ type User struct {
 
 	// Permission system for forward auth / user gateway
 	PermissionMode PermissionMode `json:"permission_mode" gorm:"default:'allow_all'"` // "allow_all" or "deny_all"
-	PermittedHosts []ProxyHost    `json:"permitted_hosts,omitempty" gorm:"many2many:user_permitted_hosts;"`
+	PermittedHosts []ProxyHost    `json:"-" gorm:"many2many:user_permitted_hosts;"`   // Serialized as permitted_host_uuids by the handlers
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

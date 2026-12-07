@@ -11,12 +11,12 @@
  *
  * test('create and delete proxy host', async ({ request }) => {
  *   const auth = await authenticateViaAPI(request, 'admin@test.local', 'TestPass123!');
- *   const { id } = await createProxyHostViaAPI(request, {
- *     domain: 'test.example.com',
- *     forwardHost: '192.168.1.100',
- *     forwardPort: 3000
+ *   const { uuid } = await createProxyHostViaAPI(request, {
+ *     domain_names: 'test.example.com',
+ *     forward_host: '192.168.1.100',
+ *     forward_port: 3000
  *   }, auth.token);
- *   await deleteProxyHostViaAPI(request, id, auth.token);
+ *   await deleteProxyHostViaAPI(request, uuid, auth.token);
  * });
  * ```
  */
@@ -72,29 +72,34 @@ export interface AuthResponse {
 }
 
 /**
- * Proxy host creation data
+ * Proxy host creation data, sent as the backend's snake_case JSON
+ * (backend/internal/models/proxy_host.go). The backend ignores unknown keys,
+ * so camelCase fields would be silently dropped.
  */
 export interface ProxyHostCreateData {
-  domain: string;
-  forwardHost: string;
-  forwardPort: number;
-  scheme?: 'http' | 'https';
-  websocketSupport?: boolean;
+  domain_names: string;
+  forward_host: string;
+  forward_port: number;
+  forward_scheme?: 'http' | 'https';
+  websocket_support?: boolean;
   enabled?: boolean;
-  certificateId?: string;
-  accessListId?: string;
+  /** Certificate or access list reference: the backend resolves a uuid or a numeric id */
+  certificate_id?: number | string;
+  access_list_id?: number | string;
 }
 
 /**
- * Proxy host response from API
+ * Proxy host response from API. The backend never sends a numeric `id`
+ * (`json:"-"`); `uuid` is the only identifier clients receive.
  */
 export interface ProxyHostResponse {
-  id: string;
   uuid: string;
-  domain: string;
+  name: string;
+  /** Comma-separated list of domains */
+  domain_names: string;
+  forward_scheme: string;
   forward_host: string;
   forward_port: number;
-  scheme: string;
   websocket_support: boolean;
   enabled: boolean;
   created_at: string;

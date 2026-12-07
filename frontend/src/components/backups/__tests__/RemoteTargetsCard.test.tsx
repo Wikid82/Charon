@@ -520,3 +520,47 @@ describe('RemoteTargetsCard unencrypted WebDAV note', () => {
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
   })
 })
+
+describe('RemoteTargetsCard unencrypted S3 note', () => {
+  const NOTE = 'Unencrypted connection'
+
+  const s3With = (config: RemoteTarget['config']): RemoteTarget => ({
+    ...b2,
+    uuid: 's1',
+    name: 'Plain S3',
+    type: 's3',
+    config: { endpoint: 's3.lan', region: 'us', bucket: 'b', force_path_style: false, ...config },
+  })
+
+  beforeEach(() => {
+    isLoading = false
+  })
+
+  it('shows the note for an S3 target whose use_ssl is absent', () => {
+    targets = [s3With({})]
+    render(<RemoteTargetsCard />)
+
+    expect(screen.getByTestId('backup-remote-target-unencrypted-note')).toHaveTextContent(NOTE)
+  })
+
+  it('shows the note for an S3 target with use_ssl false and the opt-in ticked', () => {
+    targets = [s3With({ use_ssl: false, allow_unencrypted: true })]
+    render(<RemoteTargetsCard />)
+
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+  })
+
+  it('omits the note for an S3 target with use_ssl true', () => {
+    targets = [s3With({ use_ssl: true })]
+    render(<RemoteTargetsCard />)
+
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+  })
+
+  it('omits the note for an SFTP target', () => {
+    targets = [nas]
+    render(<RemoteTargetsCard />)
+
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+  })
+})

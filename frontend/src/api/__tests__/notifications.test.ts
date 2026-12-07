@@ -14,8 +14,6 @@ import {
   updateExternalTemplate,
   deleteExternalTemplate,
   previewExternalTemplate,
-  getSecurityNotificationSettings,
-  updateSecurityNotificationSettings,
 } from '../notifications'
 
 vi.mock('../client', () => ({
@@ -97,17 +95,5 @@ describe('notifications api', () => {
     const result = await previewExternalTemplate('ext', 'tpl', { id: 1 })
     expect(result).toEqual({ id: 'ext2' })
     expect(client.post).toHaveBeenCalledWith('/notifications/external-templates/preview', { template_id: 'ext', template: 'tpl', data: { id: 1 } })
-  })
-
-  it('reads and updates security notification settings', async () => {
-    vi.mocked(client.get).mockResolvedValueOnce({ data: { enabled: true, min_log_level: 'info', security_waf_enabled: true, security_acl_enabled: false, security_rate_limit_enabled: true } })
-    const settings = await getSecurityNotificationSettings()
-    expect(settings.enabled).toBe(true)
-    expect(client.get).toHaveBeenCalledWith('/notifications/settings/security')
-
-    vi.mocked(client.put).mockResolvedValueOnce({ data: { enabled: false } })
-    const updated = await updateSecurityNotificationSettings({ enabled: false })
-    expect(updated.enabled).toBe(false)
-    expect(client.put).toHaveBeenCalledWith('/notifications/settings/security', { enabled: false })
   })
 })

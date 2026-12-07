@@ -36,24 +36,6 @@ vi.mock('react-router', async () => {
 vi.mock('../../api/security')
 vi.mock('../../api/crowdsec')
 vi.mock('../../api/settings')
-vi.mock('../../hooks/useNotifications', () => ({
-  useSecurityNotificationSettings: vi.fn(() => ({
-    data: {
-      enabled: false,
-      min_log_level: 'warn',
-      security_waf_enabled: true,
-      security_acl_enabled: true,
-      security_rate_limit_enabled: true,
-      webhook_url: '',
-    },
-    isLoading: false,
-  })),
-  useUpdateSecurityNotificationSettings: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-  })),
-}))
-
 const securityTranslations: Record<string, string> = {
   'security.title': 'Security',
   'security.description': 'Configure security layers for your reverse proxy',
@@ -132,10 +114,6 @@ vi.mock('react-i18next', () => ({
 // Mock LiveLogViewer to avoid WebSocket issues
 vi.mock('../../components/LiveLogViewer', () => ({
   LiveLogViewer: () => <div data-testid="live-log-viewer">Mocked Live Log Viewer</div>,
-}))
-
-vi.mock('../../components/SecurityNotificationSettingsModal', () => ({
-  SecurityNotificationSettingsModal: () => null,
 }))
 
 vi.mock('../../components/CrowdSecKeyWarning', () => ({

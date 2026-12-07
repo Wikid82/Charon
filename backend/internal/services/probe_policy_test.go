@@ -220,10 +220,9 @@ func TestGatewayCarveOut_FromHostsFileOnlyForExactAddresses(t *testing.T) {
 	t.Cleanup(func() { hostsFilePath = prevPath })
 	stubLookup(t, func(context.Context, string) ([]net.IPAddr, error) { return nil, errors.New("no dns") })
 	isolateGatewayAddrs(t, nil)
-	prevLoad := gatewayCache.load
-	gatewayCache.load = resolveGatewayAddrs
+	prevLoad := gatewayCache.setLoad(resolveGatewayAddrs)
 	t.Cleanup(func() {
-		gatewayCache.load = prevLoad
+		gatewayCache.setLoad(prevLoad)
 		resetProbeAddrCaches()
 	})
 	resetProbeAddrCaches()
@@ -294,6 +293,55 @@ func TestAddrCache_KeepsLastNonEmptySnapshot(t *testing.T) {
 	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.2")}, c.get())
 	c.reset()
 	assert.False(t, c.loaded)
+}
+
+func TestAddrCache_SetLoadReplacesSourceAndReturnsPrevious(t *testing.T) {
+	t.Parallel()
+	first := func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.0.0.1")} }
+	second := func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("10.0.0.2")} }
+	c := &addrCache{ttl: time.Second, now: time.Now, load: first}
+
+	prev := c.setLoad(second)
+	require.NotNil(t, prev)
+	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, prev())
+	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.2")}, c.get())
+
+	c.setLoad(prev)
+	c.reset()
+	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, c.get())
+}
+
+// A reset must discard a refresh that was started before it. Otherwise a slow
+// reload from one test would store its snapshot into the next test's cache.
+func TestAddrCache_ResetDiscardsInFlightRefresh(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(0, 0)
+	release := make(chan struct{})
+	var mu sync.Mutex
+	loads := 0
+	c := &addrCache{ttl: time.Second, now: func() time.Time { return now }, load: func() []netip.Addr {
+		mu.Lock()
+		loads++
+		n := loads
+		mu.Unlock()
+		if n == 1 {
+			return []netip.Addr{netip.MustParseAddr("10.0.0.1")}
+		}
+		<-release
+		return []netip.Addr{netip.MustParseAddr("10.0.0.9")}
+	}}
+	require.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, c.get())
+
+	now = now.Add(2 * time.Second)
+	require.Equal(t, []netip.Addr{netip.MustParseAddr("10.0.0.1")}, c.get())
+	c.reset()
+
+	close(release)
+	waitAddrCacheRefresh(c)
+	c.mu.Lock()
+	assert.False(t, c.loaded, "a refresh started before reset must not repopulate the cache")
+	assert.Empty(t, c.value)
+	c.mu.Unlock()
 }
 
 // waitAddrCacheRefresh blocks until no background refresh is running.
@@ -381,7 +429,7 @@ func TestProbeHTTPOptions_BuildClient(t *testing.T) {
 // Tests must not depend on the host's gateway names. The default gateway loader
 // is replaced with an empty one; tests that exercise the loader restore it.
 func init() {
-	gatewayCache.load = func() []netip.Addr { return nil }
+	gatewayCache.setLoad(func() []netip.Addr { return nil })
 	lookupForwardHost = offlineLookup
 }
 

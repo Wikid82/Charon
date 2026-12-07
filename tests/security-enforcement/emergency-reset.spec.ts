@@ -12,6 +12,12 @@ import {
   useEligibleProxyHost,
   useSecurityStateRestore,
 } from '../utils/security-settings-api';
+import {
+  createEnabledAllowList,
+  putManagementAccess,
+  readManagementAccessUuids,
+} from '../utils/management-access-api';
+import { deleteAccessList } from '../utils/proxy-refusal-helpers';
 
 type SettingsMap = Record<string, string>;
 
@@ -354,6 +360,39 @@ test.describe('Security settings saved with all module switches off', () => {
         const row = await getConfigRow(request);
         expect(row).toMatchObject({ waf_mode: 'block' });
       });
+    },
+  );
+});
+
+test.describe('Emergency reset and the management access choice', () => {
+  test.describe.configure({ mode: 'serial' });
+  useSecurityStateRestore();
+
+  test(
+    'Emergency reset clears the lists chosen for Charon\'s own interface',
+    async ({ request }) => {
+      let listUuid: string | undefined;
+
+      try {
+        await test.step('Choose an enabled list for Charon\'s own interface', async () => {
+          listUuid = await createEnabledAllowList(request, `Reset Management Choice ${Date.now()}`, '127.0.0.1/32');
+          const chosen = await putManagementAccess(request, [listUuid]);
+          expect(chosen.ok(), `choose management list: ${chosen.status()}`).toBe(true);
+          expect(await readManagementAccessUuids(request)).toEqual([listUuid]);
+        });
+
+        await test.step('Run the emergency reset', async () => {
+          await callEmergencyEndpoint(request);
+        });
+
+        await test.step('No list is chosen for Charon\'s own interface after the reset', async () => {
+          expect(await readManagementAccessUuids(request)).toEqual([]);
+        });
+      } finally {
+        if (listUuid) {
+          await deleteAccessList(request, listUuid);
+        }
+      }
     },
   );
 });

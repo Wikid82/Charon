@@ -32,7 +32,7 @@ func createSQLiteTestDBGlebarez(t *testing.T, dbPath string) {
 }
 
 // TestCreateSQLiteSnapshot_VacuumIntoViaGlebarezDriver proves plan
-// ASSUMPTION-003 (docs/plans/current_spec.md §3.8/§6 commit 2) empirically:
+// ASSUMPTION-003 (PR #1136) empirically:
 // createSQLiteSnapshot's `VACUUM INTO` call works correctly when both the
 // source database and the snapshot are opened exclusively through
 // github.com/glebarez/sqlite (sqlite.DriverName) — the same pure-Go,

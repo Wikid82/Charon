@@ -32,7 +32,7 @@ func resolveAllowedIP(ctx context.Context, host string, allowLocalhost bool) (ne
 		return ip, nil
 	}
 
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := network.LookupHostIPs(ctx, host)
 	if err != nil {
 		return nil, fmt.Errorf("DNS resolution failed: %w", err)
 	}
@@ -70,7 +70,7 @@ func ssrfSafeDialer() func(ctx context.Context, network, addr string) (net.Conn,
 		}
 
 		// Resolve DNS with context timeout
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		ips, err := network.LookupHostIPs(ctx, host)
 		if err != nil {
 			return nil, fmt.Errorf("DNS resolution failed: %w", err)
 		}

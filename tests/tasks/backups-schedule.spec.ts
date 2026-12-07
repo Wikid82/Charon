@@ -3,13 +3,13 @@
  *
  * Verifies the behavior of `BackupScheduleCard.tsx` + the
  * `GET/PUT /api/v1/backups/settings` API described in
- * docs/plans/current_spec.md §3.3.1 (API Contracts) and §3.8 (Frontend Design).
+ * docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3.1 (API Contracts) and §3.8 (Frontend Design).
  *
  * Written as `test.fixme` in Commit 1 (before the schedule settings UI/API
  * existed), then flipped to live tests in Commit 5 once Commits 3 (backend)
  * and 4 (frontend) landed.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 4 / Commit 5.
+ * See docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §6 Commit 1 / Commit 4 / Commit 5.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';

@@ -5,8 +5,9 @@
 //     matches every request.
 //   - Matchers inside one set are AND'd. An empty set matches every request.
 //   - not takes a list of matcher sets and is true when none of them matches.
-//   - Routes in a subroute run in order. A matching route runs its handlers in order; a matching terminal route ends
-//     the subroute (the outer chain continues).
+//   - Routes in a subroute run in order. A matching route runs its handlers in order. A matching terminal route replaces
+//     the rest of the chain with an empty handler (modules/caddyhttp/routes.go, Caddy v2.11), so the request ends there:
+//     neither the later routes nor the outer chain run.
 //   - static_response ends the request whether or not its route is terminal. It refuses the request when its status
 //     is 403.
 //   - reverse_proxy ends the request without refusing it.
@@ -58,6 +59,7 @@ var passThroughHandlers = map[string]bool{
 	"rate_limit": true,
 	"geoip2":     true,
 	"vars":       true,
+	"log_append": true,
 }
 
 // chain is the per-request state of a walk through one handler chain.
@@ -128,7 +130,7 @@ func runHandlers(t testing.TB, handlers []any, p Probe, c *chain) (ended, refuse
 	return false, false
 }
 
-// runSubroute runs the routes of one subroute in order. A matching terminal route stops the subroute only.
+// runSubroute runs the routes of one subroute in order. A matching terminal route ends the request, as in Caddy.
 func runSubroute(t testing.TB, h map[string]any, p Probe, c *chain) (ended, refused bool) {
 	t.Helper()
 	for _, raw := range listOf(t, h["routes"], "routes") {
@@ -140,7 +142,7 @@ func runSubroute(t testing.TB, h map[string]any, p Probe, c *chain) (ended, refu
 			return true, subRefused
 		}
 		if terminal, _ := r["terminal"].(bool); terminal {
-			return false, false
+			return true, false
 		}
 	}
 	return false, false

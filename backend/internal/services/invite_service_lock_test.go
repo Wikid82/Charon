@@ -142,7 +142,7 @@ func TestInviteService_ExpiredMarkIsConditionalOnToken(t *testing.T) {
 func TestInviteService_AcceptEmptyTokenIsNotFound(t *testing.T) {
 	db := openInviteTestDB(t)
 	svc := newTestInviteService(db)
-	require.NoError(t, CreateKeepingSent(db, &models.User{UUID: "u-empty", APIKey: "k-empty", Email: "none@example.com"}, []string{"enabled"}))
+	require.NoError(t, CreateKeepingSent(db, &models.User{UUID: "u-empty", Email: "none@example.com"}, []string{"enabled"}))
 
 	_, err := svc.Accept("", "Empty", "empty-password", "")
 	assert.ErrorIs(t, err, ErrInviteNotFound)

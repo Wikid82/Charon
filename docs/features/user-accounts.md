@@ -154,6 +154,85 @@ accounts go through **Settings → Users**.
 
 ---
 
+## API Keys for Scripts and Automation
+
+An API key lets a script or tool talk to Charon on your behalf without typing
+your password. Think of it as a spare key to your own account that you can hand to
+a helper program. It is optional. You only need one if you write scripts or use
+a tool that asks for one.
+
+**Create or replace your key**
+
+1. Open the **Users** page (**Settings → Users**).
+2. Find the **My Profile** section and the **API Key** panel.
+3. Click **Generate API Key** (or **Regenerate API Key** if you already have one).
+4. Confirm in the dialog.
+5. Copy the key from the box that appears. **It is shown only once.** Charon keeps
+   a scrambled copy that cannot be turned back into the key, so if you close the
+   box without copying it, click **Regenerate API Key** to make a new one.
+
+**Check your key**
+
+The panel shows the first few characters of your key (the prefix), when it was
+made, and when it was last used. Use the prefix to tell your keys apart. You will
+never see the full key again.
+
+**Replace or stop your key**
+
+- **Regenerate:** makes a brand-new key. The old key stops working immediately, so
+  update your script first or expect it to fail.
+- **Revoke API Key:** stops every program that uses the key straight away. Use
+  this if a key may have leaked. Revoking does not affect your password or your
+  signed-in browser.
+- **Changing your password does not revoke your key.** If your password changes
+  and the key may have leaked too, revoke the key separately.
+
+**What a key can do**
+
+- A key works with the same permissions you have. An administrator's key can do
+  what an administrator can.
+- Some actions always need your password and a normal browser sign-in. A key is
+  refused for these, even if you are an administrator. Examples are changing your
+  password, managing other users, creating or exporting certificate keys, changing
+  security settings or CrowdSec enforcement, changing a proxy host's raw
+  configuration, and making or restoring backups. The full list is in
+  [API Documentation](../api.md#sign-in-only-actions).
+- A key that is used too often is paused for a short time. See
+  [Login Protection](login-protection.md).
+
+**If a user is disabled**
+
+When an administrator turns off someone's account, or locks it, that person's key
+stops working too. It starts working again only when the account is turned back on.
+Deleting an account removes its key along with it.
+
+**After an upgrade**
+
+Earlier versions of Charon kept a place for keys that never worked. When this
+version starts, it removes those old, unused entries. Your panel therefore shows
+**No API key has been generated.** Click **Generate API Key** to make a new one.
+
+---
+
+## Signing In to Protected Apps
+
+When an administrator turns on **Require Charon sign-in** for an app (see
+[Require Charon Sign-In](forward-auth.md)), people reach that app by signing in to
+Charon first. How that works depends on the account:
+
+- **Administrator:** can open every protected app.
+- **Standard user:** can open a protected app only if an administrator has given
+  them access to that app's proxy host. Otherwise they see an "Access denied"
+  page. Their other Charon permissions do not change.
+- **Passthrough:** a Charon account that exists only to reach protected apps. It
+  has no access to the Charon management screens, so signing in shows the app, not
+  the Charon menu.
+
+A signed-in browser stays signed in to protected apps for up to 24 hours, the same
+as a Charon session. Signing out of Charon also ends access to protected apps.
+
+---
+
 ## Related
 
 - [How Charon Keeps You Safe](./security.md) — the bigger security picture

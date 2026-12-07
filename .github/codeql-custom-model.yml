@@ -15,8 +15,6 @@
 # - Reserved: 0.0.0.0/8, 240.0.0.0/4, 255.255.255.255/32
 # - IPv6 Unique Local: fc00::/7
 #
-# Reference: /docs/plans/current_spec.md
-#
 # NOTE: this file is NOT loaded by code scanning. Data extensions are only
 # picked up from model packs under .github/codeql/extensions/ (see
 # charon-safehttp-models there). Entries below are kept for documentation; note

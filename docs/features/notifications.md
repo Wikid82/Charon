@@ -6,9 +6,9 @@ Charon's notification system keeps you informed about important events in your i
 
 Notifications can be triggered by various events:
 
-- **SSL Certificate Events**: Issued, renewed, or failed
+- **SSL Certificate Events**: Issued, renewed, failed, or expiring soon
 - **Uptime Monitoring**: Host status changes (up/down)
-- **Security Events**: WAF blocks, CrowdSec alerts, ACL violations
+- **Security Events**: Requests that Charon itself refuses, such as WAF, CrowdSec, rate limit and access list blocks (see [Security Events](#security-events))
 - **System Events**: Configuration changes, backup completions
 
 ## Supported Services
@@ -26,6 +26,50 @@ Notifications can be triggered by various events:
 | **Email** | ❌ No | ✅ SMTP | ✅ HTML Branded Templates |
 
 Additional providers are planned for later staged releases.
+
+### How Notifications Are Sent
+
+- **Your settings stay put.** Each provider keeps the On or Off setting you choose, across restarts and after you restore a backup. At start-up Charon turns off only providers of a type it cannot send to.
+- **Sends run in the background.** A notification triggered by a proxy host, domain, certificate or remote server change still goes out if you close the page or move to another page before it finishes.
+- **Each send has a time limit.** A send stops after 60 seconds if the destination does not answer. For Web Push, all browsers of one provider share a total limit of 3 minutes.
+- **Sends stop at shutdown.** When Charon shuts down, any send still in progress stops.
+- **Certificate expiry messages repeat daily.** Expiry and expiring-soon messages go to providers with **Certificates** ticked. Charon sends one for each certificate that is expiring or expired, once a day, for as long as that stays true. An expired certificate that is never replaced keeps sending.
+
+### Security Events
+
+Security events tell you when Charon itself refuses a request. Four kinds exist:
+
+- **Web application firewall**: the firewall blocked a request to one of your sites
+- **Access list**: an access list refused a request, either to one of your sites or to Charon's own page. Address blocks on your sites are reported here too.
+- **Rate limit**: a rate limit refused a request because the address sent too many
+- **CrowdSec**: CrowdSec blocked an address it has flagged
+
+Only requests that Charon refuses count. If your own app answers with a `403` or `429` error, that is normal traffic from your app and no security event is sent.
+
+**Turning them on:**
+
+1. Go to **Settings** → **Notifications**
+2. Open the provider you want to use, or click **"Add Provider"**
+3. Tick the security events that provider should receive: **Web application firewall**, **Access list**, **Rate limit** and/or **CrowdSec**
+4. Save
+
+Every provider type can receive security events, including Discord, Slack, Gotify, Pushover, Ntfy, Telegram, Custom Webhook, Web Push and Email. All four boxes start off. The boxes on each provider are the only control. There is no separate on/off switch anywhere else.
+
+**How alerts are grouped:** one client can cause many refusals in a short time, so Charon groups them:
+
+- For Charon's own page, you get at most one notification per kind each minute.
+- For your proxied sites, you get at most one notification per kind every 5 minutes.
+- The next notification of that kind tells you how many more refusals happened since the last one, for example: "3 more of this kind since the last notification."
+
+**Timing:** a box you tick starts working within a few seconds. If another provider already receives that kind, the new provider may wait up to one grouping period (1 minute for Charon's page, 5 minutes for proxied sites) before its first notification of that kind.
+
+**Example message** (in the minimal template):
+
+```text
+Web application firewall blocked a request: The web application firewall blocked a request from 203.0.113.42 to example.com.
+```
+
+> **Providers that already have a box ticked:** a provider with a security event box ticked when you update Charon starts receiving that kind of notification. Nothing else needs to be set up, but review those boxes under **Settings** → **Notifications** so you know which providers will send alerts.
 
 ### Email Notifications
 
@@ -69,6 +113,8 @@ After going back to an older version of Charon, enter notification provider toke
 5. Configure notification triggers
 6. Save your provider
 
+Every provider type is set up on this same page, including Gotify and its token. Charon accepts the token here and stores it locked with your encryption key when one is set.
+
 > **Receivers on the same host:** Notification webhooks cannot target loopback addresses (`localhost`, `127.0.0.1`, `::1`). If your receiver runs on the same machine as Charon, use the host's non-loopback address instead (for example its LAN IP or a Docker network hostname).
 
 ### JSON Template Support
@@ -77,11 +123,14 @@ For JSON-based services (Discord, Slack, Gotify, and Custom Webhook), you can ch
 
 #### 1. Minimal Template (Default)
 
-Simple, clean notifications with essential information:
+The essentials: message, title, time and event type.
 
 ```json
 {
-  "content": "{{.Title}}: {{.Message}}"
+  "message": {{toJSON .Message}},
+  "title": {{toJSON .Title}},
+  "time": {{toJSON .Time}},
+  "event": {{toJSON .EventType}}
 }
 ```
 
@@ -93,20 +142,19 @@ Simple, clean notifications with essential information:
 
 #### 2. Detailed Template
 
-Comprehensive notifications with all available context:
+Everything in the minimal template, plus host and service details when the event has them:
 
 ```json
 {
-  "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}",
-    "fields": [
-      {"name": "Event Type", "value": "{{.EventType}}", "inline": true},
-      {"name": "Host", "value": "{{.HostName}}", "inline": true}
-    ]
-  }]
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
+  "time": {{toJSON .Time}},
+  "event": {{toJSON .EventType}},
+  "host": {{toJSON (index .Data "HostName")}},
+  "host_ip": {{toJSON (index .Data "HostIP")}},
+  "service_count": {{toJSON (index .Data "ServiceCount")}},
+  "services": {{toJSON (index .Data "Services")}},
+  "data": {{toJSON .Data}}
 }
 ```
 
@@ -137,10 +185,10 @@ Discord supports rich embeds with colors, fields, and timestamps.
 ```json
 {
   "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}"
+    "title": {{toJSON .Title}},
+    "description": {{toJSON .Message}},
+    "color": 2326507,
+    "timestamp": {{toJSON .Time}}
   }]
 }
 ```
@@ -152,25 +200,15 @@ Discord supports rich embeds with colors, fields, and timestamps.
   "username": "Charon Alerts",
   "avatar_url": "https://example.com/charon-icon.png",
   "embeds": [{
-    "title": "🚨 {{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{.Color}},
-    "timestamp": "{{.Timestamp}}",
+    "title": {{toJSON (printf "🚨 %s" .Title)}},
+    "description": {{toJSON .Message}},
+    "color": 2326507,
+    "timestamp": {{toJSON .Time}},
     "fields": [
       {
         "name": "Event Type",
-        "value": "{{.EventType}}",
+        "value": {{toJSON .EventType}},
         "inline": true
-      },
-      {
-        "name": "Severity",
-        "value": "{{.Severity}}",
-        "inline": true
-      },
-      {
-        "name": "Host",
-        "value": "{{.HostName}}",
-        "inline": false
       }
     ],
     "footer": {
@@ -203,13 +241,13 @@ Slack notifications send messages to a channel using an Incoming Webhook URL.
 8. Optionally enter a channel display name (e.g., `#alerts`) for easy identification
 9. Configure notification triggers and save
 
-> **Security:** Your Webhook URL is stored securely and is never exposed in API responses. The settings page only shows a `has_token: true` indicator, so your URL stays private even if someone gains read-only access to the API.
+> **Security:** Your Webhook URL is stored securely and is never shown in API responses. The settings page only shows a `has_token: true` indicator, so your URL stays private even if someone gains read-only access to the API.
 
 #### Basic Message
 
 ```json
 {
-  "text": "{{.Title}}: {{.Message}}"
+  "text": {{toJSON (printf "%s: %s" .Title .Message)}}
 }
 ```
 
@@ -217,7 +255,7 @@ Slack notifications send messages to a channel using an Incoming Webhook URL.
 
 ```json
 {
-  "text": "*{{.Title}}*\n{{.Message}}\n\n• *Event:* {{.EventType}}\n• *Host:* {{.HostName}}\n• *Severity:* {{.Severity}}\n• *Time:* {{.Timestamp}}"
+  "text": {{toJSON (printf "*%s*\n%s\n\n• Event: %s\n• Time: %s" .Title .Message .EventType .Time)}}
 }
 ```
 
@@ -243,14 +281,14 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 7. Enter your **User Key** in the User Key field
 8. Configure notification triggers and save
 
-> **Security:** Your Application API Token is stored securely and is never exposed in API responses.
+> **Security:** Your Application API Token is stored securely and is never shown in API responses.
 
 #### Basic Message
 
 ```json
 {
-  "title": "{{.Title}}",
-  "message": "{{.Message}}"
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}}
 }
 ```
 
@@ -258,8 +296,8 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 
 ```json
 {
-  "title": "{{.Title}}",
-  "message": "{{.Message}}",
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
   "priority": 1
 }
 ```
@@ -269,7 +307,7 @@ Pushover delivers push notifications directly to your iOS, Android, or desktop d
 - `-2` - Lowest (no sound or vibration)
 - `-1` - Low (quiet)
 - `0` - Normal (default)
-- `1` - High (bypass quiet hours)
+- `1` - High (delivered even during quiet hours)
 
 > **Note:** Emergency priority (`2`) is not supported and will be rejected with a clear error.
 
@@ -286,15 +324,15 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 5. (Optional) Add an access token if your topic requires authentication
 6. Configure notification triggers and save
 
-> **Security:** Your access token is stored securely and is never exposed in API responses.
+> **Security:** Your access token is stored securely and is never shown in API responses.
 
 #### Basic Message
 
 ```json
 {
   "topic": "charon-alerts",
-  "title": "{{.Title}}",
-  "message": "{{.Message}}"
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}}
 }
 ```
 
@@ -303,8 +341,8 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 ```json
 {
   "topic": "charon-alerts",
-  "title": "{{.Title}}",
-  "message": "{{.Message}}",
+  "title": {{toJSON .Title}},
+  "message": {{toJSON .Message}},
   "priority": 4,
   "tags": ["rotating_light"]
 }
@@ -360,78 +398,65 @@ releases. This page will be expanded as each provider is validated and released.
 
 ## Template Variables
 
-All services support these variables in JSON templates:
+JSON templates can use these variables:
 
 | Variable | Description | Example |
 | ---------- | ------------- | --------- |
-| `{{.Title}}` | Event title | "SSL Certificate Renewed" |
-| `{{.Message}}` | Event message/details | "Certificate for example.com renewed" |
-| `{{.EventType}}` | Type of event | "ssl_renewal", "uptime_down" |
-| `{{.Severity}}` | Event severity level | "info", "warning", "error" |
-| `{{.HostName}}` | Affected proxy host | "example.com" |
-| `{{.Timestamp}}` | ISO 8601 timestamp | "2025-12-24T10:30:00Z" |
-| `{{.Color}}` | Color code (integer) | 2326507 (blue) |
-| `{{.Priority}}` | Numeric priority (1-10) | 5 |
+| `{{.Title}}` | Event title | "Proxy Host Created" |
+| `{{.Message}}` | Event message and details | "A new proxy host was successfully created." |
+| `{{.EventType}}` | Type of event | `proxy_host`, `remote_server`, `domain`, `cert`, `cert_expiry`, `uptime` |
+| `{{.Time}}` | When the notification was sent | "2025-12-24T10:30:00Z" |
 
-### Event-Specific Variables
+Wrap a value in `toJSON`, as in `{{toJSON .Message}}`, and leave out the surrounding quotes. `toJSON` adds them and keeps the result valid when a message contains quotes or several lines.
 
-Some events include additional variables:
+A variable that is not listed here shows up as `<no value>`.
 
-**SSL Certificate Events:**
+### Uptime "Down" Details
 
-- `{{.Domain}}` - Certificate domain
-- `{{.ExpiryDate}}` - Expiration date
-- `{{.DaysRemaining}}` - Days until expiry
+Uptime alerts about services going down also carry these details. Other events leave them empty (`null`).
 
-**Uptime Events:**
+| Variable | Description |
+| ---------- | ------------- |
+| `{{toJSON (index .Data "HostName")}}` | Name of the affected host |
+| `{{toJSON (index .Data "HostIP")}}` | Address of the affected host (not included in every alert) |
+| `{{toJSON (index .Data "ServiceCount")}}` | Number of services that are down |
+| `{{toJSON (index .Data "Services")}}` | List of the services that are down |
 
-- `{{.StatusChange}}` - "up_to_down" or "down_to_up"
-- `{{.ResponseTime}}` - Last response time in ms
-- `{{.Downtime}}` - Duration of downtime
+> **Note:** The **Preview** button cannot yet show templates that use these details ([#2143](https://github.com/Wikid82/Charon/issues/2143)). Use **Send Test Notification** to check them.
 
-**Security Events:**
+### Security Events
 
-- `{{.AttackerIP}}` - Source IP address
-- `{{.RuleID}}` - Triggered rule identifier
-- `{{.Action}}` - Action taken (block/log)
+- `{{.Title}}` and `{{.Message}}` - A short title, and a sentence naming the client address and the site it tried to reach
+- `{{.EventType}}` - `security_waf`, `security_acl`, `security_rate_limit` or `security_crowdsec`
+- `{{.Time}}` - When the notification was sent, for example `2025-12-24T10:30:00Z`
 
-## Migration Guide
+## Webhook and Service Providers
 
-### Upgrading from Basic Webhooks
-
-If you've been using webhook providers without JSON templates:
-
-**Before (Basic webhook):**
-
-```text
-Type: webhook
-URL: https://discord.com/api/webhooks/...
-Template: (not available)
-```
-
-**After (JSON template):**
+Each service has its own provider type with matching templates. A Discord channel, for example, is set up like this:
 
 ```text
 Type: discord
 URL: https://discord.com/api/webhooks/...
-Template: detailed (or custom)
+Template: minimal, detailed, or custom
 ```
 
-**Steps:**
+To move a provider that uses the generic `webhook` type to a service type:
 
-1. Edit your existing provider
-2. Change type from `webhook` to the specific service (e.g., `discord`)
-3. Select a template (minimal, detailed, or custom)
-4. Test the notification
-5. Save changes
+1. Add a new provider of the service type (for example `discord`)
+2. Select a template (minimal, detailed, or custom)
+3. Send a test notification
+4. Save the new provider, then delete the old one
 
-Gotify and Custom Webhook providers are active runtime paths in the current
-rollout and can be used in production.
+Every provider type listed in the table above can send notifications, including Gotify and Custom Webhook.
+
+### Review Security Event Boxes
+
+Providers with security event boxes ticked receive security notifications. Open **Settings** → **Notifications** to review those boxes.
 
 ## Validation Coverage
 
-The current rollout includes payload-focused notification tests to catch
-formatting and delivery regressions across provider types before release.
+Charon's test suite includes payload-focused notification tests to catch
+formatting and delivery problems across provider types before release.
 
 ### Testing Your Template
 
@@ -455,9 +480,9 @@ Before saving, always test your template:
 - Trailing commas
 - Unescaped quotes in strings
 
-**Error:** `Template variable not found: {{.CustomVar}}`
+**Symptom:** A message shows `<no value>`, or Charon reports invalid JSON
 
-**Solution:** Only use supported template variables listed above.
+**Solution:** Use only the [template variables](#template-variables) listed above.
 
 ### Notification Not Received
 
@@ -480,8 +505,8 @@ Before saving, always test your template:
 {
   "embeds": [
     {
-      "title": "{{.Title}}",
-      "description": "{{.Message}}"
+      "title": {{toJSON .Title}},
+      "description": {{toJSON .Message}}
     }
   ]
 }
@@ -508,11 +533,11 @@ Consistent colors help quickly identify severity:
 
 ### 4. Group Related Events
 
-Use separate Discord providers for different event types:
+Use separate providers, of any type, for different kinds of events:
 
-- Critical alerts → Discord (with mentions)
-- Info notifications → Discord (general channel)
-- Security events → Discord (security channel)
+- Critical alerts → one provider (with mentions)
+- Info notifications → another provider (general channel)
+- Security events → a provider for your security channel
 
 ### 5. Rate Limit Awareness
 
@@ -530,34 +555,30 @@ Be mindful of service limits:
 
 ## Advanced Use Cases
 
-### Routing by Severity
+### Routing by Event
 
-Create separate providers for different severity levels:
+Create separate providers for different kinds of events:
 
 ```text
 Provider: Discord Critical
-Events: uptime_down, ssl_failure
-Template: Custom with @everyone mention
+Events: uptime, security
+Template: custom, with an @everyone mention
 
 Provider: Discord Info
-Events: ssl_renewal, backup_success
-Template: Minimal
-
-Provider: Discord All
-Events: * (all)
-Template: Detailed
+Events: proxy hosts, certificates
+Template: minimal
 ```
 
 ### Conditional Formatting
 
-Use template logic (if supported by your service):
+Use template logic to change the message by event type:
 
 ```json
 {
   "embeds": [{
-    "title": "{{.Title}}",
-    "description": "{{.Message}}",
-    "color": {{if eq .Severity "error"}}15158332{{else}}2326507{{end}}
+    "title": {{toJSON .Title}},
+    "description": {{toJSON .Message}},
+    "color": {{if eq .EventType "cert_expiry"}}16776960{{else}}2326507{{end}}
   }]
 }
 ```
@@ -571,9 +592,9 @@ Forward notifications to automation tools:
   "webhook_type": "charon_notification",
   "trigger_workflow": true,
   "data": {
-    "event": "{{.EventType}}",
-    "host": "{{.HostName}}",
-    "action_required": {{if eq .Severity "error"}}true{{else}}false{{end}}
+    "event": {{toJSON .EventType}},
+    "host": {{toJSON (index .Data "HostName")}},
+    "summary": {{toJSON .Message}}
   }
 }
 ```

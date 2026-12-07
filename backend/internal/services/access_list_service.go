@@ -93,9 +93,19 @@ func (s *AccessListService) Create(acl *models.AccessList) error {
 		return err
 	}
 
-	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	NormalizeAccessList(acl)
 	acl.UUID = uuid.New().String()
 	return s.db.Create(acl).Error
+}
+
+// NormalizeAccessList puts the stored form of acl's fields in place: canonical country codes, and no local network
+// exclusion on lists other than country allow-lists. Every save path and the management guards' proposed state go
+// through it, so they judge the same form that gets stored.
+func NormalizeAccessList(acl *models.AccessList) {
+	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	if acl.Type != "geo_whitelist" {
+		acl.ExcludeLocalNetwork = false
+	}
 }
 
 // GetByID retrieves an access list by ID
@@ -155,22 +165,40 @@ func applyAccessListUpdates(acl, updates *models.AccessList) {
 	acl.IPRules = updates.IPRules
 	acl.CountryCodes = updates.CountryCodes
 	acl.LocalNetworkOnly = updates.LocalNetworkOnly
+	acl.ExcludeLocalNetwork = updates.ExcludeLocalNetwork
 	acl.Enabled = updates.Enabled
+	NormalizeAccessList(acl)
 }
 
-// Update saves the editable fields of the list with the given ID after validation.
+// Update saves the editable fields of the list with the given ID after validation. See UpdateAsSnapshot.
 func (s *AccessListService) Update(id uint, updates *models.AccessList) error {
-	acl, err := s.ProposedUpdate(id, updates)
-	if err != nil {
-		return err
-	}
+	_, _, err := s.UpdateAsSnapshot(id, updates)
+	return err
+}
 
-	if err := s.validateAccessList(acl); err != nil {
-		return err
+// UpdateAsSnapshot saves the list with the given ID like Update and returns the stored row it replaced (before) and the
+// stored row it left (written), both read in the same write-locked transaction as the save.
+func (s *AccessListService) UpdateAsSnapshot(id uint, updates *models.AccessList) (before, written models.AccessList, err error) {
+	before, written, err = UpdateRowAsSnapshot[models.AccessList](s.db, id, func(tx *gorm.DB) error {
+		acl, proposeErr := NewAccessListService(tx).ProposedUpdate(id, updates)
+		if proposeErr != nil {
+			return proposeErr
+		}
+		if validateErr := NewAccessListService(tx).validateAccessList(acl); validateErr != nil {
+			return validateErr
+		}
+		return tx.Save(acl).Error
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return models.AccessList{}, models.AccessList{}, ErrAccessListNotFound
 	}
-	acl.CountryCodes = models.NormalizeCountryCodes(acl.CountryCodes)
+	return before, written, err
+}
 
-	return s.db.Save(acl).Error
+// RestoreUpdated puts a refused update back: before is written over the stored list while the list still holds written.
+// A list changed since is kept (ErrRestoreSuperseded).
+func (s *AccessListService) RestoreUpdated(before, written models.AccessList) error {
+	return RestoreRowIfUnchanged(s.db, before.ID, before, written)
 }
 
 // InUse reports whether the access list is part of a configuration: a proxy host uses it, or it protects Charon's own

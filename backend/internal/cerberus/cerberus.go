@@ -2,11 +2,10 @@
 package cerberus
 
 import (
-	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -25,11 +24,11 @@ import (
 
 // Cerberus provides a lightweight facade for security checks (WAF, CrowdSec, ACL).
 type Cerberus struct {
-	cfg               config.SecurityConfig
-	db                *gorm.DB
-	accessSvc         *services.AccessListService
-	securityNotifySvc *services.SecurityNotificationService
-	enhancedNotifySvc *services.EnhancedSecurityNotificationService
+	cfg       config.SecurityConfig
+	db        *gorm.DB
+	accessSvc *services.AccessListService
+	// notifier receives the security notices for refused requests. Nil until SetSecurityEventNotifier is called.
+	notifier atomic.Pointer[services.SecurityEventNotifier]
 
 	// Settings cache for performance - avoids DB queries on every request
 	settingsCache     map[string]string
@@ -48,14 +47,12 @@ type Cerberus struct {
 // New creates a new Cerberus instance
 func New(cfg config.SecurityConfig, db *gorm.DB) *Cerberus {
 	c := &Cerberus{
-		cfg:               cfg,
-		db:                db,
-		accessSvc:         services.NewAccessListService(db),
-		securityNotifySvc: services.NewSecurityNotificationService(db),
-		enhancedNotifySvc: services.NewEnhancedSecurityNotificationService(db),
-		settingsCache:     make(map[string]string),
-		settingsCacheTTL:  60 * time.Second,
-		now:               time.Now,
+		cfg:              cfg,
+		db:               db,
+		accessSvc:        services.NewAccessListService(db),
+		settingsCache:    make(map[string]string),
+		settingsCacheTTL: 60 * time.Second,
+		now:              time.Now,
 	}
 	c.rateLimitWarn = ratelimit.NewWarnBudget(rateLimitWarnBurst, rateLimitWarnInterval, func() time.Time { return c.now() })
 	c.managementWarn = ratelimit.NewWarnBudget(rateLimitWarnBurst, rateLimitWarnInterval, func() time.Time { return c.now() })
@@ -203,8 +200,6 @@ func (c *Cerberus) Middleware() gin.HandlerFunc {
 		}
 
 		// Rate Limit: Actual rate limiting is done by Caddy middleware.
-		// Notifications are sent when Caddy middleware detects limit exceeded via webhook.
-		// No per-request tracking needed here (Blocker 1: Production runtime dispatch for rate limit hits).
 
 		// Access lists protecting Charon's own interface. Proxy-host lists never apply here. The Orthrus agent route is
 		// exempt: agents authenticate with their own key and connect from remote hosts by design.
@@ -223,22 +218,10 @@ func (c *Cerberus) Middleware() gin.HandlerFunc {
 			// Note: Blocking decisions are made by Caddy bouncer, not here
 			metrics.IncCrowdSecRequest()
 			logger.Log().WithField("client_ip", util.SanitizeForLog(ctx.ClientIP())).WithField("path", util.SanitizeForLog(ctx.Request.URL.Path)).Debug("Request evaluated by CrowdSec bouncer at Caddy layer")
-			// Blocker 1: Production runtime dispatch for CrowdSec decisions
-			// CrowdSec decisions trigger notifications when bouncer blocks at Caddy layer
-			// The actual notification is sent by Caddy via webhook callback to /api/v1/security/events
 		}
 
 		ctx.Next()
 	}
-}
-
-// NotifySecurityEvent provides external notification hook for security events from Caddy/Coraza.
-// Blocker 1: Production runtime dispatch path for WAF blocks, Rate limit hits, and CrowdSec decisions.
-func (c *Cerberus) NotifySecurityEvent(ctx *gin.Context, event models.SecurityEvent) error {
-	if !c.IsEnabled() {
-		return nil
-	}
-	return c.sendSecurityNotification(ctx.Request.Context(), event)
 }
 
 // isAuthenticatedAdmin reports whether the caller is an authenticated administrator with an ID.
@@ -278,17 +261,11 @@ func (c *Cerberus) managementAllows(ctx *gin.Context) bool {
 		return true
 	}
 
-	_ = c.sendSecurityNotification(context.Background(), models.SecurityEvent{
-		EventType: "acl_deny",
-		Severity:  "warn",
-		Message:   "Access control list blocked request",
-		ClientIP:  clientIP,
-		Path:      ctx.Request.URL.Path,
-		Timestamp: time.Now(),
-		Metadata: map[string]any{
-			"acl_name": verdict.Refused.Name,
-			"acl_id":   verdict.Refused.ID,
-		},
+	c.notifier.Load().Notify(ctx.Request.Context(), services.SecurityNotice{
+		Kind:     services.NotificationEventSecurityACL,
+		Origin:   services.SecurityNoticeCharon,
+		ClientIP: clientIP,
+		ListName: verdict.Refused.Name,
 	})
 	ctx.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Blocked by access control list"})
 	return false
@@ -300,24 +277,7 @@ func (c *Cerberus) settingValue(key string) string {
 	return val
 }
 
-// sendSecurityNotification dispatches a security event notification.
-// Blocker 1: Wires runtime dispatch to provider-event authority under feature flag semantics.
-// Blocker 2: Enforces notify-only fail-closed behavior - no legacy fallback when flag absent/false.
-func (c *Cerberus) sendSecurityNotification(ctx context.Context, event models.SecurityEvent) error {
-	if c.db == nil {
-		return nil
-	}
-
-	// Check feature flag
-	var setting models.Setting
-	err := c.db.Where("key = ?", "feature.notifications.security_provider_events.enabled").First(&setting).Error
-
-	// If feature flag is enabled, use provider-based dispatch
-	if err == nil && strings.EqualFold(setting.Value, "true") {
-		return c.enhancedNotifySvc.SendViaProviders(ctx, event)
-	}
-
-	// Blocker 2: Feature flag disabled or not found - fail closed (no notification, no legacy fallback)
-	logger.Log().WithField("event_type", event.EventType).Debug("Security notification suppressed: feature flag disabled or absent")
-	return nil
+// SetSecurityEventNotifier sets the notifier that receives the security notices for refused requests.
+func (c *Cerberus) SetSecurityEventNotifier(n *services.SecurityEventNotifier) {
+	c.notifier.Store(n)
 }

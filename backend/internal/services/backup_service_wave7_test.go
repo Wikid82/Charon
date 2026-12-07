@@ -41,10 +41,10 @@ func TestBackupServiceWave7_CreateBackup_SnapshotFailureForNonSQLiteDB(t *testin
 		DatabaseName: "charon.db",
 	}
 
-	_, err := svc.CreateBackup()
+	_, err := svc.CreateBackupWithOptions(BackupOptions{Type: "manual"})
 	require.Error(t, err)
-	// Deliberate behavior change from this plan's §2.5/§3.9 pre-flight
-	// integrity check (docs/plans/current_spec.md, Async Backup/Restore
+	// Deliberate behavior change from the pre-flight
+	// integrity check (PR #1136, Async Backup/Restore
 	// Jobs): createBackupLockedWithProgress now runs a dedicated-connection
 	// PRAGMA quick_check BEFORE attempting the VACUUM INTO snapshot this
 	// test used to reach and fail inside — a non-SQLite file like this one
@@ -78,7 +78,7 @@ func TestBackupServiceWave7_ExtractDatabaseFromBackup_DBEntryOverLimit(t *testin
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "extract database entry from backup archive")
 	require.Contains(t, err.Error(), "decompression limit")
@@ -111,7 +111,7 @@ func TestBackupServiceWave7_ExtractDatabaseFromBackup_WALEntryOverLimit(t *testi
 	require.NoError(t, zipFile.Close())
 
 	svc := &BackupService{DatabaseName: "charon.db"}
-	_, err = svc.extractDatabaseFromBackup(zipPath)
+	_, err = svc.extractDatabaseFromBackupWithSizes(zipPath, nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "extract wal entry from backup archive")
 	require.Contains(t, err.Error(), "decompression limit")

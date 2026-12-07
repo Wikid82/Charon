@@ -1,10 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
 import { CircleHelp, AlertCircle, Check, X, Loader2, Copy, Info, AlertTriangle, RefreshCw } from 'lucide-react'
 import { useState, useEffect, useRef, useCallback, useId } from 'react'
 import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { parse } from 'tldts'
 
-import { connectionTestErrorMessage, permissionsErrorMessage } from '../api/errorBody'
+import { connectionTestErrorMessage, forwardAuthHostErrorMessage, permissionsErrorMessage } from '../api/errorBody'
+import { getFeatureFlags } from '../api/featureFlags'
 import { testProxyHostConnection, type ProxyHost, type ApplicationPreset  } from '../api/proxyHosts'
 import { syncMonitors } from '../api/uptime'
 import { useAuth } from '../hooks/useAuth'
@@ -13,8 +15,10 @@ import { useDetectDNSProvider } from '../hooks/useDNSDetection'
 import { useDocker } from '../hooks/useDocker'
 import { useDockerStatus } from '../hooks/useDockerStatus'
 import { useDomains } from '../hooks/useDomains'
+import { useForwardAuthStatus } from '../hooks/useForwardAuth'
 import { useRemoteServers } from '../hooks/useRemoteServers'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
+import { forwardAuthProblemMessage } from '../utils/forwardAuthProblems'
 import { isLikelyDockerContainerIP, isPrivateOrDockerIP } from '../utils/validation'
 import AccessListSelector from './AccessListSelector'
 import { DNSDetectionResult } from './DNSDetectionResult'
@@ -141,6 +145,7 @@ function buildInitialFormData(host?: ProxyHost): Omit<Partial<ProxyHost>, 'proxy
     block_exploits: host?.block_exploits ?? true,
     websocket_support: host?.websocket_support ?? true,
     enable_standard_headers: host?.enable_standard_headers ?? true,
+    forward_auth_enabled: host?.forward_auth_enabled ?? false,
     application: (host?.application || 'none') as ApplicationPreset,
     advanced_config: host?.advanced_config || '',
     enabled: host?.enabled ?? true,
@@ -290,6 +295,14 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const { user } = useAuth()
   // Standard users can edit the rest of a host but not its DNS provider or advanced Caddy config.
   const isAdmin = user?.role === 'admin'
+  const { data: featureFlags } = useQuery({
+    queryKey: ['feature-flags'],
+    queryFn: getFeatureFlags,
+    staleTime: 1000 * 60 * 5, // 5 minutes
+  })
+  // Uptime option follows Settings > Features; treat missing/loading flags as enabled (matches Layout).
+  const uptimeFeatureEnabled = featureFlags?.['feature.uptime.enabled'] !== false
+  const showUptimeOption = isAdmin && uptimeFeatureEnabled
   const idPrefix = useId()
   const fieldId = (name: string) => `${idPrefix}-${name}`
   type ProxyHostFormState = Omit<Partial<ProxyHost>, 'access_list_id' | 'security_header_profile_id' | 'certificate_id' | 'proxy_group_id'> & {
@@ -429,6 +442,20 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const safeDomains = Array.isArray(domains) ? domains : []
   const { certificates } = useCertificates()
   const { data: securityProfiles } = useSecurityHeaderProfiles()
+  // Readiness is an administrator-only read; for other users the toggle stays disabled with the admin note.
+  const forwardAuth = useForwardAuthStatus({ enabled: isAdmin })
+  const forwardAuthReady = forwardAuth.data?.ready === true
+  const forwardAuthNotice = !isAdmin
+    ? t('proxyHosts.forwardAuth.adminOnly')
+    : forwardAuthReady
+      ? null
+      : forwardAuth.data || forwardAuth.isError
+        ? t('proxyHosts.forwardAuth.notReadyPrefix', {
+            reason: forwardAuth.data?.problems[0]
+              ? forwardAuthProblemMessage(forwardAuth.data.problems[0], t)
+              : t('proxyHosts.forwardAuth.errors.notReady'),
+          })
+        : null
 
   const [connectionSource, setConnectionSource] = useState<'local' | 'custom' | string>('custom')
 
@@ -610,7 +637,7 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
       const res = await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
 
       // if user asked to add uptime, request server to sync monitors (never for standard users)
-      if (isAdmin && addUptime) {
+      if (showUptimeOption && addUptime) {
         try {
           await syncMonitors({ interval: uptimeInterval, max_retries: uptimeMaxRetries })
           toast.success('Requested uptime monitor creation')
@@ -623,10 +650,9 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
       onCancel()
       return res
     } catch (err) {
-      const message = permissionsErrorMessage(err, t) ?? connectionTestErrorMessage(err, t) ?? (err instanceof Error ? err.message : 'Failed to save host')
+      const message = permissionsErrorMessage(err, t) ?? forwardAuthHostErrorMessage(err, t) ?? connectionTestErrorMessage(err, t) ?? (err instanceof Error ? err.message : 'Failed to save host')
       setError(message)
       toast.error(message)
-      throw err
     } finally {
       setLoading(false)
     }
@@ -1441,6 +1467,34 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
                 <CircleHelp size={14} />
               </div>
             </label>
+            <div className="space-y-1">
+              <label className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  data-testid="forward-auth-toggle"
+                  checked={formData.forward_auth_enabled ?? false}
+                  disabled={!isAdmin || !forwardAuthReady}
+                  onChange={e => setFormData(prev => ({ ...prev, forward_auth_enabled: e.target.checked }))}
+                  className="w-4 h-4 text-blue-600 bg-gray-900 border-gray-700 rounded focus:ring-blue-500 disabled:opacity-50"
+                />
+                <span className="text-sm text-gray-300">{t('proxyHosts.forwardAuth.toggleLabel')}</span>
+                <div title={t('proxyHosts.forwardAuth.toggleHelp')} className="text-gray-500 hover:text-gray-300 cursor-help">
+                  <CircleHelp size={14} />
+                </div>
+              </label>
+              {forwardAuthNotice ? (
+                <p className="text-xs text-gray-400 pl-7">
+                  {forwardAuthNotice}{' '}
+                  {isAdmin && (
+                    <a href="/security" className="underline text-blue-400 hover:text-blue-300">
+                      {t('proxyHosts.forwardAuth.openSecurity')}
+                    </a>
+                  )}
+                </p>
+              ) : formData.forward_auth_enabled ? (
+                <p className="text-xs text-gray-400 pl-7">{t('proxyHosts.forwardAuth.userAccessHint')}</p>
+              ) : null}
+            </div>
           </div>
 
           {/* Legacy Headers Warning Banner */}
@@ -1520,8 +1574,8 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
             </label>
           </div>
 
-          {/* Uptime option: administrators only, because monitor sync is an admin-only endpoint */}
-          {isAdmin && (
+          {/* Uptime option: administrators only (monitor sync is admin-only) and gated by feature.uptime.enabled */}
+          {showUptimeOption && (
             <div className="border-t border-gray-800 pt-4">
               <label className="flex items-center gap-3">
                 <input

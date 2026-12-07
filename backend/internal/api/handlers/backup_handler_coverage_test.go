@@ -93,13 +93,12 @@ func TestBackupHandler_List_WithDBRecord_PopulatesFieldsAndRemoteCopies(t *testi
 	router, svc, db, tmpDir := setupBackupTestWithDB(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 
 	target := models.RemoteStorageTarget{Name: "NAS", Type: "sftp", ConfigJSON: "{}"}
 	require.NoError(t, db.Create(&target).Error)
 
-	// svc.CreateBackup() already persisted a BackupRecord row for filename
+	// createManualBackupForTest already persisted a BackupRecord row for filename
 	// (CreateBackupWithOptions writes one whenever a db is attached) — fetch
 	// and update it in place rather than inserting a second, colliding row.
 	var record models.BackupRecord
@@ -162,13 +161,12 @@ func TestBackupHandler_Delete_WithDBRecord_CleansUpRelatedRows(t *testing.T) {
 	router, svc, db, tmpDir := setupBackupTestWithDB(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 
 	target := models.RemoteStorageTarget{Name: "NAS", Type: "sftp", ConfigJSON: "{}"}
 	require.NoError(t, db.Create(&target).Error)
 
-	// svc.CreateBackup() already persisted a BackupRecord row for filename;
+	// createManualBackupForTest already persisted a BackupRecord row for filename;
 	// reuse it rather than inserting a colliding duplicate.
 	var record models.BackupRecord
 	require.NoError(t, db.Where("filename = ?", filename).First(&record).Error)
@@ -386,8 +384,7 @@ func TestBackupHandler_Upload_ZipKind_Success(t *testing.T) {
 	router, svc, tmpDir := setupBackupTestV2(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 	content, err := os.ReadFile(filepath.Join(svc.BackupDir, filename)) // #nosec G304 -- test-controlled path
 	require.NoError(t, err)
 
@@ -493,8 +490,7 @@ func TestBackupHandler_Upload_ZipKind_WriteFileFailure(t *testing.T) {
 	router, svc, tmpDir := setupBackupTestV2(t)
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	filename, err := svc.CreateBackup()
-	require.NoError(t, err)
+	filename := createManualBackupForTest(t, svc)
 	content, err := os.ReadFile(filepath.Join(svc.BackupDir, filename)) // #nosec G304 -- test-controlled path
 	require.NoError(t, err)
 

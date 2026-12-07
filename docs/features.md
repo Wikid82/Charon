@@ -161,6 +161,14 @@ Define exactly who can access what. Block specific countries, allow only certain
 
 ---
 
+### 🚪 Require Charon Sign-In
+
+Put Charon's own sign-in page in front of any app that has no login of its own. Only Charon users who are allowed on that host get through. Turn it on per proxy host after a one-time setup on the Security page.
+
+→ [Learn More](features/forward-auth.md)
+
+---
+
 ### 🧱 Web Application Firewall (WAF)
 
 Stop common attacks like SQL injection, cross-site scripting (XSS), and path traversal before they reach your applications. Powered by Coraza, the WAF protects your apps from the OWASP Top 10 vulnerabilities.
@@ -326,6 +334,8 @@ Know immediately when something goes wrong. Charon continuously monitors your ap
 
 → [Learn More](features/uptime-monitoring.md)
 
+Planning disk space for many monitors? See [Performance and Sizing](guides/performance-and-sizing.md).
+
 For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/Wikid82/Charon/blob/main/docs/performance/database.md).
 
 ### 🗄️ Automatic Database Maintenance
@@ -454,13 +464,12 @@ Automate everything. Charon's comprehensive REST API lets you manage hosts, cert
 
 ### 🔒 Verified Builds
 
-Know exactly what you're running. Every Charon release includes:
+Know exactly what you're running. Charon container images include:
 
-- **Cryptographic signatures** — Verify the image hasn't been tampered with
-- **SLSA provenance attestation** — Transparent build process documentation
-- **Software Bill of Materials (SBOM)** — Complete list of included components
+- **Digital signatures** — Verify the image hasn't been tampered with
+- **Software Bill of Materials (SBOM)** — A parts list of the software inside the image
 
-Enterprise-grade supply chain security for everyone.
+Step-by-step checks are in the [Supply Chain Security guide](guides/supply-chain-security-user-guide.md).
 
 → [Learn More](features/supply-chain-security.md)
 

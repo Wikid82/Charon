@@ -14,6 +14,10 @@ vi.mock('../../api/uptime', () => ({
   syncMonitors: vi.fn(() => Promise.resolve({})),
 }))
 
+vi.mock('../../api/featureFlags', () => ({
+  getFeatureFlags: vi.fn(() => Promise.resolve({})),
+}))
+
 // Minimal hook mocks used by the component
 vi.mock('../../hooks/useRemoteServers', () => ({
   useRemoteServers: vi.fn(() => ({
@@ -70,7 +74,55 @@ vi.mock('../../hooks/useDNSDetection', () => ({
 // stub global fetch for health endpoint
 vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ internal_ip: '127.0.0.1' }) })))
 
+const UPTIME_FLAG = 'feature.uptime.enabled'
+
+async function fillRequiredFields(): Promise<void> {
+  await userEvent.type(screen.getByPlaceholderText('My Service'), 'My Service')
+  await userEvent.type(screen.getByPlaceholderText('example.com, www.example.com'), 'example.com')
+  await userEvent.type(screen.getByLabelText(/^Host$/), '127.0.0.1')
+  await userEvent.clear(screen.getByLabelText(/^Port$/))
+  await userEvent.type(screen.getByLabelText(/^Port$/), '8080')
+}
+
 describe('ProxyHostForm Add Uptime flow', () => {
+  it('hides the uptime option and never syncs monitors when feature.uptime.enabled is false', async () => {
+    const onSubmit = vi.fn(() => Promise.resolve())
+    const onCancel = vi.fn()
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(['feature-flags'], { [UPTIME_FLAG]: false })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />
+      </QueryClientProvider>
+    )
+
+    await fillRequiredFields()
+
+    expect(screen.queryByLabelText(/Add Uptime monitoring for this host/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Check Interval (seconds)')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    const uptime = await import('../../api/uptime')
+    expect(uptime.syncMonitors).not.toHaveBeenCalled()
+  })
+
+  it('shows the uptime option checked by default when feature.uptime.enabled is true', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(['feature-flags'], { [UPTIME_FLAG]: true })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ProxyHostForm onSubmit={vi.fn(() => Promise.resolve())} onCancel={vi.fn()} />
+      </QueryClientProvider>
+    )
+
+    expect(screen.getByLabelText(/Add Uptime monitoring for this host/i)).toBeChecked()
+  })
+
   it('submits host and requests uptime sync when Add Uptime is checked', async () => {
     const onSubmit = vi.fn(() => Promise.resolve())
     const onCancel = vi.fn()

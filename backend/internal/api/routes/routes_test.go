@@ -243,7 +243,6 @@ func TestRegister_StateChangingRoutesDenyByDefaultWithExplicitAllowlist(t *testi
 		http.MethodPost + " /api/v1/auth/login":               true,
 		http.MethodPost + " /api/v1/setup":                    true,
 		http.MethodPost + " /api/v1/invite/accept":            true,
-		http.MethodPost + " /api/v1/security/events":          true,
 		http.MethodPost + " /api/v1/emergency/security-reset": true,
 	}
 
@@ -1478,7 +1477,6 @@ func TestMigrateViewerToPassthrough(t *testing.T) {
 	// Seed a user with the legacy "viewer" role
 	viewer := models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "viewer@example.com",
 		Role:    models.UserRole("viewer"),
 		Enabled: true,
@@ -1631,7 +1629,6 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 
 	userAcct := &models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "user-crowdsec-authz@example.com",
 		Role:    models.RoleUser,
 		Enabled: true,
@@ -1642,7 +1639,6 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 
 	adminAcct := &models.User{
 		UUID:    uuid.NewString(),
-		APIKey:  uuid.NewString(),
 		Email:   "admin-crowdsec-authz@example.com",
 		Role:    models.RoleAdmin,
 		Enabled: true,
@@ -1716,7 +1712,6 @@ var publicMutationAllowlistEnforcement = map[string]string{
 	"POST /api/v1/auth/login":                  "unauthenticated credential exchange",
 	"POST /api/v1/setup":                       "first-admin bootstrap on an empty DB; closes itself after first use",
 	"POST /api/v1/invite/accept":               "invited user completes their own account before they have a session",
-	"POST /api/v1/security/events":             "internal security-event intake (Cerberus); not a user-facing route",
 	"POST /api/v1/emergency/security-reset":    "emergency recovery, guarded by ManagementCIDR + X-Emergency-Token, not by role",
 	"POST /api/v1/emergency/token/generate":    "emergency-token lifecycle, guarded by ManagementCIDR + X-Emergency-Token, not by role",
 	"DELETE /api/v1/emergency/token":           "emergency-token lifecycle, guarded by ManagementCIDR + X-Emergency-Token, not by role",
@@ -1733,15 +1728,17 @@ var userOKMutationAllowlist = map[string]string{
 	"POST /api/v1/auth/logout":                                         "ends the caller's own session",
 	"POST /api/v1/auth/refresh":                                        "refreshes the caller's own session",
 	"POST /api/v1/auth/change-password":                                "caller changes their own password",
+	"POST /api/v1/auth/forward-auth/session":                           "caller mints their own sign-in gateway cookie",
 	"POST /api/v1/user/profile":                                        "caller updates their own profile",
 	"POST /api/v1/user/api-key":                                        "caller regenerates their own API key",
+	"DELETE /api/v1/user/api-key":                                      "caller revokes their own API key",
 	"POST /api/v1/changelog/ack":                                       "caller acknowledges the changelog for themselves",
 	"POST /api/v1/changelog/opt-in":                                    "caller sets their own changelog opt-in",
 	"PUT /api/v1/users/:id":                                            "UpdateUser has a deliberate self-service branch (own name/password); admin-only fields are rejected in-handler",
 	"POST /api/v1/notifications/:id/read":                              "per-user inbox: mark one of the caller's notifications read",
 	"POST /api/v1/notifications/read-all":                              "per-user inbox: mark all of the caller's notifications read",
-	"POST /api/v1/notifications/providers/webpush/subscriptions":       "self-service: any management-access user's own browser may subscribe to receive alerts (docs/plans/current_spec.md §3.4.0); provisioning the shared VAPID identity is the separate admin-only /provision route",
-	"DELETE /api/v1/notifications/providers/webpush/subscriptions/:id": "self-service: caller may unsubscribe their own device; ownership is enforced in-handler (404 for a foreign ID, docs/plans/current_spec.md §3.4.0/§3.4.5)",
+	"POST /api/v1/notifications/providers/webpush/subscriptions":       "self-service: any management-access user's own browser may subscribe to receive alerts (PR #1340); provisioning the shared VAPID identity is the separate admin-only /provision route",
+	"DELETE /api/v1/notifications/providers/webpush/subscriptions/:id": "self-service: caller may unsubscribe their own device; ownership is enforced in-handler (404 for a foreign ID, PR #1340)",
 
 	// Core role=user capability — object-level authz (PermittedHosts / forward-auth), not role.
 	"POST /api/v1/proxy-hosts":                             "core role=user capability (per-host authz)",
@@ -1783,10 +1780,8 @@ var userOKMutationAllowlist = map[string]string{
 // assertion still applies — only the admin-side "reached the handler"
 // assertion is skipped for these.
 var adminHandlerRejectsByDesign = map[string]string{
-	"POST /api/v1/system/permissions/repair":       "403 permissions_repair_disabled unless SingleContainer + root",
-	"POST /api/v1/security/disable":                "401 break-glass token required to disable Cerberus from non-localhost",
-	"PUT /api/v1/security/headers/profiles/:id":    "profile id 1 is a seeded read-only preset → 403 cannot modify preset",
-	"DELETE /api/v1/security/headers/profiles/:id": "profile id 1 is a seeded read-only preset → 403 cannot delete preset",
+	"POST /api/v1/system/permissions/repair": "403 permissions_repair_disabled unless SingleContainer + root",
+	"POST /api/v1/security/disable":          "401 break-glass token required to disable Cerberus from non-localhost",
 }
 
 // TestManagementGroup_MutationsAreAdminGuarded walks every registered mutating
@@ -1796,7 +1791,7 @@ var adminHandlerRejectsByDesign = map[string]string{
 //
 // Scope: this test only walks state-changing methods (POST/PUT/PATCH/DELETE).
 // Privileged GET/read routes are NOT exercised here — their placement is
-// governed by the §3.2.2 read-route audit in docs/plans/current_spec.md, not
+// governed by the read-route audit in PR #1316, not
 // by this walk. A future privileged read mistakenly mounted on the management
 // group (rather than a role-scoped read group) will therefore not be caught
 // automatically here; the audit is the backstop for that class.
@@ -1829,7 +1824,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 	// seeded accounts well clear of that so the walk can't delete its own
 	// credentials mid-run.
 	userAcct := &models.User{
-		ID: 90000001, UUID: uuid.NewString(), APIKey: uuid.NewString(),
+		ID: 90000001, UUID: uuid.NewString(),
 		Email: "mgmt-guard-user@example.com", Role: models.RoleUser, Enabled: true,
 	}
 	require.NoError(t, db.Create(userAcct).Error)
@@ -1837,7 +1832,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 	require.NoError(t, err)
 
 	adminAcct := &models.User{
-		ID: 90000002, UUID: uuid.NewString(), APIKey: uuid.NewString(),
+		ID: 90000002, UUID: uuid.NewString(),
 		Email: "mgmt-guard-admin@example.com", Role: models.RoleAdmin, Enabled: true,
 	}
 	require.NoError(t, db.Create(adminAcct).Error)
@@ -1957,3 +1952,46 @@ func TestRegister_SeedsRetentionDefaultAndRecordsMigrationMarker(t *testing.T) {
 
 // routesTestSetupCode is the preset first-run setup code the routes tests install.
 const routesTestSetupCode = "routes-test-setup-code-0123456789abcdef"
+
+// TestRegister_ForwardAuthSettingsRoutes verifies the sign-in gateway settings endpoints are registered (#1395).
+func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
+	require.NoError(t, err)
+
+	cfg := config.Config{JWTSecret: "test-secret"}
+	require.NoError(t, Register(context.Background(), router, db, cfg))
+
+	registered := make(map[string]bool)
+	for _, r := range router.Routes() {
+		registered[r.Method+" "+r.Path] = true
+	}
+	assert.True(t, registered["GET /api/v1/security/forward-auth"])
+	assert.True(t, registered["PUT /api/v1/security/forward-auth"])
+}
+
+// TestRegister_ResetsLegacyForwardAuthFlagsAtStartup verifies a host whose gateway flag predates the gateway is reset
+// on start-up, once (#1395).
+func TestRegister_ResetsLegacyForwardAuthFlagsAtStartup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
+	require.NoError(t, err)
+	cfg := config.Config{JWTSecret: "test-secret"}
+
+	// The schema exists before the upgrade, and the legacy row is what an upgrade would find. The reset has not run yet.
+	require.NoError(t, MigrateSchema(db))
+	require.NoError(t, db.Create(&models.ProxyHost{
+		UUID: "legacy-host", Name: "legacy", DomainNames: "legacy.example.com", ForwardHost: "up", ForwardPort: 80,
+		ForwardAuthEnabled: true,
+	}).Error)
+
+	require.NoError(t, Register(context.Background(), gin.New(), db, cfg))
+
+	var host models.ProxyHost
+	require.NoError(t, db.Where("uuid = ?", "legacy-host").First(&host).Error)
+	assert.False(t, host.ForwardAuthEnabled)
+	var marker models.Setting
+	require.NoError(t, db.Where("key = ?", services.ForwardAuthLegacyResetMarker).First(&marker).Error)
+}

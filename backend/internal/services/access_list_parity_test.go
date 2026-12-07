@@ -104,6 +104,32 @@ func TestAccessListParity_RecordedInterfaceExpectations(t *testing.T) {
 	}
 }
 
+// TestAccessListParity_CountryAllowListLocalNetworkDifference pins the documented difference for country allow-lists
+// with a usable database: a local network address has no country, so the list admits it unless the list excludes local
+// network addresses. The recorded interface outcome above has no database for geo lists, so it admits every address and
+// the two agree there; with a database, only this rule decides a local address.
+func TestAccessListParity_CountryAllowListLocalNetworkDifference(t *testing.T) {
+	for _, ip := range []string{"10.1.2.3", "127.0.0.1"} {
+		for _, exclude := range []bool{false, true} {
+			t.Run(fmt.Sprintf("ip=%s/exclude=%t", ip, exclude), func(t *testing.T) {
+				acl := &models.AccessList{UUID: "parity-geo", Name: "parity-geo", Type: "geo_whitelist", Enabled: true, CountryCodes: "DE", ExcludeLocalNetwork: exclude}
+				svc := NewAccessListService(nil)
+				svc.lookup = &fakeCountryLookup{available: true, err: ErrCountryNotFound}
+
+				decision, err := svc.Evaluate(acl, parseTestAddr(t, ip), nil)
+				require.NoError(t, err)
+				if exclude {
+					assert.False(t, decision.Allowed)
+					assert.Equal(t, ReasonNoCountry, decision.Reason)
+					return
+				}
+				assert.True(t, decision.Allowed)
+				assert.Equal(t, ReasonLocalNetwork, decision.Reason)
+			})
+		}
+	}
+}
+
 func parseTestAddr(t *testing.T, ip string) netip.Addr {
 	t.Helper()
 	addr, err := netip.ParseAddr(ip)

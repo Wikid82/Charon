@@ -261,7 +261,7 @@ The **Rate Limiting** switch on the Security page turns on two limits. Both foll
 
 Each `AccessList` defines:
 
-- **Type:** `whitelist` | `blacklist` | `geo_whitelist` | `geo_blacklist` | `local_only`
+- **Type:** `whitelist` | `blacklist` | `geo_whitelist` | `geo_blacklist`
 - **IPs:** Comma-separated IPs or CIDR blocks
 - **Countries:** Comma-separated ISO country codes (US, GB, FR, etc.)
 
@@ -270,9 +270,9 @@ Each `AccessList` defines:
 - **Admin whitelist (every type):** If the address is on the admin whitelist → allow, before any other check below
 - **Whitelist:** If IP matches list → allow; else → deny
 - **Blacklist:** If IP matches list → deny; else → allow
-- **Geo Whitelist:** If country matches → allow; else → deny
+- **Geo Whitelist:** If the address is a local network address and the list admits local network visitors → allow; if the country matches → allow; else → deny
 - **Geo Blacklist:** If country matches → deny; else → allow
-- **Local Only:** If RFC1918 private IP → allow; else → deny
+- **Local network only:** If the address is on the home network (`192.168.x.x`, `10.x.x.x`, `172.16`–`172.31`, or link-local `169.254.x.x`), a Docker network, this machine (`127.0.0.1`), or an IPv6 local address → allow; else → deny
 
 Multiple ACLs can be assigned to a proxy host. The first denial wins. These lists protect that proxy host's website only. Charon's own interface is protected by the management access lists chosen on the Access Lists page, which use the same list types.
 

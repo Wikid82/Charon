@@ -19,6 +19,8 @@ export interface AccessList {
   ip_rules: string; // JSON string of AccessListRule[]
   country_codes: string; // Comma-separated
   local_network_only: boolean;
+  /** Geo allow-lists only: when true, local network visitors are refused instead of admitted. */
+  exclude_local_network: boolean;
   enabled: boolean;
   created_at: string;
   updated_at: string;
@@ -31,6 +33,7 @@ export interface CreateAccessListRequest {
   ip_rules?: string;
   country_codes?: string;
   local_network_only?: boolean;
+  exclude_local_network?: boolean;
   enabled?: boolean;
 }
 
@@ -136,6 +139,7 @@ export interface AccessListSelfCheckDraft {
   country_codes: string;
   ip_rules: string;
   local_network_only: boolean;
+  exclude_local_network: boolean;
   enabled: boolean;
 }
 

@@ -38,7 +38,7 @@ jobs:
       packages: read
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -119,12 +119,42 @@ jobs:
           set -euo pipefail
           go run scripts/ci/check_muzzle_allowlist_parity.go
 
+  current-spec-citation-guard:
+    name: current_spec citation guard (bats)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/check-no-current-spec-refs.sh
+
+      - name: Reject citations of the per-feature plan file
+        run: |
+          bash scripts/ci/check-no-current-spec-refs.sh --all
+
+      - name: bats
+        run: bats scripts/tests/check-no-current-spec-refs.bats
+
   codecov-trigger-parity-guard:
     name: Codecov Trigger/Comment Parity Guard
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -159,12 +189,72 @@ jobs:
         run: |
           shellcheck --severity=error scripts/waf_integration.sh scripts/cerberus_integration.sh scripts/setup_code_integration.sh scripts/crowdsec_decision_integration.sh scripts/rate_limit_integration.sh scripts/security_headers_integration.sh scripts/coraza_integration.sh scripts/debug_rate_limit.sh scripts/integration-test.sh scripts/crowdsec_integration.sh scripts/verify_crowdsec_app_config.sh
 
+  scanner-module-coverage-guard:
+    name: Scanner module coverage guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Enforce every go.work module is covered by each scanner
+        run: |
+          bash scripts/ci/check-scanner-module-coverage.sh
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (scanner module coverage guard)
+        run: |
+          shellcheck --severity=error scripts/ci/check-scanner-module-coverage.sh
+
+      - name: bats (scanner module coverage guard)
+        run: bats scripts/tests/check-scanner-module-coverage.bats
+
+  suppression-expiry-guard:
+    name: Vulnerability suppression expiry guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck
+
+      - name: shellcheck (suppression expiry guard)
+        run: |
+          shellcheck --severity=error scripts/ci/check-suppression-expiry.sh
+
+      - name: Enforce vulnerability suppression review dates
+        run: |
+          bash scripts/ci/check-suppression-expiry.sh
+
+      - name: bats (suppression expiry guard)
+        run: bats scripts/tests/check-suppression-expiry.bats
+
   container-prune-tests:
     name: Container registry prune scripts (bats)
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -189,12 +279,37 @@ jobs:
       - name: bats
         run: bats scripts/tests/prune-*.bats scripts/tests/collect-toolchain-pins.bats
 
+  cosign-ci-tests:
+    name: Cosign CI helper (shell + bats)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bats shellcheck jq
+
+      - name: shellcheck (shell severity=error)
+        run: shellcheck --severity=error scripts/ci/cosign-ci.sh scripts/ci/release-assets.sh scripts/ci/supply-chain-binding.sh scripts/ci/verify-expr-lang-floor.sh scripts/ci/vuln-report.sh
+
+      - name: bats
+        run: bats scripts/tests/cosign-ci.bats scripts/tests/release-assets.bats scripts/tests/supply-chain-binding.bats scripts/tests/supply-chain-workflow.bats scripts/tests/vuln-report.bats scripts/tests/workflow-run-expressions.bats scripts/tests/workflow-propagation-order.bats scripts/tests/verify-expr-lang-floor.bats scripts/tests/docker-build-entrypoint.bats
+
   cscli-hub-mirror-tests:
     name: CrowdSec hub mirror helper (shell)
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -227,7 +342,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -247,17 +362,18 @@ jobs:
             scripts/toolchain-key.sh \
             scripts/verify-toolchain-pin.sh \
             scripts/ci/resolve-toolchain-digest.sh \
-            scripts/lib/dockerfile-stage.sh
+            scripts/lib/dockerfile-stage.sh \
+            scripts/ci/toolchain-determinism-canary.sh
 
       - name: bats
-        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats
+        run: bats scripts/tests/toolchain-key.bats scripts/tests/verify-toolchain-pin.bats scripts/tests/resolve-toolchain-digest.bats scripts/tests/dockerfile-musl-builder-floor.bats scripts/tests/toolchain-determinism-canary.bats
 
   nightly-sequencing-guard-tests:
     name: release-please nightly sequencing guard (bats)
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -285,7 +401,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -313,7 +429,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -341,7 +457,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -362,6 +478,36 @@ jobs:
       - name: bats (coverage sharding and merge scripts)
         run: bats scripts/tests/shard-go-packages.bats scripts/tests/go-coverage-scripts.bats scripts/tests/go-test-coverage.bats
 
+  # The security E2E shard balancer (scripts/ci/shard-security-specs.sh) and its self-test were
+  # never run in CI. This job runs both, so a regression in the balancer fails a PR.
+  security-shard-script-tests:
+    permissions:
+      contents: read
+    name: Security shard balancer (self-test)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/shard-security-specs.sh scripts/ci/shard-security-specs.test.sh
+
+      - name: Shard balancer self-test
+        run: bash scripts/ci/shard-security-specs.test.sh
+
   # The Go suite runs as parallel shards (scripts/ci/shard-go-packages.sh). Each
   # shard uploads its coverage profile; `backend-quality` merges them and enforces
   # the coverage gate once, so the required "Backend (Go)" check name is unchanged.
@@ -376,7 +522,7 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -413,7 +559,7 @@ jobs:
     if: ${{ !cancelled() }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -459,6 +605,16 @@ jobs:
         run: |
           make plugin-powerdns
           make plugin-powerdns-smoke
+
+      # Full lint for the bundled PowerDNS plugin module (go.work member). Uses
+      # the same shared config as backend/ and agent/ (not duplicated).
+      - name: Run golangci-lint (plugins/powerdns, full config)
+        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        with:
+          # renovate: datasource=github-releases depName=golangci/golangci-lint
+          version: v2.15.0
+          working-directory: plugins/powerdns
+          args: --config ../../backend/.golangci.yml --timeout=10m
 
       - name: Upload test output artifact
         if: always()
@@ -558,7 +714,7 @@ jobs:
     needs: [verify-toolchain-pin]
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -646,7 +802,7 @@ jobs:
         shard: [1, 2, 3, 4]
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -655,7 +811,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -680,7 +836,7 @@ jobs:
     if: ${{ !cancelled() }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -694,7 +850,7 @@ jobs:
           bash "scripts/repo_health_check.sh"
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -804,7 +960,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -813,7 +969,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'

@@ -96,6 +96,8 @@ func TestUserHandler_CreateUser_SeedsLastSeenVersion(t *testing.T) {
 	var user models.User
 	require.NoError(t, db.Where("email = ?", "created-seeded@example.com").First(&user).Error)
 	assert.Equal(t, "3.4.5", user.LastSeenVersion)
+	assert.Nil(t, user.APIKeyHash, "creating a user must not mint an API key")
+	assert.Nil(t, user.LegacyAPIKey)
 }
 
 func TestUserHandler_CreateUser_SkipsSeedingOnDevBuild(t *testing.T) {
@@ -131,12 +133,12 @@ func TestUserHandler_AcceptInvite_SeedsLastSeenVersion(t *testing.T) {
 
 	expiresAt := time.Now().Add(24 * time.Hour)
 	user := &models.User{
-		UUID:          uuid.NewString(),
-		Email:         "accept-seeded@example.com",
-		Name:          "Accept User",
+		UUID:            uuid.NewString(),
+		Email:           "accept-seeded@example.com",
+		Name:            "Accept User",
 		InviteTokenHash: util.HashInviteToken("accept-seed-token"),
-		InviteExpires: &expiresAt,
-		InviteStatus:  "pending",
+		InviteExpires:   &expiresAt,
+		InviteStatus:    "pending",
 	}
 	require.NoError(t, db.Create(user).Error)
 
@@ -163,12 +165,12 @@ func TestUserHandler_AcceptInvite_SkipsSeedingOnDevBuild(t *testing.T) {
 
 	expiresAt := time.Now().Add(24 * time.Hour)
 	user := &models.User{ //nolint:gosec // G101: dummy invite token fixture
-		UUID:          uuid.NewString(),
-		Email:         "accept-devbuild@example.com",
-		Name:          "Accept User",
+		UUID:            uuid.NewString(),
+		Email:           "accept-devbuild@example.com",
+		Name:            "Accept User",
 		InviteTokenHash: util.HashInviteToken("accept-dev-token"),
-		InviteExpires: &expiresAt,
-		InviteStatus:  "pending",
+		InviteExpires:   &expiresAt,
+		InviteStatus:    "pending",
 	}
 	require.NoError(t, db.Create(user).Error)
 
@@ -215,6 +217,8 @@ func TestUserHandler_InviteUser_DoesNotSeedLastSeenVersion(t *testing.T) {
 	var user models.User
 	require.NoError(t, db.Where("email = ?", "invited-not-seeded@example.com").First(&user).Error)
 	assert.Equal(t, "", user.LastSeenVersion, "InviteUser's pending row must not be seeded — only AcceptInvite seeds it")
+	assert.Nil(t, user.APIKeyHash, "inviting a user must not mint an API key")
+	assert.Nil(t, user.LegacyAPIKey)
 }
 
 func TestSeedLastSeenVersion(t *testing.T) {

@@ -4,12 +4,15 @@ Status: Scoping/design only. No extraction, no new repo, no code changes perform
 spec. This document is the literal move-list and design brief for a **future session** that will
 create the new repository and perform the file-move/refactor/import work.
 
+Historical note: the extraction described here has since been carried out. File, package and
+function names in the inventory describe the code as it was before the move.
+
 Owner for this document: **planning** agent.
 Owner for execution (future session): TBD — likely a fresh `management`-orchestrated pipeline once
 the new repo exists, since it touches both a new external repo and Charon itself.
 
 **Revision note (rev 2):** this draft originally recommended a Phase-1-only extraction (the
-SSRF-safe HTTP wrapper alone) and left the provider-payload/template logic and email dispatch for a
+guarded HTTP wrapper alone) and left the provider-payload/template logic and email dispatch for a
 deferred v0.2. The user has since decided on **full provider-layer scope**: the
 Discord/Slack/Gotify/Pushover/Ntfy/webhook payload builders and email dispatch are genericized and
 moved into the new module in this same extraction. §3.1, §3.3, §3.5, §3.6, §4, §5, §6, and §7 are
@@ -48,7 +51,7 @@ the prior draft.
 ### 1.1 Objective
 
 Charon's owner now maintains multiple projects and wants a **standalone, reusable Go module** for
-notification delivery (SSRF-safe outbound HTTP dispatch, retries, provider payload templating) so
+notification delivery (guarded outbound HTTP dispatch, retries, provider payload templating) so
 future projects — and Charon itself — can `go get` it instead of re-implementing notification
 delivery from scratch each time.
 
@@ -81,8 +84,8 @@ Charon's notification surface spans four layers, and they are **not** equally co
 
 | Layer | Location | Coupling to Charon |
 | --- | --- | --- |
-| Delivery primitive | `backend/internal/notifications/` | Imports `internal/network` + `internal/security` (SSRF guards) directly. Otherwise pure Go, no GORM, no DB, no Charon config. |
-| Orchestration/business logic | `backend/internal/services/notification_service.go`, `security_notification_service.go`, `enhanced_security_notification_service.go` | Heavily coupled: `*gorm.DB`, `models.NotificationProvider`/`NotificationConfig`, Charon's `Setting` table for feature flags, Charon's `logger`/`util`/`trace` packages, `MailServiceInterface` (Charon SMTP), Charon-branded strings ("[Charon Alert]"), Charon domain concepts (`HostName`, `ServiceCount`, `proxy_host`/`remote_server`/`domain`/`cert`/`uptime`/`security_*` event types). |
+| Delivery primitive | `backend/internal/notifications/` | Imports `internal/network` + `internal/security` (outbound-request guards) directly. Otherwise pure Go, no GORM, no DB, no Charon config. |
+| Orchestration/business logic | `backend/internal/services/notification_service.go` and the security event notification code | Heavily coupled: `*gorm.DB`, `models.NotificationProvider`/`NotificationConfig`, Charon's `Setting` table for feature flags, Charon's `logger`/`util`/`trace` packages, `MailServiceInterface` (Charon SMTP), Charon-branded strings ("[Charon Alert]"), Charon domain concepts (`HostName`, `ServiceCount`, `proxy_host`/`remote_server`/`domain`/`cert`/`uptime`/`security_*` event types). |
 | Persistence | `backend/internal/models/notification*.go` | GORM models with `BeforeCreate` hooks, `gorm:` tags — pure Charon persistence. |
 | Presentation | `frontend/src/{api,pages,hooks,components}/*notification*` | React/TanStack Query UI wired to Charon's REST API and design system. |
 
@@ -98,14 +101,14 @@ line, now revised for full provider-layer scope (see the revision note above).
 | `feature_flags.go` | 15 | String constants naming Charon `Setting`-table keys (e.g. `feature.notifications.service.discord.enabled`). These are Charon policy labels, not engine behavior — the lookup logic lives in `notification_service.go` (`getFeatureFlagValue`), not in this package. |
 | `http_client_executor.go` | 8 | Thin `client.Do` wrapper, exists purely as a test seam. |
 | `router.go` | 38 | `Router.ShouldUseNotify()`. Comment in the file itself says `// NOTE: used only in tests`. Grep confirms: zero production call sites outside `router_test.go`. **Dead code.** |
-| `http_wrapper.go` | 541 | The real engine: `HTTPWrapper.Send()` — SSRF-hardened outbound POST with retry/backoff (`RetryPolicy`), redirect guarding, response size caps (256 KiB request / 1 MiB response), header allowlisting, provider error-hint extraction, transport error sanitization. This is genuinely reusable and provider-agnostic. |
+| `http_wrapper.go` | 541 | The real engine: `HTTPWrapper.Send()` — guarded outbound POST with retry/backoff (`RetryPolicy`), redirect guarding, response size caps (256 KiB request / 1 MiB response), header allowlisting, provider error-hint extraction, transport error sanitization. This is genuinely reusable and provider-agnostic. |
 | `http_wrapper_test.go`, `router_test.go` | — | Unit tests, ~31 KB combined coverage of the above. |
 
 **Coupling point**: `http_wrapper.go` imports `internal/network` (for `network.NewSafeHTTPClient`,
 `network.Option`, `network.IsPrivateIP`) and `internal/security` (for `security.ValidateExternalURL`,
 `security.ValidationOption`). Confirmed via `grep -rl` that both packages are **shared Charon
 infrastructure** used well beyond notifications — Caddy client, CrowdSec integration, uptime
-monitoring, auth, config, remote-storage SSRF guards. They must **not** move into the new module;
+monitoring, auth, config, remote-storage outbound-request guards. They must **not** move into the new module;
 they need a DI seam instead (see §3.2).
 
 Both `internal/network` and `internal/security` were read in full: neither imports GORM, Charon
@@ -146,14 +149,13 @@ payload-building into provider packages, defining a `Mailer` interface for email
 and implementation work, not a mechanical move. **This is now in scope for the same extraction —
 see the revised §3.1 for the function-level split.**
 
-### 2.4 `security_notification_service.go` / `enhanced_security_notification_service.go`
+### 2.4 Security event notification code
 
-Both operate on `models.SecurityEvent` / `models.NotificationConfig` (GORM), and encode
+This code operates on `models.SecurityEvent` / `models.NotificationConfig` (GORM), and encodes
 Charon-specific security taxonomy (WAF blocks, ACL denies, rate-limit hits, CrowdSec decisions —
-i.e. Charon's own proxy/WAF feature surface). `enhanced_security_notification_service.go` additionally
-implements a legacy-config migration path (`MigrateFromLegacyConfig`, `computeConfigChecksum`)
-that is pure Charon schema-evolution logic. Neither belongs in a generic notifications module —
-they are consumers of it, not part of it.
+i.e. Charon's own proxy/WAF feature surface). It lives in
+`security_event_notifier.go` and `notification_security_summary.go`. It does not belong in a generic
+notifications module; it is a consumer of that module.
 
 ### 2.5 `backend/internal/models/notification*.go`
 
@@ -224,7 +226,7 @@ up with **zero** imports of GORM, `models`, or any `github.com/Wikid82/charon/*`
 
 | File | Reason |
 | --- | --- |
-| `http_wrapper.go` | SSRF-hardened dispatch, retries, header sanitization. Zero Charon-domain knowledge — only needs the two DI seams in §3.2. |
+| `http_wrapper.go` | guarded dispatch, retries, header sanitization. Zero Charon-domain knowledge — only needs the two DI seams in §3.2. |
 | `http_wrapper_test.go` | Moves with its subject. |
 | `http_client_executor.go` | Test seam used by `http_wrapper.go`. |
 | `backend/integration/notification_http_wrapper_integration_test.go` | Exercises only `HTTPWrapper` (§2.6). |
@@ -258,7 +260,7 @@ their destination package. None of these are simple moves — each is genericize
 `webhook`/`generic` dispatch path (lines 639–676) does **not** go through `httpWrapper.Send` today —
 unlike gotify/webhook-JSON/telegram/slack/pushover/ntfy (line 531's list, which *does* include
 `"webhook"` for the JSON-template path), this fallback branch calls `security.ValidateExternalURL` +
-`network.NewSafeHTTPClient` directly, bypassing the shared engine's retry/backoff entirely. This
+`network.NewSafeHTTPClient` directly, skipping the shared engine's retry/backoff entirely. This
 fallback branch is in practice the **Discord** path plus the literal `"generic"` provider type,
 since every other supported type is caught by the line-531 list first. Recommend consolidating
 `providers/discord` and `providers/webhook`'s dispatch onto the shared `transport.Wrapper` (via the
@@ -292,7 +294,7 @@ not just a refactor) — called out as a new risk in §7, not silently folded in
 | File / area | Reason |
 | --- | --- |
 | `backend/internal/models/notification.go`, `notification_config.go`, `notification_provider.go`, `notification_template.go` | GORM persistence models; a generic module must not depend on GORM. |
-| `backend/internal/services/security_notification_service.go`, `enhanced_security_notification_service.go` + their tests | Charon-specific security event taxonomy (WAF/ACL/rate-limit/CrowdSec) and legacy-config migration logic. Consumers of the engine, not part of it. |
+| `backend/internal/services/security_event_notifier.go`, `notification_security_summary.go` + their tests | Charon-specific security event taxonomy (WAF/ACL/rate-limit/CrowdSec) and legacy-config migration logic. Consumers of the engine, not part of it. |
 | `docs/features/notifications.md` | Charon user-facing product documentation; the new module gets its own fresh README. |
 | `frontend/src/api/notifications.ts`, `pages/Notifications.tsx`, `hooks/useNotifications.ts`, `components/NotificationCenter.tsx` + tests | Charon product UI, confirmed to have no reusable-module role (§2.8). |
 | `backend/internal/network/*`, `backend/internal/security/*` | Shared Charon infrastructure used by Caddy, CrowdSec, uptime monitoring, auth, config — far beyond notifications (confirmed by repo-wide grep in §2.2). Stay in Charon; the new module receives DI seams instead (§3.2). |
@@ -301,7 +303,7 @@ not just a refactor) — called out as a new risk in §7, not silently folded in
 ### 3.2 Coupling points to decouple
 
 The delivery-primitive coupling point is unchanged from the prior draft: `http_wrapper.go`'s use of
-`internal/network` and `internal/security` for SSRF-safe HTTP client construction and destination
+`internal/network` and `internal/security` for guarded HTTP client construction and destination
 URL validation. With full provider-layer scope, this same seam is now consumed by **every** HTTP-based
 provider package (`discord`, `slack`, `gotify`, `pushover`, `ntfy`, `telegram`, `webhook`) via the shared
 `transport.Wrapper` (§3.3.1/§3.5), not just by a single Charon call site — which is exactly what
@@ -315,7 +317,7 @@ transport stays entirely behind the host-supplied `Mailer` interface.
 // new module: package transport (see §3.5 for the module layout)
 
 // ClientFactory builds the *http.Client used for outbound provider requests.
-// The host application is responsible for SSRF hardening (private-IP blocking,
+// The host application is responsible for outbound-request checks (private-IP blocking,
 // DNS-rebinding protection, redirect limits) inside its implementation.
 type ClientFactory func(allowHTTP bool, maxRedirects int) *http.Client
 ```
@@ -342,7 +344,7 @@ wrapper := transport.NewWrapper(transport.WithClientFactory(factory), ...)
 // URLValidator validates and normalizes a destination URL before dispatch,
 // returning the (possibly normalized) URL or an error if the destination is
 // disallowed. Implementations are expected to enforce the host application's
-// SSRF policy (private-IP blocking, scheme allowlisting, etc.).
+// address policy (private-IP blocking, scheme allowlisting, etc.).
 type URLValidator func(rawURL string, allowHTTP bool) (string, error)
 ```
 
@@ -354,18 +356,18 @@ Charon supplies an adapter that calls `security.ValidateExternalURL` with the eq
 The current code calls `network.IsPrivateIP(ip)` directly inside `HTTPWrapper.guardDestination`.
 Fold this into the same `URLValidator` contract by making validator responsible for **all**
 destination-safety decisions (scheme, host, IP-literal, DNS-resolved IPs) rather than splitting
-SSRF logic between the module and the callback. This keeps the new module's dependency-injection
+address-check logic between the module and the callback. This keeps the new module's dependency-injection
 surface to exactly two functional options (`WithClientFactory`, `WithURLValidator`) instead of
-three overlapping ones, and avoids the module re-implementing partial SSRF logic that could drift
+three overlapping ones, and avoids the module re-implementing partial address-check logic that could drift
 from Charon's `network.IsPrivateIP`.
 
 **No-op / minimal default**: ship the module with a conservative built-in default validator (reject
 non-HTTPS, reject IP literals resolving to RFC 1918/loopback/link-local/reserved ranges — i.e., a
 self-contained reimplementation of the *IP classification* portion only, which has zero
 Charon-specific dependencies as confirmed in §2.2) so the module is immediately useful standalone
-without forcing every consumer to write SSRF logic from scratch. Charon overrides this default with
+without forcing every consumer to write address-check logic from scratch. Charon overrides this default with
 its own `network`/`security`-backed validator via `WithURLValidator` to keep single-source-of-truth
-SSRF policy. This is explicitly called out as an **open question** in §7 — it duplicates ~140 LOC of
+address policy. This is explicitly called out as an **open question** in §7 — it duplicates ~140 LOC of
 IP-classification logic between Charon's `internal/network` and the new module's default validator,
 which is an acceptable, bounded duplication (public IP-range constants, not business logic) but
 should be a conscious choice, not an accident.
@@ -392,7 +394,7 @@ provider package (§3.3.3), and an email-specific `Mailer`/`TemplateRenderer` de
 ```go
 package transport
 
-// Wrapper dispatches outbound notification payloads with SSRF-safe validation,
+// Wrapper dispatches outbound notification payloads with guarded validation,
 // retry/backoff, and response-size caps.
 type Wrapper struct { /* unexported */ }
 
@@ -432,7 +434,7 @@ This is a rename/generalization of `HTTPWrapper`/`HTTPWrapperRequest`/`HTTPWrapp
 (retry/backoff, header allowlist, size caps, redirect re-validation) is unchanged from
 `http_wrapper.go`. **What's new in this revision**: every HTTP-based provider package in §3.3.3
 calls into this same `Wrapper` rather than making its own `net/http` calls — this is what resolves
-the discord/generic-path inconsistency flagged in §3.1.2 (today, Discord dispatch bypasses the
+the discord/generic-path inconsistency flagged in §3.1.2 (today, Discord dispatch skips the
 wrapper entirely).
 
 #### 3.3.2 Generic `Message` type (module root package, proposed `notify`)
@@ -620,7 +622,7 @@ Hermes/                  # existing repo at /projects/Hermes — see rev-2 note
 ├── go.mod                           # module github.com/Wikid82/Hermes
 ├── go.sum
 ├── LICENSE                          # match Charon's license
-├── README.md                        # public API docs, usage examples per provider, SSRF-seam explanation
+├── README.md                        # public API docs, usage examples per provider, validator-seam explanation
 ├── CHANGELOG.md                     # Keep a Changelog format, driven by Conventional Commits
 ├── .goreleaser.yaml                 # mirrors Charon's root .goreleaser.yaml, Go-module release only
 ├── .github/
@@ -630,7 +632,7 @@ Hermes/                  # existing repo at /projects/Hermes — see rev-2 note
 ├── message.go                       # Message struct (§3.3.2)
 ├── sender.go                        # Sender interface (§3.3.3)
 ├── message_test.go
-├── transport/                       # the SSRF-safe delivery primitive (§3.3.1)
+├── transport/                       # the guarded delivery primitive (§3.3.1)
 │   ├── wrapper.go                   # Wrapper, Option, NewWrapper, Send — from http_wrapper.go
 │   ├── wrapper_test.go
 │   ├── client_executor.go           # test seam, from http_client_executor.go
@@ -714,7 +716,7 @@ Hermes/                  # existing repo at /projects/Hermes — see rev-2 note
    for existing integrations) or accepts the shape change with a changelog note. Do not let this be
    decided implicitly by whichever behavior the ported code happens to produce.
 6. **Telegram gap — RESOLVED.** User confirmed: add `providers/telegram` to the module alongside
-   the other six, so all seven of Charon's current provider types are consistent (none bypass the
+   the other six, so all seven of Charon's current provider types are consistent (none skip the
    module as a special case). Update §3.1.3, §3.5's `providers/` layout, and the Appendix move-list
    to include a `providers/telegram` package; it moves through the same commit-per-provider pattern
    as the other six in §6.
@@ -736,7 +738,7 @@ Hermes/                  # existing repo at /projects/Hermes — see rev-2 note
    feature, not the internal package); optionally credit the new module.
 10. **Update `ARCHITECTURE.md`**: per CLAUDE.md's mandatory rule, add a line noting outbound
     notification dispatch (all seven provider types plus email) now goes through the external
-    `notify` module with Charon-supplied SSRF/SMTP/template adapters, rather than internal packages.
+    `notify` module with Charon-supplied outbound-request/SMTP/template adapters, rather than internal packages.
 
 ### 3.7 Error handling / edge cases for the extraction session to watch
 
@@ -953,7 +955,7 @@ regression surfaces — no data migration to unwind. Per-provider commit slicing
 means a single provider's cutover can be reverted in isolation post-merge without unwinding the
 others, which was not possible under the prior single-commit-cutover plan.
 
-Contingency: if the extraction session discovers a provider's DI seam is insufficient (e.g. SSRF
+Contingency: if the extraction session discovers a provider's DI seam is insufficient (e.g. address-check
 policy or auth-header handling genuinely can't be expressed through the shared interfaces without
 either leaking Charon internals or weakening a provider's safety), stop before that provider's
 cutover commit and re-scope that one provider — the per-provider commit slicing means this no longer
@@ -981,7 +983,7 @@ blocks the other six providers' cutover from proceeding.
      ships a compatibility `CustomTemplate` for existing providers, or accepts the change with a
      changelog note) — flag to the user before the cutover commit ships either way.
    - **1c. Discord/generic-webhook dispatch consolidation — RESOLVED.** §3.1.2 found that Discord
-     dispatch today bypasses `HTTPWrapper` entirely (direct `network`/`security` calls, no
+     dispatch today skips `HTTPWrapper` entirely (direct `network`/`security` calls, no
      retry/backoff). User confirmed: fold Discord onto the shared `transport.Wrapper` along with
      every other provider — it gains retry/backoff it lacked before, and all providers share one
      dispatch path with no special case. This is a deliberate, user-approved behavior change (not
@@ -1007,10 +1009,10 @@ blocks the other six providers' cutover from proceeding.
      would need its own separate decision from the user once the project is closer to maintenance
      mode.
 
-2. **Default `URLValidator` duplication** (§3.2 Seam 3): shipping a built-in conservative SSRF
+2. **Default `URLValidator` duplication** (§3.2 Seam 3): shipping a built-in conservative address-check
    validator in the new module duplicates IP-classification logic already in Charon's
    `internal/network`. Bounded and low-risk (public CIDR constants, not business logic), but worth
-   the user's explicit sign-off since "duplicate SSRF logic" is the kind of thing that should never
+   the user's explicit sign-off since "duplicate address-check logic" is the kind of thing that should never
    happen by accident.
 3. **Module name/org — RESOLVED.** The repo already exists at `/projects/Hermes`
    (`github.com/Wikid82/Hermes`, remote confirmed via `git remote -v`), so this is no
@@ -1142,8 +1144,8 @@ breaking rework.
 - `backend/internal/models/notification_provider_test.go`
 - `backend/internal/models/notification_template.go`
 - `backend/internal/models/notification_test.go`
-- `backend/internal/services/security_notification_service.go` + test
-- `backend/internal/services/enhanced_security_notification_service.go` + tests
+- `backend/internal/services/security_event_notifier.go` + test
+- `backend/internal/services/notification_security_summary.go` + test
 - `backend/internal/services/uptime_service_notification_test.go`
 - `backend/internal/services/mail_service.go`'s SMTP transport + `templates/*.html` (behind the new `Mailer`/`TemplateRenderer` seam, §3.3.4)
 - `docs/features/notifications.md`

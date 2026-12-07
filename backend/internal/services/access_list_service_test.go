@@ -8,6 +8,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -651,5 +652,61 @@ func TestAccessListService_ValidateACLRules(t *testing.T) {
 		err := service.Create(acl)
 		assert.Error(t, err)
 		assert.ErrorIs(t, err, ErrInvalidIPAddress)
+	})
+}
+
+func TestAccessListService_ExcludeLocalNetwork(t *testing.T) {
+	db := setupTestDB(t)
+	service := NewAccessListService(db)
+
+	t.Run("country allow-list stores the exclusion when sent", func(t *testing.T) {
+		acl := &models.AccessList{Name: "Excluding", Type: "geo_whitelist", CountryCodes: "de", ExcludeLocalNetwork: true, Enabled: true}
+		require.NoError(t, service.Create(acl))
+		stored, err := service.GetByID(acl.ID)
+		require.NoError(t, err)
+		assert.True(t, stored.ExcludeLocalNetwork)
+		assert.Equal(t, "DE", stored.CountryCodes)
+	})
+
+	t.Run("country allow-list without the field admits local network by default", func(t *testing.T) {
+		acl := &models.AccessList{Name: "Default", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}
+		require.NoError(t, service.Create(acl))
+		stored, err := service.GetByID(acl.ID)
+		require.NoError(t, err)
+		assert.False(t, stored.ExcludeLocalNetwork)
+	})
+
+	for _, typ := range []string{"whitelist", "blacklist", "geo_blacklist"} {
+		t.Run(typ+" stores the exclusion as false", func(t *testing.T) {
+			acl := &models.AccessList{Name: "Other " + typ, Type: typ, ExcludeLocalNetwork: true, Enabled: true}
+			if typ == "geo_blacklist" {
+				acl.CountryCodes = "RU"
+			} else {
+				acl.IPRules = testAllowListRules
+			}
+			require.NoError(t, service.Create(acl))
+			stored, err := service.GetByID(acl.ID)
+			require.NoError(t, err)
+			assert.False(t, stored.ExcludeLocalNetwork)
+		})
+	}
+
+	t.Run("update replaces the exclusion, so an omitted field admits local network", func(t *testing.T) {
+		acl := &models.AccessList{Name: "Replaced", Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true}
+		require.NoError(t, service.Create(acl))
+
+		require.NoError(t, service.Update(acl.ID, &models.AccessList{Name: "Replaced", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}))
+		stored, err := service.GetByID(acl.ID)
+		require.NoError(t, err)
+		assert.False(t, stored.ExcludeLocalNetwork)
+	})
+
+	t.Run("proposed update carries the exclusion for management guards", func(t *testing.T) {
+		acl := &models.AccessList{Name: "Proposed", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}
+		require.NoError(t, service.Create(acl))
+
+		proposed, err := service.ProposedUpdate(acl.ID, &models.AccessList{Name: "Proposed", Type: "geo_whitelist", CountryCodes: "DE", ExcludeLocalNetwork: true, Enabled: true})
+		require.NoError(t, err)
+		assert.True(t, proposed.ExcludeLocalNetwork)
 	})
 }

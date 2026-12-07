@@ -7,8 +7,6 @@
  * - Export functionality (CSV)
  * - Pagination
  * - Log details view
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
@@ -241,9 +239,8 @@ test.describe('Audit Logs @security', () => {
 
     test('should display current page info', async ({ page }) => {
       const pageInfo = page.getByText(/page|of|showing|entries/i).first();
-      const pageInfoVisible = await pageInfo.isVisible().catch(() => false);
 
-      expect(pageInfoVisible !== undefined).toBeTruthy();
+      await expect(pageInfo).toBeVisible();
     });
 
     test('should navigate between pages', async ({ page }) => {

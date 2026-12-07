@@ -94,6 +94,10 @@ type Manager struct {
 	adminListen string
 	// geoIPState reports the GeoIP database path and whether the proxy may use it. It is read at every apply.
 	geoIPState func() (path string, available bool)
+	// forwardAuthReady reports whether the sign-in gateway prerequisites are met. It is read at every apply. Nil means not ready.
+	forwardAuthReady func() bool
+	// forwardAuthCookieDomain returns the sign-in gateway cookie domain. It is read at every apply. Nil means none.
+	forwardAuthCookieDomain func() string
 	// enforcement is the report of the last successful apply. It is nil while an apply runs and after any failed one.
 	enforcement atomic.Pointer[EnforcementReport]
 	// lastApplied is the report of the last successful apply. Unlike enforcement it is not cleared when an apply starts
@@ -176,6 +180,18 @@ func (m *Manager) SetGeoIPState(state func() (path string, available bool)) {
 func (m *Manager) SetSelfHop(secret *selfhop.Secret, port string) {
 	m.hopSecret = secret
 	m.hopPort = port
+}
+
+// SetForwardAuthReady sets the source of the sign-in gateway readiness. It is read at every apply, so a gateway host is
+// generated with the check only while the prerequisites hold. Without it every gateway host fails closed.
+func (m *Manager) SetForwardAuthReady(ready func() bool) {
+	m.forwardAuthReady = ready
+}
+
+// SetForwardAuthCookieDomain sets the source of the sign-in gateway cookie domain. It is read at every apply, so hosts under
+// the domain strip the gateway cookie as soon as the domain is saved.
+func (m *Manager) SetForwardAuthCookieDomain(domain func() string) {
+	m.forwardAuthCookieDomain = domain
 }
 
 // ApplyConfig generates configuration from database, validates it, applies to Caddy with rollback on failure.
@@ -536,6 +552,8 @@ func (m *Manager) ApplyConfig(ctx context.Context) error {
 		genOpts = append(genOpts, WithGeoIPDatabase(geoPath, geoAvailable))
 	}
 	genOpts = append(genOpts, WithTrustedProxies(m.trustedProxyRanges()))
+	genOpts = append(genOpts, WithForwardAuth(m.forwardAuthIsReady()))
+	genOpts = append(genOpts, WithForwardAuthCookieDomain(m.forwardAuthCookieDomainValue()))
 
 	generatedConfig, err := generateConfigFunc(hosts, filepath.Join(m.configDir, "data"), acmeEmail, m.frontendDir, effectiveProvider, effectiveStaging, crowdsecEnabled, wafEnabled, rateLimitEnabled, aclEnabled, adminWhitelist, rulesets, rulesetPaths, decisions, &secCfg, dnsProviderConfigs, genOpts...)
 	if err != nil {
@@ -684,7 +702,11 @@ func (m *Manager) rollback(ctx context.Context) error {
 		return fmt.Errorf("read snapshot: %w", err)
 	}
 
-	configJSON = m.restoreHopSecret(configJSON)
+	configJSON, err = m.restoreHopSecret(configJSON)
+	if err != nil {
+		logRestoreSkipped(err)
+		return fmt.Errorf("restore snapshot: %w", err)
+	}
 
 	var conf Config
 	if err := json.Unmarshal(configJSON, &conf); err != nil {
@@ -970,4 +992,19 @@ func injectUpstreamResolver(conf *Config, resolver UpstreamResolver, reserved ma
 		return nil, fmt.Errorf("marshal injected config: %w", err)
 	}
 	return body, nil
+}
+
+// forwardAuthIsReady reports the sign-in gateway readiness from the configured source. Without a source the gateway is
+// not ready.
+func (m *Manager) forwardAuthIsReady() bool {
+	return m.forwardAuthReady != nil && m.forwardAuthReady()
+}
+
+// forwardAuthCookieDomainValue reads the sign-in gateway cookie domain from the configured source. Without a source there
+// is no domain.
+func (m *Manager) forwardAuthCookieDomainValue() string {
+	if m.forwardAuthCookieDomain == nil {
+		return ""
+	}
+	return m.forwardAuthCookieDomain()
 }

@@ -184,7 +184,21 @@
     "noSecurityProfile": "Aucun (Supprimer le Profil)",
     "removeSecurityHeadersWarning": "Cela supprimera le profil d'en-têtes de sécurité de tous les hôtes sélectionnés, ce qui pourrait réduire leur posture de sécurité.",
     "notInActiveConfig": "Absent de la configuration active",
-    "notInActiveConfigHint": "Sa cible de redirection n'est pas autorisée et nécessite une autre adresse."
+    "notInActiveConfigHint": "Sa cible de redirection n'est pas autorisée et nécessite une autre adresse.",
+    "forwardAuth": {
+      "toggleLabel": "Exiger une connexion à Charon",
+      "toggleHelp": "Les visiteurs doivent se connecter à Charon avant d'atteindre cet hôte. Seuls les utilisateurs ayant accès à cet hôte sont admis.",
+      "notReadyPrefix": "Pas encore disponible : {{reason}}",
+      "openSecurity": "Configurer la passerelle de connexion sur la page Sécurité",
+      "adminOnly": "Seuls les administrateurs peuvent activer Exiger une connexion à Charon.",
+      "userAccessHint": "Les utilisateurs doivent avoir accès à cet hôte dans Utilisateurs > Permissions.",
+      "errors": {
+        "notReady": "Exiger une connexion à Charon n'est pas encore disponible. Terminez la configuration de la passerelle de connexion sur la page Sécurité.",
+        "ipDomain": "Exiger une connexion à Charon ne peut pas être utilisé avec une adresse IP comme domaine.",
+        "outsideCookieDomain": "Le domaine de cet hôte doit se trouver sous le domaine de cookies de la passerelle de connexion.",
+        "selfUpstream": "Exiger une connexion à Charon ne peut pas protéger un hôte qui redirige vers Charon lui-même."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -685,7 +699,8 @@
       "unenforcedLists": "{{count}} liste(s) de pays non appliquée(s)",
       "formNote": {
         "unavailable": "Cette liste ne sera pas appliquée tant que la base de données GeoIP ne sera pas disponible.",
-        "wouldRefuseYou": "D'après l'adresse que vous utilisez actuellement, cette liste vous bloquerait. L'enregistrement reste autorisé."
+        "wouldRefuseYou": "D'après l'adresse que vous utilisez actuellement, cette liste vous bloquerait. L'enregistrement reste autorisé.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Recharger",
@@ -749,6 +764,35 @@
       "resetDone": "Liste enregistrée effacée. La liste de l'environnement ou la valeur par défaut s'applique désormais.",
       "loadError": "La liste des proxys de confiance n'a pas pu être chargée.",
       "docsLink": "Comment définir les proxys de confiance"
+    },
+    "forwardAuth": {
+      "title": "Passerelle de connexion",
+      "description": "Exiger une connexion à Charon avant que les visiteurs n'atteignent certains hôtes proxy. Activez-la par hôte dans les paramètres de chaque hôte proxy.",
+      "ready": "Prête",
+      "notReady": "Pas prête",
+      "protectedHosts": "Hôtes protégés : {{count}}",
+      "publicUrl": "URL publique : {{url}}",
+      "publicUrlNone": "Non définie",
+      "fieldLabel": "Domaine des cookies",
+      "fieldHint": "Le domaine parent que Charon et les applications protégées partagent, par exemple example.com. Chaque hôte protégé doit se trouver dessous. Laissez vide pour désactiver la passerelle.",
+      "save": "Enregistrer le domaine des cookies",
+      "saved": "Domaine des cookies enregistré.",
+      "saveFailed": "Le domaine des cookies n'a pas pu être enregistré.",
+      "loadError": "Les paramètres de la passerelle de connexion n'ont pas pu être chargés.",
+      "problemsTitle": "Nécessaire avant que les hôtes puissent exiger une connexion",
+      "adminOnly": "Seuls les administrateurs peuvent modifier la passerelle de connexion.",
+      "problems": {
+        "cookieDomainMissing": "Définissez un domaine de cookies, le domaine parent que Charon et vos applications partagent.",
+        "cookieDomainInvalid": "Le domaine des cookies n'est pas valide. Utilisez un nom de domaine simple, comme example.com.",
+        "publicUrlMissing": "Définissez l'URL publique de Charon dans les paramètres système. Les visiteurs y sont envoyés pour se connecter.",
+        "publicUrlOutsideCookieDomain": "L'URL publique de Charon doit se trouver sous le domaine des cookies.",
+        "splitDeploymentUnsupported": "Charon et Caddy s'exécutent dans des conteneurs séparés. La passerelle de connexion nécessite le déploiement en conteneur unique."
+      },
+      "errors": {
+        "invalidCookieDomain": "Ce domaine de cookies n'est pas valide. Utilisez un nom de domaine simple, comme example.com.",
+        "hostsEnabled": "Désactivez Exiger une connexion à Charon sur tous les hôtes proxy avant de vider le domaine des cookies.",
+        "domainMismatch": "Ces hôtes proxy avec connexion activée ne se trouvent pas sous le domaine des cookies : {{hosts}}."
+      }
     }
   },
   "accessLists": {
@@ -798,6 +842,12 @@
       "saved": "Accès à l'administration enregistré.",
       "saveFailed": "Le choix d'accès à l'administration n'a pas pu être enregistré.",
       "loadError": "L'accès à l'administration n'a pas pu être chargé."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {
@@ -1056,6 +1106,7 @@
     "aclDenialsHelp": "When an IP is denied by Access Control Lists.",
     "rateLimitHits": "Rate Limit Hits",
     "rateLimitHitsHelp": "When a client exceeds rate limiting thresholds.",
+    "crowdsecDecisions": "CrowdSec Decisions",
     "webhookUrl": "Webhook URL (Optional)",
     "webhookUrlHelp": "POST requests will be sent to this URL when security events occur.",
     "emailRecipients": "Email Recipients (Optional)",
@@ -1148,10 +1199,35 @@
     "apiKey": "Clé API",
     "regenerateApiKey": "Régénérer la clé API",
     "apiKeyRegenerated": "Clé API régénérée",
-    "apiKeyRegenerateFailed": "Échec de la régénération de la clé API",
     "apiKeyConfirm": "Êtes-vous sûr ? La clé API actuelle sera invalidée.",
     "profileUpdated": "Profil mis à jour avec succès",
-    "profileUpdateFailed": "Échec de la mise à jour du profil"
+    "profileUpdateFailed": "Échec de la mise à jour du profil",
+    "apiKeyGenerate": "Générer une clé API",
+    "apiKeyGenerated": "Clé API générée",
+    "apiKeyRevoke": "Révoquer la clé API",
+    "apiKeyRevoked": "Clé API révoquée",
+    "apiKeyRevokeFailed": "Échec de la révocation de la clé API",
+    "apiKeyUpdateFailed": "Échec de la mise à jour de la clé API",
+    "apiKeyGenerateTitle": "Générer une clé API ?",
+    "apiKeyGenerateConfirm": "Générer une clé pour votre compte ? Vous pourrez l'utiliser pour appeler l'API avec un en-tête Authorization.",
+    "apiKeyRegenerateTitle": "Régénérer la clé API ?",
+    "apiKeyRevokeTitle": "Révoquer la clé API ?",
+    "apiKeyRevokeConfirm": "Les applications qui utilisent cette clé cesseront de fonctionner immédiatement.",
+    "apiKeyConfirmGenerate": "Générer",
+    "apiKeyConfirmRegenerate": "Régénérer",
+    "apiKeyConfirmRevoke": "Révoquer",
+    "apiKeyPrefix": "Préfixe de la clé",
+    "apiKeyCreated": "Créée",
+    "apiKeyLastUsed": "Dernière utilisation",
+    "apiKeyNever": "Jamais",
+    "apiKeyNone": "Aucune clé API n'a été générée.",
+    "apiKeyRevealTitle": "Votre nouvelle clé API",
+    "apiKeyRevealWarning": "Copiez cette clé maintenant. Elle ne sera plus jamais affichée.",
+    "apiKeyCopy": "Copier",
+    "apiKeyCopiedLabel": "Copiée",
+    "apiKeyCopied": "Clé API copiée dans le presse-papiers",
+    "apiKeyCopyFailed": "Échec de la copie de la clé API",
+    "apiKeyDone": "Terminé"
   },
   "dashboard": {
     "title": "Tableau de bord",
@@ -1327,6 +1403,8 @@
     "remoteTargets": {
       "allowInsecureHttp": "Allow unencrypted HTTP",
       "allowInsecureHttpWarning": "Backups and the password for this destination are sent without encryption. Use this only on a network you trust.",
+      "allowUnencryptedConnection": "Allow unencrypted connection",
+      "allowUnencryptedConnectionWarning": "Backups and the access keys for this destination are sent without encryption. Use this only on a network you trust.",
       "unencryptedConnection": "Unencrypted connection",
       "title": "Cibles de stockage distant",
       "add": "Ajouter une cible distante",

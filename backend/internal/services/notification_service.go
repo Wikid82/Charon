@@ -10,6 +10,7 @@ import (
 	neturl "net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"text/template"
 	"time"
 
@@ -26,6 +27,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// notificationSendTimeout bounds one send: one provider, or one Web Push subscription.
+// It is a variable only so tests can shorten it.
+var notificationSendTimeout = 60 * time.Second
+
+// webPushFanOutTimeout bounds one Web Push provider's sends to all of its subscriptions.
+// It is a variable only so tests can shorten it.
+var webPushFanOutTimeout = 3 * time.Minute
+
 type NotificationService struct {
 	DB                 *gorm.DB
 	notifyWrapper      *transport.Wrapper
@@ -35,10 +44,21 @@ type NotificationService struct {
 	validateSlackURL   func(string) error
 	// secrets seals and opens stored credentials. Nil when no encryption key is configured.
 	secrets crypto.VersionedCipher
+	// lifetime is the application context. When it ends, every send in flight stops. Nil means
+	// sends stop only at their own time limit.
+	lifetime context.Context
 }
 
 // NotificationServiceOption configures a NotificationService at construction time.
 type NotificationServiceOption func(*NotificationService)
+
+// WithLifetime sets the context whose end stops every send in flight (Charon shutting down).
+// Sends started by SendExternal do not stop when the request that started them ends.
+func WithLifetime(ctx context.Context) NotificationServiceOption {
+	return func(s *NotificationService) {
+		s.lifetime = ctx
+	}
+}
 
 // WithSecretCipher sets the cipher used for stored notification credentials. Without it
 // credentials are kept as entered.
@@ -154,6 +174,12 @@ func isSupportedNotificationProviderType(providerType string) bool {
 	}
 }
 
+// IsSupportedNotificationProviderType reports whether Charon can send to the
+// provider type. It is the single allowlist shared by the provider endpoints.
+func IsSupportedNotificationProviderType(providerType string) bool {
+	return isSupportedNotificationProviderType(providerType)
+}
+
 func (s *NotificationService) isDispatchEnabled(providerType string) bool {
 	switch strings.ToLower(strings.TrimSpace(providerType)) {
 	case "discord":
@@ -177,6 +203,45 @@ func (s *NotificationService) isDispatchEnabled(providerType string) bool {
 	default:
 		return false
 	}
+}
+
+// providerBoxTicked reports whether the provider's notification box for eventType is ticked. Unknown event
+// types are never ticked.
+func providerBoxTicked(p models.NotificationProvider, eventType string) bool {
+	switch eventType {
+	case "proxy_host":
+		return p.NotifyProxyHosts
+	case "remote_server":
+		return p.NotifyRemoteServers
+	case "domain":
+		return p.NotifyDomains
+	case "cert", "cert_expiry":
+		return p.NotifyCerts
+	case "uptime":
+		return p.NotifyUptime
+	case NotificationEventSecurityWAF:
+		return p.NotifySecurityWAFBlocks
+	case NotificationEventSecurityACL:
+		return p.NotifySecurityACLDenies
+	case NotificationEventSecurityRateLimit:
+		return p.NotifySecurityRateLimitHits
+	case NotificationEventSecurityCrowdSec:
+		return p.NotifySecurityCrowdSecDecisions
+	case "test":
+		return true
+	default:
+		return false
+	}
+}
+
+// providerReceives reports whether a provider is sent a notification of eventType: its type is supported and
+// sending to that type is switched on, and its box for eventType is ticked. Callers select enabled providers.
+// SendExternal and SecurityEventSubscriptions both decide with this helper, so they cannot disagree.
+func (s *NotificationService) providerReceives(p models.NotificationProvider, eventType string) bool {
+	if !isSupportedNotificationProviderType(p.Type) || !providerBoxTicked(p, eventType) {
+		return false
+	}
+	return s.isDispatchEnabled(p.Type)
 }
 
 func (s *NotificationService) getFeatureFlagValue(key string, fallback bool) bool {
@@ -223,6 +288,32 @@ func (s *NotificationService) MarkAllAsRead() error {
 
 // External Notifications (Custom Webhooks)
 
+// detachedSendBase returns the base context for the sends one SendExternal call starts. It keeps the
+// values of ctx but not its cancellation, and it ends when the service lifetime ends. release must be
+// called once those sends have finished; it drops the lifetime registration and cancels the base.
+func (s *NotificationService) detachedSendBase(ctx context.Context) (base context.Context, release func()) {
+	base, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	var stop func() bool
+	if s.lifetime != nil {
+		stop = context.AfterFunc(s.lifetime, cancel)
+	}
+	return base, func() {
+		if stop != nil {
+			stop()
+		}
+		cancel()
+	}
+}
+
+// sendContext returns the context for one send. It keeps the values and cancellation of base and ends
+// after notificationSendTimeout.
+func sendContext(base context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(base, notificationSendTimeout)
+}
+
+// SendExternal sends a notification to every enabled provider that subscribes to eventType. Sends run in
+// the background. Each one finishes, reaches its time limit, or stops when Charon shuts down; ending ctx
+// does not stop them.
 func (s *NotificationService) SendExternal(ctx context.Context, eventType, title, message string, data map[string]any) {
 	var providers []models.NotificationProvider
 	if err := s.DB.Where("enabled = ?", true).Find(&providers).Error; err != nil {
@@ -239,59 +330,42 @@ func (s *NotificationService) SendExternal(ctx context.Context, eventType, title
 	data["Time"] = time.Now().Format(time.RFC3339)
 	data["EventType"] = eventType
 
-	for _, provider := range providers {
-		// Filter based on preferences
-		shouldSend := false
-		switch eventType {
-		case "proxy_host":
-			shouldSend = provider.NotifyProxyHosts
-		case "remote_server":
-			shouldSend = provider.NotifyRemoteServers
-		case "domain":
-			shouldSend = provider.NotifyDomains
-		case "cert":
-			shouldSend = provider.NotifyCerts
-		case "uptime":
-			shouldSend = provider.NotifyUptime
-		case "security_waf":
-			shouldSend = provider.NotifySecurityWAFBlocks
-		case "security_acl":
-			shouldSend = provider.NotifySecurityACLDenies
-		case "security_rate_limit":
-			shouldSend = provider.NotifySecurityRateLimitHits
-		case "security_crowdsec":
-			shouldSend = provider.NotifySecurityCrowdSecDecisions
-		case "test":
-			shouldSend = true
-		default:
-			// Unknown event types default to false for security
-			shouldSend = false
-		}
+	base, release := s.detachedSendBase(ctx)
+	var sends sync.WaitGroup
+	// Release the base once every send started below has finished. Runs even when no send was started.
+	defer func() {
+		go func() {
+			sends.Wait()
+			release()
+		}()
+	}()
+	goSend := func(send func()) {
+		sends.Add(1)
+		go func() {
+			defer sends.Done()
+			send()
+		}()
+	}
 
-		if !shouldSend {
-			continue
-		}
-		if !s.isDispatchEnabled(provider.Type) {
-			logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).
-				WithField("type", provider.Type).
-				Warn("Skipping dispatch because provider type is disabled for notify dispatch")
+	for _, provider := range providers {
+		if !s.providerReceives(provider, eventType) {
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(provider.Type)) == "email" {
-			go s.dispatchEmailViaNotify(ctx, provider, eventType, title, message)
+			goSend(func() { s.dispatchEmailViaNotify(base, provider, eventType, title, message) })
 			continue
 		}
 		if strings.ToLower(strings.TrimSpace(provider.Type)) == "webpush" {
-			go s.dispatchWebPushViaNotify(ctx, provider, eventType, title, message, data)
+			goSend(func() { s.dispatchWebPushViaNotify(base, provider, eventType, title, message, data) })
 			continue
 		}
-		go func(p models.NotificationProvider) {
-			if !supportsJSONTemplates(p.Type) {
-				logger.Log().WithField("provider", util.SanitizeForLog(p.Name)).WithField("type", p.Type).Warn("Provider type is not supported by notify-only runtime")
+		goSend(func() {
+			if !supportsJSONTemplates(provider.Type) {
+				logger.Log().WithField("provider", util.SanitizeForLog(provider.Name)).WithField("type", provider.Type).Warn("Provider type is not supported by notify-only runtime")
 				return
 			}
-			s.dispatchViaNotify(ctx, p, eventType, title, message, data)
-		}(provider)
+			s.dispatchViaNotify(base, provider, eventType, title, message, data)
+		})
 	}
 }
 
@@ -343,7 +417,9 @@ func (s *NotificationService) dispatchViaNotify(ctx context.Context, p models.No
 		Data:      notifyMessageDataFromLegacyFlatMap(data),
 	}
 
-	if err := sender.Send(ctx, msg); err != nil {
+	sendCtx, cancel := sendContext(ctx)
+	defer cancel()
+	if err := sender.Send(sendCtx, msg); err != nil {
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(p.Name)).Error("Failed to send notification via notify module")
 	}
 }
@@ -378,10 +454,10 @@ func (s *NotificationService) dispatchEmailViaNotify(ctx context.Context, p mode
 		EventType: eventType,
 	}
 
-	timeoutCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	sendCtx, cancel := sendContext(ctx)
 	defer cancel()
 
-	if err := client.Send(timeoutCtx, msg); err != nil {
+	if err := client.Send(sendCtx, msg); err != nil {
 		logger.Log().WithError(err).WithField("provider", util.SanitizeForLog(p.Name)).Error("Failed to send email notification")
 	}
 }
@@ -402,9 +478,9 @@ func parseEmailRecipients(rawURL string) []string {
 
 func emailTemplateForEventType(eventType string) string {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
-	case "security_waf", "security_acl", "security_rate_limit", "security_crowdsec":
+	case NotificationEventSecurityWAF, NotificationEventSecurityACL, NotificationEventSecurityRateLimit, NotificationEventSecurityCrowdSec:
 		return "email_security_alert.html"
-	case "cert":
+	case "cert", "cert_expiry":
 		return "email_ssl_event.html"
 	case "uptime":
 		return "email_uptime_event.html"
@@ -725,92 +801,11 @@ func (s *NotificationService) DeleteProvider(id string) error {
 	return s.DB.Delete(&models.NotificationProvider{}, "id = ?", id).Error
 }
 
-// EnsureNotifyOnlyProviderMigration reconciles notification_providers rows to terminal state
-// for Discord-only rollout. This migration is:
-// - Idempotent: safe to run multiple times
-// - Transactional: all updates succeed or all fail
-// - Audited: logs all mutations with provider details
-//
-// Migration Policy:
-// - Discord providers: marked as "migrated" with engine "notify_v1"
-// - Non-Discord providers: marked as "deprecated" and disabled (non-dispatch, non-enable)
-//
-// Rollback Procedure:
-// To rollback this migration:
-// 1. Restore database from pre-migration backup (see data/backups/)
-// 2. OR manually update providers: UPDATE notification_providers SET migration_state='pending', enabled=true WHERE type != 'discord'
-// 3. Restart application with previous version
-//
-// This is invoked once at server boot.
+// EnsureNotifyOnlyProviderMigration runs the provider state reconciliation at start-up.
+// See ReconcileNotificationProviderStates.
 func (s *NotificationService) EnsureNotifyOnlyProviderMigration(ctx context.Context) error {
-	// Begin transaction for atomicity
-	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var providers []models.NotificationProvider
-		if err := tx.Find(&providers).Error; err != nil {
-			return fmt.Errorf("failed to fetch notification providers for migration: %w", err)
-		}
-
-		// Pre-migration audit log
-		logger.Log().WithField("provider_count", len(providers)).
-			Info("Starting Discord-only provider migration")
-
-		now := time.Now()
-		for _, provider := range providers {
-			// Skip if already in terminal state (idempotency)
-			if provider.MigrationState == "migrated" || provider.MigrationState == "deprecated" {
-				continue
-			}
-
-			var updates map[string]any
-
-			if provider.Type == "discord" {
-				// Discord provider: mark as migrated
-				updates = map[string]any{
-					"engine":           "notify_v1",
-					"migration_state":  "migrated",
-					"migration_error":  "",
-					"last_migrated_at": now,
-				}
-			} else {
-				// Non-Discord provider: mark as deprecated and disable
-				updates = map[string]any{
-					"migration_state":  "deprecated",
-					"migration_error":  "provider type not supported in discord-only rollout; delete and recreate as discord provider",
-					"enabled":          false,
-					"last_migrated_at": now,
-				}
-			}
-
-			// Preserve legacy_url if URL is being set but legacy_url is empty (audit field)
-			if provider.LegacyURL == "" && provider.URL != "" {
-				updates["legacy_url"] = provider.URL
-			}
-
-			if err := tx.Model(&models.NotificationProvider{}).
-				Where("id = ?", provider.ID).
-				Updates(updates).Error; err != nil {
-				return fmt.Errorf("failed to migrate notification provider (id=%s, name=%q, type=%q): %w",
-					provider.ID, util.SanitizeForLog(provider.Name), provider.Type, err)
-			}
-
-			// Audit log for each mutated row
-			logger.Log().WithField("provider_id", provider.ID).
-				WithField("provider_name", util.SanitizeForLog(provider.Name)).
-				WithField("provider_type", provider.Type).
-				WithField("migration_state", updates["migration_state"]).
-				WithField("enabled", updates["enabled"]).
-				WithField("migration_timestamp", now.Format(time.RFC3339)).
-				Info("Migrated notification provider")
-		}
-
-		logger.Log().Info("Discord-only provider migration completed successfully")
-		return nil
-	})
+	return ReconcileNotificationProviderStates(ctx, s.DB)
 }
-
-// Stored notification credentials. The registry entry supplies the columns a save that
-// does not seal a token must leave alone (see providerTokenColumns).
-var notificationTokenStore = crypto.StoreNamed("notification_provider_tokens")
 
 // ErrProviderCredentialUnreadable is returned when a stored provider credential cannot be
 // opened with the configured encryption keys. The handler answers it with a named code.
@@ -825,12 +820,6 @@ func ProviderTypeHasToken(providerType string) bool {
 	default:
 		return false
 	}
-}
-
-// providerTokenColumns lists the provider columns a save that does not seal a credential
-// must not write: the ciphertext, its key version and the legacy column.
-func providerTokenColumns() []string {
-	return append(notificationTokenStore.Columns(), "token")
 }
 
 // sealProviderToken moves p.Token into the stored columns: the ciphertext when a key is

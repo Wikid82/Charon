@@ -510,6 +510,9 @@ test.describe('Caddy Import - Cross-Browser @cross-browser', () => {
     });
 
     await test.step(`[${browserName}] Verify session cleared`, async () => {
+      // Cancelling must reach the API, not only hide the review table
+      await expect.poll(() => cancelRequested, { message: 'import cancel API should be called' }).toBe(true);
+
       // Review table should disappear
       const reviewTable = page.locator('[data-testid="import-review-table"]');
       await expect(reviewTable).not.toBeVisible({ timeout: 5000 });

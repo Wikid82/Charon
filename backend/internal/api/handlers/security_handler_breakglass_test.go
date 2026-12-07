@@ -41,7 +41,7 @@ func breakGlassHandler(t *testing.T, guard PasswordAttemptGuard) (h *SecurityHan
 	return h, stored
 }
 
-func serveSecurityPost(h *SecurityHandler, path string, handler gin.HandlerFunc, remoteAddr, body string) *httptest.ResponseRecorder {
+func serveSecurityPost(path string, handler gin.HandlerFunc, remoteAddr, body string) *httptest.ResponseRecorder {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil)
@@ -55,7 +55,7 @@ func serveSecurityPost(h *SecurityHandler, path string, handler gin.HandlerFunc,
 }
 
 func enableWithCode(h *SecurityHandler, code string) *httptest.ResponseRecorder {
-	return serveSecurityPost(h, "/security/enable", h.Enable, "192.0.2.10:5000", `{"break_glass_token":"`+code+`"}`)
+	return serveSecurityPost("/security/enable", h.Enable, "192.0.2.10:5000", `{"break_glass_token":"`+code+`"}`)
 }
 
 func TestSecurityHandler_Enable_WrongCodeIsCountedAndRefused(t *testing.T) {
@@ -88,7 +88,7 @@ func TestSecurityHandler_Enable_WithoutCodeIsNotCharged(t *testing.T) {
 	guard := &fakePasswordGuard{allow: false}
 	h, _ := breakGlassHandler(t, guard)
 
-	w := serveSecurityPost(h, "/security/enable", h.Enable, "192.0.2.10:5000", `{}`)
+	w := serveSecurityPost("/security/enable", h.Enable, "192.0.2.10:5000", `{}`)
 	assert.Equal(t, http.StatusBadRequest, w.Code, "no allow-list and no code")
 	assert.Zero(t, guard.calls)
 }

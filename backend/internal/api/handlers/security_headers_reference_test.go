@@ -47,7 +47,7 @@ func TestDeleteProfile_AssignedWhileDeleting(t *testing.T) {
 	router := gin.New()
 	registerSecurityHeadersRoutesForTest(router.Group("/"), NewSecurityHeadersHandler(db, nil))
 
-	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%d", profileID), http.NoBody)
+	req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/security/headers/profiles/%s", profile.UUID), http.NoBody)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 

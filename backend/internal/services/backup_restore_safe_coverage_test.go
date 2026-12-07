@@ -276,7 +276,7 @@ func (f *fakeConfigurableCaddyReloader) ApplyConfig(_ context.Context) error {
 // db argument is a real, WAL-mode *gorm.DB opened against the same on-disk
 // charon.db RestoreBackupSafe will restore — exercising the `s.db != nil`
 // live-rehydrate branch inside RestoreBackupSafe itself (distinct from the
-// standalone RehydrateLiveDatabase tests in backup_service_rehydrate_test.go,
+// standalone rehydrateLiveDatabase tests in backup_service_rehydrate_test.go,
 // which never go through RestoreBackupSafe's own db-attached branch).
 func newLiveDBHardeningTestService(t *testing.T) *BackupService {
 	t.Helper()
@@ -297,7 +297,7 @@ func newLiveDBHardeningTestService(t *testing.T) *BackupService {
 
 	require.NoError(t, db.Create(&models.User{
 		UUID: uuid.NewString(), Email: "restore-user@example.com", Name: "Restore User",
-		Role: models.RoleUser, Enabled: true, APIKey: uuid.NewString(),
+		Role: models.RoleUser, Enabled: true,
 	}).Error)
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID: uuid.NewString(), DomainNames: "example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080,

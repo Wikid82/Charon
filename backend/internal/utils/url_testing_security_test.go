@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -96,7 +97,7 @@ func TestResolveAllowedIP_PrivateIPLiterals(t *testing.T) {
 			if err != nil && err.Error() != fmt.Sprintf("access to private IP addresses is blocked (resolved to %s)", ip) {
 				// Check it contains the expected error substring
 				expectedMsg := "access to private IP addresses is blocked"
-				if !contains(err.Error(), expectedMsg) {
+				if !strings.Contains(err.Error(), expectedMsg) {
 					t.Errorf("Expected error containing '%s', got: %v", expectedMsg, err)
 				}
 			}
@@ -126,21 +127,60 @@ func TestResolveAllowedIP_PublicIPLiteral(t *testing.T) {
 	}
 }
 
-// TestResolveAllowedIP_Timeout tests DNS resolution timeout.
-func TestResolveAllowedIP_Timeout(t *testing.T) {
-	// Create a context with very short timeout
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Nanosecond)
-	defer cancel()
-
-	// Any hostname should timeout
-	_, err := resolveAllowedIP(ctx, "example.com", false)
-	if err == nil {
-		t.Fatal("Expected timeout error, got nil")
+// TestResolveAllowedIP_ContextAlreadyDone verifies that a finished context is
+// rejected before any DNS lookup starts, so the result never depends on resolver speed.
+func TestResolveAllowedIP_ContextAlreadyDone(t *testing.T) {
+	tests := []struct {
+		name    string
+		makeCtx func() (context.Context, context.CancelFunc)
+		wantErr error
+	}{
+		{
+			name: "canceled",
+			makeCtx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx, cancel
+			},
+			wantErr: context.Canceled,
+		},
+		{
+			name: "deadline already passed",
+			makeCtx: func() (context.Context, context.CancelFunc) {
+				return context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+			},
+			wantErr: context.DeadlineExceeded,
+		},
 	}
 
-	// Should be a context deadline exceeded error
-	if !errors.Is(err, context.DeadlineExceeded) && !contains(err.Error(), "deadline") && !contains(err.Error(), "timeout") {
-		t.Logf("Expected timeout/deadline error, got: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := tt.makeCtx()
+			defer cancel()
+
+			_, err := resolveAllowedIP(ctx, "example.com", false)
+			if err == nil {
+				t.Fatal("expected error for finished context, got nil")
+			}
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("expected error wrapping %v, got: %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+// TestResolveAllowedIP_IPLiteralIgnoresContext pins the fast path: an IP literal
+// needs no lookup, so a canceled context must not affect the result.
+func TestResolveAllowedIP_IPLiteralIgnoresContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	ip, err := resolveAllowedIP(ctx, "8.8.8.8", false)
+	if err != nil {
+		t.Fatalf("expected IP literal to resolve without a lookup, got error: %v", err)
+	}
+	if ip.String() != "8.8.8.8" {
+		t.Fatalf("expected 8.8.8.8, got %s", ip)
 	}
 }
 
@@ -210,8 +250,8 @@ func TestSSRFSafeDialer_ContextCancellation(t *testing.T) {
 	}
 
 	// Should be context canceled error
-	if !errors.Is(err, context.Canceled) && !contains(err.Error(), "canceled") {
-		t.Logf("Expected context canceled error, got: %v", err)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Expected context canceled error, got: %v", err)
 	}
 }
 
@@ -262,7 +302,7 @@ func TestTestURLConnectivity_ErrorPaths(t *testing.T) {
 				t.Fatalf("Expected error for %s, got nil (reachable=%v, latency=%v)", tt.url, reachable, latency)
 			}
 
-			if !contains(err.Error(), tt.errMatch) {
+			if !strings.Contains(err.Error(), tt.errMatch) {
 				t.Errorf("Expected error containing '%s', got: %v", tt.errMatch, err)
 			}
 
@@ -304,17 +344,3 @@ func TestTestURLConnectivity_InvalidPort(t *testing.T) {
 }
 
 // TestValidateRedirectTargetStrict tests are in url_testing_test.go using proper http types
-
-// Helper function already defined in security tests
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && containsSubstring(s, substr)
-}
-
-func containsSubstring(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
-}

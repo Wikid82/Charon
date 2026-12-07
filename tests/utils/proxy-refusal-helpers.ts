@@ -25,7 +25,6 @@ export const PROFILE_HEADER_EXPECTATIONS = {
 };
 
 export interface HeaderProfile {
-  id: number;
   uuid: string;
 }
 
@@ -59,15 +58,22 @@ export async function fetchThroughProxy(
   });
 }
 
-/** Creates an allow-list that admits only the given countries. Returns its uuid. */
+/**
+ * Creates an allow-list that admits only the given countries. Returns its uuid.
+ *
+ * `exclude_local_network` is sent only when `excludeLocalNetwork` is given, so the server default applies otherwise.
+ */
 export async function createCountryAllowList(
   request: APIRequestContext,
   name: string,
-  countryCodes = 'US'
+  countryCodes = 'US',
+  options: { excludeLocalNetwork?: boolean } = {}
 ): Promise<string> {
+  const excludeField =
+    options.excludeLocalNetwork === undefined ? {} : { exclude_local_network: options.excludeLocalNetwork };
   const response = await withRateLimitRetry(() =>
     request.post(ACCESS_LISTS_PATH, {
-      data: { name, type: 'geo_whitelist', country_codes: countryCodes, enabled: true },
+      data: { name, type: 'geo_whitelist', country_codes: countryCodes, enabled: true, ...excludeField },
     }),
   );
   expect(response.ok(), `create country allow list: ${response.status()}`).toBe(true);
@@ -112,11 +118,18 @@ export async function createHeaderProfile(request: APIRequestContext, name: stri
   );
   expect(response.ok(), `create header profile: ${response.status()}`).toBe(true);
   const { profile } = (await response.json()) as { profile: HeaderProfile };
-  return { id: profile.id, uuid: profile.uuid };
+  return { uuid: profile.uuid };
 }
 
+/**
+ * Deletes a header profile by its uuid. The API answers no numeric id, so the uuid is the only address.
+ * 404 is accepted because a case may already have deleted the profile through the UI; cleanup must not fail then.
+ */
 export async function deleteHeaderProfile(request: APIRequestContext, profile: HeaderProfile): Promise<void> {
-  await withRateLimitRetry(() => request.delete(`${SECURITY_HEADER_PROFILES_PATH}/${profile.id}`));
+  const response = await withRateLimitRetry(() =>
+    request.delete(`${SECURITY_HEADER_PROFILES_PATH}/${profile.uuid}`),
+  );
+  expect([200, 404], `delete header profile ${profile.uuid}: ${response.status()}`).toContain(response.status());
 }
 
 /** Creates an enabled proxy host that forwards to a local port, optionally with an access list and header profile. */
@@ -145,12 +158,13 @@ export async function deleteProxyHost(request: APIRequestContext, uuid: string):
   await withRateLimitRetry(() => request.delete(`${PROXY_HOSTS_PATH}/${uuid}`));
 }
 
-/** Deletes the proxy host whose `domain_names` equals the given domain. A no-op when none matches. */
+/**
+ * Deletes the proxy host whose `domain_names` equals the given domain. A no-op when none matches.
+ * A failed list request throws: cleanup must not report success when it could not look the host up.
+ */
 export async function deleteProxyHostByDomain(request: APIRequestContext, domain: string): Promise<void> {
   const listResponse = await withRateLimitRetry(() => request.get(PROXY_HOSTS_PATH));
-  if (!listResponse.ok()) {
-    return;
-  }
+  expect(listResponse.ok(), `list proxy hosts for cleanup: ${listResponse.status()}`).toBe(true);
   const hosts = (await listResponse.json()) as Array<{ uuid: string; domain_names: string }>;
   const match = hosts.find((host) => host.domain_names === domain);
   if (match) {

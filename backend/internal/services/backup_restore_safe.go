@@ -2,11 +2,13 @@ package services
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -75,16 +77,6 @@ func (v *validatedArchive) cleanup() {
 	}
 }
 
-func (v *validatedArchive) dropFromCleanup(path string) {
-	filtered := v.cleanupPaths[:0]
-	for _, p := range v.cleanupPaths {
-		if p != path {
-			filtered = append(filtered, p)
-		}
-	}
-	v.cleanupPaths = filtered
-}
-
 // validateBackupArchive performs spec §3.5 steps V1-V6: path sanitation,
 // age-decryption (if applicable), manifest parsing (rejecting format
 // versions newer than this build understands), per-entry checksum
@@ -147,6 +139,11 @@ func (s *BackupService) validateBackupArchive(filename, passphrase string) (*val
 	result.legacyFormat = legacy
 
 	if manifest != nil {
+		if boundsErr := checkManifestBounds(manifest); boundsErr != nil {
+			result.cleanup()
+			return nil, fmt.Errorf("%w: %s", ErrBackupValidationFailed, boundsErr.Error())
+		}
+
 		result.sizes = make(map[string]int64, len(manifest.Contents))
 		for _, entry := range manifest.Contents {
 			result.sizes[filepath.Clean(entry.Path)] = entry.Size
@@ -261,21 +258,6 @@ func (s *BackupService) RestoreBackupSafe(filename, passphrase string) (*Restore
 	return s.restoreBackupSafeLockedWithProgress(filename, passphrase, nil)
 }
 
-// discardRestoreSnapshot removes the extracted database snapshot staged in
-// s.restoreDBPath (plus its -wal/-shm sidecars) and clears the field, so a
-// finished restore does not leave a database-sized file in the temp
-// directory. A snapshot that is already gone is not an error. Callers MUST
-// hold s.mu.
-func (s *BackupService) discardRestoreSnapshot() {
-	if s.restoreDBPath == "" {
-		return
-	}
-	for _, p := range []string{s.restoreDBPath, s.restoreDBPath + "-wal", s.restoreDBPath + "-shm"} {
-		_ = os.Remove(p)
-	}
-	s.restoreDBPath = ""
-}
-
 // restoreBackupSafeLockedWithProgress is RestoreBackupSafe's full V->S->A->
 // R->F pipeline body, extracted verbatim except for the progress(stage)
 // calls threaded in at the checkpoints in this plan's §3.3.2 table.
@@ -295,17 +277,10 @@ func (s *BackupService) restoreBackupSafeLockedWithProgress(filename, passphrase
 		return nil, err // F1: nothing was touched.
 	}
 
-	// The extracted DB temp file must outlive the validation step (it's
-	// consumed by RehydrateLiveDatabase / copied into the pending-restore
-	// file below), so pull it out of validatedArchive's own cleanup list and
-	// stage it in s.restoreDBPath. Once this pipeline returns nothing needs
-	// it any more, so discardRestoreSnapshot removes it on every exit path.
-	validated.dropFromCleanup(validated.restoreDBPath)
+	// validated.restoreDBPath (and its -wal/-shm siblings) is consumed by the
+	// live rehydrate and the pending-restore copy below; cleanup removes it
+	// on every exit path.
 	defer validated.cleanup()
-
-	s.discardRestoreSnapshot() // a snapshot staged by an earlier legacy RestoreBackup
-	s.restoreDBPath = validated.restoreDBPath
-	defer s.discardRestoreSnapshot()
 
 	result := &RestoreResult{LegacyFormat: validated.legacyFormat}
 
@@ -351,7 +326,7 @@ func (s *BackupService) restoreBackupSafeLockedWithProgress(filename, passphrase
 	var rehydrateErr error
 	if s.db != nil {
 		for attempt := 0; attempt < 5; attempt++ {
-			rehydrateErr = s.RehydrateLiveDatabase(s.db)
+			rehydrateErr = s.rehydrateLiveDatabase(s.db, validated.restoreDBPath)
 			if rehydrateErr == nil {
 				rehydrated = true
 				break
@@ -611,6 +586,10 @@ func readBackupManifest(archivePath string) (manifest *BackupManifest, legacyFor
 		_ = r.Close()
 	}()
 
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return nil, false, err
+	}
+
 	for _, f := range r.File {
 		if filepath.Clean(f.Name) != "manifest.json" {
 			continue
@@ -625,7 +604,8 @@ func readBackupManifest(archivePath string) (manifest *BackupManifest, legacyFor
 	return nil, true, nil
 }
 
-// readManifestEntry opens and decodes a single manifest.json zip entry.
+// readManifestEntry opens and decodes a single manifest.json zip entry. A
+// manifest longer than maxManifestSize is refused before it is decoded.
 func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 	rc, err := f.Open()
 	if err != nil {
@@ -635,8 +615,16 @@ func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 		_ = rc.Close()
 	}()
 
+	raw, err := io.ReadAll(io.LimitReader(rc, maxManifestSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest entry: %w", err)
+	}
+	if int64(len(raw)) > maxManifestSize {
+		return nil, fmt.Errorf("backup manifest is larger than %d bytes", maxManifestSize)
+	}
+
 	var parsed BackupManifest
-	if err := json.NewDecoder(rc).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("parse manifest.json: %w", err)
 	}
 	return &parsed, nil
@@ -644,8 +632,8 @@ func readManifestEntry(f *zip.File) (*BackupManifest, error) {
 
 // verifyManifestChecksums streams every manifest-declared entry from the
 // archive at archivePath, bounding each entry's read by its own declared
-// Size + manifestEntrySizeSlack (spec §3.5 V4, §3.9), and rejects on the
-// first size or checksum mismatch.
+// Size + manifestEntrySizeSlack and the pass's shared total budget (spec §3.5
+// V4, §3.9), and rejects on the first size or checksum mismatch.
 func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
@@ -654,6 +642,11 @@ func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error
 	defer func() {
 		_ = r.Close()
 	}()
+
+	if err := checkArchiveEntryCount(len(r.File)); err != nil {
+		return err
+	}
+	budget := newArchiveBudget()
 
 	byPath := make(map[string]*zip.File, len(r.File))
 	for _, f := range r.File {
@@ -673,18 +666,17 @@ func verifyManifestChecksums(archivePath string, manifest *BackupManifest) error
 		}
 
 		h := sha256.New()
-		lr := &io.LimitedReader{R: rc, N: entry.Size + manifestEntrySizeSlack + 1}
-		written, copyErr := io.Copy(h, lr)
+		written, copyErr := copyWithinBudget(h, rc, entry.Size+manifestEntrySizeSlack, budget)
 		closeErr := rc.Close()
 
+		if errors.Is(copyErr, errEntryOverCap) {
+			return fmt.Errorf("archive entry %q exceeds its declared size plus slack", entry.Path)
+		}
 		if copyErr != nil {
 			return fmt.Errorf("read archive entry %q: %w", entry.Path, copyErr)
 		}
 		if closeErr != nil {
 			return fmt.Errorf("close archive entry %q: %w", entry.Path, closeErr)
-		}
-		if lr.N == 0 {
-			return fmt.Errorf("archive entry %q exceeds its declared size plus slack", entry.Path)
 		}
 		if written != entry.Size {
 			return fmt.Errorf("archive entry %q size mismatch: manifest declares %d bytes, archive has %d", entry.Path, entry.Size, written)

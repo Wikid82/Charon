@@ -6,9 +6,9 @@ name: Toolchain Image — Build & Publish
 # multi-arch prebuilt image carrying the custom Caddy + CrowdSec binaries that
 # the app Dockerfile's caddy-inline / crowdsec-inline stages produce. The app
 # build COPY --from's this image instead of recompiling xcaddy / CrowdSec on
-# every run (spec docs/plans/current_spec.md §3.1).
+# every run (see PR #1300).
 #
-# Entry points (spec §3.4.1):
+# Entry points:
 #   workflow_dispatch           -> manual rebuild (default --no-cache --pull)
 #   pull_request (paths)        -> validate the recipe still compiles; same-repo
 #                                  PRs also publish :<key>; forks build cacheonly
@@ -114,7 +114,7 @@ jobs:
       key: ${{ steps.key.outputs.key }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -159,7 +159,7 @@ jobs:
       same_repo: ${{ steps.trust.outputs.same_repo }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -286,9 +286,14 @@ jobs:
           # This image is an internal build INPUT, not a released artifact — the
           # app image's own provenance/SBOM is generated separately and is
           # unaffected. rewrite-timestamp + SOURCE_DATE_EPOCH stabilise layer
-          # mtimes. Intended result: identical key => identical manifest-list
-          # digest. Known gap: cached vs --no-cache --pull builds still differ
-          # (#2112), which is why the bump jobs re-resolve the tag before writing.
+          # mtimes but NOT file contents. apk-tools 3 wrote a wall-clock line to
+          # /var/log/apk.log on every apk add/del, which made identical recipes
+          # produce different digests (#2112). Rule: every apk call in
+          # toolchain-runtime and .docker/scripts/strip-openssl.sh must pass
+          # --no-logfile; strip-openssl.sh fails the build if the log exists.
+          # Intended result: identical key => identical manifest-list digest,
+          # except when Alpine publishes newer packages that match the >= floors.
+          # The bump jobs still re-resolve the tag before writing.
           # shellcheck disable=SC2086  # NO_CACHE is an intentional word-split flag list
           docker buildx build \
             --target toolchain-runtime \
@@ -301,6 +306,31 @@ jobs:
             --build-arg "CHARON_TOOLCHAIN_TAG=${KEY}" \
             --output "${OUT}" \
             .
+
+      # Determinism canary (GitHub #2112): rebuild only the toolchain-runtime
+      # stage twice, export each build to a local OCI tarball, and fail when the
+      # two index digests differ. --no-cache-filter re-runs just the apk/strip
+      # RUN layers in both builds; the Go compile stages reuse the cache the
+      # build step above just wrote. Nothing is pushed, so fork PRs run it too.
+      - name: Determinism canary (rebuild runtime stage twice, compare digests)
+        if: steps.plan.outputs.should_build == 'true'
+        env:
+          KEY: ${{ needs.toolchain-key.outputs.key }}
+        run: |
+          set -euo pipefail
+          for run in a b; do
+            docker buildx build \
+              --target toolchain-runtime \
+              --platform linux/amd64,linux/arm64 \
+              --provenance=false --sbom=false \
+              --no-cache-filter toolchain-runtime \
+              --cache-from type=gha,scope=toolchain \
+              --build-arg "CHARON_TOOLCHAIN_TAG=${KEY}" \
+              --output "type=oci,dest=${RUNNER_TEMP}/canary-${run}.tar,rewrite-timestamp=true" \
+              .
+            sleep 2
+          done
+          bash scripts/ci/toolchain-determinism-canary.sh "${RUNNER_TEMP}/canary-a.tar" "${RUNNER_TEMP}/canary-b.tar"
 
       - name: Resolve published manifest-list digest
         id: digest
@@ -352,7 +382,7 @@ jobs:
       security-events: write
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -478,7 +508,7 @@ jobs:
       packages: read    # re-resolve :<key> in GHCR right before writing the pin
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -604,7 +634,7 @@ jobs:
       packages: read         # re-resolve :<key> in GHCR right before writing the pin
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 

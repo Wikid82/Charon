@@ -79,7 +79,7 @@ func TestGenerateConfig_SecurityPipeline_Order_Locations(t *testing.T) {
 
 	// Extract handler names from the location route
 	names := []string{}
-	for _, h := range locRoute.Handle {
+	for _, h := range functionalHandlers(locRoute.Handle) {
 		if hn, ok := h["handler"].(string); ok {
 			names = append(names, hn)
 		}

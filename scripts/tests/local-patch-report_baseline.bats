@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # Covers scripts/local-patch-report.sh's three-tier baseline resolution
-# (F.3 of docs/plans/current_spec.md's "Follow-up" section):
+# (F.3 of the follow-up list in PR #1166):
 #   Tier 1 - explicit CHARON_PATCH_BASELINE override always wins.
 #   Tier 2 - gh-derived real PR base, when gh is available and succeeds.
 #   Tier 3 - static development-preferring heuristic fallback, when gh is

@@ -159,6 +159,7 @@ describe('Notifications - Web Push', () => {
       notify_security_waf_blocks: false,
       notify_security_acl_denies: false,
       notify_security_rate_limit_hits: false,
+      notify_security_crowdsec_decisions: false,
       created_at: '2026-01-01T00:00:00Z',
     })
 
@@ -337,7 +338,7 @@ describe('Notifications - Web Push', () => {
       id: 'wp-1', name: 'Web Push', type: 'webpush', url: '', enabled: true, has_token: true,
       notify_proxy_hosts: true, notify_remote_servers: true, notify_domains: true, notify_certs: true,
       notify_uptime: true, notify_security_waf_blocks: false, notify_security_acl_denies: false,
-      notify_security_rate_limit_hits: false, created_at: '2026-01-01T00:00:00Z',
+      notify_security_rate_limit_hits: false, notify_security_crowdsec_decisions: false, created_at: '2026-01-01T00:00:00Z',
     })
 
     renderWithQueryClient(<Notifications />)

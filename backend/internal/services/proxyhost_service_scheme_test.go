@@ -124,7 +124,7 @@ func TestValidateLocationTargetsNormalizesScheme(t *testing.T) {
 		{ForwardHost: "10.0.0.14", ForwardPort: 9001, ForwardScheme: ""},
 	}
 
-	require.NoError(t, validateLocationTargets(locations))
+	require.NoError(t, validateLocationTargets(locations, nil))
 	assert.Equal(t, "https", locations[0].ForwardScheme)
 	assert.Equal(t, "http", locations[1].ForwardScheme)
 }

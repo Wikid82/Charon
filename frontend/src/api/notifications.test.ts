@@ -14,8 +14,6 @@ import {
   updateExternalTemplate,
   deleteExternalTemplate,
   previewExternalTemplate,
-  getSecurityNotificationSettings,
-  updateSecurityNotificationSettings,
   SUPPORTED_NOTIFICATION_PROVIDER_TYPES,
   provisionWebPush,
   getWebPushVapidPublicKey,
@@ -220,19 +218,6 @@ describe('notifications api', () => {
       data: { a: 1 },
     })
     expect(preview).toEqual({ preview: 'rendered' })
-  })
-
-  it('reads and updates security notification settings', async () => {
-    mockedClient.get.mockResolvedValueOnce({ data: { enabled: true, min_log_level: 'info', security_waf_enabled: true, security_acl_enabled: false, security_rate_limit_enabled: true } })
-    mockedClient.put.mockResolvedValueOnce({ data: { enabled: false, min_log_level: 'error', security_waf_enabled: false, security_acl_enabled: true, security_rate_limit_enabled: false } })
-
-    const settings = await getSecurityNotificationSettings()
-    expect(settings.enabled).toBe(true)
-    expect(mockedClient.get).toHaveBeenCalledWith('/notifications/settings/security')
-
-    const updated = await updateSecurityNotificationSettings({ enabled: false, min_log_level: 'error' })
-    expect(mockedClient.put).toHaveBeenCalledWith('/notifications/settings/security', { enabled: false, min_log_level: 'error' })
-    expect(updated.enabled).toBe(false)
   })
 
   it('pushover is in SUPPORTED_NOTIFICATION_PROVIDER_TYPES', () => {

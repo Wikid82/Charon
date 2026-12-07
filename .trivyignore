@@ -10,262 +10,47 @@ playwright/.auth/
 # Assessed as dev artifact in QA audits 2026-05-18 and 2026-06-03. Rotate before production use.
 backend/internal/api/routes/keys/hecate-ca.key
 
-# GHSA-69x3-g4r3-p962 / CVE-2026-25793: Nebula ECDSA Signature Malleability
-# Severity: HIGH (CVSS 8.1) — Package: github.com/slackhq/nebula v1.9.7 in /usr/bin/caddy
-# Fix exists in nebula v1.10.3, but smallstep/certificates (through v0.30.2) uses legacy nebula
-# APIs removed in v1.10+, causing compile failures. Waiting on certificates upstream update.
-# Charon does not use Nebula VPN PKI by default. Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-CVE-2026-25793
-
-# CVE-2026-27171: zlib CPU spin via crc32_combine64 infinite loop (DoS)
-# Severity: MEDIUM (CVSS 5.5 NVD / 2.9 MITRE) — Package: zlib 1.3.1-r2 in Alpine base image
-# Fix requires zlib >= 1.3.2. No upstream fix available: Alpine 3.23 still ships zlib 1.3.1-r2.
-# Attack requires local access (AV:L); the vulnerable code path is not reachable via Charon's
-# network-facing surface. Non-blocking by CI policy (MEDIUM). Review by: 2026-08-01
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-CVE-2026-27171
-
-# CVE-2026-33186 / GHSA-p77j-4mvh-x3m3: gRPC-Go authorization bypass via missing leading slash
-# Severity: CRITICAL (CVSS 9.1) — Package: google.golang.org/grpc, embedded in CrowdSec (v1.74.2) and Caddy (v1.79.1)
-# Fix exists at v1.79.3 — Charon's own dep is patched. Waiting on CrowdSec and Caddy upstream releases.
-# CrowdSec's and Caddy's grpc servers are not exposed externally in a standard Charon deployment.
-# Suppressed for CrowdSec/Caddy embedded binaries only — Charon's direct deps are fixed (v1.79.3).
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-CVE-2026-33186
-
-# GHSA-hrxh-6v49-42gf: grpc-go xDS RBAC and HTTP/2 vulnerabilities
-# Severity: HIGH — Package: google.golang.org/grpc, embedded in Caddy, CrowdSec, and cscli
-# Patched in grpc-go v1.82.1. Charon's Dockerfile now pins v1.82.1, but GitHub Security can
-# still report the advisory while upstream binaries are rebuilt and re-scanned.
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# exp: 2026-08-01
-GHSA-hrxh-6v49-42gf
-
-# GHSA-479m-364c-43vc: goxmldsig XML signature validation bypass (loop variable capture)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/russellhaering/goxmldsig v1.5.0, embedded in /usr/bin/caddy
-# Fix exists at v1.6.0 — waiting on Caddy upstream (or caddy-security plugin) to release with patched goxmldsig.
-# Charon does not configure SAML-based SSO by default; the vulnerable path is not reachable in a standard deployment.
-# Awaiting Caddy upstream update to include goxmldsig v1.6.0.
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-GHSA-479m-364c-43vc
-
-# GHSA-6g7g-w4f8-9c9x: buger/jsonparser Delete panic on malformed JSON (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/buger/jsonparser v1.1.1, embedded in CrowdSec binaries
-# No upstream fix available as of 2026-03-19 (issue #275 open, golang/vulndb #4514 open).
-# Charon does not use this package; the vector requires reaching CrowdSec's internal processing pipeline.
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-GHSA-6g7g-w4f8-9c9x
-
-# GHSA-jqcq-xjh3-6g23: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# pgproto3/v2 is archived/EOL — no fix will be released. Fix path requires CrowdSec to migrate to pgx/v5.
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2026-09-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-09-01.
-# exp: 2026-09-01
-GHSA-jqcq-xjh3-6g23
-
-# GHSA-x6gf-mpr2-68h6 / CVE-2026-4427: pgproto3/v2 DataRow.Decode panic on negative field length (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# NVD/Red Hat alias (CVE-2026-4427) for the same underlying bug as GHSA-jqcq-xjh3-6g23.
-# pgproto3/v2 is archived/EOL — no fix will be released. Fix path requires CrowdSec to migrate to pgx/v5.
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2026-09-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-09-01.
-# exp: 2026-09-01
-GHSA-x6gf-mpr2-68h6
-
-# CVE-2026-32286: pgproto3/v2 buffer overflow in DataRow handling (DoS)
-# Severity: HIGH (CVSS 7.5) — Package: github.com/jackc/pgproto3/v2 v2.3.3, embedded in CrowdSec binaries
-# pgproto3/v2 v2.3.3 is the final release — repository archived Jul 12, 2025. No fix will be released.
-# Fix exists only in pgproto3/v3 (used by pgx/v5). Re-verified 2026-07-29: CrowdSec v1.7.8 (current
-# pin, latest stable) AND v1.8.0-rc1 (latest release incl. pre-releases) both still declare
-# `github.com/jackc/pgx/v4 v4.18.3` -> `github.com/jackc/pgproto3/v2 v2.3.3` in go.mod — no migration
-# to pgx/v5 yet. Dockerfile already applies best-effort mitigation (pgx/v4@v4.18.3).
-# Charon uses SQLite; the PostgreSQL code path is not reachable in a standard deployment.
-# Review by: 2026-09-01
-# See also: .grype.yaml for full justification
-# Extended 2026-07-29: no upstream fix available (re-verified against jackc/pgproto3 and
-# crowdsecurity/crowdsec go.mod directly). Next review: 2026-09-01. Aligned with the identical
-# root-cause entries GHSA-jqcq-xjh3-6g23 and GHSA-x6gf-mpr2-68h6 above so all three duplicate
-# pgproto3/v2 findings review together.
-# exp: 2026-09-01
-CVE-2026-32286
-
-# CVE-2026-33997 / GHSA-pxq6-2prw-chj9: Moby off-by-one error in plugin privilege validation
-# Severity: MEDIUM (CVSS 6.8) — Package: github.com/docker/docker v28.5.2+incompatible
-# Fixed in moby/moby v29.3.1 but no fix for docker/docker import path.
-# Charon uses Docker client SDK only (list containers); plugin privilege validation is server-side.
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-CVE-2026-33997
-
-# GHSA-pxq6-2prw-chj9: Moby off-by-one error in plugin privilege validation (GHSA alias)
-# Severity: MEDIUM (CVSS 6.8) — Package: github.com/docker/docker v28.5.2+incompatible
-# GHSA alias for CVE-2026-33997. See CVE-2026-33997 entry above for full details.
-# Review by: 2026-08-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-08-01.
-# exp: 2026-08-01
-GHSA-pxq6-2prw-chj9
-
-# CVE-2026-41889 / GHSA-j88v-2chj-qfwx: pgx/v4 panic on crafted PostgreSQL wire payload (DoS)
-# Severity: LOW (CVSS 3.7) — Package: github.com/jackc/pgx/v4, embedded in CrowdSec binaries
-# Fix path requires upstream migration to pgx/v5; CrowdSec currently vendors pgx/v4 in bundled components.
-# Charon uses SQLite by default; PostgreSQL wire-protocol path is not reachable in standard deployment.
-# Review by: 2026-09-01
-# See also: .grype.yaml for full justification
-# Extended 2026-06-02: no upstream fix available. Next review: 2026-09-01.
-# exp: 2026-09-01
-CVE-2026-41889
-GHSA-j88v-2chj-qfwx
-
-# GO-2024-2565 / CVE-2024-21495: Use of Insufficiently Random Values in caddy-security v1.1.62
-# Severity: CRITICAL (CVSS 9.8) — Package: github.com/greenpau/caddy-security in /usr/bin/caddy
-# FALSE POSITIVE: Go vulndb entry (GO-2024-2565) has no fixed version recorded. Per Snyk/NVD,
-# the fix was shipped in v1.0.42; we run v1.1.62 which incorporates the fix.
-# Review by: 2026-09-05
-# See also: .grype.yaml for full justification
-# exp: 2026-09-05
-CVE-2024-21495
-
-# GO-2024-2557 / CVE-2024-21492: Insufficient Session Expiration in caddy-security v1.1.62
-# Severity: HIGH (CVSS 5.3) — Package: github.com/greenpau/caddy-security in /usr/bin/caddy
-# No upstream fix available. caddy-security uses stateless JWTs; no server-side revocation.
-# JWT TTL bounds the post-logout exploitation window. Monitoring caddy-security issue #272.
-# Review by: 2026-09-05
-# See also: .grype.yaml for full justification
-# exp: 2026-09-05
-CVE-2024-21492
-
-# GO-2026-5024 / CVE-2026-39824: golang.org/x/sys/windows NewNTUnicodeString integer overflow
-# Severity: HIGH — Package: golang.org/x/sys v0.46.0 in /app/charon
-# Go vulndb (pkg.go.dev/vuln/GO-2026-5024) considers this fixed at v0.44.0; we ship v0.46.0 (above
-# threshold). The affected function (windows.NewNTUnicodeString) is Windows-only and is not reachable
-# in Charon's Linux-only deployment. NVD shows "no confirmed patch", causing a discrepancy with
-# Trivy v0.71.2+; govulncheck and Trivy v0.52.2 (fresh DB 2026-06-23) both report clean. No
-# golang.org/x/sys version > v0.46.0 (current latest) exists to upgrade to at time of suppression.
-# Review by: 2026-09-23
-# See also: .grype.yaml for full justification
-# exp: 2026-09-23
-CVE-2026-39824
-
-# GO-2026-5932: golang.org/x/crypto/openpgp is unmaintained, unsafe by design
-# Severity: reported UNKNOWN by Go vulndb; Trivy falls back to another vendor's severity rating
-# Package: golang.org/x/crypto v0.53.0 — flagged in /app/charon, /usr/bin/caddy,
-# /usr/local/bin/crowdsec, /usr/local/bin/cscli
-# No fixed version exists: this advisory does not describe a patchable bug, it is Go's standing
-# recommendation to stop using the openpgp subpackage entirely (superseded by
-# github.com/ProtonMail/go-crypto). No golang.org/x/crypto version resolves this.
-# Verified `go list -deps ./...` in backend: the openpgp subpackage is not imported anywhere in
-# Charon's own code — app/charon is flagged purely because Trivy's gobinary scan checks module
-# versions embedded in the binary, not which subpackages are actually linked in.
-# caddy/crowdsec/cscli are third-party binaries; x/crypto is a transitive dependency we don't control.
-# Review by: 2026-08-08
-# exp: 2026-08-08
-GO-2026-5932
-
-# CVE-2025-60876: BusyBox wget accepts raw CR/LF/C0 control bytes in the HTTP request-target
-# → request-line splitting / header injection (CWE-284)
-# Severity: MEDIUM (CVSS 6.5) — Packages: busybox / busybox-binsh / busybox-extras /
-# ssl_client 1.37.0-r31 in the Alpine 3.24.1 base image. No upstream fix: Alpine v3.24 still
-# ships busybox 1.37.0-r31. The flaw is in the wget applet acting as an HTTP client; Charon
-# invokes busybox wget only from the Dockerfile HEALTHCHECK and the build-time GeoIP
-# download, both with static, non-attacker-controlled URLs. No runtime path passes user
-# input to busybox wget. EPSS 0.29% (21st pct).
-# Review by: 2026-12-04
-# See also: .grype.yaml for full justification; SECURITY.md "[MEDIUM] CVE-2025-60876".
-# exp: 2026-12-04
-CVE-2025-60876
-
-# CVE-2026-81870 / GHSA-8wmf-6v46-5gfg: OpenTelemetry-Go otlptrace exporter config
-# logging may leak endpoint URLs in info logs
-# Severity: LOW (per GHSA) — Package: go.opentelemetry.io/otel/exporters/otlp/otlptrace
-# and otlptracegrpc/otlptracehttp, embedded transitively in /usr/bin/caddy. Published
-# 2026-09-17; no fixed version yet. Charon's own caddy-builder patch stage pins only the
-# HTTP-family OTel exporters (otlploghttp/otlpmetrichttp/otlptracehttp) and does not
-# configure or invoke OTel tracing by default — these packages are pulled in transitively
-# by Caddy/plugin dependencies, not wired up as an active Charon feature. No operator-
-# facing endpoint URL is logged by Charon's own code paths.
-# Review by: 2026-10-01 (check for a patched release)
-# exp: 2026-10-01
-CVE-2026-81870
-GHSA-8wmf-6v46-5gfg
-
-# CVE-2026-81871 / GHSA-w34q-cm8f-9c5x: OpenTelemetry-Go otlploggrpc exporter ignores
-# env TLS certs, bypassing mTLS/pinning
-# Severity: MODERATE (per GHSA) — Package: go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc,
-# embedded transitively in /usr/bin/caddy. Published 2026-09-17; no fixed version yet.
-# Charon does not configure gRPC-based OTel log export anywhere in its own code or docs
-# (grep for otlploggrpc/OTEL_EXPORTER_OTLP_* across backend/docs returns no hits) — the
-# package is linked only because Caddy/a plugin imports it, not because Charon enables
-# it. The vulnerable mTLS-bypass path is not exercised in a standard deployment.
-# Review by: 2026-10-01 (check for a patched release)
-# exp: 2026-10-01
-CVE-2026-81871
-GHSA-w34q-cm8f-9c5x
-
-# CVE-2026-85091: zlib gz_vacate() heap buffer overflow via stale gzwrite() buffer pointers (DoS)
-# Severity: HIGH (CVSS 8.3 v4.0 / 7.4 v3.1) — Package: zlib 1.3.2-r0 in Alpine base image
-# No upstream fix available: grype reports fix.versions empty as of 2026-09-18. Charon's Go
-# backend uses compress/gzip and compress/flate, not zlib directly; zlib is present only as an
-# Alpine system-library dependency. Risk accepted pending an Alpine/upstream patch.
-# See also: .grype.yaml for full justification
-# Review by: 2026-10-18
-# exp: 2026-10-18
-CVE-2026-85091
-
 # CVE-2026-116587: Go JOSE: DoS when parsing JWKs that contain RSA keys
 # Severity: HIGH
 # No upstream fix or v3 patch available
-# Review by: 2026-11-28
-# exp: 2026-11-28
+# Review by: 2027-01-01 (re-verified still present 2026-12-02)
+# exp: 2027-01-01
 CVE-2026-116587
 
-# CVE-2026-116586: Go JOSE: Panics in JSON parsing 
-# Severity: HIGH
-# No upstream fix or v3 patch available
-# Review by: 2026-11-29
-# exp: 2026-11-29
+# CVE-2026-116585 / CVE-2026-116586: Go JOSE: Panics in JSON/CBC-HMAC parsing
+# Severity: HIGH — Package: github.com/go-jose/go-jose/v3 v3.0.5 (embedded in /usr/bin/caddy)
+# No upstream fix or v3 patch available.
+# Re-added 2026-12-04: incorrectly removed earlier the same day after Grype's scan of the
+# toolchain SBOM didn't surface them (a Grype CVE-DB matching gap on this package, not a real
+# fix) — Trivy's PR image gate on the rebuilt Alpine 3.25 image (PR #2166) confirmed both are
+# still present in the shipped Caddy binary. See also: .grype.yaml for full justification.
+# Review by: 2027-01-01
+# exp: 2027-01-01
+CVE-2026-116585
 CVE-2026-116586
 
-# CVE-2026-116585: Go JOSE: Panics in JSON parsing 
-# Severity: HIGH
-# No upstream fix or v3 patch available
-# Review by: 2026-11-29
-# exp: 2026-11-29
-CVE-2026-116585
-
-# SQLite 3.53.4-r0 (Alpine `sqlite` CLI + `sqlite-libs`) — HIGH, no Alpine fix yet (fixed upstream in 3.54.0)
-# CVE-2026-119373: FTS5 heap buffer overflow in fts5MergeRowidLists()
-# CVE-2026-119374: FTS5 heap buffer overflow in fts5DoSecureDelete()
-# CVE-2026-119379: session-extension heap buffer overflow
+# SQLite 3.54.1-r0 (Alpine `sqlite` CLI + `sqlite-libs`, Alpine 3.25 base) — HIGH, no Alpine fix yet
 # CVE-2026-119586: sqlite3 CLI shell `.recover` command injection
 # Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine packages exist
 # for the operator-run `sqlite3` CLI (scripts/db-recovery.sh, docs/database-maintenance.md), which only
 # touches the operator's own database.
 # See also: .grype.yaml for full justification
-# Review by: 2026-12-04
-# exp: 2026-12-04
-CVE-2026-119373
-CVE-2026-119374
-CVE-2026-119379
+# Review by: 2027-01-01 (re-verified still present 2026-12-04; CVE-2026-119373/119374/119379 fixed
+# upstream in SQLite 3.54.0 and confirmed gone now that Alpine 3.25 ships 3.54.1-r0 — removed below)
+# exp: 2027-01-01
 CVE-2026-119586
+
+# CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755: BusyBox ash/awk heap overflow + use-after-free (DoS)
+# Severity: HIGH — Packages: busybox / busybox-binsh / busybox-extras 1.38.0-r9 (Alpine 3.25 base)
+# No upstream fix: BusyBox has not tagged a release carrying these patches.
+# CVE-2026-38753: use-after-free in awk_sub() (editors/awk.c) via a crafted AWK script.
+# CVE-2026-38754 / CVE-2026-38755: heap overflow in ifsbreakup()/evalcommand() (shell/ash.c) via
+# crafted shell input. busybox provides /bin/sh (ash) at runtime only for the static
+# .docker/docker-entrypoint.sh (no attacker-controlled script content); awk runs only at Docker
+# build time against trusted build output. No runtime path hands untrusted input to either.
+# Review by: 2027-01-01 (added 2026-12-04)
+# See also: .grype.yaml for full justification
+# exp: 2027-01-01
+CVE-2026-38753
+CVE-2026-38754
+CVE-2026-38755

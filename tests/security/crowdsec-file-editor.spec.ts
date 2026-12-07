@@ -9,7 +9,7 @@
  * The file list, read, write and backup endpoints are stubbed so the tests are
  * deterministic and never touch the real CrowdSec tree.
  *
- * @see /projects/Charon/docs/plans/current_spec.md
+ * @see docs/plans/archive/crowdsec_preset_apply_hardening_1525_spec.md
  */
 
 import type { Page } from '@playwright/test';

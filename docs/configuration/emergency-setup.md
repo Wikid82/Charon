@@ -209,6 +209,10 @@ To stop anyone from guessing your emergency token, Charon limits wrong attempts 
 - A **successful** reset does not use up any attempts. However, if your address is already waiting out a limit, you must wait for the timer to finish before trying again, even with the correct token.
 - These limits cover the emergency token only. A break-glass code that turns Cerberus on or off is a sign-in check and counts toward [Login Protection](../features/login-protection.md) instead.
 
+## What the Reset Changes
+
+The reset turns off the WAF, Rate Limiting, Access Lists and CrowdSec. It also clears the admin allow list and your Management access choice. After the reset, tick the lists you want for Charon's own interface again on the Management access card. See [Access Control Lists](../features/access-control.md).
+
 ## Reset Reply Time
 
 A reset can take a while to finish. Charon may first wait for another change to finish applying, then applies the reset and sends the reply. The emergency server allows up to about 75 seconds for this, so you get the reply instead of a dropped connection. If you don't get a reply, wait for the page or command to finish before trying again.

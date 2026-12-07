@@ -10,12 +10,10 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestBackupServiceWave5_Rehydrate_FallbackWhenRestorePathMissing(t *testing.T) {
+func TestBackupServiceWave5_Rehydrate_MissingSourceIsRefused(t *testing.T) {
 	tmpDir := t.TempDir()
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
-	restoredDBPath := filepath.Join(dataDir, "charon.db")
-	createSQLiteTestDB(t, restoredDBPath)
 
 	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
 	require.NoError(t, err)
@@ -24,12 +22,9 @@ func TestBackupServiceWave5_Rehydrate_FallbackWhenRestorePathMissing(t *testing.
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
 	require.NoError(t, activeDB.Exec(`CREATE TABLE healthcheck (id INTEGER PRIMARY KEY, value TEXT)`).Error)
 
-	svc := &BackupService{
-		DataDir:       dataDir,
-		DatabaseName:  "charon.db",
-		restoreDBPath: filepath.Join(tmpDir, "missing-restore.sqlite"),
-	}
-	require.NoError(t, svc.RehydrateLiveDatabase(activeDB))
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err = svc.rehydrateLiveDatabase(activeDB, filepath.Join(tmpDir, "missing-restore.sqlite"))
+	require.ErrorContains(t, err, "restored database file missing")
 }
 
 func TestBackupServiceWave5_Rehydrate_DisableForeignKeysError(t *testing.T) {
@@ -39,8 +34,8 @@ func TestBackupServiceWave5_Rehydrate_DisableForeignKeysError(t *testing.T) {
 		return backupSQLContains(tx, "pragma foreign_keys = off")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err := svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err := svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "disable foreign keys")
 }
@@ -52,8 +47,8 @@ func TestBackupServiceWave5_Rehydrate_ClearTableError(t *testing.T) {
 		return backupSQLContains(tx, "delete from \"users\"")
 	})
 
-	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db", restoreDBPath: restoreDBPath}
-	err := svc.RehydrateLiveDatabase(activeDB)
+	svc := &BackupService{DataDir: dataDir, DatabaseName: "charon.db"}
+	err := svc.rehydrateLiveDatabase(activeDB, restoreDBPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "clear table users")
 }

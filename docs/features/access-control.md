@@ -101,7 +101,23 @@ When you edit a country list as an admin, Charon shows a small grey note under t
 
 #### Private and Home-Network Addresses Have No Country
 
-Addresses such as `192.168.1.20` or `10.0.0.5` belong to your local network, not to any country. A country allow-list therefore refuses them, unless the address is on your admin whitelist. A country block-list does not refuse them. The lookup says "No country found" for these addresses.
+Addresses on your own network do not belong to any country, so the country database cannot place them. These are:
+
+- your home network, such as `192.168.1.20` or `10.0.0.5`;
+- a link-local address, such as `169.254.10.20`, which a device gives itself when it cannot reach a network server;
+- Docker's internal networks, such as `172.17.0.5`;
+- this machine itself, at the address `127.0.0.1`;
+- IPv6 local addresses, the internal IPv6 addresses your network uses.
+
+A country allow-list admits these addresses while its **Allow local network visitors** switch is on. The switch is on by default. Turn it off to admit only the countries you list and the admin whitelist. A country block-list never refuses these addresses. The lookup says "No country found" for them.
+
+#### A tunnel or proxy container on a Docker network
+
+A tunnel or proxy can run as a container on its own Docker network, such as a Cloudflare Tunnel container. If its address is not on the trusted proxies list, every visitor reaches Charon from that container's local address, not from their own. A country allow-list then cannot see where visitors come from. With the switch on, it lets everyone in, including on Charon's own interface.
+
+To fix this, add the container's address to the trusted proxies list. For websites, see [Your Websites: The Trusted Proxies Card](../configuration/trusted-proxies.md#your-websites-the-trusted-proxies-card). For Charon's own interface, see [Charon's Own Port](../configuration/trusted-proxies.md#charons-own-port-charon_trusted_proxies). [Find Your Proxy's Address](../configuration/trusted-proxies.md#find-your-proxys-address) explains how to find the address. You can also turn the switch off instead.
+
+A tunnel on the same machine that connects over `127.0.0.1` is already trusted. The IP tester and the note under the list form both show the address Charon sees for you.
 
 #### Adding a Map by Hand (Advanced)
 
@@ -128,6 +144,7 @@ The admin whitelist works the same way for every list type:
 - **IP block lists** — Admin addresses are never refused, even if their address falls inside a blocked range.
 - **Country lists** (allow or block) — Admin addresses get in, whatever country they are in.
 - **Local network only** — Admin addresses get in, even when they are outside your local network.
+- Country allow-lists also admit local network addresses unless that switch is off.
 
 A block list refuses only the addresses it lists. Everyone else gets through as usual.
 
@@ -165,6 +182,8 @@ Some traffic is never checked against these lists:
 
 **Country lists on Charon's own interface** use the Country database (GeoIP) the same way proxy-host country lists do. If the database is not available, these lists are not enforced. The bell alert then says that the list is on Charon's own interface.
 
+Country lists on Charon's own interface follow the same **Allow local network visitors** switch as proxy-host country lists. Country lists that already protected Charon's own interface when you upgraded start with the switch off, so they keep refusing local network visitors until you turn it on yourself. Charon's log names these lists.
+
 **Lock-out protection.** Charon refuses any change that would lock you out, and shows the message "This change would lock you out of Charon." Add your address to the admin whitelist, or choose a different list, then try again. These changes are refused:
 
 - saving the Management access choice;
@@ -176,15 +195,15 @@ Some traffic is never checked against these lists:
 
 **Deleting a list.** Charon refuses to delete a list that is ticked for Charon's own interface. Untick it on the Management access card first.
 
-**Upgrading from an earlier version.** Before this change, proxy-host lists also protected Charon's own interface. Charon carries that protection over once, when it first starts with this version:
+**Upgrading.** Charon chooses the lists that protect its own interface once, at its first start with the Management access card:
 
-- IP allow lists, IP block lists and local-network-only lists are ticked for Charon's own interface, so the interface behaves as before. This happens only if access control was on before the upgrade.
-- Country lists are not carried over, even when they had the local-network option. Choose them again on the Management access card if you want them.
-- Charon writes the names of the lists it carried over to its log, with a warning for each local-network-only list. Behind a tunnel or proxy on the same machine, that option checks the visitor's address, not `127.0.0.1`, so the list may refuse visitors you expect to reach. Charon also writes a warning for each country list it left out. See [Same-Machine Tunnels](../configuration/trusted-proxies.md#same-machine-tunnels).
+- With access control on, enabled IP allow lists, IP block lists and local-network-only lists are ticked for Charon's own interface.
+- Country lists are never ticked this way, even one with the local-network-only option: choose it yourself on the Management access card if you want it there. Charon writes a warning naming each country list with the local-network-only option that it skips for this reason.
+- Charon writes the names of the lists it carried over to its log; there is no line when none were carried over. Behind a tunnel or proxy on the same machine, a local-network-only list checks the visitor's address, not `127.0.0.1`, so it may refuse visitors you expect to reach. See [Same-Machine Tunnels](../configuration/trusted-proxies.md#same-machine-tunnels).
 
-Charon carries the lists over only once. Change the choice later on the Access Lists page.
+Charon makes this choice only once. Change it later on the Access Lists page.
 
-If you still lock yourself out, the emergency reset turns access control off, so you can sign back in. See [Emergency Break Glass Protocol](../configuration/emergency-setup.md).
+If you still lock yourself out, the emergency reset turns access control off, so you can sign back in. It also clears your Management access choice. After you turn access control back on, tick the lists you want for Charon's own interface again on the Management access card. See [Emergency Break Glass Protocol](../configuration/emergency-setup.md).
 
 ## Rule Evaluation Order
 

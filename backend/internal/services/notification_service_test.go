@@ -1301,17 +1301,23 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration(t *testing.T) {
 	assert.NotNil(t, discord.LastMigratedAt)
 	assert.True(t, discord.Enabled, "discord provider should remain enabled")
 
-	// Verify non-Discord providers are marked as deprecated and disabled
-	nonDiscordTypes := []string{"webhook", "telegram", "legacy_sms", "gotify", "pushover"}
-	for _, providerType := range nonDiscordTypes {
+	// Supported non-Discord providers are migrated and keep their enabled setting
+	supportedTypes := []string{"webhook", "telegram", "gotify", "pushover"}
+	for _, providerType := range supportedTypes {
 		var provider models.NotificationProvider
 		require.NoError(t, db.Where("type = ?", providerType).First(&provider).Error)
-		assert.Equal(t, "deprecated", provider.MigrationState, "%s should be deprecated", providerType)
-		assert.Contains(t, provider.MigrationError, "provider type not supported in discord-only rollout",
-			"%s should have correct error message", providerType)
-		assert.NotNil(t, provider.LastMigratedAt, "%s should have migration timestamp", providerType)
-		assert.False(t, provider.Enabled, "%s should be disabled", providerType)
+		assert.Equal(t, "migrated", provider.MigrationState, "%s should be migrated", providerType)
+		assert.Empty(t, provider.MigrationError, "%s should have no migration error", providerType)
+		assert.True(t, provider.Enabled, "%s should stay enabled", providerType)
 	}
+
+	// Providers of a type Charon cannot send to are marked as deprecated and disabled
+	var unsupported models.NotificationProvider
+	require.NoError(t, db.Where("type = ?", "legacy_sms").First(&unsupported).Error)
+	assert.Equal(t, "deprecated", unsupported.MigrationState)
+	assert.Equal(t, unsupportedProviderTypeText, unsupported.MigrationError)
+	assert.NotNil(t, unsupported.LastMigratedAt)
+	assert.False(t, unsupported.Enabled, "unsupported provider should be disabled")
 }
 
 func TestNotificationService_EnsureNotifyOnlyProviderMigration_PreservesLegacyURL(t *testing.T) {

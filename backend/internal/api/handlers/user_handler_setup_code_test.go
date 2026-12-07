@@ -96,6 +96,10 @@ func TestUserHandler_Setup_CorrectCodeCreatesAdminAndDiscardsCode(t *testing.T) 
 	require.Equal(t, http.StatusCreated, w.Code)
 	assert.Equal(t, int64(1), countUsers(t, db))
 	assert.False(t, handler.setupCode.Active(), "the code must be discarded after a successful setup")
+	var admin models.User
+	require.NoError(t, db.First(&admin).Error)
+	assert.Nil(t, admin.APIKeyHash, "setup must not mint an API key")
+	assert.Nil(t, admin.LegacyAPIKey)
 
 	// A second attempt, with the same code, is refused by the single-shot guard.
 	again := postSetupFrom(r, "192.0.2.14:1000", setupBody(testSetupCode, map[string]string{"email": "other@example.com"}))

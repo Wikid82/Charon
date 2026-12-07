@@ -117,7 +117,7 @@
     },
     {
       "customType": "regex",
-      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_24/libxml2) and must follow the ALPINE_IMAGE branch.",
+      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_25/libxml2) and must follow the ALPINE_IMAGE branch.",
       "managerFilePatterns": [
         "/^Dockerfile$/"
       ],
@@ -284,6 +284,26 @@
       "datasourceTemplate": "docker",
       "versioningTemplate": "semver",
       "extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)-alpine$"
+    },
+    {
+      "customType": "regex",
+      "description": "Track the pinned Cosign release (sigstore/cosign) in the sign script's COSIGN_VERSION default, the SKILL.md install snippet, the cosign-installer cosign-release input in the release workflows, and the local key management guide. One grouped PR updates all of them.",
+      "managerFilePatterns": [
+        "/^\\.claude/skills/security-sign-cosign-scripts/run\\.sh$/",
+        "/^\\.claude/skills/security-sign-cosign\\.SKILL\\.md$/",
+        "/^\\.github/workflows/(?:docker-build|nightly-build|supply-chain-verify)\\.yml$/",
+        "/^docs/guides/local-key-management\\.md$/",
+        "/^\\.github/workflows/release-assets\\.yml$/"
+      ],
+      "matchStrings": [
+        "set_default_env \\\"COSIGN_VERSION\\\" \\\"v(?<currentValue>[^\\\"]+)\\\"",
+        "COSIGN_VERSION=v(?<currentValue>[^\\s\"']+)",
+        "cosign-release: ['\"]?v(?<currentValue>[^'\"\\s]+)['\"]?"
+      ],
+      "depNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^v(?<version>.*)$"
     },
     {
       "customType": "regex",
@@ -1100,7 +1120,7 @@
       ]
     },
     {
-      "description": "TOOLCHAIN group (C): the shared musl floor (MUSL_VERSION) is the one Alpine apk floor that feeds scripts/toolchain-key.sh (CrowdSec is CGO-linked against it and the toolchain-runtime image installs it), so it joins the toolchain PR instead of dockerfile-non-major. Placed after rule A so it overrides that rule's alpine_*/ exclusion.",
+      "description": "TOOLCHAIN group (C): the shared musl floor (MUSL_VERSION) is the one Alpine apk floor that feeds scripts/toolchain-key.sh (the toolchain-runtime image installs it on the Alpine 3.25 branch), so it joins the toolchain PR instead of dockerfile-non-major. Builder stages on the Alpine 3.24 golang base never apply this floor (scripts/tests/dockerfile-musl-builder-floor.bats). Placed after rule A so it overrides that rule's alpine_*/ exclusion.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -2327,6 +2347,18 @@
         "js-yaml"
       ],
       "enabled": false
+    },
+    {
+      "description": "Group every Cosign pin into one PR. Cosign is CI and docs tooling (not shipped in the container), so the bump stays chore: even for the docs file, which the path-based chore rule above does not cover.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "sigstore/cosign"
+      ],
+      "groupName": "cosign",
+      "semanticCommitType": "chore",
+      "semanticCommitScope": null
     },
     {
       "description": "Disable @types/eslint-plugin-jsx-a11y updates — exact-pinned to 6.10.0 in package.json; 6.10.1+ regressed to a real eslint@^9 dependency, reintroducing GHSA-mh99-v99m-4gvg (brace-expansion DoS). Re-enable once upstream ships a fixed release.",

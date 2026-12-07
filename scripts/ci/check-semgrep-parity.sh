@@ -6,7 +6,7 @@
 # workflow delegates directly to scripts/pre-commit-hooks/semgrep-scan.sh
 # for both its SARIF-producing pass and its hard-fail gate pass, so there is
 # exactly one place in the repo that defines --config/--exclude/
-# --exclude-rule values. See docs/plans/current_spec.md §2.7/§3.4 for the
+# --exclude-rule values. See docs/plans/archive/2026-08-14_semgrep-ci-security-scan-plan.md §2.7/§3.4 for the
 # full rationale.
 #
 # This guard instead checks the invariants that remain worth checking even

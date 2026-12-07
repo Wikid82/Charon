@@ -52,12 +52,12 @@ describe('users api', () => {
 
   it('invites users and updates permissions', async () => {
     vi.mocked(client.post).mockResolvedValueOnce({ data: { invite_token_masked: '********', invite_url: '[REDACTED]' } })
-    await inviteUser({ email: 'i', permission_mode: 'allow_all' })
-    expect(client.post).toHaveBeenCalledWith('/users/invite', { email: 'i', permission_mode: 'allow_all' })
+    await inviteUser({ email: 'i', permission_mode: 'allow_all', permitted_host_uuids: ['host-a'] })
+    expect(client.post).toHaveBeenCalledWith('/users/invite', { email: 'i', permission_mode: 'allow_all', permitted_host_uuids: ['host-a'] })
 
     vi.mocked(client.put).mockResolvedValueOnce({ data: { message: 'saved' } })
-    await updateUserPermissions(1, { permission_mode: 'deny_all', permitted_hosts: [1, 2] })
-    expect(client.put).toHaveBeenCalledWith('/users/1/permissions', { permission_mode: 'deny_all', permitted_hosts: [1, 2] })
+    await updateUserPermissions(1, { permission_mode: 'deny_all', permitted_host_uuids: ['host-a', 'host-b'] })
+    expect(client.put).toHaveBeenCalledWith('/users/1/permissions', { permission_mode: 'deny_all', permitted_host_uuids: ['host-a', 'host-b'] })
   })
 
   it('validates and accepts invites with params', async () => {

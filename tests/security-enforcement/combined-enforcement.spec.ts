@@ -6,7 +6,7 @@
  *
  * Pattern: Toggle-On-Test-Toggle-Off
  *
- * @see /projects/Charon/docs/plans/current_spec.md - Combined Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - Combined Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';

@@ -102,12 +102,12 @@ func TestAccessListHandler_Update_ApplyFailureIsReported(t *testing.T) {
 	w := putAccessList(r, id, updatedWhitelistBody)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
-	require.Contains(t, w.Body.String(), "saved, but applying the configuration failed")
+	require.Contains(t, w.Body.String(), "proxy_apply_failed")
 	require.Equal(t, 1, mgr.calls)
 
 	var stored models.AccessList
 	require.NoError(t, db.First(&stored, id).Error)
-	require.Contains(t, stored.IPRules, "192.168.0.0/16", "the edit is saved even when the apply fails")
+	require.NotContains(t, stored.IPRules, "192.168.0.0/16", "the edit is put back when the apply is refused")
 }
 
 func TestAccessListHandler_Update_RefusedEditSkipsApply(t *testing.T) {

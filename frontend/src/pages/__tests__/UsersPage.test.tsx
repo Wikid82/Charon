@@ -27,6 +27,7 @@ vi.mock('../../api/users', () => ({
   getProfile: vi.fn(),
   updateProfile: vi.fn(),
   regenerateApiKey: vi.fn(),
+  revokeApiKey: vi.fn(),
 }))
 
 vi.mock('../../hooks/useAuth', () => ({
@@ -59,6 +60,25 @@ vi.mock('../../utils/toast', () => ({
   },
 }))
 
+const profileWithKey: usersApi.UserProfile = {
+  id: 1,
+  email: 'admin@example.com',
+  name: 'Admin User',
+  role: 'admin',
+  has_api_key: true,
+  api_key_prefix: 'charon_Ab3dE',
+  api_key_created_at: '2026-01-01T00:00:00Z',
+  api_key_last_used_at: null,
+  auth_method: 'session',
+}
+
+const profileWithoutKey: usersApi.UserProfile = {
+  ...profileWithKey,
+  has_api_key: false,
+  api_key_prefix: '',
+  api_key_created_at: null,
+}
+
 const mockUsers = [
   {
     id: 1,
@@ -68,6 +88,7 @@ const mockUsers = [
     role: 'admin' as const,
     enabled: true,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -80,6 +101,7 @@ const mockUsers = [
     enabled: true,
     invite_status: 'accepted' as const,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -92,6 +114,7 @@ const mockUsers = [
     enabled: false,
     invite_status: 'pending' as const,
     permission_mode: 'deny_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
@@ -104,14 +127,17 @@ const mockUsers = [
     enabled: true,
     invite_status: 'accepted' as const,
     permission_mode: 'allow_all' as const,
+    permitted_host_uuids: [],
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
   },
 ]
 
+const TEST_HOST_UUID = '6f1c2a3e-1111-4b2c-9d8e-0a1b2c3d4e5f'
+
 const mockProxyHosts = [
   {
-    uuid: '1',
+    uuid: TEST_HOST_UUID,
     name: 'Test Host',
     domain_names: 'test.example.com',
     forward_scheme: 'http',
@@ -272,7 +298,38 @@ describe('UsersPage', () => {
         email: 'new@example.com',
         role: 'user',
         permission_mode: 'allow_all',
-        permitted_hosts: [],
+        permitted_host_uuids: [],
+      })
+    })
+  })
+
+  it('sends the selected host uuid when inviting a user', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+    vi.mocked(usersApi.inviteUser).mockResolvedValue({
+      id: 5,
+      uuid: 'invited-user',
+      email: 'new@example.com',
+      role: 'user',
+      invite_token_masked: '********',
+      invite_url: '[REDACTED]',
+      email_sent: true,
+      expires_at: '2024-01-03T00:00:00Z',
+    })
+
+    renderWithQueryClient(<UsersPage />)
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Invite User/i }))
+    fireEvent.change(await screen.findByPlaceholderText('user@example.com'), { target: { value: 'new@example.com' } })
+    await user.click(screen.getByLabelText(/Test Host/))
+    await user.click(screen.getByRole('button', { name: /^Send Invite$/i }))
+
+    await waitFor(() => {
+      expect(usersApi.inviteUser).toHaveBeenCalledWith({
+        email: 'new@example.com',
+        role: 'user',
+        permission_mode: 'allow_all',
+        permitted_host_uuids: [TEST_HOST_UUID],
       })
     })
   })
@@ -341,7 +398,7 @@ describe('UsersPage', () => {
     await waitFor(() => {
       expect(usersApi.updateUserPermissions).toHaveBeenCalledWith(2, {
         permission_mode: 'deny_all',
-        permitted_hosts: expect.arrayContaining([expect.any(Number)]),
+        permitted_host_uuids: [TEST_HOST_UUID],
       })
       expect(toast.success).toHaveBeenCalledWith('Permissions updated')
     })
@@ -374,8 +431,48 @@ describe('UsersPage', () => {
     await waitFor(() => {
       expect(usersApi.updateUserPermissions).toHaveBeenCalledWith(2, {
         permission_mode: 'deny_all',
-        permitted_hosts: [],
+        permitted_host_uuids: [],
       })
+    })
+  })
+
+  it('shows existing host selections as checked in the edit permissions dialog', async () => {
+    const usersWithAccess = mockUsers.map((u) =>
+      u.id === 2 ? { ...u, permission_mode: 'deny_all' as const, permitted_host_uuids: [TEST_HOST_UUID] } : u
+    )
+    vi.mocked(usersApi.listUsers).mockResolvedValue(usersWithAccess)
+
+    renderWithQueryClient(<UsersPage />)
+
+    expect(await screen.findByText('Regular User')).toBeInTheDocument()
+    const firstEditable = screen.getAllByTitle('Edit Permissions').find((btn) => !(btn as HTMLButtonElement).disabled)
+    expect(firstEditable).toBeTruthy()
+
+    const user = userEvent.setup()
+    await user.click(firstEditable!)
+    await screen.findByText(/Edit Permissions/i)
+
+    expect((screen.getByLabelText(/Test Host/) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('surfaces the server error message when saving permissions is refused', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+    vi.mocked(usersApi.updateUserPermissions).mockRejectedValue({
+      response: { status: 400, data: { error: 'permitted_hosts is no longer accepted; use permitted_host_uuids' } },
+    })
+
+    renderWithQueryClient(<UsersPage />)
+
+    expect(await screen.findByText('Regular User')).toBeInTheDocument()
+    const firstEditable = screen.getAllByTitle('Edit Permissions').find((btn) => !(btn as HTMLButtonElement).disabled)
+
+    const user = userEvent.setup()
+    await user.click(firstEditable!)
+    await screen.findByText(/Edit Permissions/i)
+    await user.click(screen.getByRole('button', { name: 'Save Permissions' }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('permitted_hosts is no longer accepted; use permitted_host_uuids')
     })
   })
 
@@ -776,7 +873,7 @@ describe('UsersPage', () => {
 
     it('toggles the password change section', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -802,7 +899,7 @@ describe('UsersPage', () => {
 
     it('submits password change successfully', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -833,7 +930,7 @@ describe('UsersPage', () => {
 
     it('shows error toast on password change failure', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
       vi.mocked(useAuth).mockReturnValue({
         user: { user_id: 1, role: 'admin', name: 'Admin User', email: 'admin@example.com' },
         changePassword: vi.fn().mockRejectedValue(new Error('Invalid current password')),
@@ -868,11 +965,15 @@ describe('UsersPage', () => {
       })
     })
 
-    it('regenerates API key when user confirms', async () => {
+    it('regenerates API key after confirmation and reveals the new key once', async () => {
+      const newKey = 'charon_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'old-****' } as never)
-      vi.mocked(usersApi.regenerateApiKey).mockResolvedValue({ api_key_masked: 'new-****' } as never)
-      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
+      vi.mocked(usersApi.regenerateApiKey).mockResolvedValue({
+        api_key: newKey,
+        api_key_prefix: 'charon_abcde',
+        api_key_created_at: '2026-02-01T00:00:00Z',
+      })
 
       renderWithQueryClient(<UsersPage />)
 
@@ -880,23 +981,23 @@ describe('UsersPage', () => {
       expect(await screen.findByText('My Profile')).toBeInTheDocument()
 
       await user.click(screen.getAllByRole('button', { name: /Edit User/i })[0])
-      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: /My Profile/i })).toBeInTheDocument()
 
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Regenerate API Key/i })).toBeInTheDocument()
-      })
+      await user.click(await screen.findByRole('button', { name: /Regenerate API Key/i }))
+      const confirm = await screen.findByRole('alertdialog')
+      expect(usersApi.regenerateApiKey).not.toHaveBeenCalled()
 
-      await user.click(screen.getByRole('button', { name: /Regenerate API Key/i }))
+      await user.click(within(confirm).getByRole('button', { name: /^Regenerate$/ }))
 
-      await waitFor(() => {
-        expect(usersApi.regenerateApiKey).toHaveBeenCalled()
-      })
+      const reveal = await screen.findByRole('dialog', { name: /api key/i })
+      expect(within(reveal).getByText(newKey)).toBeInTheDocument()
+      expect(usersApi.regenerateApiKey).toHaveBeenCalledTimes(1)
     })
 
     it('updates self profile and shows profile updated toast', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
       vi.mocked(usersApi.updateProfile).mockResolvedValue({ message: 'ok' } as never)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'abc-****' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -939,9 +1040,9 @@ describe('UsersPage', () => {
       })
     })
 
-    it('displays masked API key text when profile query resolves', async () => {
+    it('displays the API key prefix when profile query resolves', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: 'SK-****-masktest' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithKey)
 
       renderWithQueryClient(<UsersPage />)
 
@@ -952,13 +1053,37 @@ describe('UsersPage', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
 
       await waitFor(() => {
-        expect(screen.getByText('SK-****-masktest')).toBeInTheDocument()
+        expect(screen.getByText('charon_Ab3dE…')).toBeInTheDocument()
       })
+    })
+
+    it('hides the API key section for pass-through users', async () => {
+      vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
+      vi.mocked(useAuth).mockReturnValue({
+        user: { user_id: 1, role: 'passthrough', name: 'Admin User', email: 'admin@example.com' },
+        changePassword: vi.fn(),
+        refetchUser: vi.fn(),
+        isAuthenticated: true,
+        isLoading: false,
+        login: vi.fn(),
+        logout: vi.fn(),
+      } as never)
+
+      renderWithQueryClient(<UsersPage />)
+
+      const user = userEvent.setup()
+      expect(await screen.findByText('My Profile')).toBeInTheDocument()
+
+      await user.click(screen.getAllByRole('button', { name: /Edit User/i })[0])
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+
+      expect(screen.queryByRole('button', { name: /API Key/i })).toBeNull()
+      expect(usersApi.getProfile).not.toHaveBeenCalled()
     })
 
     it('shows password mismatch alert when new and confirm passwords differ', async () => {
       vi.mocked(usersApi.listUsers).mockResolvedValue(mockUsers)
-      vi.mocked(usersApi.getProfile).mockResolvedValue({ api_key_masked: '' } as never)
+      vi.mocked(usersApi.getProfile).mockResolvedValue(profileWithoutKey)
 
       renderWithQueryClient(<UsersPage />)
 

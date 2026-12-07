@@ -15,7 +15,7 @@
  * - PFX/P12 exports require the account password even without include key
  * - Dialog accessibility: keyboard navigation, dialog role, labels
  *
- * @see /projects/Charon/docs/plans/current_spec.md
+ * @see docs/plans/archive/custom-cert-upload-management-spec-2026-04-15.md
  */
 
 import { test, expect, loginUser, TEST_PASSWORD } from './fixtures/auth-fixtures';

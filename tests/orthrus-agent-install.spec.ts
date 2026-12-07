@@ -11,9 +11,39 @@ const MOCK_AGENT_UUID = 'dddddddd-0000-0000-0000-000000000099';
 const MOCK_AUTH_KEY = 'ch_orthrus_test_key_abcdef1234567890abcdef';
 const MOCK_AGENT_NAME = 'My Test Orthrus Agent';
 
+// Snippets use the same shape the backend emits: the `<AUTH_KEY>` placeholder
+// (never the real key) and a key file mounted as a secret.
 const MOCK_SNIPPETS = {
-  docker_compose: `services:\n  orthrus:\n    image: ghcr.io/charon/orthrus:latest\n    environment:\n      AUTH_KEY: ${MOCK_AUTH_KEY}`,
-  kubernetes_daemonset: `apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: orthrus\nspec:\n  AUTH_KEY: ${MOCK_AUTH_KEY}`,
+  docker_compose: [
+    "# Save the auth key next to this file first (Charon shows it only once):",
+    "#   printf '%s' '<AUTH_KEY>' > orthrus_auth_key && chmod 600 orthrus_auth_key",
+    'services:',
+    '  orthrus:',
+    '    image: ghcr.io/charon/orthrus:latest',
+    '    environment:',
+    '      - ORTHRUS_AUTH_KEY_FILE=/run/secrets/orthrus_auth_key',
+    '    secrets:',
+    '      - orthrus_auth_key',
+    'secrets:',
+    '  orthrus_auth_key:',
+    '    file: ./orthrus_auth_key',
+  ].join('\n'),
+  kubernetes_daemonset: [
+    "# Create the Secret first (Charon shows the key only once):",
+    "#   kubectl create secret generic orthrus-auth-key --from-literal=auth-key='<AUTH_KEY>'",
+    'apiVersion: apps/v1',
+    'kind: DaemonSet',
+    'metadata:',
+    '  name: orthrus',
+    'spec:',
+    '  template:',
+    '    spec:',
+    '      containers:',
+    '        - name: agent',
+    '          env:',
+    '            - name: ORTHRUS_AUTH_KEY_FILE',
+    '              value: "/var/run/secrets/orthrus/auth-key"',
+  ].join('\n'),
 };
 
 /**
@@ -24,7 +54,7 @@ async function provisionThroughDialog(page: import('@playwright/test').Page, age
   // Provisioning + the install wizard live on /hecate/agent (HecateAgent.tsx),
   // not on /remote-servers — RemoteServerForm's "agent" connection mode only
   // attaches an already-provisioned agent (see ConnectionTypeSelector.tsx),
-  // it does not provision new ones. See docs/plans/current_spec.md §9.1.
+  // it does not provision new ones.
   await page.goto('/hecate/agent');
   await waitForLoadingComplete(page);
 
@@ -225,15 +255,15 @@ test.describe('Orthrus Agent Install Wizard', () => {
   });
 
   test.describe('Snippet Content Validation', () => {
-    test('snippets displayed in UI contain the auth key (frontend substitutes <AUTH_KEY> placeholder client-side on copy)', async ({ page }) => {
+    test('snippets reference the <AUTH_KEY> placeholder and key file, never the inlined key', async ({ page }) => {
       const dialog = await openOrthrusWizard(page);
 
-      await test.step('Check Docker Compose tab snippet contains auth key value', async () => {
+      await test.step('Docker Compose snippet uses the placeholder and key file', async () => {
         const activePanel = dialog.locator('[role="tabpanel"][data-state="active"]');
         await expect(activePanel).toBeVisible({ timeout: 5000 });
-        const snippetText = await activePanel.textContent();
-        // Backend returns snippets with the actual key already substituted
-        expect(snippetText).toContain(MOCK_AUTH_KEY);
+        await expect(activePanel).toContainText('<AUTH_KEY>');
+        await expect(activePanel).toContainText('ORTHRUS_AUTH_KEY_FILE=/run/secrets/orthrus_auth_key');
+        await expect(activePanel).not.toContainText(MOCK_AUTH_KEY);
       });
     });
   });

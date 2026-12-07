@@ -95,6 +95,9 @@ func respondHostWriteError(c *gin.Context, err error) {
 	if respondForwardTargetRefused(c, err) {
 		return
 	}
+	if respondForwardAuthRefused(c, err) {
+		return
+	}
 	if errors.Is(err, services.ErrAdvancedConfigTooLarge) {
 		respondCoded(c, http.StatusBadRequest, codeAdvancedConfigTooLarge, msgAdvancedConfigTooLarge, nil)
 		return

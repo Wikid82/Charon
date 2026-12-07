@@ -1,10 +1,9 @@
 /**
  * Reusable fixture builders for the "Uptime Monitoring at Scale" E2E specs.
  *
- * The shapes here mirror the batch summary endpoint contract in
- * `docs/plans/current_spec.md`:
- *   - §3.5.2 — `MonitorSummary` / `BeatDTO` (the JSON the server emits, snake_case)
- *   - §3.5.7 — the matching `frontend/src/api/uptime.ts` type additions
+ * The shapes here mirror the batch summary endpoint contract from PR #1290:
+ *   - `MonitorSummary` / `BeatDTO` (the JSON the server emits, snake_case)
+ *   - the matching `frontend/src/api/uptime.ts` type additions
  *
  * These are plain data builders with no Playwright imports, so they can be
  * called directly from `page.route` fulfil handlers.

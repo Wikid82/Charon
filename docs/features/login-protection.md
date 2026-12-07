@@ -14,6 +14,7 @@ Think of a bouncer who lets each visitor knock on the door a limited number of t
 - Each visitor (each device address) gets its own allowance.
 - Checking a password is the expensive part, so those requests get the strictest allowance.
 - Checking your password while signed in (changing your password or email, exporting a certificate key, or turning Cerberus on or off with a break-glass code) also uses a second allowance that belongs to your account. It follows your account to any device, so switching networks does not give you a fresh allowance.
+- Each API key has its own allowance, so a script that makes many requests cannot use up the sign-in allowance. A wrong API key counts against the sign-in allowance for its address, the same as a wrong password. See [User Accounts: API Keys](user-accounts.md#api-keys-for-scripts-and-automation).
 - Charon also locks an account for 15 minutes after 5 wrong passwords. Login protection works alongside that lock. Once the 15 minutes pass, the count of wrong passwords starts again from zero.
 - Every failed sign-in shows the same "invalid credentials" message, whatever the reason, and the sign-in screen does not show whether an account is locked.
 - Charon keeps track of up to 10,000 visitors at a time. When more are active, the visitors it has seen least recently are dropped from the count, and they start again with a full allowance.
@@ -34,6 +35,8 @@ Wait for the time shown, then try again. That's it.
 | Sign in, change your password, change your email, export a certificate key, accept an invite, turn Cerberus on or off with a break-glass code | 10 tries, then about 1 more per minute, per address |
 | Checking your password while signed in | 10 tries, then about 1 more per minute, per account (on top of the per-address allowance) |
 | Refreshing your session, opening an invite link | 60 per minute, per address |
+| Requests made with an API key | 600 per minute, per key (separate from the sign-in allowances) |
+| A wrong API key | Counts against the sign-in allowance per address. Once that is used up, valid API keys from that address also wait until it refills |
 
 Every invite acceptance counts, including ones that fail because the link is wrong, used or expired. A request that leaves out a required field (the name, the link or a password of at least 8 characters) is refused before it counts.
 
@@ -52,6 +55,8 @@ Most people should leave these alone. To change them, add these to your Docker C
 | `CHARON_AUTH_RATELIMIT_LOGIN_WINDOW` | `600` | 1 to 86,400 (seconds) | The time over which those tries refill |
 | `CHARON_AUTH_RATELIMIT_SESSION_REQUESTS` | `60` | 1 to 10,000 | Session refreshes allowed in a burst |
 | `CHARON_AUTH_RATELIMIT_SESSION_WINDOW` | `60` | 1 to 86,400 (seconds) | The time over which those refills happen |
+| `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` | `600` | 1 to 10,000 | Requests allowed in a burst for each API key |
+| `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` | `60` | 1 to 86,400 (seconds) | The time over which each API key's allowance refills |
 
 If you type a value Charon can't use, it falls back to the default and writes a warning to its log. Only `false` turns protection off.
 

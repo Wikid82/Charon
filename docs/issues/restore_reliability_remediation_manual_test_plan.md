@@ -74,8 +74,9 @@ running instance, not just in unit tests.
 
 - [ ] Under **Tasks → Backups → Backup Schedule**, set **Local Retention
       Count** to the smallest allowed value (e.g. `1` or `2`).
-- [ ] Create several manual backups so you have more than the retention
-      count on disk.
+- [ ] Create several manual backups. Each one now trims the list back to the
+      retention count, so the regular backup count should stay at or below
+      the configured value after every backup.
 - [ ] Perform a normal restore (any backup) so Charon creates a pre-restore
       safety backup automatically.
 - [ ] Create additional manual backups afterward so a cleanup pass is

@@ -2,12 +2,12 @@
  * Backups Page - Remote Storage Targets E2E Tests (Issue #32, Phases 1 & 2)
  *
  * Verifies `RemoteTargetsCard.tsx` + `RemoteTargetFormDialog.tsx` and the
- * remote-target API described in docs/plans/current_spec.md §3.3.2 (New
+ * remote-target API described in docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3.2 (New
  * routes — remote targets) and §3.7 (Remote Storage Design): S3/SFTP
  * targets, credentials, test-connection, SFTP host-key discovery (Phase 1,
  * live).
  *
- * Phase 2 (docs/plans/current_spec.md, this feature) extends coverage to
+ * Phase 2 extends coverage to
  * three more provider types on the same `RemoteTarget` abstraction:
  *   - WebDAV: single-step create/edit/test, same lifecycle as S3/SFTP today
  *     (no OAuth) — spec §3.3, §3.6.
@@ -26,7 +26,7 @@
  * have landed. The pre-existing Phase 1 (S3/SFTP) specs above them are
  * unmodified in behavior.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
+ * See docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §6 Commit 1 / Commit 3 / Commit 4 / Commit 5.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
@@ -343,7 +343,7 @@ test.describe('Backups Page - Remote Targets', () => {
   // ==========================================================================
   // Issue #32 Phase 2 — WebDAV / Dropbox / Google Drive (Commit 1: test.fixme)
   //
-  // Encodes target behavior from docs/plans/current_spec.md §3.3 (API
+  // Encodes target behavior from docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3 (API
   // Contracts) and §3.6 (Frontend Component Design) before any backend/
   // frontend code exists. Flipped to live tests in Commit 5.
   // ==========================================================================
@@ -963,6 +963,185 @@ test.describe('Backups Page - Remote Targets', () => {
           expect(config?.webdav?.url).toBe(httpUrl);
           expect(config?.webdav?.allow_insecure_http).toBe(true);
         });
+      }
+    );
+  });
+
+  // S3 destinations with "Use SSL" off (#2055). The mocked API mirrors the server:
+  // an S3 target stored without TLS has no `use_ssl` key, and the opt-in is stored
+  // as `allow_unencrypted`.
+  test.describe('S3 destinations without TLS', () => {
+    const unencryptedS3Target: RemoteTargetResponse = {
+      uuid: 'r3',
+      name: 'Plain S3',
+      type: 's3',
+      enabled: true,
+      config: {
+        endpoint: 's3.internal.lan',
+        region: 'us-east-1',
+        bucket: 'charon-plain',
+        path_prefix: '',
+        force_path_style: true,
+        allow_unencrypted: true,
+      },
+      secrets_set: true,
+      oauth_status: '',
+      oauth_connected_at: null,
+      last_test_at: null,
+      last_test_status: 'never',
+      last_error: '',
+      created_at: '2026-07-01T00:00:00Z',
+      updated_at: '2026-07-01T00:00:00Z',
+    };
+    const serverMessage = 'Turn on "Use SSL", or turn on "Allow unencrypted connection" for this destination.';
+    const unencryptedNote = 'backup-remote-target-unencrypted-note';
+
+    test(
+      'should show the unencrypted note on an S3 target whose config has no use_ssl',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        await setupRemoteTargets(page, [unencryptedS3Target, mockTargets[1]]);
+
+        await page.goto('/tasks/backups');
+        await waitForLoadingComplete(page);
+
+        await test.step('The plain S3 row shows the note', async () => {
+          const plainRow = page.getByTestId('backup-remote-target-row').filter({ hasText: 'Plain S3' });
+          await expect(plainRow.getByTestId(unencryptedNote)).toContainText(/unencrypted connection/i);
+        });
+
+        await test.step('The S3 target with Use SSL on does not show the note', async () => {
+          const tlsRow = page.getByTestId('backup-remote-target-row').filter({ hasText: 'Backblaze B2' });
+          await expect(tlsRow.getByTestId(unencryptedNote)).toHaveCount(0);
+        });
+      }
+    );
+
+    test(
+      'should show the opt-in and the warning in the edit form for an S3 target stored without TLS',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        await setupRemoteTargets(page, [unencryptedS3Target]);
+
+        await page.goto('/tasks/backups');
+        await waitForLoadingComplete(page);
+
+        const row = page.getByTestId('backup-remote-target-row').filter({ hasText: 'Plain S3' });
+        await row.getByTestId('backup-remote-target-edit-btn').click();
+
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByLabel(/use ssl/i)).not.toBeChecked();
+        await expect(dialog.getByLabel(/allow unencrypted connection/i)).toBeChecked();
+        await expect(dialog.getByText(/sent without encryption/i)).toBeVisible();
+      }
+    );
+
+    test(
+      'should show the opt-in only while Use SSL is off, and hide it again when Use SSL is ticked',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        await setupRemoteTargets(page, []);
+
+        await page.goto('/tasks/backups');
+        await waitForLoadingComplete(page);
+
+        await page.getByRole('button', { name: /add remote target/i }).first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('radio', { name: /s3/i }).check();
+
+        await test.step('Use SSL is ticked by default, so the opt-in is hidden', async () => {
+          await expect(dialog.getByLabel(/use ssl/i)).toBeChecked();
+          await expect(dialog.getByLabel(/allow unencrypted connection/i)).toHaveCount(0);
+        });
+
+        await test.step('Unticking Use SSL shows the opt-in, unticked', async () => {
+          await dialog.getByLabel(/use ssl/i).uncheck();
+          await expect(dialog.getByLabel(/allow unencrypted connection/i)).not.toBeChecked();
+        });
+
+        await test.step('Ticking Use SSL again hides the opt-in', async () => {
+          await dialog.getByLabel(/use ssl/i).check();
+          await expect(dialog.getByLabel(/allow unencrypted connection/i)).toHaveCount(0);
+        });
+      }
+    );
+
+    test(
+      'should show the server message when an S3 target is saved with Use SSL off and the opt-in unticked',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        await setupRemoteTargets(page, []);
+
+        await page.route('**/api/v1/backups/remote-targets', async (route) => {
+          if (route.request().method() === 'POST') {
+            await route.fulfill({ status: 400, json: { error: serverMessage } });
+          } else {
+            await route.continue();
+          }
+        });
+
+        await page.goto('/tasks/backups');
+        await waitForLoadingComplete(page);
+
+        await page.getByRole('button', { name: /add remote target/i }).first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('radio', { name: /s3/i }).check();
+        await dialog.getByLabel(/name/i).fill('Plain S3');
+        await dialog.getByLabel(/endpoint/i).fill('s3.internal.lan');
+        await dialog.getByLabel(/region/i).fill('us-east-1');
+        await dialog.getByLabel(/bucket/i).fill('charon-plain');
+        await dialog.getByLabel(/access key id/i).fill('AKIAEXAMPLE');
+        await dialog.getByLabel(/secret access key/i).fill('super-secret-key');
+        await dialog.getByLabel(/use ssl/i).uncheck();
+        await expect(dialog.getByLabel(/allow unencrypted connection/i)).not.toBeChecked();
+
+        await dialog.getByRole('button', { name: /save|create/i }).click();
+
+        await waitForToast(page, /turn on "use ssl"/i, { type: 'error' });
+      }
+    );
+
+    test(
+      'should save an S3 target with Use SSL off when the opt-in is ticked and send allow_unencrypted',
+      async ({ page, adminUser }) => {
+        await loginUser(page, adminUser);
+        await setupRemoteTargets(page, []);
+
+        let createBody: Record<string, unknown> | undefined;
+        await page.route('**/api/v1/backups/remote-targets', async (route) => {
+          if (route.request().method() === 'POST') {
+            createBody = route.request().postDataJSON();
+            await route.fulfill({ status: 201, json: { ...unencryptedS3Target, name: 'Plain S3' } });
+          } else {
+            await route.continue();
+          }
+        });
+
+        await page.goto('/tasks/backups');
+        await waitForLoadingComplete(page);
+
+        await page.getByRole('button', { name: /add remote target/i }).first().click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('radio', { name: /s3/i }).check();
+        await dialog.getByLabel(/name/i).fill('Plain S3');
+        await dialog.getByLabel(/endpoint/i).fill('s3.internal.lan');
+        await dialog.getByLabel(/region/i).fill('us-east-1');
+        await dialog.getByLabel(/bucket/i).fill('charon-plain');
+        await dialog.getByLabel(/access key id/i).fill('AKIAEXAMPLE');
+        await dialog.getByLabel(/secret access key/i).fill('super-secret-key');
+        await dialog.getByLabel(/use ssl/i).uncheck();
+        await dialog.getByLabel(/allow unencrypted connection/i).check();
+
+        await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().includes('/api/v1/backups/remote-targets') && r.request().method() === 'POST'
+          ),
+          dialog.getByRole('button', { name: /save|create/i }).click(),
+        ]);
+
+        const config = createBody?.config as Record<string, unknown>;
+        expect(config?.use_ssl).toBe(false);
+        expect(config?.allow_unencrypted).toBe(true);
       }
     );
   });

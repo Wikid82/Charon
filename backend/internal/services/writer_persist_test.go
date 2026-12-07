@@ -165,7 +165,7 @@ func TestBackupRemoteService_Update_PersistsEveryRequestField(t *testing.T) {
 
 	t.Run("config", func(t *testing.T) {
 		row := newTarget(t)
-		config := RemoteTargetConfig{Endpoint: "203.0.113.10:9000", Bucket: "reloaded-bucket"}
+		config := RemoteTargetConfig{Endpoint: "203.0.113.10:9000", Bucket: "reloaded-bucket", UseSSL: true}
 		_, err := svc.Update(row.UUID, nil, nil, &config, nil)
 		require.NoError(t, err)
 		assert.Contains(t, reload(t, row.ID).ConfigJSON, "reloaded-bucket")

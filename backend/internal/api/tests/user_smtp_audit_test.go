@@ -76,7 +76,6 @@ func createTestAdminUser(t *testing.T, db *gorm.DB) uint {
 		Name:         "Test Admin",
 		Role:         models.RoleAdmin,
 		Enabled:      true,
-		APIKey:       "test-api-key",
 		PasswordHash: hashForTest(t, "adminpassword123"),
 	}
 	require.NoError(t, db.Create(&admin).Error)
@@ -100,7 +99,7 @@ func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
 	settingsHandler := handlers.NewSettingsHandler(db)
 
 	api := r.Group("/api")
-	userHandler.RegisterRoutes(api)
+	registerUserRoutesForTest(api, userHandler)
 
 	// Settings routes
 	api.GET("/settings/smtp", settingsHandler.GetSMTPConfig)
@@ -308,7 +307,6 @@ func TestUserEndpoints_RequireAdmin(t *testing.T) {
 		Name:         "Regular User",
 		Role:         models.RoleUser,
 		Enabled:      true,
-		APIKey:       "user-api-key-unique",
 		PasswordHash: hashForTest(t, "userpassword123"),
 	}
 	require.NoError(t, db.Create(&user).Error)
@@ -320,7 +318,6 @@ func TestUserEndpoints_RequireAdmin(t *testing.T) {
 		Name:         "Other User",
 		Role:         models.RoleUser,
 		Enabled:      true,
-		APIKey:       "other-api-key-unique",
 		PasswordHash: hashForTest(t, "otherpassword123"),
 	}
 	require.NoError(t, db.Create(&otherUser).Error)
@@ -604,8 +601,8 @@ func TestUpdatePermissions_ValidModes(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			body, _ := json.Marshal(map[string]any{
-				"permission_mode": tc.mode,
-				"permitted_hosts": []int{},
+				"permission_mode":      tc.mode,
+				"permitted_host_uuids": []string{},
 			})
 			req := httptest.NewRequest("PUT", "/api/users/"+strconv.FormatUint(uint64(user.ID), 10)+"/permissions", bytes.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
@@ -628,7 +625,7 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 	userHandler := handlers.NewUserHandler(db, nil)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	api := r.Group("/api")
-	userHandler.RegisterRoutes(api)
+	registerUserRoutesForTest(api, userHandler)
 
 	// Create user with valid invite for testing
 	expires := time.Now().Add(24 * time.Hour)
@@ -666,3 +663,24 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 type allowAllPasswordGuard struct{}
 
 func (allowAllPasswordGuard) AllowPasswordAttempt(*gin.Context) bool { return true }
+
+// registerUserRoutesForTest mounts the user-management routes these tests exercise. It mirrors the production
+// wiring in routes.go, which the tests in this package do not build.
+func registerUserRoutesForTest(api *gin.RouterGroup, h *handlers.UserHandler) {
+	api.GET("/setup", h.GetSetupStatus)
+	api.POST("/setup", h.Setup)
+	api.GET("/profile", h.GetProfile)
+	api.PUT("/profile", h.UpdateProfile)
+	api.POST("/regenerate-api-key", h.RegenerateAPIKey)
+
+	api.GET("/users", h.ListUsers)
+	api.POST("/users", h.CreateUser)
+	api.POST("/users/invite", h.InviteUser)
+	api.GET("/users/:id", h.GetUser)
+	api.PUT("/users/:id", h.UpdateUser)
+	api.DELETE("/users/:id", h.DeleteUser)
+	api.PUT("/users/:id/permissions", h.UpdateUserPermissions)
+
+	api.GET("/invite/validate", h.ValidateInvite)
+	api.POST("/invite/accept", h.AcceptInvite)
+}

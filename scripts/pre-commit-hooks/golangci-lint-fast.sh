@@ -61,11 +61,17 @@ echo "Version: $($GOLANGCI_LINT version)"
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 CONFIG="$ROOT_DIR/.golangci-fast.yml"
 
-# Lint both Go modules against the shared root config.
+# shellcheck source=../lib/go-work-modules.sh
+source "$ROOT_DIR/scripts/lib/go-work-modules.sh"
+
+# Lint every go.work module against the shared root config.
 # --new-from-rev HEAD: only report issues in lines changed since the last commit,
 # preventing pre-existing issues in unrelated files from blocking commits.
+MODULES_LIST="$(go_work_modules "$ROOT_DIR")"
+mapfile -t MODULES <<<"$MODULES_LIST"
+
 FAILED=0
-for module in backend agent; do
+for module in "${MODULES[@]}"; do
     echo "--- golangci-lint-fast: $module ---"
     cd "$ROOT_DIR/$module" || exit 1
 

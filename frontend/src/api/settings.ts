@@ -1,12 +1,17 @@
 import client from './client'
 
 /**
- * Map of setting keys to string values. Standard users do not receive the admin-only keys (the admin allow-list and
- * the mail server details); each one is replaced by a `<key>.has_value` flag that says whether it is set.
+ * Map of setting keys to their values, as the settings endpoint answers them.
+ *
+ * Most values are strings. Two kinds of key are answered as booleans instead:
+ * - `<key>.has_value` is sent to standard users in place of an admin-only key (the admin allow-list and the mail
+ *   server details) and says whether that setting is set.
+ * - `<key>.has_secret` is sent for every caller on a sensitive key (the value itself is masked) and says whether a
+ *   secret is stored.
+ *
+ * Read a value with `settingString` (in `utils/settingsMap`) so a flag is never used where a string is expected.
  */
-export interface SettingsMap {
-  [key: string]: string
-}
+export type SettingsMap = Record<string, string | boolean>
 
 /**
  * Fetches all application settings.

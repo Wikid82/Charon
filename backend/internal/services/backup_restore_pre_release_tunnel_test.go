@@ -60,9 +60,8 @@ func TestRehydrateLiveDatabase_PreReleaseTunnelTableFailsWithoutTouchingLiveData
 
 	svc := NewBackupService(&config.Config{DatabasePath: livePath}, nil, nil)
 	t.Cleanup(svc.Stop)
-	svc.restoreDBPath = backupPath
 
-	err = svc.RehydrateLiveDatabase(live)
+	err = svc.rehydrateLiveDatabase(live, backupPath)
 	require.Error(t, err, "a positional copy of the old shape must fail, so the caller falls back to restart-required")
 
 	var names []string

@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-941860ef98be6fe5
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:6ef5f79411aae7159faac54227e2f59bc00952d4d231b5caa8bd1247e07dbbc5
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-7d29a7bf5ae3a6a4
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:8c8032f41bff83bca8afe854c75437ff70cb2626b9ae51f9454bccdd2c142e42
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -34,7 +34,7 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 ARG GOLANG_IMAGE=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
 
 # renovate: datasource=docker depName=alpine versioning=docker
-ARG ALPINE_IMAGE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+ARG ALPINE_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 # ---- Shared zlib Pin ----
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
@@ -45,21 +45,37 @@ ARG ALPINE_IMAGE=alpine:3.24.4@sha256:f59abe656b692d901e184be3445e08478660210859
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0
 
-# ---- Shared musl Floor ----
-# musl (libc), musl-dev (headers) and musl-utils all come from the same Alpine `musl` aport,
-# so ONE version floor covers every place they are installed: the cross-compile linker sysroots
-# of gosu-builder / backend-builder / crowdsec-inline (CrowdSec and the backend are CGO-linked
-# against it), the toolchain-runtime image, and the final runtime image. It is a minimum-version
-# floor (`>=`): the build always pulls the newest package Alpine publishes and can never install
-# an older one. Renovate (repology, Alpine v3.24 repo) raises the floor once a patched release
-# reaches the branch. The `alpine_3_24` repo in depName must follow the ALPINE_IMAGE branch.
+# ---- Shared musl Floor (Alpine 3.25 runtime branch only) ----
+# musl (libc), musl-dev (headers) and musl-utils all come from the same Alpine `musl` aport.
+# This floor applies ONLY to the stages that run on the Alpine 3.25 branch (ALPINE_IMAGE):
+# the toolchain-runtime image and the final runtime image. It is a minimum-version floor (`>=`):
+# those stages always pull the newest package Alpine publishes and can never install an older one.
+#
+# It must NOT be applied in the GOLANG_IMAGE builder stages (gosu-builder, backend-builder,
+# crowdsec-inline). The golang base is Alpine 3.24, whose repo never publishes a musl above
+# 1.2.6-r3, so `xx-apk add "musl-dev>=${MUSL_VERSION}"` is unsatisfiable there and the build
+# fails. Builder stages install unversioned `musl-dev musl` and take the newest their branch
+# publishes. They are not shipped: the backend and CrowdSec are dynamically linked and run on
+# the runtime image's musl. Enforced by scripts/tests/dockerfile-musl-builder-floor.bats.
+#
+# Renovate (repology, Alpine v3.25 repo) raises the floor once a patched release reaches the
+# branch. The `alpine_3_25` repo in depName must follow the ALPINE_IMAGE branch.
 # MUSL_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
-# renovate: datasource=repology depName=alpine_3_24/musl versioning=loose
-ARG MUSL_VERSION=1.2.6-r3
+# renovate: datasource=repology depName=alpine_3_25/musl versioning=loose
+ARG MUSL_VERSION=1.2.6-r7
+
+# ---- Shared BusyBox Floor ----
+# busybox (and its busybox-binsh / busybox-extras / ssl_client siblings) ship in the Alpine base
+# layer, which can lag behind the repo's fixed build (CVE-2026-140044 fixed in 1.37.0-r32). Like
+# musl, a minimum-version floor: the build always pulls the newest package Alpine publishes.
+# Consumed by the toolchain-runtime stage and the final runtime stage.
+# BUSYBOX_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
+# renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
+ARG BUSYBOX_VERSION=1.38.0
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
-ARG CROWDSEC_VERSION=1.8.3-rc1
+ARG CROWDSEC_VERSION=1.8.3-rc2
 
 # ---- Shared Go Security Patches ----
 # renovate: datasource=github-tags depName=expr-lang/expr extractVersion=^v(?<version>.+)$
@@ -70,7 +86,7 @@ ARG XNET_VERSION=0.63.0
 # crowdsec-builder stages so the two never drift. v0.56.0 also carries the
 # golang.org/x/crypto/ssh channel-flood deadlock DoS fixes (GO-2026-6354, GO-2026-6355).
 # renovate: datasource=go depName=golang.org/x/crypto
-ARG XCRYPTO_VERSION=0.59.0
+ARG XCRYPTO_VERSION=0.60.0
 # Shared golang.org/x/mod pin (GOSUMDB tile-verification bypass, CVE-2026-56864 / CVE-2026-56865;
 # fixed in v0.40.0). Must be >= the x/mod that the pinned x/net and x/crypto require (v0.41.0):
 # `go get golang.org/x/mod@<older>` is a downgrade and its cascade drags x/net, x/crypto and
@@ -127,13 +143,12 @@ ARG CADDY_RATELIMIT_VERSION=0.1.0
 # "dns.providers.<name>") actually resolves at Caddy admin-API /load time.
 # Fixes GitHub #1361. 10 have full Charon backend/UI support (existing
 # built-in providers); 17 are Caddy-module-only, tracked for backend/UI in
-# GitHub #1374. See docs/plans/current_spec.md §4.1 for the full table,
-# including an upstream import-path gotcha (hetzner /v2 path) and five
+# GitHub #1374. Notes below cover an upstream import-path gotcha (hetzner /v2 path) and five
 # modules pinned to pseudo-versions (no upstream tags). Three modules from
 # the original 30-module curated set — civo, exoscale, transip — are
 # excluded here: verified via the Docker build validation gate to be
 # currently un-buildable alongside this set (see the "blocked upstream" note
-# further down and docs/plans/current_spec.md §4.1) because MVS forces the
+# further down) because MVS forces the
 # shared github.com/libdns/libdns module to v1.1.1 project-wide and none of
 # the three has an upstream release compatible with that floor.
 # renovate: datasource=go depName=github.com/caddy-dns/cloudflare
@@ -191,8 +206,7 @@ ARG CADDY_DNS_BUNNY_VERSION=1.2.0
 # renovate: datasource=go depName=github.com/caddy-dns/vercel
 ARG CADDY_DNS_VERCEL_VERSION=0.0.2
 # NOTE: transip, exoscale, and civo were dropped from this module set (build
-# gate discovery, GitHub #1361 Commit 2) — see docs/plans/current_spec.md
-# §4.1 "blocked upstream" category. All three are currently un-buildable
+# gate discovery, GitHub #1361) — the "blocked upstream" category explains why. All three are currently un-buildable
 # alongside the rest of this set: MVS resolves the shared
 # github.com/libdns/libdns module to v1.1.1 project-wide (the floor required
 # by caddy-dns/route53, linode, netlify, desec, scaleway, dnsmadeeasy,
@@ -249,14 +263,15 @@ ARG TARGETOS
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=tianon/gosu
 ARG GOSU_VERSION=1.17
-ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
-# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
+# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl
 
 # Clone and build gosu from source with modern Go
 # Retry: survive transient network failures during clone.
@@ -298,7 +313,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # ---- Frontend Builder ----
 # Build the frontend using the BUILDPLATFORM to avoid arm64 musl Rollup native issues
 # renovate: datasource=docker depName=node
-FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS frontend-builder
 RUN npm install -g npm@${NPM_VERSION} && npm cache clean --force
 WORKDIR /app/frontend
 
@@ -357,14 +372,15 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 ARG TARGETPLATFORM
 ARG TARGETARCH
 ARG SQLITE_VERSION
-ARG MUSL_VERSION
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
 # Install musl (headers + runtime) and gcc for cross-compilation linker
-# The musl runtime library and gcc crt/libgcc are required by the linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}" sqlite-dev
+# The musl runtime library and gcc crt/libgcc are required by the linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl sqlite-dev
 
 # Ensure the ARM64 musl loader exists for qemu-aarch64 cross-linking
 # Without this, the linker fails with: qemu-aarch64: Could not open '/lib/ld-musl-aarch64.so.1'
@@ -662,17 +678,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # renovate: datasource=go depName=github.com/go-jose/go-jose/v4
         _retry go get github.com/go-jose/go-jose/v4@v4.1.9; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/sdk
-        _retry go get go.opentelemetry.io/otel/sdk@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/sdk@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc@v0.24.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/stdout/stdoutlog
-        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v0.23.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/stdout/stdoutlog@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp@v1.48.0; \
         # renovate: datasource=go depName=go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp
-        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0; \
+        _retry go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.48.0; \
         # CVE-2026-41889: SQL Injection via placeholder confusion with dollar quoted string literals
         # renovate: datasource=go depName=github.com/jackc/pgx/v5
         _retry go get github.com/jackc/pgx/v5@v5.13.0; \
@@ -844,14 +860,15 @@ ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
 ARG GRPC_VERSION
-ARG MUSL_VERSION
 
 # hadolint ignore=DL3018
 RUN apk add --no-cache git clang lld
 # hadolint ignore=DL3059
 # hadolint ignore=DL3018
-# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker
-RUN xx-apk add --no-cache gcc "musl-dev>=${MUSL_VERSION}" "musl>=${MUSL_VERSION}"
+# Install both musl-dev (headers) and musl (runtime library) for cross-compilation linker.
+# Unversioned on purpose: this builder runs on the Alpine 3.24 golang base, so the
+# Alpine 3.25 MUSL_VERSION floor cannot be satisfied here (see "Shared musl Floor").
+RUN xx-apk add --no-cache gcc musl-dev musl
 
 # Clone CrowdSec source
 # Retry: survive transient network failures during clone.
@@ -895,11 +912,10 @@ RUN set -e; \
     # GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/local/bin/crowdsec and
     # /usr/local/bin/cscli (transitive dependency). Fixed at v1.83.1.
     _retry go get google.golang.org/grpc@v${GRPC_VERSION}; \
-    # CVE-2026-32286: pgproto3/v2 buffer overflow (no v2 fix exists; bump pgx/v4 to latest patch)
     # renovate: datasource=github-tags depName=jackc/pgx
-    _retry go get github.com/jackc/pgx/v4@v4.18.3; \
+    _retry go get github.com/jackc/pgx/v5@v5.13.0; \
     # renovate: datasource=go depName=go.opentelemetry.io/otel
-    _retry go get go.opentelemetry.io/otel@v1.47.0; \
+    _retry go get go.opentelemetry.io/otel@v1.48.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
     _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.29; \
@@ -978,9 +994,12 @@ FROM ${ALPINE_IMAGE} AS toolchain-runtime
 ARG CHARON_TOOLCHAIN_TAG
 ARG ZLIB_VERSION
 ARG MUSL_VERSION
-# Pin zlib and floor musl so the published toolchain image does not carry stale base-layer builds.
+ARG BUSYBOX_VERSION
+# Pin zlib and floor musl/busybox so the published toolchain image does not carry stale base-layer builds.
 # hadolint ignore=DL3018
-RUN apk add --no-cache --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}"
+# --no-logfile is REQUIRED on every apk call in this stage: apk-tools 3 otherwise writes a wall-clock
+# timestamp into /var/log/apk.log, which breaks build reproducibility (#2112). See strip-openssl.sh.
+RUN apk add --no-cache --no-logfile --upgrade "zlib=${ZLIB_VERSION}" "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}"
 # Same OpenSSL/apk removal as the runtime stage (shared script, see .docker/scripts/strip-openssl.sh).
 # The shipped binaries are Go and never call OpenSSL, so the carrier image has no reason to ship it.
 RUN --mount=type=bind,source=.docker/scripts,target=/tmp/charon-build,ro \
@@ -1020,32 +1039,34 @@ WORKDIR /app
 # Note: gosu is now built from source (see gosu-builder stage) to avoid CVEs from Debian's pre-compiled version
 # Explicitly upgrade packages to fix security vulnerabilities
 #
-# renovate: datasource=repology depName=alpine_3_24/libxml2 versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/libxml2 versioning=loose
 ARG LIBXML2_VERSION=2.13.9-r5
 #
 # zlib: exact-version pin is declared globally (ZLIB_VERSION, top of file) and shared with
 # the toolchain-runtime stage.
 ARG ZLIB_VERSION
 #
-# musl: minimum-version floor is declared globally (MUSL_VERSION, top of file) and shared with
-# every stage that installs musl.
+# musl: minimum-version floor is declared globally (MUSL_VERSION, top of file). Alpine 3.25 runtime
+# branch only; the GOLANG_IMAGE builder stages do not apply it (see "Shared musl Floor").
 ARG MUSL_VERSION
+# busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
+ARG BUSYBOX_VERSION
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
-# layer is stale; Renovate (repology, Alpine v3.24 repo) raises the floor as newer bundles ship.
+# layer is stale; Renovate (repology, Alpine v3.25 repo) raises the floor as newer bundles ship.
 # Only the bundle is installed: the ca-certificates package adds update-ca-certificates tooling
 # that depends on OpenSSL, and nothing in the runtime image needs it (see the OpenSSL removal below).
-# renovate: datasource=repology depName=alpine_3_24/ca-certificates versioning=loose
+# renovate: datasource=repology depName=alpine_3_25/ca-certificates versioning=loose
 ARG CA_CERTIFICATES_VERSION=20261020-r0
 # hadolint ignore=DL3018
 
 ARG SQLITE_VERSION
 
-RUN apk add --no-cache \
+RUN apk add --no-cache --no-logfile \
     bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
     c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
@@ -1069,7 +1090,7 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # /app/geoip/.missing so the runtime can report it. The database lives in /app/geoip, outside the data volume, so a
 # volume mounted over /app/data does not hide it. Operators can place a newer copy in /app/data/geoip, which takes
 # precedence. The build does not fail: the image then ships without a database and country access lists refuse requests.
-ARG GEOLITE2_COUNTRY_SHA256=eefd4a6ae76396c05f9c377d4e9923ab8befd9f6491e23e5701d6ae7fbb6dbe2
+ARG GEOLITE2_COUNTRY_SHA256=6d0ac0a7716a1c1487b9fe4a4aeae9069bc3c19ba9bdae73999cc5342f71c50f
 RUN mkdir -p /app/geoip && \
     db=/app/geoip/GeoLite2-Country.mmdb && \
     if [ "$CI" = "true" ] || [ "$CI" = "1" ]; then \

@@ -31,6 +31,11 @@ func setupListenerPolicyDB(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.OrthrusAgent{}, &models.ProxyHost{}, &models.Location{}))
+	// A shared-cache memory database lives while a connection is open. Closing it
+	// here keeps rows from leaking into a later run of the same test (-count > 1).
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	return db
 }
 
@@ -109,7 +114,8 @@ func TestRefusesListenerTarget_LocalNamesAndAddressesOnListenerPort(t *testing.T
 		{"malformed address with an oversized part is refused on a listener port", "1.2.3.256", 2375, true},
 		{"malformed address with an oversized leading part is refused on a listener port", "300.1.1", 2375, true},
 		{"unresolvable underscore name is refused on a listener port", "1_27.1", 2375, true},
-		{"empty host", "", 2375, false},
+		{"empty host is refused on a listener port", "", 2375, true},
+		{"empty host is refused on an ordinary port", "", 8080, true},
 		{"agent-name form is refused on a listener port", "orthrus:abc", 2375, true},
 		{"port zero", "127.0.0.1", 0, false},
 		{"negative port", "127.0.0.1", -1, false},
@@ -441,15 +447,14 @@ func TestRefusesListenerTarget_MappedAndBracketedLoopbackOnListenerPort(t *testi
 // test expectation.
 func setHostSideAddrs(t *testing.T, addrs ...string) {
 	t.Helper()
-	prev := hostSideAddrs
 	var parsed []netip.Addr
 	for _, a := range addrs {
 		parsed = append(parsed, netip.MustParseAddr(a))
 	}
-	hostSideAddrs = func() []netip.Addr { return parsed }
+	prev := hostSideCache.setLoad(func() []netip.Addr { return parsed })
 	resetProbeAddrCaches()
 	t.Cleanup(func() {
-		hostSideAddrs = prev
+		hostSideCache.setLoad(prev)
 		resetProbeAddrCaches()
 	})
 	// Gateway names must not resolve in the test environment either.
@@ -459,11 +464,10 @@ func setHostSideAddrs(t *testing.T, addrs ...string) {
 // isolateGatewayAddrs replaces the gateway address source for one test.
 func isolateGatewayAddrs(t *testing.T, addrs []netip.Addr) {
 	t.Helper()
-	prev := gatewayCache.load
-	gatewayCache.load = func() []netip.Addr { return addrs }
+	prev := gatewayCache.setLoad(func() []netip.Addr { return addrs })
 	resetProbeAddrCaches()
 	t.Cleanup(func() {
-		gatewayCache.load = prev
+		gatewayCache.setLoad(prev)
 		resetProbeAddrCaches()
 	})
 }
@@ -592,7 +596,7 @@ func TestLookupForwardHost_DefaultResolverReturnsLiteral(t *testing.T) {
 
 func TestHostSideAddrs_StubIsUsed(t *testing.T) {
 	setHostSideAddrs(t, "10.9.9.1")
-	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.9.9.1")}, hostSideAddrs())
+	assert.Equal(t, []netip.Addr{netip.MustParseAddr("10.9.9.1")}, cachedHostSideAddrs())
 }
 
 // Imports and setup write through Create and Update, which share the write checks.

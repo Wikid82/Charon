@@ -656,14 +656,11 @@ test.describe('Real-Time Logs Viewer', () => {
         has: page.locator('xpath=ancestor::label[contains(., "Blocked")]'),
       }).or(blockedLabel.locator('..').locator('input[type="checkbox"]')).first();
 
-      // Toggle the checkbox
-      await blockedCheckbox.click({ force: true });
-      await page.waitForTimeout(100);
+      // Toggle the checkbox; check()/uncheck() wait for the state change instead of a fixed delay
+      await blockedCheckbox.check();
       await expect(blockedCheckbox).toBeChecked();
 
-      // Uncheck
-      await blockedCheckbox.click({ force: true });
-      await page.waitForTimeout(100);
+      await blockedCheckbox.uncheck();
       await expect(blockedCheckbox).not.toBeChecked();
     });
 

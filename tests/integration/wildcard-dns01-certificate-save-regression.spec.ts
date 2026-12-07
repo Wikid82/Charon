@@ -7,17 +7,16 @@
  * rejects the resulting config with `unknown module: dns.providers.cloudflare`
  * (400), and because `ApplyConfig` does an atomic `/load`,
  * `internal/caddy/manager.go` rolls back the *entire* config, poisoning
- * unrelated saves too. See docs/plans/current_spec.md §1.1 / §2 for the full
+ * unrelated saves too. See GitHub #1361 for the full
  * root-cause analysis.
  *
- * Written as `test.fixme` in Commit 1 (docs/plans/current_spec.md §6) since
+ * Written as `test.fixme` initially (GitHub #1361) since
  * the fix (Commit 2: Dockerfile `--with` additions) hasn't landed on this
  * branch yet — this spec is expected to fail against the current toolchain
  * image. Un-`fixme`'d in Commit 4 once Commits 2/2b/3 have landed and the
  * `dns.providers.*` module IDs actually resolve.
  *
- * See docs/plans/current_spec.md §6 Commit 1 / Commit 4, and §5 Acceptance
- * Criteria ("A wildcard proxy host with a Cloudflare ... DNS provider
+ * See GitHub #1361 for the acceptance criteria ("A wildcard proxy host with a Cloudflare ... DNS provider
  * attached, saved through the UI ... results in a successful Caddy /load").
  */
 

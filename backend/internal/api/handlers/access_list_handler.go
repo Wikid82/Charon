@@ -45,20 +45,21 @@ func NewAccessListHandlerWithDeps(db *gorm.DB, caddyManager CaddyConfigManager) 
 	}
 }
 
-// applyIfInUse re-applies the proxy config after a change to a list. A list no host uses is not part of the proxy
-// config, so nothing is applied for it. It returns the apply error, if any.
-func (h *AccessListHandler) applyIfInUse(c *gin.Context, aclID uint) error {
-	if h.caddyManager == nil {
-		return nil
-	}
-	inUse, err := h.service.InUse(aclID)
-	if err != nil {
-		return err
-	}
+// applyListEdit re-applies the proxy config after an edit to a list that a configuration uses. A list no configuration
+// uses is not part of the proxy config, so nothing is applied for it. A refused apply restores the stored list and
+// answers 500; it reports whether the caller may continue.
+func (h *AccessListHandler) applyListEdit(c *gin.Context, inUse bool, before, written models.AccessList) bool {
 	if !inUse {
-		return nil
+		return true
 	}
-	return applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout)
+	err := applyOrRestore(c.Request.Context(), h.caddyManager, func() error {
+		return h.service.RestoreUpdated(before, written)
+	})
+	if err == nil {
+		return true
+	}
+	respondProxyApplyFailed(c, err, nil)
+	return false
 }
 
 // SetGeoIPService sets the GeoIP service for geo-based ACL lookups.
@@ -159,13 +160,24 @@ func (h *AccessListHandler) Update(c *gin.Context) {
 		return
 	}
 
+	if h.refuseKeyOnManagementList(c, acl.ID) {
+		return
+	}
+
 	// The edit is judged before it is saved: a change to a list that protects Charon's own interface must not lock the
 	// calling administrator out.
 	if !h.guardListEdit(c, acl.ID, &updates) {
 		return
 	}
 
-	err = h.service.Update(acl.ID, &updates)
+	// The use is read before the save, so a failed read leaves the list as it was.
+	inUse, err := h.service.InUse(acl.ID)
+	if err != nil {
+		middleware.GetRequestLogger(c).WithError(err).Warn("failed to read access list use before update")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	before, written, err := h.service.UpdateAsSnapshot(acl.ID, &updates)
 	if err != nil {
 		if err == services.ErrAccessListNotFound {
 			c.JSON(http.StatusNotFound, gin.H{"error": "access list not found"})
@@ -175,10 +187,8 @@ func (h *AccessListHandler) Update(c *gin.Context) {
 		return
 	}
 
-	// The edit is saved at this point; an apply failure is reported, and the next apply picks the saved rules up.
-	if err = h.applyIfInUse(c, acl.ID); err != nil {
-		middleware.GetRequestLogger(c).WithError(err).Warn("failed to apply proxy config after access list update")
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "saved, but applying the configuration failed"})
+	// A save the proxy refuses is put back, so the stored list always matches the proxy's configuration.
+	if !h.applyListEdit(c, inUse, before, written) {
 		return
 	}
 
@@ -205,6 +215,10 @@ func (h *AccessListHandler) Delete(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
+	if h.refuseKeyOnManagementList(c, acl.ID) {
 		return
 	}
 
@@ -294,6 +308,8 @@ func (h *AccessListHandler) SelfCheck(c *gin.Context) {
 		respondAccessListSaveError(c, err)
 		return
 	}
+	// Judge the same stored form the save path would write.
+	services.NormalizeAccessList(&draft)
 
 	ip, err := netip.ParseAddr(util.CanonicalizeIPForSecurity(c.ClientIP()))
 	if err != nil {
@@ -333,6 +349,8 @@ func accessListDecisionText(reason string) string {
 		return "Blocked by geo blacklist: country is in the blocked countries"
 	case services.ReasonNoCountry:
 		return "No country found for IP"
+	case services.ReasonLocalNetwork:
+		return "Local network address - allowed by the country allow-list"
 	case services.ReasonNotLocalNetwork:
 		return "Not a private network IP (RFC1918)"
 	case services.ReasonIPNotAllowed:
@@ -350,6 +368,24 @@ func (h *AccessListHandler) GetTemplates(c *gin.Context) {
 	c.JSON(http.StatusOK, templates)
 }
 
+// refuseKeyOnManagementList answers 403 session_required when an API key caller names a list that protects Charon's own
+// interface. Such a list is changed or removed only by a signed-in session. It reports whether the request was refused.
+func (h *AccessListHandler) refuseKeyOnManagementList(c *gin.Context, id uint) bool {
+	if middleware.CallerCredential(c) != middleware.CredentialAPIKey {
+		return false
+	}
+	managed, err := h.service.ManagementUses(id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return true
+	}
+	if !managed {
+		return false
+	}
+	middleware.RefuseAPIKeyCaller(c)
+	return true
+}
+
 // guardListEdit judges an edit to the list with id before it is saved. It returns false when the edit was refused
 // and the response written.
 func (h *AccessListHandler) guardListEdit(c *gin.Context, id uint, updates *models.AccessList) bool {
@@ -357,7 +393,7 @@ func (h *AccessListHandler) guardListEdit(c *gin.Context, id uint, updates *mode
 	if err != nil {
 		return true // the save reports the same error with its own answer
 	}
-	guard := newManagementGuard(h.db, h.aclMode)
+	guard := newManagementGuard(h.db, h.aclMode, h.service.GetGeoIPService())
 	st, err := guard.current(callerAddress(c))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check management access"})

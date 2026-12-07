@@ -5,7 +5,7 @@
  * - Profile management (name, email updates)
  * - Certificate email configuration
  * - Password change with validation
- * - API key management (view, copy, regenerate)
+ * - API key management is specified in tests/settings/api-key.spec.ts
  * - Accessibility compliance
  *
  * @see /projects/Charon/docs/plans/phase4-settings-plan.md - Section 3.6
@@ -122,7 +122,11 @@ test.describe('Account Settings', () => {
 
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByText('API Key', { exact: true })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: 'Regenerate API Key' })).toBeVisible();
+      // Keys are never auto-created: a user without one is offered "Generate", not "Regenerate".
+      await expect(dialog.getByText('No API key has been generated.')).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Generate API Key', exact: true })).toBeVisible();
+      await expect(dialog.getByRole('button', { name: 'Regenerate API Key', exact: true })).toBeHidden();
+      await expect(dialog.getByRole('button', { name: 'Revoke API Key', exact: true })).toBeHidden();
     });
 
     test('should have accessible structure in My Profile modal', async ({ page }) => {
@@ -681,129 +685,6 @@ test.describe('Account Settings', () => {
           // label isn't guaranteed - but the meter must at least render some content.
           expect(hasStrongIndicator || text?.length || ariaLabel?.length).toBeTruthy();
         }
-      });
-    });
-  });
-
-  // These tests reference API key elements from the deleted Account.tsx page. In UsersPage.tsx
-  // the API key section is inside the UserDetailModal (only visible after clicking Edit User).
-  // Equivalent coverage is provided by the 'PR-3: Self-Service Profile via Users Page (F10)' suite above.
-  test.describe.skip('API Key Management', () => {
-    /**
-     * Test: API key is displayed
-     * Verifies API key section shows the key value.
-     */
-    test('should display API key', async ({ page }) => {
-      await test.step('Verify API key section is visible', async () => {
-        // Find the API Key heading (h3) which is inside the Card component
-        const apiKeyHeading = page.getByRole('heading', { name: /api.*key/i });
-        await expect(apiKeyHeading).toBeVisible();
-      });
-
-      await test.step('Verify API key input exists and has value', async () => {
-        // API key is in a readonly input with font-mono class
-        const apiKeyInput = page.locator('input[readonly].font-mono');
-        await expect(apiKeyInput).toBeVisible();
-        const keyValue = await apiKeyInput.inputValue();
-        expect(keyValue.length).toBeGreaterThan(0);
-      });
-    });
-
-    /**
-     * Test: Copy API key to clipboard
-     * Verifies copy button copies key to clipboard.
-     */
-    test('should not expose API key copy action when key is masked', async ({ page }) => {
-      await test.step('Verify API key input is masked and read-only', async () => {
-        const apiKeyInput = page.locator('input[readonly].font-mono');
-        await expect(apiKeyInput).toBeVisible();
-        await expect(apiKeyInput).toHaveValue(/^\*+$/);
-      });
-
-      await test.step('Verify no copy-to-clipboard control is present in API key section', async () => {
-        const apiKeyCard = page.locator('h3').filter({ hasText: /api.*key/i }).locator('..').locator('..');
-
-        await expect(
-          apiKeyCard
-            .getByRole('button', { name: /copy/i })
-            .or(apiKeyCard.getByTitle(/copy/i))
-            .or(apiKeyCard.locator('button:has(svg.lucide-copy)'))
-        ).toHaveCount(0);
-      });
-    });
-
-    /**
-     * Test: Regenerate API key
-     * Verifies API key can be regenerated.
-     */
-    test('should regenerate API key', async ({ page }) => {
-      let originalKey: string;
-
-      await test.step('Get original API key', async () => {
-        const apiKeyInput = page
-          .locator('input[readonly]')
-          .filter({ has: page.locator('[class*="mono"]') })
-          .or(page.locator('input.font-mono'))
-          .or(page.locator('input[readonly]').last());
-
-        originalKey = await apiKeyInput.inputValue();
-      });
-
-      await test.step('Click regenerate button and wait for response', async () => {
-        const regenerateButton = page
-          .getByRole('button')
-          .filter({ has: page.locator('svg.lucide-refresh-cw') })
-          .or(page.getByRole('button', { name: /regenerate/i }))
-          .or(page.getByTitle(/regenerate/i));
-
-        // Use Promise.all to set up response listener BEFORE clicking
-        await Promise.all([
-          page.waitForResponse(
-            (resp) => resp.url().includes('/api/v1/user/api-key') && resp.request().method() === 'POST'
-          ),
-          regenerateButton.click(),
-        ]);
-      });
-
-      await test.step('Verify success toast', async () => {
-        const toast = page.getByRole('status').or(page.getByRole('alert'));
-        await expect(toast.filter({ hasText: /regenerated|generated|new.*key/i })).toBeVisible({ timeout: 10000 });
-      });
-
-      await test.step('Verify API key rotation succeeded without revealing raw key', async () => {
-        const apiKeyInput = page
-          .locator('input[readonly]')
-          .filter({ has: page.locator('[class*="mono"]') })
-          .or(page.locator('input.font-mono'))
-          .or(page.locator('input[readonly]').last());
-
-        const newKey = await apiKeyInput.inputValue();
-        expect(newKey).toBe('********');
-        expect(newKey).toBe(originalKey);
-        expect(newKey.length).toBeGreaterThan(0);
-      });
-    });
-
-    /**
-     * Test: Confirm API key regeneration
-     * Verifies regeneration has proper feedback.
-     */
-    test('should confirm API key regeneration', async ({ page }) => {
-      await test.step('Click regenerate button', async () => {
-        const regenerateButton = page
-          .getByRole('button')
-          .filter({ has: page.locator('svg.lucide-refresh-cw') })
-          .or(page.getByRole('button', { name: /regenerate/i }))
-          .or(page.getByTitle(/regenerate/i));
-
-        await regenerateButton.click();
-      });
-
-      await test.step('Verify regeneration feedback', async () => {
-        // Button may show loading indicator or be disabled briefly
-        // Then success toast should appear
-        const toast = page.getByRole('status').or(page.getByRole('alert'));
-        await expect(toast.filter({ hasText: /regenerated|generated|success/i })).toBeVisible({ timeout: 10000 });
       });
     });
   });

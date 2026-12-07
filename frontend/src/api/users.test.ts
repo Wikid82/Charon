@@ -76,10 +76,10 @@ describe('users api', () => {
     mockedClient.get.mockResolvedValueOnce({ data: { valid: true, email: 'invite@example.com' } })
     mockedClient.post.mockResolvedValueOnce({ data: { message: 'accepted', email: 'invite@example.com' } })
 
-    const perms = await updateUserPermissions(5, { permission_mode: 'deny_all', permitted_hosts: [1, 2] })
+    const perms = await updateUserPermissions(5, { permission_mode: 'deny_all', permitted_host_uuids: ['host-a', 'host-b'] })
     expect(mockedClient.put).toHaveBeenCalledWith('/users/5/permissions', {
       permission_mode: 'deny_all',
-      permitted_hosts: [1, 2],
+      permitted_host_uuids: ['host-a', 'host-b'],
     })
     expect(perms.message).toBe('perms updated')
 

@@ -72,19 +72,12 @@ test.describe('Token Refresh for Long-Running Sessions', () => {
   }) => {
     const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8080';
     let token = adminUser.token;
-    let refreshCount = 0;
 
     // Simulate 6 checkpoints over 60 minutes (10-min intervals in test)
     // In production, these would be actual 10-minute intervals
     for (let i = 0; i < 6; i++) {
-      const oldToken = token;
-
       // Attempt refresh (should be no-op if not expired)
       token = await refreshTokenIfNeeded(baseURL, token);
-
-      if (token !== oldToken) {
-        refreshCount++;
-      }
 
       // Verify token is still valid by making a request
       const response = await page.request.get('/api/v1/auth/status', {

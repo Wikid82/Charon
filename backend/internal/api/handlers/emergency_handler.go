@@ -312,6 +312,16 @@ func (h *EmergencyHandler) disableAllSecurityModules() ([]string, error) {
 		return disabledModules, fmt.Errorf("failed to clear admin whitelist: %w", err)
 	}
 
+	// Clear the management access choice. The stored empty set (not an absent row) keeps the boot seed from
+	// choosing lists again on the next start.
+	clearedManagement, err := services.ManagementListsSetting([]string{})
+	if err != nil {
+		return disabledModules, fmt.Errorf("failed to clear the management access choice: %w", err)
+	}
+	if err := h.upsertSettingWithRetry(&clearedManagement); err != nil {
+		return disabledModules, fmt.Errorf("failed to clear the management access choice: %w", err)
+	}
+
 	// Also update the SecurityConfig record if it exists
 	if securityConfig, err := models.FindDefaultSecurityConfig(h.db); err == nil {
 		securityConfig.Enabled = false

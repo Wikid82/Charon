@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -79,7 +79,6 @@ describe('ProxyHosts - Bulk Apply all settings coverage', () => {
       'Websockets Support',
     ];
 
-    const { within } = await import('@testing-library/react');
 
     for (const lbl of labels) {
       expect(screen.getByText(lbl)).toBeTruthy();
@@ -97,5 +96,30 @@ describe('ProxyHosts - Bulk Apply all settings coverage', () => {
     // Cancel to close
     await userEvent.click(within(dialog).getByRole('button', { name: /Cancel/i }));
     await waitFor(() => expect(screen.queryByText('Bulk Apply Settings')).toBeNull());
+  });
+
+  it('exposes every bulk apply checkbox under its setting title as accessible name', async () => {
+    renderWithProviders(<ProxyHosts />);
+
+    expect(await screen.findByText('Host 1')).toBeTruthy();
+    await userEvent.click(screen.getByLabelText('Select all rows'));
+    await userEvent.click(await screen.findByText('Bulk Apply'));
+    const dialog = await screen.findByRole('dialog');
+
+    const names = [
+      'Force SSL',
+      'HTTP/2 Support',
+      'HSTS Enabled',
+      'HSTS Subdomains',
+      'Block Exploits',
+      'Websockets Support',
+      'Security Header Profile',
+    ];
+    for (const name of names) {
+      expect(within(dialog).getByRole('checkbox', { name })).toBeTruthy();
+    }
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Security Header Profile' }));
+    expect(within(dialog).getByRole('checkbox', { name: 'Security Header Profile' }).getAttribute('data-state')).toBe('checked');
   });
 });

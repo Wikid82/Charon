@@ -1,148 +1,36 @@
 ---
 title: Verified Builds
-description: Cryptographic signatures, SLSA provenance, and SBOM for every release
+description: Signed Charon container images and a parts list (SBOM) you can check yourself
 ---
 
 # Verified Builds
 
-Know exactly what you're running. Every Charon release includes cryptographic signatures, SLSA provenance attestation, and a Software Bill of Materials (SBOM). Enterprise-grade supply chain security for everyone.
+Know that the Charon you run is the one our build system made. Every Charon container image is digitally signed when it is built, so you can check that nobody changed it on the way to you. Each build also records a parts list (called an SBOM) that shows every software piece inside the image.
 
-## Overview
+## What You Get
 
-Supply chain attacks are increasingly common. Charon protects you with multiple verification layers that prove the image you're running was built from the official source code, hasn't been tampered with, and contains no hidden dependencies.
+| What | Plain English | Where to find it |
+| ---- | ------------- | ---------------- |
+| **Signature** | A tamper seal. If the image changes, the seal no longer checks out. | Current Charon images on GitHub (`ghcr.io`) and Docker Hub |
+| **Parts list (SBOM)** | An ingredient list for the image. Security scanners use it to find known problems in those parts. | Attached to images built after this change ships, and to GitHub Releases made after this change ships |
+| **Build record (SLSA provenance)** | A record of where and how the image was built: on GitHub's automated build system, from this project's build workflow. | Images built after this change ships, on GitHub (`ghcr.io`) only. Not the Docker Hub copy, the nightly image, or older releases |
 
-### Security Artifacts
+Older releases from `0.48.0` through `0.51.1` on GitHub have lost their signatures and cannot be checked. Use a newer release.
 
-| Artifact | Purpose | Standard |
-| ---------- | --------- | ---------- |
-| **Cosign Signature** | Cryptographic proof of origin | Sigstore |
-| **SLSA Provenance** | Build process attestation | SLSA Level 3 |
-| **SBOM** | Complete dependency inventory | SPDX/CycloneDX |
-
-## Why Supply Chain Security Matters
-
-| Threat | Mitigation |
-| -------- | ------------ |
-| **Compromised CI/CD** | SLSA provenance verifies build source |
-| **Malicious maintainer** | Signatures require private key access |
-| **Dependency hijacking** | SBOM enables vulnerability scanning |
-| **Registry tampering** | Signatures detect unauthorized changes |
-| **Audit requirements** | Complete traceability for compliance |
-
-## Verifying Image Signatures
-
-### Prerequisites
+To check a build record on a release image built after this change ships, use the `gh` tool. Replace `X.Y.Z` with the version number:
 
 ```bash
-# Install Cosign
-# macOS
-brew install cosign
-
-# Linux
-curl -LO https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64
-chmod +x cosign-linux-amd64 && sudo mv cosign-linux-amd64 /usr/local/bin/cosign
+gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+  --predicate-type https://slsa.dev/provenance/v1
 ```
 
-### Verify a Charon Image
+## How to Check
 
-```bash
-# Verify signature (keyless - uses Sigstore public transparency log)
-cosign verify ghcr.io/wikid82/charon:latest \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon/.*' \
-  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+Follow the step-by-step guide to check an image or parts list yourself:
 
-# Successful output shows:
-# Verification for ghcr.io/wikid82/charon:latest --
-# The following checks were performed on each of these signatures:
-#   - The cosign claims were validated
-#   - The signatures were verified against the specified public key
-```
-
-### Verify SLSA Provenance
-
-```bash
-# Install slsa-verifier
-go install github.com/slsa-framework/slsa-verifier/v2/cli/slsa-verifier@latest
-
-# Verify provenance attestation
-slsa-verifier verify-image ghcr.io/wikid82/charon:latest \
-  --source-uri github.com/Wikid82/charon \
-  --source-tag v2.0.0
-```
-
-## Software Bill of Materials (SBOM)
-
-### What's Included
-
-The SBOM lists every component in the image:
-
-- Go modules and versions
-- System packages (Alpine)
-- Frontend npm dependencies
-- Build tools used
-
-### Retrieving the SBOM
-
-```bash
-# Download SBOM attestation
-cosign download sbom ghcr.io/wikid82/charon:latest > charon-sbom.spdx.json
-
-# View in human-readable format
-cat charon-sbom.spdx.json | jq '.packages[] | {name, version}'
-```
-
-### Vulnerability Scanning
-
-Use the SBOM with vulnerability scanners:
-
-```bash
-# Scan with Trivy
-trivy sbom charon-sbom.spdx.json
-
-# Scan with Grype
-grype sbom:charon-sbom.spdx.json
-```
-
-## SLSA Provenance Details
-
-SLSA (Supply-chain Levels for Software Artifacts) provenance includes:
-
-| Field | Content |
-| ------- | --------- |
-| `buildType` | GitHub Actions workflow |
-| `invocation` | Commit SHA, branch, workflow run |
-| `materials` | Source repository, dependencies |
-| `builder` | GitHub-hosted runner details |
-
-### Example Provenance
-
-```json
-{
-  "buildType": "https://github.com/slsa-framework/slsa-github-generator",
-  "invocation": {
-    "configSource": {
-      "uri": "git+https://github.com/Wikid82/charon@refs/tags/v2.0.0",
-      "entryPoint": ".github/workflows/release.yml"
-    }
-  },
-  "materials": [{
-    "uri": "git+https://github.com/Wikid82/charon",
-    "digest": {"sha1": "abc123..."}
-  }]
-}
-```
-
-## Enterprise Compliance
-
-These artifacts support compliance requirements:
-
-- **SOC 2**: Demonstrates secure build practices
-- **FedRAMP**: Provides software supply chain documentation
-- **PCI DSS**: Enables change management auditing
-- **NIST SSDF**: Aligns with secure development framework
+- [Supply Chain Security - User Guide](../guides/supply-chain-security-user-guide.md)
 
 ## Related
 
-- Security Hardening - Runtime security features (guide not yet published)
-- [Application Firewall (WAF)](waf.md) - Application firewall
 - [Back to Features](../features.md)

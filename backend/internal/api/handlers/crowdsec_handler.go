@@ -73,6 +73,9 @@ type CrowdsecHandler struct {
 	// caddyManager re-applies the proxy configuration after Start, so the proxy picks up CrowdSec.
 	// Nil means the handler is not wired, and each apply then logs errCaddyNotWired.
 	caddyManager CaddyConfigManager
+	// cerberus drops the security decision cache after each lifecycle write (see WithCerberusCache). Nil in tests
+	// that do not wire the cache.
+	cerberus CacheInvalidator
 	// appCtx is the application context. Cancelling it at shutdown ends every Start and Stop still running
 	// (see operationContext). Nil means context.Background(), as in tests.
 	appCtx           context.Context
@@ -767,6 +770,13 @@ func (h *CrowdsecHandler) WithAppContext(ctx context.Context) *CrowdsecHandler {
 	return h
 }
 
+// WithCerberusCache sets the Cerberus decision cache the lifecycle drops after each Start, revert and Stop write. A nil
+// cache (or a typed nil) is kept as nil and nothing is dropped.
+func (h *CrowdsecHandler) WithCerberusCache(cache CacheInvalidator) *CrowdsecHandler {
+	h.cerberus = nilIfTypedNil(cache)
+	return h
+}
+
 // HasProxyApplier reports whether the handler was built with a Caddy manager.
 func (h *CrowdsecHandler) HasProxyApplier() bool {
 	return h.caddyManager != nil
@@ -837,7 +847,7 @@ func (h *CrowdsecHandler) persistCrowdsecStart() (models.ModuleStateSnapshot, er
 // write changed and deletes a default row that Start created, so readers fall back to the static configuration as they
 // did before Start.
 func (h *CrowdsecHandler) revertCrowdsecStart(snap models.ModuleStateSnapshot) {
-	restoreModuleState(h.DB, nil, snap)
+	restoreModuleState(h.DB, h.cerberus, snap)
 }
 
 // Status returns running state including LAPI availability check.

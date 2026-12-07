@@ -280,6 +280,8 @@ export interface RemoteTargetConfig {
   bucket?: string
   path_prefix?: string
   use_ssl?: boolean
+  /** S3 only: lets the target be saved with use_ssl off (backend `allow_unencrypted`). */
+  allow_unencrypted?: boolean
   force_path_style?: boolean
   // sftp
   host?: string

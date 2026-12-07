@@ -660,7 +660,8 @@
       "unenforcedLists": "Не применяются списки стран: {{count}}",
       "formNote": {
         "unavailable": "Этот список не будет применяться, пока база данных GeoIP недоступна.",
-        "wouldRefuseYou": "По адресу, который вы используете сейчас, этот список заблокировал бы вас. Сохранение по-прежнему разрешено."
+        "wouldRefuseYou": "По адресу, который вы используете сейчас, этот список заблокировал бы вас. Сохранение по-прежнему разрешено.",
+        "admittedAsLocal": "Your address ({{ip}}) is on a local network, so this list lets you in through the local network switch."
       },
       "actions": {
         "reload": "Перезагрузить",
@@ -773,6 +774,12 @@
       "saved": "Доступ к управлению сохранён.",
       "saveFailed": "Не удалось сохранить выбор доступа к управлению.",
       "loadError": "Не удалось загрузить доступ к управлению."
+    },
+    "form": {
+      "admitLocalNetwork": {
+        "label": "Allow local network visitors",
+        "help": "Addresses on your own network, such as 192.168.x.x, 10.x.x.x and 127.0.0.1, have no country. When this is on, this list lets them in."
+      }
     }
   },
   "rateLimiting": {
@@ -1017,6 +1024,7 @@
     "aclDenialsHelp": "When an IP is denied by Access Control Lists.",
     "rateLimitHits": "Rate Limit Hits",
     "rateLimitHitsHelp": "When a client exceeds rate limiting thresholds.",
+    "crowdsecDecisions": "CrowdSec Decisions",
     "webhookUrl": "Webhook URL (Optional)",
     "webhookUrlHelp": "POST requests will be sent to this URL when security events occur.",
     "emailRecipients": "Email Recipients (Optional)",
@@ -1109,7 +1117,6 @@
     "apiKey": "API Key",
     "regenerateApiKey": "Regenerate API Key",
     "apiKeyRegenerated": "API key regenerated",
-    "apiKeyRegenerateFailed": "Failed to regenerate API key",
     "apiKeyConfirm": "Are you sure? The current API key will be invalidated.",
     "profileUpdated": "Profile updated successfully",
     "profileUpdateFailed": "Failed to update profile"
@@ -1288,6 +1295,8 @@
     "remoteTargets": {
       "allowInsecureHttp": "Allow unencrypted HTTP",
       "allowInsecureHttpWarning": "Backups and the password for this destination are sent without encryption. Use this only on a network you trust.",
+      "allowUnencryptedConnection": "Allow unencrypted connection",
+      "allowUnencryptedConnectionWarning": "Backups and the access keys for this destination are sent without encryption. Use this only on a network you trust.",
       "unencryptedConnection": "Unencrypted connection",
       "title": "Remote Storage Targets",
       "add": "Add Remote Target",

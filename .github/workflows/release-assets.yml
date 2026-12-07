@@ -1,0 +1,271 @@
+# Signed release assets (#2147): the release is created as a draft, its SBOM is signed
+# and uploaded, and only then is the draft published. Immutable releases stay on, so
+# the assets must be in place before publish.
+#
+# Called by release-please.yml once a release is created. It can also be dispatched
+# from main for recovery (mode=publish) or a dry run. The scheduled run only looks for
+# drafts left behind by a failed caller.
+#
+# Helper logic lives in scripts/ci/release-assets.sh and scripts/ci/cosign-ci.sh.
+name: Release Assets
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Release version X.Y.Z"
+        type: string
+        required: true
+      publish:
+        description: "Publish the draft after its assets are verified"
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version X.Y.Z"
+        type: string
+        required: true
+      mode:
+        description: "dry-run signs and verifies only; publish uploads the assets and publishes the draft"
+        type: choice
+        options:
+          - dry-run
+          - publish
+        default: dry-run
+  schedule:
+    # Daily stuck-draft detector only (job stuck-drafts).
+    - cron: '30 10 * * *'
+
+permissions: {}
+
+jobs:
+  sign:
+    name: Sign SBOM for ${{ inputs.version }}
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    # Serialises the caller and any recovery dispatch for the same version. Never cancel:
+    # a cancelled run can leave a draft behind. Note: GitHub replaces a queued (pending)
+    # job in this group with a newer one. A replaced caller can leave its draft behind,
+    # and the daily stuck-drafts job flags that draft.
+    concurrency:
+      group: release-assets-${{ inputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+      packages: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      MODE: ${{ (inputs.publish == true || inputs.mode == 'publish') && 'publish' || 'dry-run' }}
+    outputs:
+      asset: ${{ steps.names.outputs.asset }}
+      bundle: ${{ steps.names.outputs.bundle }}
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Cosign
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
+
+      # Publish mode only ever signs as the hard-coded identity, and only from main.
+      - name: Validate the version and resolve the expected identity
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          scripts/ci/release-assets.sh check-version "$VERSION"
+          IDENTITY="$(scripts/ci/release-assets.sh expected-identity --mode "$MODE" --repo "$REPO" --ref "$REF")"
+          echo "EXPECTED_IDENTITY=${IDENTITY}" >> "$GITHUB_ENV"
+          echo "Mode: ${MODE}; expected signer identity: ${IDENTITY}"
+
+      - name: Wait for the image and its SBOM attestation
+        timeout-minutes: 90
+        run: |
+          set -euo pipefail
+          scripts/ci/release-assets.sh wait-for-image --version "$VERSION" --out-dir release-work
+
+      - name: Select the newest CycloneDX SBOM attestation
+        id: names
+        run: |
+          set -euo pipefail
+          { read -r ASSET; read -r BUNDLE; } < <(scripts/ci/release-assets.sh asset-names --version "$VERSION")
+          scripts/ci/release-assets.sh pick-sbom < release-work/attestations.json > "$ASSET"
+          echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
+          echo "bundle=${BUNDLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the SBOM blob
+        env:
+          ASSET: ${{ steps.names.outputs.asset }}
+          BUNDLE: ${{ steps.names.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh sign-blob --file "$ASSET" --bundle "$BUNDLE"
+
+      # Verify what was signed, in this job, against the expected identity.
+      - name: Verify the SBOM blob signature
+        env:
+          ASSET: ${{ steps.names.outputs.asset }}
+          BUNDLE: ${{ steps.names.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-blob --file "$ASSET" --bundle "$BUNDLE" --identity "$EXPECTED_IDENTITY"
+
+      - name: Upload the signed SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-assets-${{ inputs.version }}
+          path: |
+            ${{ steps.names.outputs.asset }}
+            ${{ steps.names.outputs.bundle }}
+          retention-days: 30
+
+  publish:
+    name: Publish release v${{ inputs.version }}
+    needs: sign
+    # Second guard behind the validation in sign: publishing only ever happens from main.
+    if: github.ref == 'refs/heads/main' && (inputs.publish == true || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Same shared group as sign (see the note there about pending-job replacement).
+    concurrency:
+      group: release-assets-${{ inputs.version }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      attestations: read   # gh release verify / verify-asset read the release attestation
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Cosign
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
+
+      - name: Resolve the publish identity
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          IDENTITY="$(scripts/ci/release-assets.sh expected-identity --mode publish --repo "$REPO" --ref "$REF")"
+          echo "EXPECTED_IDENTITY=${IDENTITY}" >> "$GITHUB_ENV"
+
+      - name: Download the signed SBOM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-assets-${{ inputs.version }}
+          path: release-work
+
+      - name: Look up the release and its state
+        id: lookup
+        run: |
+          set -euo pipefail
+          scripts/ci/release-assets.sh lookup-release --version "$VERSION" --out release.json
+          STATE="$(scripts/ci/release-assets.sh release-state --version "$VERSION" --file release.json)"
+          echo "state=${STATE}" >> "$GITHUB_OUTPUT"
+          if [[ -s release.json ]]; then
+            echo "id=$(jq -r .databaseId release.json)" >> "$GITHUB_OUTPUT"
+          fi
+          case "$STATE" in
+            absent)
+              echo "::error::Release v${VERSION} not found. Dispatch release-assets.yml from main with version=${VERSION} mode=publish once it exists."
+              exit 1
+              ;;
+            incomplete)
+              echo "::error::v${VERSION} was published without signed assets and is immutable; assets cannot be added. Consumers can use the image SBOM attestation (gh attestation verify)."
+              exit 1
+              ;;
+          esac
+
+      # Upload, then download the copies from the draft and verify them, before publishing.
+      - name: Upload the assets to the draft
+        if: steps.lookup.outputs.state == 'draft'
+        env:
+          ASSET: ${{ needs.sign.outputs.asset }}
+          BUNDLE: ${{ needs.sign.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          gh release upload "v${VERSION}" "release-work/${ASSET}" "release-work/${BUNDLE}" --clobber
+
+      - name: Verify the draft copies and publish
+        if: steps.lookup.outputs.state == 'draft'
+        env:
+          ASSET: ${{ needs.sign.outputs.asset }}
+          BUNDLE: ${{ needs.sign.outputs.bundle }}
+          RELEASE_ID: ${{ steps.lookup.outputs.id }}
+        run: |
+          set -euo pipefail
+          rm -rf draft-check && mkdir draft-check
+          gh release download "v${VERSION}" -p "${ASSET}*" --dir draft-check
+          scripts/ci/cosign-ci.sh verify-blob --file "draft-check/${ASSET}" --bundle "draft-check/${BUNDLE}" --identity "$EXPECTED_IDENTITY"
+          gh api -X PATCH "repos/${REPO}/releases/${RELEASE_ID}" -f draft=false -f make_latest=legacy
+
+      # Runs for every successful state, including a re-run on an already published release.
+      - name: Public round-trip (download, verify the blob, check GitHub attestations)
+        env:
+          ASSET: ${{ needs.sign.outputs.asset }}
+          BUNDLE: ${{ needs.sign.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          rm -rf public && mkdir public
+          gh release download "v${VERSION}" -p "${ASSET}*" --dir public
+          scripts/ci/cosign-ci.sh verify-blob --file "public/${ASSET}" --bundle "public/${BUNDLE}" --identity "$EXPECTED_IDENTITY"
+          # The release attestation can appear a little after publish, so each check is retried.
+          RETRY=(scripts/ci/release-assets.sh retry --attempts 5 --delay 15 --)
+          "${RETRY[@]}" gh release verify "v${VERSION}"
+          "${RETRY[@]}" gh release verify-asset "v${VERSION}" "public/${ASSET}"
+          "${RETRY[@]}" gh release verify-asset "v${VERSION}" "public/${BUNDLE}"
+
+  stuck-drafts:
+    name: Flag release drafts older than 2 h
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # contents: write is required only so the token can see draft releases: GitHub lists
+    # drafts solely to users with push access, so `contents: read` would make this check
+    # always pass. The job itself is read-only (it lists releases and never writes).
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: List releases and fail on stale drafts
+        run: |
+          set -euo pipefail
+          gh release list --json tagName,isDraft,createdAt --limit 50 > releases.json
+          scripts/ci/release-assets.sh stale-drafts < releases.json

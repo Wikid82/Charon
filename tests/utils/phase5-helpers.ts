@@ -16,7 +16,7 @@ export interface BackupFile {
   filename: string;
   size: number;
   time: string;
-  // Optional fields added by the Issue #32 backup v2 format (see docs/plans/current_spec.md §3.3.1).
+  // Optional fields added by the Issue #32 backup v2 format (see docs/plans/archive/current_spec.backup-remote-s3-sftp_2026-07-13.md §3.3.1).
   // Kept optional so existing mocks/tests that only set filename/size/time keep passing unmodified.
   uuid?: string;
   type?: 'manual' | 'scheduled' | 'pre_restore' | 'uploaded';
@@ -154,7 +154,7 @@ export interface SecurityLogEntry {
 /**
  * BackupJobStartResponse mirrors the backend's new 202 body for
  * POST /api/v1/backups and POST /api/v1/backups/:filename/restore
- * (docs/plans/current_spec.md §3.2.1/§3.2.2 — Async Backup/Restore Jobs).
+ * (PR #1136 — Async Backup/Restore Jobs).
  */
 export interface BackupJobStartResponse {
   job_id: string;
@@ -319,9 +319,9 @@ export async function completeRestoreFlow(page: Page, filename?: string): Promis
 // Remote Storage Target — OAuth Helpers (Issue #32 Phase 2: WebDAV / Dropbox /
 // Google Drive)
 //
-// See docs/plans/current_spec.md §3.2 (config/secrets shapes), §3.3 (OAuth API
-// contracts), §3.6 (frontend two-step create->connect lifecycle), §3.9 (error
-// paths). Consumed by tests/tasks/backups-remote-targets.spec.ts.
+// See PR #1136 (config/secrets shapes, OAuth API contracts, frontend two-step
+// create->connect lifecycle, error paths). Consumed by
+// tests/tasks/backups-remote-targets.spec.ts.
 //
 // Written in Commit 1 to back `test.fixme` specs — no backend/frontend code
 // implementing these routes exists yet (lands in Commits 2-4). Flipped to live

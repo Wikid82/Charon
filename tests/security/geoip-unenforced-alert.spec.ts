@@ -98,7 +98,8 @@ test.describe('GeoIP unenforced alert', () => {
     await narrowAdminWhitelistForLoopbackClient(requestContext);
 
     // A country list for Germany: the loopback client has no country, so it is refused while the database is loaded.
-    aclUuid = await createCountryAllowList(requestContext, listName, 'DE');
+    // The loopback client must be refused, so local network visitors are excluded.
+    aclUuid = await createCountryAllowList(requestContext, listName, 'DE', { excludeLocalNetwork: true });
     proxyUuid = await createProxyHost(requestContext, {
       domain,
       forwardPort: DEAD_UPSTREAM_PORT,

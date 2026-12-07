@@ -53,6 +53,16 @@ Before proposing ANY code change or fix, build a mental map of the feature:
 - Do not assume the error log is the *cause*; it is often just the *victim* of an upstream failure.
 - If you find an error, search for "upstream callers" to see *why* that data was bad in the first place.
 
+## 🧹 Vulnerability Suppression Hygiene (MANDATORY)
+
+`SECURITY.md` ("Known Vulnerabilities"), `.trivyignore`, `.grype.yaml`, and the `audit-ci.json` allowlists (root + `frontend/`) are a **live list of open risks**, not a history log. Whenever you add, extend, or touch a suppression entry in any of them, run this audit in the same change:
+
+1. Re-scan with suppressions disabled (e.g. `grype <image> -c <empty-config>` with `ignore: []`, `trivy image` without `--ignorefile`, `npm audit`) and compare against every existing entry.
+2. **Delete** every entry whose finding no longer appears (patched, pinned, or dropped dependency) and every entry past its `expiry`/`exp` date. Expired but still-present findings must be re-verified and re-dated with a fresh review note, never silently left lapsed.
+3. Remove entries from all four places together (`SECURITY.md`, `.trivyignore`, `.grype.yaml`, `audit-ci.json`). Keep duplicate-root-cause/alias IDs (CVE + GHSA) in sync.
+4. **Do not keep patched vulnerabilities in `SECURITY.md`** (no "Resolved"/"Patched" sections). Fix history belongs in the changelog / release notes.
+5. Keep each `SECURITY.md` entry short: ID, severity, status, one-paragraph what/why-unreachable, target fix, review date.
+
 ## Big Picture
 
 - Charon is a self-hosted web app for managing reverse proxy host configurations with the novice user in mind. Everything should prioritize simplicity, usability, reliability, and security, all rolled into one simple binary + static assets deployment. No external dependencies.
@@ -132,6 +142,7 @@ never affected by this.
 - **Migrations**: When adding models, update `internal/models` AND `internal/api/routes/routes.go` (AutoMigrate).
 - **Testing**: All new code MUST include accompanying unit tests.
 - **Ignore Files**: Always check `.gitignore`, `.dockerignore`, and `.codecov.yml` when adding new files or folders.
+- **Citing Plans and Specs**: Never cite `docs/plans/current_spec.md` from code, tests, scripts, or CI. It is rewritten for every feature, so the citation silently goes stale; `scripts/ci/check-no-current-spec-refs.sh` enforces this. Cite a PR or issue number (`PR #1340`, `GitHub #1361`) or an archived spec under `docs/plans/archive/`. If neither exists, drop the citation. Workflow docs that create or consume the file are exempt.
 
 ## Documentation
 
@@ -174,7 +185,7 @@ Applies to every session (planning, implementation, review, QA, live testing). W
 - **Critical or high findings are fixed first.** The fix may be planned in the same spec as the current work, but it ships as its **own PR** (one fix = one PR) and takes priority over the work in progress.
 - **Planning decides the order.** Every spec written by `planning` MUST include a **Priorities & Ordering** section that lists the findings and states what happens first and why, using these rules (for bounded work with no spec, the orchestrating session applies the same rules):
   - Working on a **user-submitted issue** → that issue comes first, unless a finding is decided to be higher priority (critical/high).
-  - Working on **our own finding or upgrade** (not user-submitted) → bug fixes always come before new implementation (`feat`).
+  - Working on **our own finding or upgrade** (not user-submitted) → bug fixes come before starting new, unrelated implementation (`feat`). The rule is about not beginning a completely new feature while known bugs are open. It does not bar `feat` commits for a feature that is already in the current scope, or whose commits also fix the bug in question; those proceed together.
   - Medium/low out-of-scope findings → filed as issues and scheduled after the current work.
 
 ## ✅ Task Completion Protocol (Definition of Done)
@@ -185,7 +196,8 @@ Before marking an implementation task as complete, perform the following in orde
 
 1. **Playwright E2E Tests** (MANDATORY — Run First):
    - **Run**: `cd /projects/Charon && npx playwright test <specific spec file(s) you touched or that cover the changed feature> --project=firefox` from project root
-   - **Scope**: Targeted only — the specific spec file(s) relevant to what you changed, single browser (firefox). Never run the whole `tests/` directory locally, and never pass more than one `--project` locally.
+   - **Pick the project by directory.** Specs under `tests/security-enforcement/` and `tests/security/` are excluded from `chromium`, `firefox` and `webkit` (see `playwright.config.js` `testIgnore`) and run only under `--project=security-tests`. All other targeted specs run under `--project=firefox`. A targeted run that reports zero tests is a failure, not a pass; re-check the project.
+   - **Scope**: Targeted only — the specific spec file(s) relevant to what you changed, single browser (firefox) or `security-tests` as above. Never run the whole `tests/` directory locally, and never pass more than one `--project` locally.
    - **Full-suite / cross-browser runs are CI-only.** `--project=chromium --project=firefox --project=webkit` together, or any run of the full suite, is expensive and MUST be deferred to the CI pipeline on the PR — do not run it locally under any circumstance, including as part of a "final validation pass." If a task genuinely requires confirming cross-browser behavior (e.g. investigating a browser-specific bug), run only the specific failing spec(s) under that one browser, not the full suite.
    - **On Failure**: Trace root cause through frontend → backend flow before proceeding
    - All targeted E2E tests must pass before proceeding to unit tests; rely on CI for full-suite confirmation
@@ -212,7 +224,7 @@ Before marking an implementation task as complete, perform the following in orde
 5. **Staticcheck BLOCKING Validation**: Pre-commit hooks automatically run fast linters including staticcheck.
    - Manual verification: `make lint-fast` or `make lint-staticcheck-only`
    - **Do NOT** use `--no-verify` unless emergency hotfix
-   - **Full lint including gosec (BLOCKING, QA runs it last):** pre-commit runs only `.golangci-fast.yml` (a few critical gosec rules, gosec excluded from `_test.go`), but CI runs the full `backend/.golangci.yml` with gosec on all files. Run `make lint-backend` (and `make lint-agent` if `agent/` changed) after the last code or test edit, including edits made during QA, and fix every finding before approval.
+   - **Full lint including gosec (BLOCKING, QA runs it last):** pre-commit runs only `.golangci-fast.yml` (a few critical gosec rules, gosec excluded from `_test.go`), but CI runs the full `backend/.golangci.yml` with gosec on all files. Run `make lint-backend` (and `make lint-agent` if `agent/` changed, `make lint-plugins` if `plugins/` changed) after the last code or test edit, including edits made during QA, and fix every finding before approval.
 
 6. **Coverage Testing** (MANDATORY — Non-negotiable):
    - **Overall Coverage**: Minimum 85% coverage — will fail the PR if not met

@@ -160,10 +160,7 @@ export default function AccessLists() {
   };
 
   const getRulesDisplay = (acl: AccessList) => {
-    if (acl.local_network_only) {
-      return <Badge variant="primary" size="sm">🏠 {t('accessLists.rfc1918Only')}</Badge>;
-    }
-
+    // Geo type is decided first: a legacy country list can still carry local_network_only, which does not apply to it.
     if (acl.type.startsWith('geo_')) {
       const countries = acl.country_codes?.split(',').filter(Boolean) || [];
       return (
@@ -174,6 +171,10 @@ export default function AccessLists() {
           {countries.length > 3 && <span className="text-xs text-content-muted">+{countries.length - 3}</span>}
         </div>
       );
+    }
+
+    if (acl.local_network_only) {
+      return <Badge variant="primary" size="sm">🏠 {t('accessLists.rfc1918Only')}</Badge>;
     }
 
     try {

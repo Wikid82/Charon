@@ -554,23 +554,19 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 				},
 			}
 			// Prepend at the start of securityHandlers so it's evaluated first
-			securityHandlers = append(securityHandlers, decHandler)
+			securityHandlers = appendStaged(securityHandlers, stageDecision, decHandler)
 		}
 
 		// CrowdSec handler (placeholder) — first in pipeline. The handler builder
 		// now consumes the runtime flag so we can rely on the computed value
 		// rather than requiring a persisted SecurityConfig row to be present.
-		if csH := buildCrowdSecHandler(&host, secCfg, crowdsecInProxy); csH != nil {
-			securityHandlers = append(securityHandlers, csH)
-		}
+		securityHandlers = appendStaged(securityHandlers, stageCrowdSec, buildCrowdSecHandler(&host, secCfg, crowdsecInProxy))
 
 		// WAF handler (placeholder) — add according to runtime flag. A host with the WAF switched off for itself is not
 		// eligible, so it is left out of the enforcement counts.
 		if wafEnabled && !host.WAFDisabled {
 			wafH, reason := buildWAFHandlerWithReason(&host, rulesets, rulesetPaths, secCfg)
-			if wafH != nil {
-				securityHandlers = append(securityHandlers, wafH)
-			}
+			securityHandlers = appendStaged(securityHandlers, stageWAF, wafH)
 			// A host whose own advanced_config WAF handler has directives is protected even when the global
 			// source gives no handler. Only the count changes; no second global handler is added for it.
 			protected := wafH != nil || hostHasOwnWAFHandler(&host, rulesetPaths)
@@ -584,9 +580,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		if rateLimitEnabled {
 			rlH := buildRateLimitHandler(&host, secCfg)
 			report.RateLimit.record(rlH != nil, ReasonThresholdsUnset)
-			if rlH != nil {
-				securityHandlers = append(securityHandlers, rlH)
-			}
+			securityHandlers = appendStaged(securityHandlers, stageRateLimit, rlH)
 		}
 
 		// Add Access Control List (ACL) handler if configured and global ACL is enabled
@@ -596,6 +590,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 				// so the host stays reachable. The report names the list for the status and the alert.
 				report.CountryListsWithoutDatabase = withSortedName(report.CountryListsWithoutDatabase, host.AccessList.Name)
 			} else {
+				// The mark precedes the geoip2 handlers and the ACL handler, which both decide on this list.
+				securityHandlers = append(securityHandlers, stageMark(stageAccessList))
 				if isCountryList(host.AccessList) {
 					// The geoip2 handler sits directly before the country subroute and reads the database the app opens.
 					config.Apps.GeoIP2 = geoIP2AppFor(resolvedOpts.geoIPPath, storageDir)
@@ -635,9 +631,29 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			handlers = append(handlers, BlockExploitsHandler())
 		}
 
-		// Pipeline order for every route of this host: header pair, then security
-		// pre-handlers, then the remaining host handlers and the reverse proxy.
-		prefixHandlers := append(append([]Handler{}, headerHandlers...), securityHandlers...)
+		// The sign-in gateway check follows the exploit block and every other security pre-handler, so refused requests
+		// never reach Charon. It precedes the advanced handlers and the upstream. A host that enabled the gateway but cannot
+		// get the check fails closed instead.
+		gatewayCheckBuilt := false
+		if host.ForwardAuthEnabled {
+			faHandlers, reason := resolvedOpts.forwardAuthHandlers()
+			report.ForwardAuth.record(reason == "", reason)
+			if reason == "" {
+				handlers = append(handlers, faHandlers...)
+				gatewayCheckBuilt = true
+			} else {
+				handlers = appendStaged(handlers, stageForwardAuth, forwardAuthUnavailableHandler())
+			}
+		}
+		// A host under the gateway cookie domain strips the cookie even without the check, so a sibling app never receives
+		// it. A gateway host with its check built already strips it there.
+		if !gatewayCheckBuilt && resolvedOpts.cookieScopedHost(uniqueDomains) {
+			handlers = append(handlers, cookieRemoval()...)
+		}
+
+		// Pipeline order for every route of this host: stage log field, header pair, then security
+		// pre-handlers, then the remaining host handlers and the upstream mark and reverse proxy.
+		prefixHandlers := append(append([]Handler{stageLogHandler()}, headerHandlers...), securityHandlers...)
 
 		// Handle custom locations first (more specific routes)
 		for _, loc := range host.Locations {
@@ -647,7 +663,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			// Determine if standard headers should be enabled (default true if nil)
 			enableStdHeaders := host.EnableStandardHeaders == nil || *host.EnableStandardHeaders
 			resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, loc.ForwardScheme)
-			locHandlers = append(locHandlers, resolvedOpts.proxyHandler(dial, loc.ForwardScheme, host.Application, enableStdHeaders))
+			locHandlers = append(locHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, loc.ForwardScheme, host.Application, enableStdHeaders))
 			locPath := proxyLiteral(loc.Path)
 			locRoute := &Route{
 				Match: []Match{
@@ -683,7 +699,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 						}
 						delete(v, "ruleset_name")
 						normalizeHandlerHeaders(v)
-						handlers = append(handlers, Handler(v))
+						handlers = appendAdvancedHandler(handlers, Handler(v))
 					} else {
 						logger.Log().WithField("host", host.UUID).Warn("advanced_config for host is not a handler object")
 					}
@@ -696,7 +712,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 							delete(m, "ruleset_name")
 							normalizeHandlerHeaders(m)
 							if _, ok2 := m["handler"]; ok2 {
-								handlers = append(handlers, Handler(m))
+								handlers = appendAdvancedHandler(handlers, Handler(m))
 							}
 						}
 					}
@@ -713,7 +729,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// matches the exact reset paths only. The reset endpoint performs its own
 		// token and management-network checks.
 		if resolvedOpts.selfHop.isSelfUpstream(dial) {
-			recoveryHandlers := append(append(append([]Handler{}, headerHandlers...), handlers...), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
+			// The recovery route has no security pre-handlers, so it carries the log field, the header pair,
+			// the advanced configuration marks and the upstream mark only.
+			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
 			recoveryRoute := &Route{
 				Match: []Match{
 					{
@@ -736,7 +754,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 
 		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, host.ForwardScheme)
 		mainHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
-		mainHandlers = append(mainHandlers, resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
+		mainHandlers = append(mainHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
 
 		route := &Route{
 			Match: []Match{
@@ -1019,8 +1037,13 @@ func buildACLHandler(acl *models.AccessList, adminWhitelist string) (Handler, er
 
 		expression := fmt.Sprintf("{geoip2.country_code} in [%s]", strings.Join(trimmedCodes, ", "))
 		if acl.Type == "geo_whitelist" {
-			// Allow only these countries: refuse when the country is not listed and the address is not an admin address.
-			return denyRoute(denyMatcherSet(nil, []map[string]any{{"expression": expression}}, adminRanges), geoAccessDeniedBody), nil
+			// Allow only these countries. Local network addresses have no country; they are admitted unless the list
+			// excludes them. Admin addresses are always admitted.
+			negated := []map[string]any{{"expression": expression}}
+			if !acl.ExcludeLocalNetwork {
+				negated = append(negated, map[string]any{"client_ip": map[string]any{"ranges": network.LocalNetworkCIDRs()}})
+			}
+			return denyRoute(denyMatcherSet(nil, negated, adminRanges), geoAccessDeniedBody), nil
 		}
 		// geo_blacklist: refuse these countries, except admin addresses.
 		return denyRoute(denyMatcherSet(map[string]any{"expression": expression}, nil, adminRanges), geoAccessDeniedBody), nil
@@ -1175,7 +1198,7 @@ func getCrowdSecAPIKey(keyPath string) string {
 //   - Standard HTTP fields (method, uri, status, duration, size)
 //   - Client IP for CrowdSec and security analysis
 //   - User-Agent for attack detection
-//   - Security-relevant response headers (X-Coraza-Id, X-RateLimit-Remaining)
+//   - The charon_stage field: which part of a proxy host route answered the request
 func getAccessLogPath(storageDir string, crowdsecEnabled bool) string {
 	// Standard CrowdSec-compatible path used in production Docker containers
 	const crowdsecLogPath = "/var/log/caddy/access.log"

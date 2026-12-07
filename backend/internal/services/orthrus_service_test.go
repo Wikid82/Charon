@@ -150,6 +150,11 @@ func TestOrthrusService_GetInstallSnippets(t *testing.T) {
 	assert.Contains(t, snippets.DockerCompose, expectedWSURL, "Docker Compose snippet must use wss:// URL")
 	assert.Contains(t, snippets.KubernetesDaemonSet, expectedWSURL, "Kubernetes snippet must use wss:// URL")
 	assert.Contains(t, snippets.DockerCompose, "snippet-agent")
+
+	// The agent is a scratch image with no shell, so the probe is the agent binary itself in exec form.
+	assert.Contains(t, snippets.DockerCompose, `test: ["CMD", "/orthrus-agent", "-healthcheck"]`)
+	assert.Contains(t, snippets.KubernetesDaemonSet, `command: ["/orthrus-agent", "-healthcheck"]`)
+	assert.Contains(t, snippets.KubernetesDaemonSet, "livenessProbe:")
 }
 
 func TestOrthrusService_GetInstallSnippets_PermissionSettings(t *testing.T) {
@@ -203,6 +208,13 @@ func TestOrthrusService_GetInstallSnippets_RenderedYAMLIsValid(t *testing.T) {
 			ContainerName string   `yaml:"container_name"`
 			Environment   []string `yaml:"environment"`
 			Volumes       []string `yaml:"volumes"`
+			Healthcheck   struct {
+				Test        []string `yaml:"test"`
+				Interval    string   `yaml:"interval"`
+				Timeout     string   `yaml:"timeout"`
+				StartPeriod string   `yaml:"start_period"`
+				Retries     int      `yaml:"retries"`
+			} `yaml:"healthcheck"`
 		} `yaml:"services"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(snippets.DockerCompose), &compose))
@@ -214,6 +226,11 @@ func TestOrthrusService_GetInstallSnippets_RenderedYAMLIsValid(t *testing.T) {
 	assert.Contains(t, svcDef.Environment, "PUID=65532")
 	assert.Contains(t, svcDef.Environment, "PGID=<DOCKER_GID>")
 	assert.Contains(t, svcDef.Volumes, "/var/run/docker.sock:/var/run/docker.sock:ro")
+	assert.Equal(t, []string{"CMD", "/orthrus-agent", "-healthcheck"}, svcDef.Healthcheck.Test)
+	assert.Equal(t, "30s", svcDef.Healthcheck.Interval)
+	assert.Equal(t, "5s", svcDef.Healthcheck.Timeout)
+	assert.Equal(t, "15s", svcDef.Healthcheck.StartPeriod)
+	assert.Equal(t, 3, svcDef.Healthcheck.Retries)
 
 	var ds struct {
 		Spec struct {
@@ -233,6 +250,15 @@ func TestOrthrusService_GetInstallSnippets_RenderedYAMLIsValid(t *testing.T) {
 								Drop []string `yaml:"drop"`
 							} `yaml:"capabilities"`
 						} `yaml:"securityContext"`
+						LivenessProbe struct {
+							Exec struct {
+								Command []string `yaml:"command"`
+							} `yaml:"exec"`
+							PeriodSeconds       int `yaml:"periodSeconds"`
+							TimeoutSeconds      int `yaml:"timeoutSeconds"`
+							InitialDelaySeconds int `yaml:"initialDelaySeconds"`
+							FailureThreshold    int `yaml:"failureThreshold"`
+						} `yaml:"livenessProbe"`
 					} `yaml:"containers"`
 				} `yaml:"spec"`
 			} `yaml:"template"`
@@ -249,6 +275,11 @@ func TestOrthrusService_GetInstallSnippets_RenderedYAMLIsValid(t *testing.T) {
 	assert.False(t, c.AllowPrivilegeEscalation)
 	assert.True(t, c.ReadOnlyRootFilesystem)
 	assert.Equal(t, []string{"ALL"}, c.Capabilities.Drop)
+	assert.Equal(t, []string{"/orthrus-agent", "-healthcheck"}, pod.Containers[0].LivenessProbe.Exec.Command)
+	assert.Equal(t, 30, pod.Containers[0].LivenessProbe.PeriodSeconds)
+	assert.Equal(t, 5, pod.Containers[0].LivenessProbe.TimeoutSeconds)
+	assert.Equal(t, 15, pod.Containers[0].LivenessProbe.InitialDelaySeconds)
+	assert.Equal(t, 3, pod.Containers[0].LivenessProbe.FailureThreshold)
 }
 
 func TestOrthrusService_GetInstallSnippets_URLConversions(t *testing.T) {

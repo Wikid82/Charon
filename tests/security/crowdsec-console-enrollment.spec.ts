@@ -459,7 +459,9 @@ test.describe('CrowdSec Console Enrollment', () => {
 
       await tokenField(page).fill(KEY);
       await agentField(page).fill('e2e-agent');
+      const enrolled = page.waitForResponse((r) => r.request().method() === 'POST' && CROWDSEC_ROUTES.consoleEnroll.test(r.url()));
       await rotateButton(page).click();
+      await enrolled;
 
       await expect(
         getToastLocator(page, 'Enrollment submitted! Accept the request on app.crowdsec.net to complete.', {
@@ -581,7 +583,12 @@ test.describe('CrowdSec Console Enrollment', () => {
         expect(dialog.message()).toBe(CONFIRMATION);
         void dialog.accept();
       });
+      const cleared = page.waitForResponse((r) => r.request().method() === 'DELETE' && CROWDSEC_ROUTES.consoleEnrollment.test(r.url()));
+      // The clear success handler refetches the console status; register that wait before the click so it cannot be missed.
+      const refetched = page.waitForResponse((r) => r.request().method() === 'GET' && CROWDSEC_ROUTES.consoleStatus.test(r.url()));
       await page.getByRole('button', { name: 'Clear enrollment state' }).click();
+      await cleared;
+      await refetched;
 
       await expect(page.getByTestId('console-status-label')).toHaveText('Status: not enrolled');
       await expect(page.getByTestId('reenroll-section')).toHaveCount(0);
@@ -597,7 +604,9 @@ test.describe('CrowdSec Console Enrollment', () => {
       );
 
       page.once('dialog', (dialog) => void dialog.accept());
+      const cleared = page.waitForResponse((r) => r.request().method() === 'DELETE' && CROWDSEC_ROUTES.consoleEnrollment.test(r.url()));
       await page.getByRole('button', { name: 'Clear enrollment state' }).click();
+      await cleared;
 
       await expect(
         getToastLocator(page, 'Failed to clear enrollment state: database is locked', { type: 'error' }),

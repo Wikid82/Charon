@@ -214,6 +214,17 @@ describe('Backups page', () => {
     expect(mockCreateMutate).toHaveBeenCalledWith(undefined, expect.any(Object))
   })
 
+  it('shows the retention notice in the create backup dialog', async () => {
+    const user = userEvent.setup()
+    render(<Backups />)
+
+    await user.click(screen.getAllByRole('button', { name: /create backup/i })[0])
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByTestId('backup-create-retention-notice')).toHaveTextContent(
+      'Older backups beyond your retention count are removed.'
+    )
+  })
+
   it('submits an encrypted backup with the entered passphrase when the encrypt toggle is on', async () => {
     const user = userEvent.setup()
     render(<Backups />)

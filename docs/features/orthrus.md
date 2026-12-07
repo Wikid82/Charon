@@ -128,6 +128,13 @@ services:
       - orthrus_auth_key
     volumes:
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
@@ -187,6 +194,13 @@ services:
       - orthrus_auth_key
     volumes:
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
@@ -411,6 +425,8 @@ Every time your proxy opens a connection to a name, Charon checks each address t
 
 Names listed in the container's own hosts file are read from that file, and the rule for ports Charon keeps still applies to the addresses they point to.
 
+If a site fails with a "no such host" message for a name that does exist, see [A Site Fails with "no such host" for a Forward Target Name](../troubleshooting/forward-target-refused-name.md).
+
 **Hosts saved before a rule applied:** A host whose target is refused, or whose agent port has changed, is left out of the generated configuration, so its site is not served. Charon writes a warning to the log that names the host, and the host list shows **Not in the active configuration** next to it. Edit the forward target to bring the host back.
 
 **Advanced configuration (administrators):** Upstreams in a host's advanced configuration get the same checks. Charon refuses these:
@@ -445,6 +461,7 @@ Use a plain address and port instead, such as `192.168.1.20:8080`.
 | Agent stays **Pending** | Snippet not run yet | Run it on the remote machine |
 | Agent shows **Offline** | Agent process stopped | Restart the agent service or container |
 | Agent goes **Offline** after reboot | Not set to start automatically | Make sure the Compose file has `restart: always` (the install snippet includes it) |
+| Agent shows **Online** in Charon but seems stuck | The agent is running but has stopped responding | Run `docker ps`. If the orthrus container says `(unhealthy)`, restart it. The install snippet adds this health check |
 | Agent stops and says the key is not set yet | The key file is empty | Paste your key into `orthrus_auth_key`, then restart the agent |
 | Agent stops and mentions the key file | The file is missing, is a folder, or is much larger than a key | Check that `orthrus_auth_key` sits next to `docker-compose.yml` and holds only the key. See [Keep the Auth Key in a File](#keep-the-auth-key-in-a-file) |
 | Agent stops and says to set only one key setting | Both `ORTHRUS_AUTH_KEY_FILE` and `ORTHRUS_AUTH_KEY` are set | Remove the one you don't use |

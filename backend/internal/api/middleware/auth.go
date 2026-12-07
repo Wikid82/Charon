@@ -9,60 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func AuthMiddleware(authService *services.AuthService) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if IsEmergencyBypass(c) {
-			SetCaller(c, 0, "admin")
-			c.Next()
-			return
-		}
-
-		if authService == nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
-			return
-		}
-
-		tokenString, ok := extractAuthToken(c)
-		if !ok {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Authorization header required"})
-			return
-		}
-
-		user, _, err := authService.AuthenticateToken(tokenString)
-		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid token"})
-			return
-		}
-
-		SetCaller(c, user.ID, string(user.Role))
-		c.Next()
-	}
-}
-
-func extractAuthToken(c *gin.Context) (string, bool) {
-	authHeader := c.GetHeader("Authorization")
-
-	// Fall back to cookie for browser flows (including WebSocket upgrades)
-	if authHeader == "" {
-		if cookieToken := extractAuthCookieToken(c); cookieToken != "" {
-			authHeader = "Bearer " + cookieToken
-		}
-	}
-
-	if authHeader == "" {
-		return "", false
-	}
-
-	tokenString := bearerToken(authHeader)
-	if tokenString == "" {
-		return "", false
-	}
-
-	return tokenString, true
-}
-
 // bearerToken returns the token an Authorization header value carries: the value without an optional "Bearer " prefix.
-// An empty result means the header carries no token. extractAuthToken and the browser origin check share this rule.
+// An empty result means the header carries no token. extractCredential and the browser origin check share this rule.
 func bearerToken(authHeader string) string {
 	return strings.TrimPrefix(authHeader, "Bearer ")
 }
@@ -114,4 +62,10 @@ func RequireManagementAccess() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// AuthMiddleware authenticates session tokens only. It refuses API keys, because no key service is passed. Routes
+// that accept keys build a CredentialResolver with the key service and use its Middleware.
+func AuthMiddleware(authService *services.AuthService) gin.HandlerFunc {
+	return NewCredentialResolver(authService, nil, nil).Middleware()
 }

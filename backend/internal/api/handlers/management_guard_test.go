@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -17,7 +18,22 @@ import (
 	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/testutil"
 )
+
+// guardCountryService returns a GeoIP service that resolves every address to the United States, for country-list guard
+// tests. The country lists in those tests name Germany, so every caller is outside them.
+func guardCountryService(t *testing.T) *services.GeoIPService {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "GeoLite2-Country.mmdb")
+	testutil.WriteGeoIPCountryDB(t, path, 1_700_000_000,
+		testutil.WithGeoIPDatabaseType("GeoLite2-Country"),
+		testutil.WithGeoIPRecordISOCode("US"))
+	svc, err := services.NewGeoIPService(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc
+}
 
 // guardRouter mounts the handler with an administrator caller at aclGuardRemoteAddr.
 func guardRouter(t *testing.T, method, path string, handler gin.HandlerFunc) *gin.Engine {
@@ -182,6 +198,32 @@ func TestAccessListUpdate_Guard3DisablingIsNotRefused(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }
 
+// TestAccessListHandler_ManagementLockoutOnLocalSwitchOff: an administrator on a local network address turns the local
+// network switch on for a country allow-list chosen for Charon's own interface. The edit would refuse the caller, so
+// it is answered with the lock-out code and not saved.
+func TestAccessListHandler_ManagementLockoutOnLocalSwitchOff(t *testing.T) {
+	const localAdminAddr = "192.168.1.20"
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.Setting{Key: "security.acl.management_lists", Value: `["geo-guard"]`, Category: "security", Type: "json"}).Error)
+	h := NewAccessListHandlerWithDeps(db, nil).WithACLMode("enabled")
+	h.SetGeoIPService(guardCountryService(t))
+	r := guardRouter(t, http.MethodPut, "/access-lists/:id", h.Update)
+
+	body := `{"name":"geo-guard","type":"geo_whitelist","enabled":true,"country_codes":"DE","exclude_local_network":true}`
+	req := httptest.NewRequest(http.MethodPut, "/access-lists/geo-guard", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = localAdminAddr + ":4242"
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, codeManagementLockout, guardCode(t, w))
+
+	var stored models.AccessList
+	require.NoError(t, db.Where("uuid = ?", "geo-guard").First(&stored).Error)
+	assert.False(t, stored.ExcludeLocalNetwork, "a refused edit is not saved")
+}
+
 func TestAccessListDelete_ManagedListIs409(t *testing.T) {
 	db := aclGuardDB(t, ptrString("192.0.2.0/24"))
 	h := NewAccessListHandlerWithDeps(db, nil)
@@ -231,7 +273,7 @@ func TestRefuseAdminAllowList_UnreadableStateIs500(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 	c, w := aclGuardContext(t, http.MethodPost, "")
-	assert.True(t, refuseAdminAllowList(c, db, "", "203.0.113.0/24"))
+	assert.True(t, refuseAdminAllowList(c, newManagementGuard(db, "", nil), "203.0.113.0/24"))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
@@ -341,4 +383,90 @@ func TestCallerAddressUnder_UnusableHopPeerKeepsHopClient(t *testing.T) {
 	r.ServeHTTP(httptest.NewRecorder(), req)
 
 	assert.Equal(t, "198.51.100.7", got)
+}
+
+// TestManagementGuard_CountryListUsesGeoIP: a country list chosen for Charon's own interface is decided with the GeoIP
+// service the guard carries. Without one, the country list fails open and nothing is refused.
+func TestManagementGuard_CountryListUsesGeoIP(t *testing.T) {
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.Setting{Key: "security.acl.management_lists", Value: `["geo-guard"]`, Category: "security", Type: "json"}).Error)
+	geo := guardCountryService(t)
+
+	t.Run("without GeoIP the country list fails open", func(t *testing.T) {
+		c, w := aclGuardContext(t, http.MethodPost, "")
+		assert.True(t, allowACLEnable(c, newManagementGuard(db, "enabled", nil)))
+		assert.Equal(t, http.StatusOK, w.Code)
+	})
+	t.Run("ACL enable refused for a caller outside the country list", func(t *testing.T) {
+		c, w := aclGuardContext(t, http.MethodPost, "")
+		assert.False(t, allowACLEnable(c, newManagementGuard(db, "enabled", geo)))
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.Contains(t, w.Body.String(), codeManagementLockout)
+	})
+	t.Run("admin allow-list refused when it excludes the caller", func(t *testing.T) {
+		c, w := aclGuardContext(t, http.MethodPost, "")
+		assert.True(t, refuseAdminAllowList(c, newManagementGuard(db, "enabled", geo), "203.0.113.0/24"))
+		assert.Equal(t, http.StatusForbidden, w.Code)
+		assert.Contains(t, w.Body.String(), codeManagementLockout)
+	})
+}
+
+// TestSettingsHandler_ACLEnableCountryListUsesGeoIP: the settings switch for the ACL refuses to turn on when the
+// country management list it would enforce excludes the caller, and the setting is not written.
+func TestSettingsHandler_ACLEnableCountryListUsesGeoIP(t *testing.T) {
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.Setting{Key: "security.acl.management_lists", Value: `["geo-guard"]`, Category: "security", Type: "json"}).Error)
+	h := NewSettingsHandler(db).WithACLMode("enabled")
+	h.SetGeoIPService(guardCountryService(t))
+	r := guardRouter(t, http.MethodPost, "/settings", h.UpdateSetting)
+
+	w := guardDo(t, r, http.MethodPost, "/settings", `{"key":"security.acl.enabled","value":"true"}`)
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, codeManagementLockout, guardCode(t, w))
+	assert.Empty(t, aclGuardStoredValue(db), "a refused switch is not written")
+}
+
+// TestManagementAccessPut_CountryListUsesGeoIP: choosing a country list for Charon's own interface is refused when the
+// caller falls outside it, and the choice is not stored.
+func TestManagementAccessPut_CountryListUsesGeoIP(t *testing.T) {
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	h := NewManagementAccessHandler(db, "enabled", nil)
+	h.SetGeoIPService(guardCountryService(t))
+	r := guardRouter(t, http.MethodPut, "/security/management-access", h.Put)
+
+	w := guardDo(t, r, http.MethodPut, "/security/management-access", `{"list_uuids":["geo-guard"]}`)
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	assert.Equal(t, codeManagementLockout, guardCode(t, w))
+	uuids, err := services.ManagementListUUIDs(db)
+	require.NoError(t, err)
+	assert.Empty(t, uuids, "a refused choice is not stored")
+}
+
+// TestTrustChange_CountryListUsesGeoIP: a trust list change is judged against the country management list with the
+// GeoIP service the handler carries. With it, a caller outside the list is refused; without it, the list fails open.
+func TestTrustChange_CountryListUsesGeoIP(t *testing.T) {
+	db := aclGuardDB(t, nil)
+	require.NoError(t, db.Create(&models.AccessList{UUID: "geo-guard", Name: "geo-guard", Type: "geo_whitelist", CountryCodes: "DE", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.Setting{Key: "security.acl.management_lists", Value: `["geo-guard"]`, Category: "security", Type: "json"}).Error)
+	const body = `{"proxies":["10.0.0.0/8"]}`
+
+	t.Run("with GeoIP a caller outside the country list is refused", func(t *testing.T) {
+		h := NewTrustedProxyHandler(db, nil, nil, "enabled")
+		h.SetGeoIPService(guardCountryService(t))
+		r := guardRouter(t, http.MethodPut, "/security/trusted-proxies", h.Put)
+
+		w := guardDo(t, r, http.MethodPut, "/security/trusted-proxies", body)
+		require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+		assert.Equal(t, codeManagementLockout, guardCode(t, w))
+	})
+	t.Run("without GeoIP the country list fails open", func(t *testing.T) {
+		h := NewTrustedProxyHandler(db, nil, nil, "enabled")
+		r := guardRouter(t, http.MethodPut, "/security/trusted-proxies", h.Put)
+
+		w := guardDo(t, r, http.MethodPut, "/security/trusted-proxies", body)
+		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	})
 }

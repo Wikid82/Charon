@@ -24,7 +24,7 @@
  */
 
 import { test as base } from './test';
-import { request as playwrightRequest, expect, type Page } from '@playwright/test';
+import { request as playwrightRequest, expect, type APIRequestContext, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'fs';
 import { TestDataManager, type UserRole } from '../utils/TestDataManager';
 import { sendLoginHonoringThrottle } from '../utils/login-throttle';
@@ -46,7 +46,11 @@ export interface TestUser {
   id: string;
   /** User's email address (namespaced) */
   email: string;
-  /** Authentication token for API calls */
+  /**
+   * Bearer token issued at fixture creation. The backend revokes every token of a user
+   * when that user logs out, so after a logout in the test body this value is rejected.
+   * Use createUserApiContext() when API calls must run after the user may have logged out.
+   */
   token: string;
   /** User's role */
   role: UserRole;
@@ -440,6 +444,43 @@ export const test = base.extend<AuthFixtures>({
     });
   },
 });
+
+/**
+ * Creates an API request context authenticated as the given user with a freshly issued token.
+ *
+ * Use this instead of `TestUser.token` for cleanup or assertions that can run after the user
+ * has logged out, because logout revokes all tokens previously issued to that user.
+ * The caller must dispose the returned context.
+ */
+export async function createUserApiContext(
+  baseURL: string | undefined,
+  user: Pick<TestUser, 'email'>
+): Promise<APIRequestContext> {
+  const loginContext = await playwrightRequest.newContext({ baseURL });
+  let token: string;
+  try {
+    const response = await postLoginWithRetry(loginContext, { email: user.email, password: TEST_PASSWORD });
+    if (!response.ok()) {
+      throw new Error(`Login for ${user.email} failed with status ${response.status()}`);
+    }
+    const body = (await response.json()) as { token?: string };
+    if (!body.token) {
+      throw new Error(`Login for ${user.email} returned no token`);
+    }
+    token = body.token;
+  } finally {
+    await loginContext.dispose();
+  }
+
+  return playwrightRequest.newContext({
+    baseURL,
+    extraHTTPHeaders: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}
 
 /**
  * POST /api/v1/auth/login with retry-with-backoff on 401.

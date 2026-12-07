@@ -199,7 +199,7 @@ func TestCerberusLogsHandler_SourceFilter(t *testing.T) {
 		Logger:      "http.handlers.waf",
 		Msg:         "request blocked",
 		Status:      403,
-		RespHeaders: map[string][]string{"X-Coraza-Id": {"942100"}},
+		CharonStage: "waf",
 	}
 	wafLog.Request.RemoteIP = "10.0.0.2"
 	wafLog.Request.Method = "POST"
@@ -273,11 +273,12 @@ func TestCerberusLogsHandler_BlockedOnlyFilter(t *testing.T) {
 
 	// Write a rate limited request (should pass filter)
 	blockedLog := models.CaddyAccessLog{
-		Level:  "info",
-		Ts:     float64(time.Now().Unix()),
-		Logger: "http.log.access",
-		Msg:    "handled request",
-		Status: 429,
+		Level:       "info",
+		Ts:          float64(time.Now().Unix()),
+		Logger:      "http.log.access",
+		Msg:         "handled request",
+		Status:      429,
+		CharonStage: "rate_limit",
 	}
 	blockedLog.Request.RemoteIP = "10.0.0.2"
 	blockedLog.Request.Method = "GET"

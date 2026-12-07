@@ -99,7 +99,7 @@ func TestBackupRemoteService_Update_WebDAVConfigKeepsFlagRule(t *testing.T) {
 	assert.Contains(t, stored.ConfigJSON, `"allow_insecure_http":true`)
 }
 
-func TestMarkExistingInsecureWebDAV_SetsFlagKeepsUnknownKeysAndSecrets(t *testing.T) {
+func TestMarkExistingUnencryptedTargets_SetsFlagKeepsUnknownKeysAndSecrets(t *testing.T) {
 	db := newRemoteServiceTestDB(t)
 	svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 	legacy := `{"webdav":{"url":"http://203.0.113.10/dav/","username":"ann"},"future_key":"kept"}`
@@ -112,7 +112,7 @@ func TestMarkExistingInsecureWebDAV_SetsFlagKeepsUnknownKeysAndSecrets(t *testin
 	require.NoError(t, db.Model(&models.RemoteStorageTarget{}).Where("uuid = ?", target.UUID).
 		UpdateColumn("updated_at", past).Error)
 
-	count, err := svc.MarkExistingInsecureWebDAV(context.Background())
+	count, err := svc.MarkExistingUnencryptedTargets(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, count)
 
@@ -130,36 +130,36 @@ func TestMarkExistingInsecureWebDAV_SetsFlagKeepsUnknownKeysAndSecrets(t *testin
 	assert.True(t, after.UpdatedAt.Equal(past), "updated_at must not change")
 }
 
-func TestMarkExistingInsecureWebDAV_Idempotent(t *testing.T) {
+func TestMarkExistingUnencryptedTargets_Idempotent(t *testing.T) {
 	db := newRemoteServiceTestDB(t)
 	svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 	seedWebDAVTarget(t, db, "legacy", `{"webdav":{"url":"http://203.0.113.10/dav/"}}`, "")
 
-	first, err := svc.MarkExistingInsecureWebDAV(context.Background())
+	first, err := svc.MarkExistingUnencryptedTargets(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, first)
 
-	second, err := svc.MarkExistingInsecureWebDAV(context.Background())
+	second, err := svc.MarkExistingUnencryptedTargets(context.Background())
 	require.NoError(t, err)
 	assert.Zero(t, second, "a target already flagged must not be rewritten")
 }
 
-func TestMarkExistingInsecureWebDAV_IgnoresHTTPSAndOtherTypes(t *testing.T) {
+func TestMarkExistingUnencryptedTargets_IgnoresHTTPSAndOtherTypes(t *testing.T) {
 	db := newRemoteServiceTestDB(t)
 	svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 	seedWebDAVTarget(t, db, "secure", `{"webdav":{"url":"https://203.0.113.10/dav/"}}`, "")
 	seedWebDAVTarget(t, db, "broken", `not json`, "")
-	s3 := &models.RemoteStorageTarget{UUID: uuid.NewString(), Name: "s3", Type: "s3",
-		ConfigJSON: `{"endpoint":"http://203.0.113.10"}`, LastTestStatus: "never"}
-	require.NoError(t, db.Create(s3).Error)
+	sftp := &models.RemoteStorageTarget{UUID: uuid.NewString(), Name: "sftp", Type: "sftp",
+		ConfigJSON: `{"host":"203.0.113.10"}`, LastTestStatus: "never"}
+	require.NoError(t, db.Create(sftp).Error)
 
-	count, err := svc.MarkExistingInsecureWebDAV(context.Background())
+	count, err := svc.MarkExistingUnencryptedTargets(context.Background())
 	require.NoError(t, err)
 	assert.Zero(t, count)
 
 	var stored models.RemoteStorageTarget
-	require.NoError(t, db.Where("uuid = ?", s3.UUID).First(&stored).Error)
-	assert.Equal(t, s3.ConfigJSON, stored.ConfigJSON)
+	require.NoError(t, db.Where("uuid = ?", sftp.UUID).First(&stored).Error)
+	assert.Equal(t, sftp.ConfigJSON, stored.ConfigJSON)
 }
 
 func TestBackupRemoteService_Rehydrate_BackfillsFlag(t *testing.T) {
@@ -174,14 +174,14 @@ func TestBackupRemoteService_Rehydrate_BackfillsFlag(t *testing.T) {
 	assert.Contains(t, stored.ConfigJSON, `"allow_insecure_http":true`)
 }
 
-func TestMarkExistingInsecureWebDAV_ReturnsDatabaseError(t *testing.T) {
+func TestMarkExistingUnencryptedTargets_ReturnsDatabaseError(t *testing.T) {
 	db := newRemoteServiceTestDB(t)
 	svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	_, err = svc.MarkExistingInsecureWebDAV(context.Background())
+	_, err = svc.MarkExistingUnencryptedTargets(context.Background())
 	require.Error(t, err)
 	assert.False(t, errors.Is(err, ErrWebDAVHTTPSRequired))
 }

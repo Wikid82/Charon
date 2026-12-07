@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # Fixture-driven functional tests for scripts/security/codeql-findings-gate.sh
-# (docs/plans/current_spec.md §9.2, Commit 1). This script is new shared
+# (PR #1218). This script is new shared
 # blocking logic, not yet wired into scripts/pre-commit-hooks/codeql-check-
 # findings.sh or .github/workflows/codeql.yml (that's Commit 4) — these
 # tests exercise it standalone against fixture SARIF/ignore-list files
@@ -20,6 +20,9 @@
 #   7. empty results array                  -> exit 0
 #   8. module-relative SARIF path vs. repo-root-relative ignore-list entry
 #      -> exit 0, path normalization regression test (see case 8 below)
+#   9. repo-root-relative Go path under a non-backend go.work module (e.g.
+#      plugins/powerdns/main.go) is NOT rewritten to backend/ and matches its
+#      repo-root-relative suppression -> exit 0 (see case 9 below)
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
@@ -115,7 +118,7 @@ setup() {
 
 @test "case 8: module-relative SARIF path (local --source-root=backend convention) matches a repo-root-relative ignore-list entry (CI convention) after normalization" {
   # Regression test for a real bug found while wiring the stricter gate
-  # (docs/plans/current_spec.md Commit 4): scripts/pre-commit-hooks/
+  # (PR #1218): scripts/pre-commit-hooks/
   # codeql-go-scan.sh's --source-root=backend produces SARIF paths like
   # "internal/api/handlers/foo.go", while CI's checkout-rooted scan (and
   # .github/codeql/codeql-suppressions.yml's own convention) produces/
@@ -130,5 +133,20 @@ setup() {
   # The printed path must be normalized to the repo-root-relative form,
   # not the raw module-relative SARIF path.
   [[ "$output" == *"backend/internal/api/handlers/foo.go:42"* ]]
+  [[ "$output" != *"NEW FINDING"* ]]
+}
+
+@test "case 9: repo-root-relative path under a non-backend go.work module is not rewritten to backend/ and matches its suppression" {
+  # Regression test for the go.work-aware normalization: a staged workspace
+  # scan emits "plugins/powerdns/main.go" (repo-root-relative). The gate must
+  # leave it alone; prefixing it to "backend/plugins/powerdns/main.go" would
+  # miss this suppression and produce a false NEW FINDING.
+  CODEQL_SUPPRESSIONS_FILE="$TESTDATA_DIR/case9-codeql-suppressions.yml" \
+    run "$SCRIPT_UNDER_TEST" "$TESTDATA_DIR/case9-workspace-module-path.sarif" go
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SUPPRESSED (codeql-suppressions.yml"* ]]
+  [[ "$output" == *"plugins/powerdns/main.go:17"* ]]
+  [[ "$output" != *"backend/plugins"* ]]
   [[ "$output" != *"NEW FINDING"* ]]
 }

@@ -194,11 +194,11 @@ func TestUserHandler_UpdateProfile_EmailConflict(t *testing.T) {
 	h := NewUserHandler(db, nil)
 
 	// Create two users
-	user1 := &models.User{UUID: "uuid-1", Name: "User1", Email: "user1@test.com", Role: models.RoleAdmin, APIKey: "key1"}
+	user1 := &models.User{UUID: "uuid-1", Name: "User1", Email: "user1@test.com", Role: models.RoleAdmin}
 	_ = user1.SetPassword("password123")
 	db.Create(user1)
 
-	user2 := &models.User{UUID: "uuid-2", Name: "User2", Email: "user2@test.com", Role: models.RoleAdmin, APIKey: "key2"}
+	user2 := &models.User{UUID: "uuid-2", Name: "User2", Email: "user2@test.com", Role: models.RoleAdmin}
 	_ = user2.SetPassword("password123")
 	db.Create(user2)
 

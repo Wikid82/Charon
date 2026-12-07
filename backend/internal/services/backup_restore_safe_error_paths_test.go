@@ -23,7 +23,7 @@ import (
 // successful rehydrate. Closing the live db's underlying *sql.DB before
 // calling RestoreBackupSafe forces every db.Exec/db.Model call from that
 // point on to fail with a non-transient "sql: database is closed" error:
-// RehydrateLiveDatabase fails on its very first write, the retry loop's
+// rehydrateLiveDatabase fails on its very first write, the retry loop's
 // non-transient branch breaks immediately (no retries), the "rehydrate
 // failed" warning logs, F3's pending-restore file is written successfully
 // (DataDir/the extracted temp file are both untouched by the closed db),
@@ -48,7 +48,7 @@ func newLiveDBRestoreErrorTestService(t *testing.T) (*BackupService, *gorm.DB) {
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.ProxyHost{}, &models.BackupRecord{}))
 	require.NoError(t, db.Create(&models.User{
 		UUID: uuid.NewString(), Email: "restore-error@example.com", Name: "Restore Error",
-		Role: models.RoleUser, Enabled: true, APIKey: uuid.NewString(),
+		Role: models.RoleUser, Enabled: true,
 	}).Error)
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID: uuid.NewString(), DomainNames: "example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080,

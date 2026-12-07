@@ -53,6 +53,10 @@ gh run view <run-id> --log
 
 Run builds, CI reproduction commands, and test/verification steps in the foreground and block until they complete. Never background a long-running command (`run_in_background: true`, `&`, detached processes) and end your turn to "check back later" — if something genuinely needs longer than one call's timeout, re-issue a blocking wait within your own turn until you have a real result.
 
+## Step 3.6: Vulnerability Suppression Hygiene
+
+Whenever you add or extend an entry in `.trivyignore`, `.grype.yaml`, `audit-ci.json`, or `SECURITY.md`, audit all of them in the same change and delete patched or expired entries, per "Vulnerability Suppression Hygiene" in `CLAUDE.md`. Never leave resolved vulnerabilities documented in `SECURITY.md`.
+
 ## Step 4: Monitoring & Alerting
 
 **Performance thresholds to monitor:**

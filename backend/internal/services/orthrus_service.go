@@ -400,6 +400,12 @@ services:
       - orthrus_auth_key
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 secrets:
   orthrus_auth_key:
     file: ./orthrus_auth_key
@@ -450,6 +456,13 @@ spec:
             capabilities:
               drop:
                 - ALL
+          livenessProbe:
+            exec:
+              command: ["/orthrus-agent", "-healthcheck"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            initialDelaySeconds: 15
+            failureThreshold: 3
           volumeMounts:
             - name: docker-sock
               mountPath: /var/run/docker.sock

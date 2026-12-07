@@ -8,8 +8,6 @@
  * - Deep links resolve properly
  * - Browser back button navigation
  * - Keyboard navigation through menus
- *
- * @see /projects/Charon/docs/plans/current_spec.md - Section 4.1.2
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
@@ -202,8 +200,8 @@ test.describe('Navigation', () => {
             await firstExpandable.click();
             await page.waitForTimeout(300); // Wait for animation
 
-            const newState = await firstExpandable.getAttribute('aria-expanded');
-            expect(newState).not.toBe(initialState);
+            // The locator matches only elements that carry aria-expanded, so initialState is a string here.
+            await expect(firstExpandable).not.toHaveAttribute('aria-expanded', initialState as string);
           });
         }
       });

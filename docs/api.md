@@ -15,17 +15,76 @@ http://localhost:8080/api/v1
 
 ## Authentication
 
-Sign in with `POST /api/v1/auth/login`. Charon sets an `auth_token` session cookie. API clients may instead send the token as a bearer header:
+Charon accepts two kinds of credential:
 
-```http
-Authorization: Bearer <token>
+- **Session token** (what the web interface uses). Sign in with `POST /api/v1/auth/login`. Charon sets an `auth_token` session cookie. API clients may instead send the token as a bearer header:
+
+  ```http
+  Authorization: Bearer <token>
+  ```
+
+- **API key** (for scripts and automation). A long-lived key tied to one user account. Send it in the same bearer header: `Authorization: Bearer charon_...`. See [API Keys](#api-keys) below.
+
+Charon reads a session token only from the `Authorization` header or the `auth_token` cookie. A token placed in the address (`?token=...`) is ignored, so a request that carries only that token gets `401 Unauthorized`. Browser connections, including the live log stream, use the cookie. When a request has an `Authorization` header, that header decides the credential and the cookie is ignored.
+
+Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session or API key. Some routes additionally require the `admin` role, and some accept only a session (see [Sign-In-Only Actions](#sign-in-only-actions)).
+
+### API Keys
+
+An API key is a long random string that starts with `charon_`.
+
+- **Shown once.** The full key appears a single time, right after you generate it. Charon stores only a SHA-256 hash (a one-way scramble of the key), so a copy of Charon's data cannot be used as a key. Lost keys cannot be recovered; generate a new one.
+- **One key per user.** An account has at most one key. Generating a new key replaces the old one, and the old key stops working at once. Revoking a key makes it stop working immediately.
+- **Acts as the account's role.** A key has the same role as the user it belongs to, so an admin's key can do anything an admin can, except the sign-in-only actions below. Treat a key like a password.
+- **Stops with the account.** If the user is disabled or locked, or is deleted, their key stops working.
+- **Header only.** A key is recognised only in the `Authorization` header. It is ignored in the address (`?token=...`), in cookies, and by the sign-in gateway check (`GET /auth/verify`). A key cannot sign anyone in, and it cannot refresh a session.
+- **Wrong or missing keys** get `401 Unauthorized`.
+
+```bash
+curl -H "Authorization: Bearer charon_YOUR_KEY" http://localhost:8080/api/v1/proxy-hosts
 ```
 
-Charon reads the session token only from the `Authorization` header or the `auth_token` cookie. A token placed in the address (`?token=...`) is ignored, so a request that carries only that token gets `401 Unauthorized`. Browser connections, including the live log stream, use the cookie.
+Each key has its own request budget of 600 requests per 60 seconds by default. A wrong key counts against the sign-in budget for the caller's address. Once that budget is spent, even valid keys from that address get `429 Too Many Requests` until the window passes. See [Rate Limiting](#rate-limiting).
 
-Public routes: `POST /auth/login`, `GET /auth/verify`, `GET /auth/status`, the setup and invite routes. Every other route requires a valid session. Some routes additionally require the `admin` role.
+Create, regenerate and revoke keys from the profile panel on the Users page, or with the endpoints in [User Profile and API Key](#user-profile-and-api-key).
 
-`GET /auth/verify` is the check Caddy calls for forward auth. It is reachable without the normal session middleware, but it checks the caller's session itself (401 when not signed in). It also needs a recognizable forwarded host (`X-Forwarded-Host`, or `X-Original-Host` when that is absent) and returns 403 when the host is missing, malformed, or not one of your proxy hosts. Hosts are matched exactly, ignoring upper/lower case and port numbers. A stored wildcard such as `*.example.com` covers exactly one extra label (`app.example.com`, but not `a.b.example.com`).
+#### Sign-In-Only Actions
+
+A key that calls a sign-in-only route gets `403 Forbidden` with the body:
+
+```json
+{
+  "error": "This action requires signing in with a password",
+  "error_code": "session_required"
+}
+```
+
+Sign-in-only routes are the ones that change secrets or access control. In summary, a key cannot:
+
+- **Manage its own account:** change the password, sign out, refresh the session, change the profile's email or password, or generate, regenerate or revoke an API key. Changing the password does not revoke the API key; revoke the key separately if it may have leaked.
+- **Manage users:** create, invite, edit, delete or resend invites to users, or change their permissions.
+- **Create, reveal or export secrets:** certificate uploads and private key exports, DNS provider logins and their credentials, notification provider secrets, the CrowdSec bouncer key, remote backup logins, tunnel credentials and agent keys.
+- **Set raw proxy configuration:** create a proxy host with advanced (raw Caddy) configuration, or change or clear the advanced configuration of an existing host. Keys can still update every other field of a host, including one that already has advanced configuration, as long as its value is left unchanged.
+- **Change a host's access control or headers:** set or change the access list or security header profile of a proxy host, and the bulk versions of those changes.
+- **Import configuration:** Caddyfile and JSON host imports, and whole-configuration CrowdSec imports. The host import routes (`/import/...`) answer a key with `401 Unauthorized` rather than the `403` above.
+- **Work with backups:** create, download, upload or restore a backup, and change backup destinations or schedules.
+- **Change security controls:** the firewall (WAF), rate limits, access list switches, trusted proxies, management access, security header presets, the GeoIP database, manual blocks, and turning security features on or off.
+- **Change CrowdSec enforcement:** start or stop CrowdSec, ban or unban an address, change whitelists, log acquisition or the hub, apply or pull presets, and cancel preset jobs. Reading CrowdSec status, alerts and decisions is open to keys.
+- **Edit an access list that protects Charon's own interface:** updating or deleting it is refused for keys. Other access lists are open to keys.
+- **Change whole-system settings:** app settings, bulk configuration writes, the SMTP password, encryption key rotation, plugin enable/disable and reload, and feature flags. The emergency token and break-glass code are also sign-in only.
+
+Every other route is open to keys, still limited by the role of the key's user. For example, admin-only routes such as the audit log need an admin's key. Routes that are not on the approved list, including any added in a future release, are sign-in only until they are reviewed and explicitly allowed for keys.
+
+`GET /auth/verify` is the check Caddy runs before a host with **Require Charon sign-in** turned on (see [Require Charon Sign-In](features/forward-auth.md)). It is reachable without the normal session middleware and reads only the gateway cookie (`charon_fwd_auth`). It never reads a bearer token or the management session cookie. Its answers:
+
+- `200` when the cookie is valid, the account is allowed on the host, and the request came through Caddy's own self-hop. The response carries `X-Forwarded-User`, `X-Forwarded-Groups` and `X-Forwarded-Name`, which Caddy copies to the app.
+- `302` to `{public_url}/login?rd=...` when a browser page is requested without a valid cookie. Requests that are not page loads get `401` instead. Without a public URL, a page load also gets `401`.
+- `401` for a missing or invalid cookie, and for a page load when no public URL is configured.
+- `403` when the request did not come through Caddy's verified self-hop, when the host is unknown, or when the account is not allowed on that host.
+
+The host is taken from the verified self-hop, not from client-supplied `X-Forwarded-Host` or `X-Original-Host` headers. Hosts are matched exactly, ignoring upper/lower case and port numbers. A stored wildcard such as `*.example.com` covers exactly one extra label (`app.example.com`, but not `a.b.example.com`).
+
+Throttling: a valid gateway cookie is never charged. A cookie that fails verification is charged to the `session` budget for the client address (see [Rate Limiting](#rate-limiting)). Once that budget is spent, the check answers `429` with `Retry-After`.
 
 Audit entries record the actor as `user:<id>` for signed-in users, `emergency` for emergency-token requests, and the client address otherwise.
 
@@ -204,7 +263,7 @@ Coded errors include a readable message and a machine-readable `error_code`:
 
 **Security Considerations**:
 
-Webhook URLs configured in security settings are validated to prevent Server-Side Request Forgery (SSRF) attacks. The following destinations are blocked:
+Charon checks webhook URLs in security settings before saving them. These destinations are not accepted:
 
 - Private IP ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
 - Cloud metadata endpoints (169.254.169.254)
@@ -373,6 +432,91 @@ Used by the Security page's Country database (GeoIP) card. All paths are under `
 | `GET /notifications/alerts` | Management users | Lists active alerts, such as country lists that are not enforced. |
 
 Errors carry a fixed `error` message and an `error_code`, such as `geoip_too_large`, `geoip_wrong_type` or `geoip_busy`. Replacing or removing the database from a browser session is refused with `cross_origin_refused` unless the request comes from Charon's own page. Every change is written to the audit log.
+
+### Require Charon Sign-In (Sign-in Gateway)
+
+Settings for the sign-in gateway, used by the Security page and by Charon's own sign-in page. Paths are under `/api/v1`.
+
+| Method and path | Who | What it does |
+| --- | --- | --- |
+| `GET /security/forward-auth` | Management users | Returns `cookie_domain`, `public_url`, `ready`, `problems` (each with a `code` and `message`) and `protected_hosts` (the number of hosts with the switch on). |
+| `PUT /security/forward-auth` | Admin | Body `{"cookie_domain": "example.com"}`. An empty string clears the domain. The field is required. Returns the same shape as `GET`. |
+| `POST /auth/forward-auth/session` | Signed-in users | Issues the gateway cookie for the caller, scoped to the cookie domain. Optional body `{"rd": "https://app.example.com/"}`. Answers `{"redirect": "..."}` with the return URL when `rd` names an enabled protected host using `https` (or `http` for a host without a certificate), and `null` otherwise. |
+
+Errors from `PUT /security/forward-auth` carry an `error_code`:
+
+- `400` `invalid_cookie_domain`: not a registrable domain or a subdomain of one. IP addresses, single names and public suffixes such as `co.uk` or `github.io` are refused.
+- `409` `forward_auth_hosts_enabled`: clearing the domain while a host still has the switch on.
+- `409` `forward_auth_domain_mismatch`: a protected host or the public URL is outside the new domain. The reply lists the affected `hosts` (`uuid` and `name`).
+- `500` when the proxy cannot apply the change. The previous domain is restored.
+
+`POST /auth/forward-auth/session` answers `409` with `error_code` `forward_auth_not_configured` until the gateway is ready. A proxy host write that turns the switch on is refused with `400` and one of `forward_auth_not_ready`, `forward_auth_ip_domain`, `forward_auth_domain_outside_cookie_domain` or `forward_auth_self_upstream`.
+
+Throttling: the session route draws on the `session` budget, like the other `/auth` routes.
+
+### User Profile and API Key
+
+#### Get Profile
+
+Returns the signed-in user's profile. Works with a session or an API key. The key itself is never returned.
+
+```http
+GET /user/profile
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "id": 1,
+  "email": "you@example.com",
+  "name": "Jane Doe",
+  "role": "admin",
+  "has_api_key": true,
+  "api_key_prefix": "charon_Ab3dE",
+  "api_key_created_at": "2026-12-01T10:00:00Z",
+  "api_key_last_used_at": "2026-12-06T08:30:00Z",
+  "auth_method": "session"
+}
+```
+
+- `has_api_key`: `false` when the user has no key. The key fields are then empty (`api_key_created_at` and `api_key_last_used_at` are `null`).
+- `api_key_prefix`: the first 12 characters of the key, enough to tell keys apart.
+- `api_key_last_used_at`: when the key was last used, refreshed at most once a minute. `null` until the first use.
+- `auth_method`: `session` or `api_key`, showing which credential made this request.
+
+#### Generate or Regenerate API Key
+
+Creates a new key and replaces any existing one. The old key stops working at once. Sign-in only: a key cannot replace itself.
+
+```http
+POST /user/api-key
+Authorization: Bearer <session token>
+```
+
+Response `200 OK`:
+
+```json
+{
+  "api_key": "charon_...",
+  "api_key_prefix": "charon_Ab3dE",
+  "api_key_created_at": "2026-12-06T08:45:00Z"
+}
+```
+
+The `api_key` value is returned only in this response. The response is marked `no-store`, so browsers and proxies do not keep it. Store it when you receive it.
+
+#### Revoke API Key
+
+Removes the user's key so that no key works for that user. Revoking when no key exists also succeeds. Sign-in only.
+
+```http
+DELETE /user/api-key
+Authorization: Bearer <session token>
+```
+
+Response `200 OK`: `{"has_api_key": false}`
+
+---
 
 ### Application URL Endpoints
 
@@ -735,9 +879,57 @@ Authorization: Bearer <token>
 
 ---
 
+#### User Host Access
+
+Proxy hosts are referenced by their `uuid`. Numeric host IDs are never accepted or returned. These endpoints are administrator-only.
+
+Affected endpoints: `POST /users` (create), `POST /users/invite` (invite), and `PUT /users/:id/permissions` (update).
+
+```http
+PUT /users/:id/permissions
+Content-Type: application/json
+Authorization: Bearer <admin-token>
+```
+
+**Request Body:**
+
+```json
+{
+  "permission_mode": "deny_all",
+  "permitted_host_uuids": ["3f9c2a1e-8b7d-4c6e-9a10-2d5f6b7c8d9e"]
+}
+```
+
+**Fields:**
+
+- `permitted_host_uuids` (string array) - UUIDs of the proxy hosts the exceptions apply to. Entries are trimmed and de-duplicated. An explicit empty array clears the list.
+- The create and invite requests accept the same `permitted_host_uuids` field. Omitting it means no exceptions.
+
+**Validation:**
+
+- A request that still sends the removed numeric `permitted_hosts` field (even as `null`) is rejected.
+- A value that is not a UUID, or a UUID that matches no proxy host, is rejected.
+- A rejected request returns `400` with `{"error": "..."}` and changes nothing. A partial list is never saved.
+
+**Response fields for users (`GET /users/:id`, `GET /users`):**
+
+- `permitted_host_uuids` (string array, sorted, never `null`) replaces the former numeric `permitted_hosts` list. Full proxy host objects are not included.
+
+```json
+{
+  "id": 2,
+  "uuid": "7a1e0c3b-5d2f-4e8a-b9c1-6f0d2e4a8b7c",
+  "email": "jane@example.com",
+  "permission_mode": "deny_all",
+  "permitted_host_uuids": ["3f9c2a1e-8b7d-4c6e-9a10-2d5f6b7c8d9e"]
+}
+```
+
+---
+
 #### Test URL Connectivity
 
-Test if a URL is reachable from the server with comprehensive SSRF (Server-Side Request Forgery) protection.
+Test if a public URL is reachable from the server. Private and reserved addresses are not accepted.
 
 ```http
 POST /settings/test-url
@@ -762,9 +954,7 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "reachable": true,
-  "latency": 145,
-  "message": "URL is reachable",
-  "error": ""
+  "latency": 145
 }
 ```
 
@@ -773,9 +963,17 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "reachable": false,
-  "latency": 0,
-  "message": "",
   "error": "connection timeout after 5s"
+}
+```
+
+**Response 200 (Address Not Accepted):**
+
+```json
+{
+  "reachable": false,
+  "latency": 0,
+  "error": "connection to private ip addresses is blocked for security (detected: 192.168.x.x)"
 }
 ```
 
@@ -784,15 +982,6 @@ Authorization: Bearer <admin-token>
 ```json
 {
   "error": "invalid URL format"
-}
-```
-
-**Response 403 (Security Block):**
-
-```json
-{
-  "error": "URL resolves to a private IP address (blocked for security)",
-  "details": "SSRF protection: private IP ranges are not allowed"
 }
 ```
 
@@ -807,25 +996,21 @@ Authorization: Bearer <admin-token>
 **Field Descriptions:**
 
 - `reachable` - Boolean indicating if the URL is accessible
-- `latency` - Response time in milliseconds (0 if unreachable)
-- `message` - Success message describing the result
-- `error` - Error message if the test failed (empty on success)
+- `latency` - Response time in milliseconds
+- `error` - Why the URL could not be reached (only present on failure)
 
-**Security Features:**
+**Address Checks:**
 
-This endpoint implements comprehensive SSRF protection:
-
-1. **DNS Resolution Validation** - Resolves hostname with 3-second timeout
-2. **Private IP Blocking** - Blocks 13+ CIDR ranges:
+1. **DNS resolution** - The hostname is resolved with a 3-second timeout
+2. **Private and reserved ranges** are not accepted:
    - RFC 1918 private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)
    - Loopback addresses (`127.0.0.0/8`, `::1/128`)
    - Link-local addresses (`169.254.0.0/16`, `fe80::/10`)
    - IPv6 Unique Local Addresses (`fc00::/7`)
    - Multicast and other reserved ranges
-3. **Cloud Metadata Protection** - Blocks AWS (`169.254.169.254`) and GCP (`metadata.google.internal`) metadata endpoints
-4. **Controlled HTTP Request** - HEAD request with 5-second timeout
-5. **Limited Redirects** - Maximum 2 redirects allowed
-6. **Admin-Only Access** - Requires authenticated admin user
+3. **Cloud metadata endpoints** such as `169.254.169.254` are not accepted
+4. **Connection-time check** - Addresses are checked again when the request is made
+5. **Admin only** - Requires an authenticated admin user
 
 **Use Cases:**
 
@@ -846,12 +1031,10 @@ curl -X POST http://localhost:8080/api/v1/settings/test-url \
 # Response:
 {
   "reachable": true,
-  "latency": 152,
-  "message": "URL is reachable",
-  "error": ""
+  "latency": 152
 }
 
-# Attempt to test a private IP (blocked)
+# A private address is not accepted
 curl -X POST http://localhost:8080/api/v1/settings/test-url \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <admin-token>" \
@@ -859,8 +1042,9 @@ curl -X POST http://localhost:8080/api/v1/settings/test-url \
 
 # Response:
 {
-  "error": "URL resolves to a private IP address (blocked for security)",
-  "details": "SSRF protection: private IP ranges are not allowed"
+  "reachable": false,
+  "latency": 0,
+  "error": "connection to private ip addresses is blocked for security (detected: 192.168.x.x)"
 }
 ```
 
@@ -909,7 +1093,7 @@ def test_url(url, api_base='http://localhost:8080/api/v1'):
     data = response.json()
 
     if response.status_code == 403:
-        print(f"Security block: {data.get('error')}")
+        print('Admin access required')
     elif data.get('reachable'):
         print(f"✓ {url} is reachable ({data['latency']}ms)")
     else:
@@ -923,11 +1107,9 @@ test_url('https://api.github.com')
 **Security Considerations:**
 
 - Only admin users can access this endpoint
-- Private IPs and cloud metadata endpoints are always blocked
-- DNS rebinding attacks are prevented by resolving before the HTTP request
-- Request timeouts prevent slowloris-style attacks
-- Limited redirects prevent redirect loops and excessive resource consumption
-- Consider rate limiting this endpoint in production environments
+- Private addresses and cloud metadata endpoints are never accepted
+- The address is resolved and checked before the request, and again when connecting
+- Requests have a short timeout and a small redirect limit
 
 ---
 
@@ -1609,151 +1791,63 @@ const ws = new WebSocket('ws://localhost:8080/api/v1/logs/live?source=waf&level=
 
 ---
 
-#### Get Notification Settings
+#### Get Security Notification Settings
 
-Retrieve current security notification settings.
+Reports which security event kinds are sent. A kind counts as sent when at least one enabled notification provider has its box for that kind ticked. The response holds no provider details. To see which providers receive what, open **Settings** → **Notifications**.
 
 ```http
-GET /api/v1/security/notifications/settings
+GET /api/v1/notifications/settings/security
 ```
+
+The deprecated path `GET /api/v1/security/notifications/settings` returns the same body and adds deprecation headers.
 
 **Response 200:**
 
 ```json
 {
   "enabled": true,
-  "min_log_level": "warn",
-  "notify_waf_blocks": true,
-  "notify_acl_denials": true,
-  "notify_rate_limit_hits": false,
-  "webhook_url": "https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXX",
-  "email_recipients": "admin@example.com,security@example.com"
+  "security_waf_enabled": true,
+  "security_acl_enabled": false,
+  "security_rate_limit_enabled": false,
+  "security_crowdsec_enabled": true
 }
 ```
 
 **Field Descriptions:**
 
-- `enabled` - Master toggle for all notifications
-- `min_log_level` - Minimum severity to trigger notifications. Values: `debug`, `info`, `warn`, `error`
-- `notify_waf_blocks` - Send notifications for WAF blocking events
-- `notify_acl_denials` - Send notifications for ACL denial events
-- `notify_rate_limit_hits` - Send notifications for rate limit violations
-- `webhook_url` (optional) - URL to POST webhook notifications (Discord, Slack, etc.)
-- `email_recipients` (optional) - Comma-separated list of email addresses
-
-**Response 404:**
-
-```json
-{
-  "error": "Notification settings not configured"
-}
-```
-
----
-
-#### Update Notification Settings
-
-Update security notification settings. All fields are optional—only provided fields are updated.
-
-```http
-PUT /api/v1/security/notifications/settings
-Content-Type: application/json
-```
-
-**Request Body:**
-
-```json
-{
-  "enabled": true,
-  "min_log_level": "error",
-  "notify_waf_blocks": true,
-  "notify_acl_denials": false,
-  "notify_rate_limit_hits": false,
-  "webhook_url": "https://discord.com/api/webhooks/123456789/abcdefgh",
-  "email_recipients": "alerts@example.com"
-}
-```
-
-**Security Considerations**:
-
-Webhook URLs are validated to prevent SSRF attacks. Blocked destinations:
-
-- Private IP ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16)
-- Cloud metadata endpoints (169.254.169.254)
-- Loopback addresses (127.0.0.0/8)
-- Link-local addresses
-
-**Error Response**:
-
-```json
-{
-  "error": "Invalid webhook URL: URL resolves to a private IP address (blocked for security)"
-}
-```
-
-**All fields optional:**
-
-- `enabled` (boolean) - Enable/disable all notifications
-- `min_log_level` (string) - Must be one of: `debug`, `info`, `warn`, `error`
-- `notify_waf_blocks` (boolean) - Toggle WAF block notifications
-- `notify_acl_denials` (boolean) - Toggle ACL denial notifications
-- `notify_rate_limit_hits` (boolean) - Toggle rate limit notifications
-- `webhook_url` (string) - Webhook endpoint URL
-- `email_recipients` (string) - Comma-separated email addresses
-
-**Response 200:**
-
-```json
-{
-  "message": "Settings updated successfully"
-}
-```
-
-**Response 400:**
-
-```json
-{
-  "error": "Invalid min_log_level. Must be one of: debug, info, warn, error"
-}
-```
+- `enabled` - `true` when at least one of the four security event kinds is sent to at least one provider
+- `security_waf_enabled` - `true` when at least one provider receives web application firewall events
+- `security_acl_enabled` - `true` when at least one provider receives access list events, including address block events
+- `security_rate_limit_enabled` - `true` when at least one provider receives rate limit events
+- `security_crowdsec_enabled` - `true` when at least one provider receives CrowdSec events
 
 **Response 500:**
 
 ```json
 {
-  "error": "Failed to update settings"
+  "error": "Failed to retrieve settings"
 }
 ```
 
-**Example: Enable notifications for critical errors only**
+---
 
-```bash
-curl -X PUT http://localhost:8080/api/v1/security/notifications/settings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "enabled": true,
-    "min_log_level": "error",
-    "notify_waf_blocks": true,
-    "webhook_url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL"
-  }'
+#### Update Security Notification Settings (Retired)
+
+This endpoint does not change any setting. Administrators get `410 Gone`, and other roles get `403 Forbidden`. Tick security events on each provider instead, under **Settings** → **Notifications**.
+
+```http
+PUT /api/v1/notifications/settings/security
 ```
 
-**Webhook Payload Format:**
+The deprecated path `PUT /api/v1/security/notifications/settings` behaves the same way.
 
-When notifications are triggered, Charon sends a POST request to the configured webhook URL:
+**Response 410:**
 
 ```json
 {
-  "event_type": "waf_block",
-  "severity": "error",
-  "timestamp": "2025-12-09T10:30:45Z",
-  "message": "WAF blocked SQL injection attempt",
-  "details": {
-    "ip": "203.0.113.42",
-    "rule_id": "942100",
-    "request_uri": "/api/users?id=1' OR '1'='1",
-    "user_agent": "curl/7.68.0"
-  }
+  "error": "legacy_security_settings_deprecated",
+  "message": "Use provider Notification Events.",
+  "code": "LEGACY_SECURITY_SETTINGS_DEPRECATED"
 }
 ```
 
@@ -2060,8 +2154,11 @@ A per-client token bucket in front of `/api/v1/auth/*` and every route that veri
 
 - **`login`** (default 10 requests per 600 s, burst 10, one token per 60 s): `POST /auth/login`, and every password check: `POST /auth/change-password`, `POST /user/profile` (email change only), `PUT /users/:id` (own password), `POST /certificates/:uuid/export` (with `include_key`), `POST /invite/accept`, `POST /security/enable` and `POST /security/disable` (with `break_glass_token`).
 - **`session`** (default 60 requests per 60 s): `POST /auth/refresh`, `GET /auth/status`, `GET /invite/validate`, `POST /auth/change-password` (the request itself, in addition to the `login` check), and any future `/auth` route.
+- **`api_key`** (default 600 requests per 60 s, per key): every request that authenticates with a profile API key (`Authorization: Bearer charon_...`) draws on its own key's budget, so an automation key cannot exhaust the `session` or `login` budgets. A presented key that does not match is charged to `login` instead. Once `login` is spent, a presented key answers `429` without a lookup, so valid keys are also refused until the window clears. A key whose user is disabled, locked or deleted is treated the same as an unmatched key.
 
-All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/verify`, `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+Budgets are set with `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` (default `600`) and `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` (default `60` seconds).
+
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
 Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
 

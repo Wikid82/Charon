@@ -6,7 +6,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/database"
+	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
 )
 
 // MigrateSchema creates or updates every table and index the server uses. It is the single model list shared by
@@ -24,6 +26,11 @@ func MigrateSchema(db *gorm.DB) error {
 // migrateModels creates or updates every table and index. It must use only conn: the pool has one connection, and the
 // connection is pinned for the duration of the migration.
 func migrateModels(conn *gorm.DB) error {
+	// The local network switch column is new on existing databases only when it is absent before AutoMigrate runs.
+	// That absence is the one-time marker for the upgrade step after AutoMigrate.
+	addingLocalNetworkColumn := conn.Migrator().HasTable(&models.AccessList{}) &&
+		!conn.Migrator().HasColumn(&models.AccessList{}, "exclude_local_network")
+
 	if err := conn.AutoMigrate(
 		&models.ProxyGroup{}, // must precede ProxyHost (FK dependency)
 		&models.ProxyHost{},
@@ -74,13 +81,32 @@ func migrateModels(conn *gorm.DB) error {
 		return fmt.Errorf("auto migrate: %w", err)
 	}
 
+	if addingLocalNetworkColumn {
+		if err := keepManagementCountryListsExcludingLocal(conn); err != nil {
+			return err
+		}
+	}
+
 	// Enforce the Web Push provider singleton invariant at the database level — a service-layer COUNT-then-INSERT
-	// check alone is not atomic under concurrent requests (see docs/plans/current_spec.md §3.1).
+	// check alone is not atomic under concurrent requests.
 	// IF NOT EXISTS makes this idempotent across restarts.
 	if err := conn.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_webpush_singleton
 		ON notification_providers(type) WHERE type = 'webpush'`).Error; err != nil {
 		return fmt.Errorf("create webpush singleton index: %w", err)
 	}
 
+	return nil
+}
+
+// keepManagementCountryListsExcludingLocal runs the one-time upgrade step for country allow-lists that protect Charon's
+// own interface: they keep refusing local network addresses. It names the lists it changed in one passive Info line.
+func keepManagementCountryListsExcludingLocal(conn *gorm.DB) error {
+	names, err := services.KeepManagementCountryListsExcludingLocal(conn)
+	if err != nil {
+		return err
+	}
+	if len(names) > 0 {
+		logger.Log().WithField("lists", names).Info("Country allow-lists protecting Charon's own interface refuse local network visitors; turn on Allow local network visitors to change this")
+	}
 	return nil
 }

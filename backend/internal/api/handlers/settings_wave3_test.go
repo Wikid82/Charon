@@ -56,9 +56,3 @@ func TestFlattenConfig_MixedTypes(t *testing.T) {
 	require.Equal(t, "100", result["security.rate_limit.requests"])
 	require.Equal(t, "charon", result["name"])
 }
-
-func TestValidateAdminWhitelist_Strictness(t *testing.T) {
-	require.NoError(t, validateAdminWhitelist(""))
-	require.NoError(t, validateAdminWhitelist("192.0.2.0/24, 198.51.100.10/32"))
-	require.Error(t, validateAdminWhitelist("192.0.2.1"))
-}

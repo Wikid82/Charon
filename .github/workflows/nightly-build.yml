@@ -36,7 +36,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -108,20 +108,25 @@ jobs:
 
   trigger-nightly-validation:
     name: Trigger Nightly Validation Workflows
-    needs: sync-development-to-nightly
-    if: needs.sync-development-to-nightly.outputs.has_changes == 'true'
+    # Waits for the image build: supply-chain-verify resolves the `nightly` tag, so
+    # dispatching it while the build is still running verifies the previous image.
+    # always() keeps the other validations dispatching when the build fails.
+    needs: [sync-development-to-nightly, build-and-push-nightly]
+    if: always() && needs.sync-development-to-nightly.outputs.has_changes == 'true'
     runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: read
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: Dispatch Missing Nightly Validation Workflows
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          IMAGE_BUILD_RESULT: ${{ needs.build-and-push-nightly.result }}
         with:
           script: |
             const owner = context.repo.owner;
@@ -138,9 +143,15 @@ jobs:
             const workflows = [
               { id: 'e2e-tests-split.yml' },
               { id: 'codecov-upload.yml', inputs: { run_backend: 'true', run_frontend: 'true' } },
-              { id: 'supply-chain-verify.yml' },
               { id: 'codeql.yml' },
             ];
+
+            // Verifies the pushed image, so it only makes sense once the build succeeded.
+            if (process.env.IMAGE_BUILD_RESULT === 'success') {
+              workflows.push({ id: 'supply-chain-verify.yml' });
+            } else {
+              core.warning(`Skipping supply-chain-verify.yml: image build result was '${process.env.IMAGE_BUILD_RESULT}'`);
+            }
 
             core.info('Skipping security-pr.yml: PR-only workflow intentionally excluded from nightly non-PR dispatch');
 
@@ -175,12 +186,17 @@ jobs:
   build-and-push-nightly:
     needs: sync-development-to-nightly
     runs-on: ubuntu-latest
+    # Raised for the SBOM attestation and verification steps (#2148).
+    timeout-minutes: 45
     env:
       HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
+      SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     permissions:
       contents: read
       packages: write
       id-token: write
+      attestations: write
     outputs:
       version: ${{ steps.build_version.outputs.version }}
       digest: ${{ steps.resolve_digest.outputs.digest }}
@@ -188,7 +204,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -216,7 +232,7 @@ jobs:
         id: built_commit
         run: echo "built_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # The nightly VERSION is X.Y.Z+nightly.<sha7> (§4.10), built from the checked-out
+      # The nightly VERSION is X.Y.Z+nightly.<sha7> (§4.10 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md), built from the checked-out
       # commit and the manifest it carries. The version is only passed through env.
       - name: Resolve build version
         id: build_version
@@ -276,7 +292,7 @@ jobs:
 
       - name: Generate Changelog Data
         # Fail the nightly rather than embed an empty or dirty changelog. The
-        # guard is the same one the release path uses (see §4.4 of the spec).
+        # guard is the same one the release path uses (see §4.4 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md).
         run: bash scripts/generate-changelog.sh --require-entries && bash scripts/ci/check-changelog-data.sh backend/internal/changelog/data/changelog.json
 
       - name: Build and push Docker image
@@ -302,20 +318,24 @@ jobs:
 
       - name: Resolve and export image digest
         id: resolve_digest
+        env:
+          BUILD_DIGEST: ${{ steps.build.outputs.digest }}
+          ACTOR: ${{ github.actor }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          DIGEST="${{ steps.build.outputs.digest }}"
+          DIGEST="${BUILD_DIGEST}"
 
           if [[ -z "$DIGEST" ]]; then
             echo "Build action digest empty; querying GHCR registry API..."
             GHCR_TOKEN=$(curl -sf \
-              -u "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" \
-              "https://ghcr.io/token?scope=repository:${{ env.IMAGE_NAME }}:pull&service=ghcr.io" \
+              -u "${ACTOR}:${GHCR_READ_TOKEN}" \
+              "https://ghcr.io/token?scope=repository:${IMAGE_NAME}:pull&service=ghcr.io" \
               | jq -r '.token')
             DIGEST=$(curl -sfI \
               -H "Authorization: Bearer ${GHCR_TOKEN}" \
               -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json" \
-              "https://ghcr.io/v2/${{ env.IMAGE_NAME }}/manifests/nightly" \
+              "https://ghcr.io/v2/${IMAGE_NAME}/manifests/nightly" \
               | grep -i '^docker-content-digest:' | awk '{print $2}' | tr -d '\r' || true)
             [[ -n "$DIGEST" ]] && echo "Resolved from GHCR API: ${DIGEST}"
           fi
@@ -330,9 +350,11 @@ jobs:
           echo "Exported digest: ${DIGEST}"
 
       - name: Record nightly image digest
+        env:
+          NIGHTLY_DIGEST: ${{ steps.resolve_digest.outputs.digest }}
         run: |
           echo "## 🧾 Nightly Image Digest" >> "$GITHUB_STEP_SUMMARY"
-          echo "- ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}:nightly@${{ steps.resolve_digest.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- ${GHCR_REGISTRY}/${IMAGE_NAME}:nightly@${NIGHTLY_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate SBOM
         id: sbom_primary
@@ -340,16 +362,19 @@ jobs:
         uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
         with:
           image: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
-          format: spdx-json
+          format: cyclonedx-json
           output-file: sbom-nightly.json
           syft-version: ${{ env.SYFT_VERSION }}
 
       - name: Generate SBOM fallback with pinned Syft
         if: always()
+        env:
+          PRIMARY_OUTCOME: ${{ steps.sbom_primary.outcome }}
+          DIGEST: ${{ steps.resolve_digest.outputs.digest }}
         run: |
           set -euo pipefail
 
-          if [[ "${{ steps.sbom_primary.outcome }}" == "success" ]] && [[ -s sbom-nightly.json ]] && jq -e . sbom-nightly.json >/dev/null 2>&1; then
+          if [[ "${PRIMARY_OUTCOME}" == "success" ]] && [[ -s sbom-nightly.json ]] && jq -e . sbom-nightly.json >/dev/null 2>&1; then
             echo "Primary SBOM generation succeeded with valid JSON; skipping fallback"
             exit 0
           fi
@@ -376,12 +401,11 @@ jobs:
           tar -xzf "$TARBALL" syft
           chmod +x syft
 
-          DIGEST="${{ steps.resolve_digest.outputs.digest }}"
           if [[ -z "$DIGEST" ]]; then
             echo "::error::Digest from resolve_digest step is empty; the digest-resolution step did not complete successfully"
             exit 1
           fi
-          ./syft "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${DIGEST}" -o spdx-json=sbom-nightly.json
+          ./syft "${GHCR_REGISTRY}/${IMAGE_NAME}@${DIGEST}" -o cyclonedx-json=sbom-nightly.json
 
       - name: Verify SBOM artifact
         if: always()
@@ -390,9 +414,7 @@ jobs:
           test -s sbom-nightly.json
           jq -e . sbom-nightly.json >/dev/null
           jq -e '
-            (.spdxVersion | type == "string" and length > 0)
-            and has("SPDXID")
-            and (.packages | type == "array")
+            .bomFormat == "CycloneDX" and (.components | type == "array")
           ' sbom-nightly.json >/dev/null
 
       - name: Upload SBOM artifact
@@ -402,54 +424,112 @@ jobs:
           path: sbom-nightly.json
           retention-days: 30
 
+      # Attest the SBOM on GHCR. Same action pin and one retry as docker-build.yml (#2148).
+      - name: Attest SBOM
+        id: attest-sbom
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      - name: Attest SBOM (retry)
+        if: steps.attest-sbom.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
       # Install Cosign for keyless signing
       - name: Install Cosign
-        uses: step-security/cosign-installer@7d5ca7d0ecba292387fa6f81cde2c05e53a2a6d7 # v4.1.2
+        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        with:
+          cosign-release: 'v3.1.6'
 
-      # Sign GHCR image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
+      # Sign GHCR image with keyless signing (Sigstore/Fulcio). Retries on transient
+      # Fulcio/Rekor errors are handled by scripts/ci/cosign-ci.sh.
       - name: Sign GHCR Image
+        env:
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing GHCR nightly image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"; then
-              echo "✅ GHCR nightly image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ GHCR signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ GHCR nightly image signed successfully"
 
       # Sign Docker Hub image with keyless signing (Sigstore/Fulcio)
-      # Retry up to 3 times to handle transient Fulcio/Rekor INTERNAL_ERROR (HTTP/2 stream errors)
       - name: Sign Docker Hub Image
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
+          set -euo pipefail
           echo "Signing Docker Hub nightly image with keyless signing..."
-          for attempt in 1 2 3; do
-            if cosign sign --yes "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"; then
-              echo "✅ Docker Hub nightly image signed successfully"
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "❌ Docker Hub signing failed after 3 attempts"
-              exit 1
-            fi
-            echo "⚠️  Attempt $attempt failed — retrying in 15s..."
-            sleep 15
-          done
+          scripts/ci/cosign-ci.sh sign --image "$IMAGE_REF"
+          echo "✅ Docker Hub nightly image signed successfully"
 
-      # Attach SBOM to Docker Hub image
-      - name: Attach SBOM to Docker Hub
+      # Attest the SBOM on Docker Hub (replaces the deprecated SBOM attach, #2148).
+      - name: Attest SBOM to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
         run: |
-          echo "Attaching SBOM to Docker Hub nightly image..."
-          cosign attach sbom --sbom sbom-nightly.json "${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}"
-          echo "✅ SBOM attached to Docker Hub nightly image"
+          set -euo pipefail
+          echo "Attesting SBOM to Docker Hub nightly image..."
+          scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
+          echo "✅ SBOM attested on Docker Hub nightly image"
+
+      # Starts the single propagation window shared by this job's post-push verify steps, so
+      # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
+      - name: Start the verification propagation window
+        id: propagation
+        run: echo "deadline=$(( $(date +%s) + 900 ))" >> "$GITHUB_OUTPUT"
+
+      # Check that the signatures just written verify against this workflow's identity.
+      - name: Verify image signatures (GHCR)
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ GHCR nightly image signature verified"
+
+      - name: Verify image signatures (Docker Hub)
+        if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify --image "$IMAGE_REF" --identity "$SIGNER_IDENTITY"
+          echo "✅ Docker Hub nightly image signature verified"
+
+      # Verify what was attested, in this job, against this workflow's identity.
+      - name: Verify SBOM attestations (GHCR)
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ GHCR nightly SBOM attestation verified"
+
+      - name: Verify SBOM attestations (Docker Hub)
+        if: env.HAS_DOCKERHUB_TOKEN == 'true'
+        env:
+          COSIGN_CI_PROPAGATION_DEADLINE: ${{ steps.propagation.outputs.deadline }}
+          IMAGE_REF: ${{ env.DOCKERHUB_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
+        run: |
+          set -euo pipefail
+          scripts/ci/cosign-ci.sh verify-attestation --image "$IMAGE_REF" \
+            --identity "$SIGNER_IDENTITY" --type cyclonedx --predicate-type https://cyclonedx.org/bom
+          echo "✅ Docker Hub nightly SBOM attestation verified"
 
   build-and-push-nightly-orthrus:
     needs: sync-development-to-nightly
@@ -466,7 +546,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -501,8 +581,7 @@ jobs:
       # too because sync-development-to-nightly performs a git reset --hard
       # / force-push path that does not itself go through a reviewed PR
       # against nightly, so gating only the PR-facing workflow would leave
-      # this production-image-publishing path untested. See Section 3.3.5 of
-      # docs/plans/current_spec.md and GH #1161.
+      # this production-image-publishing path untested. See GH #1161.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -568,11 +647,13 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Record Orthrus nightly image tags
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           {
             echo "## 🐕 Orthrus Nightly Image Tags"
             echo '```'
-            echo "${{ steps.meta.outputs.tags }}"
+            echo "${TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -585,7 +666,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -606,7 +687,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull nightly image
-        run: docker pull "${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}:nightly@${{ needs.build-and-push-nightly.outputs.digest }}"
+        env:
+          DIGEST: ${{ needs.build-and-push-nightly.outputs.digest }}
+        run: docker pull "${GHCR_REGISTRY}/${IMAGE_NAME}:nightly@${DIGEST}"
 
       # Replaces the old /health poll. That endpoint exists only on the emergency server, so
       # the SPA's HTML fallback answered it and the check always passed. The script asserts
@@ -627,7 +710,7 @@ jobs:
           fi
 
           # The nightly image is versioned, so the What's New modal shows for an unseeded user.
-          # The sha in the version must be the commit the job built (§4.7).
+          # The sha in the version must be the commit the job built (§4.7 of docs/plans/archive/2026-11-06_whats-new-pipeline-build-versions-1873_spec.md).
           if [[ ! "${BUILT_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+nightly\.${BUILT_SHA:0:7}$ ]]; then
             echo "::error::Nightly version '${BUILT_VERSION}' does not match the built commit ${BUILT_SHA:0:7}"
             exit 1
@@ -658,7 +741,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 

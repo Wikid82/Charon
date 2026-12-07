@@ -49,14 +49,14 @@ type CreateDecisionRequest struct {
 
 // SecurityHandler handles security-related API requests.
 type SecurityHandler struct {
-	cfg          config.SecurityConfig
-	db           *gorm.DB
-	svc          *services.SecurityService
-	caddyManager CaddyConfigManager
-	geoipSvc     *services.GeoIPService
-	geoipStore   *services.GeoIPDatabaseStore
-	cerberus     CacheInvalidator
-	crowdsec     CrowdsecLifecycle
+	cfg           config.SecurityConfig
+	db            *gorm.DB
+	svc           *services.SecurityService
+	caddyManager  CaddyConfigManager
+	geoipSvc      *services.GeoIPService
+	geoipStore    *services.GeoIPDatabaseStore
+	cerberus      CacheInvalidator
+	crowdsec      CrowdsecLifecycle
 	passwordGuard PasswordAttemptGuard
 	// afterBreakGlassRead runs between the stored-row read and the locked write of an enable (tests only).
 	afterBreakGlassRead func()
@@ -372,7 +372,7 @@ func (h *SecurityHandler) UpdateConfig(c *gin.Context) {
 	if update.Name != nil && *update.Name != "" {
 		name = *update.Name
 	}
-	if update.AdminWhitelist != nil && refuseAdminAllowList(c, h.db, h.cfg.ACLMode, *update.AdminWhitelist) {
+	if update.AdminWhitelist != nil && refuseAdminAllowList(c, newManagementGuard(h.db, h.cfg.ACLMode, h.geoipSvc), *update.AdminWhitelist) {
 		return
 	}
 	saved, snapshot, err := h.svc.ApplyUpdate(auditActor(c), name, update)
@@ -382,13 +382,10 @@ func (h *SecurityHandler) UpdateConfig(c *gin.Context) {
 	}
 	// Apply updated config to Caddy so WAF mode changes take effect. A save the proxy refuses is rolled back, so the
 	// stored config never holds a state Caddy rejected.
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply security config changes to Caddy")
-			restoreModuleState(h.db, h.cerberus, snapshot)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.caddyManager, h.db, h.cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("failed to apply security config changes to Caddy")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return
 	}
 	if h.cerberus != nil {
 		h.cerberus.InvalidateCache()
@@ -508,7 +505,8 @@ func (h *SecurityHandler) UpsertRuleSet(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "name required"})
 		return
 	}
-	if err := h.svc.UpsertRuleSet(&payload); err != nil {
+	before, written, err := h.svc.UpsertRuleSetAsSnapshot(&payload)
+	if err != nil {
 		if errors.Is(err, services.ErrRuleSetEmpty) {
 			respondCoded(c, http.StatusBadRequest, codeRulesetEmpty, msgRulesetEmpty, nil)
 			return
@@ -516,17 +514,26 @@ func (h *SecurityHandler) UpsertRuleSet(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to upsert ruleset"})
 		return
 	}
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply rule set change to Caddy")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	restore := func() error { return h.svc.RestoreRuleSet(before, written) }
+	if !h.applyRuleSetChange(c, restore) {
+		return
 	}
 	// Create an audit event
 	actor := auditActor(c)
-	_ = h.svc.LogAudit(&models.SecurityAudit{Actor: actor, Action: "upsert_ruleset", Details: payload.Name})
-	c.JSON(http.StatusOK, gin.H{"ruleset": payload})
+	_ = h.svc.LogAudit(&models.SecurityAudit{Actor: actor, Action: "upsert_ruleset", Details: written.Name})
+	c.JSON(http.StatusOK, gin.H{"ruleset": written})
+}
+
+// applyRuleSetChange applies the proxy configuration after a rule set write. A refused apply runs restore and answers
+// 500; it reports whether the caller may continue.
+func (h *SecurityHandler) applyRuleSetChange(c *gin.Context, restore func() error) bool {
+	err := applyOrRestore(c.Request.Context(), h.caddyManager, restore)
+	if err == nil {
+		return true
+	}
+	logger.Log().WithError(err).Warn("failed to apply rule set change to Caddy")
+	c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+	return false
 }
 
 // DeleteRuleSet removes a ruleset by id
@@ -541,16 +548,17 @@ func (h *SecurityHandler) DeleteRuleSet(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "id is required"})
 		return
 	}
+	var deleted models.SecurityRuleSet
 	var deleteErr error
 	if _, uuidErr := uuid.Parse(idParam); uuidErr == nil {
-		deleteErr = h.svc.DeleteRuleSetByUUID(idParam)
+		deleted, deleteErr = h.svc.DeleteRuleSetAsSnapshot("uuid = ?", idParam)
 	} else {
 		id, parseErr := strconv.ParseUint(idParam, 10, 32)
 		if parseErr != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
 			return
 		}
-		deleteErr = h.svc.DeleteRuleSet(uint(id))
+		deleted, deleteErr = h.svc.DeleteRuleSetAsSnapshot("id = ?", uint(id))
 	}
 	if deleteErr != nil {
 		switch {
@@ -563,12 +571,9 @@ func (h *SecurityHandler) DeleteRuleSet(c *gin.Context) {
 		}
 		return
 	}
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply rule set change to Caddy")
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	restore := func() error { return h.svc.ReinsertRuleSet(deleted) }
+	if !h.applyRuleSetChange(c, restore) {
+		return
 	}
 	actor := auditActor(c)
 	_ = h.svc.LogAudit(&models.SecurityAudit{Actor: actor, Action: "delete_ruleset", Details: idParam})
@@ -635,13 +640,10 @@ func (h *SecurityHandler) Enable(c *gin.Context) {
 		return
 	}
 
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply Cerberus enable to Caddy")
-			restoreModuleState(h.db, h.cerberus, snapshot)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.caddyManager, h.db, h.cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("failed to apply Cerberus enable to Caddy")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"enabled": true})
 }
@@ -683,27 +685,18 @@ func (h *SecurityHandler) Disable(c *gin.Context) {
 // behind is the state before the request. It answers 500 when either step fails.
 func (h *SecurityHandler) persistDisabled(c *gin.Context) {
 	actor := auditActor(c)
-	var snapshot models.ModuleStateSnapshot
-	err := services.WithWriteLock(h.db, &models.Setting{}, func(tx *gorm.DB) error {
-		row, err := models.ReadModuleRow(tx, models.DefaultSecurityConfigName)
-		if err != nil {
-			return err
-		}
-		if snapshot, err = models.CaptureModuleState(tx, models.DefaultSecurityConfigName, row); err != nil {
-			return err
-		}
-		if err := writeModuleToggle(tx, models.CerberusFeatureSettingKey, false, actor); err != nil {
-			return err
-		}
-		if row == nil {
-			row = &models.SecurityConfig{Name: models.DefaultSecurityConfigName}
-		}
-		row.Enabled = false
-		if err := services.UpsertSecurityConfig(tx, row); err != nil {
-			return err
-		}
-		return snapshot.Seal(tx)
-	})
+	// Both Cerberus switch keys and the default row are imaged, so a refused apply puts all three back.
+	snapshot, err := writeModuleState(h.db, []string{models.CerberusFeatureSettingKey, models.CerberusLegacySettingKey},
+		func(tx *gorm.DB, row *models.SecurityConfig) error {
+			if err := writeModuleToggle(tx, models.CerberusFeatureSettingKey, false, actor); err != nil {
+				return err
+			}
+			if row == nil {
+				row = &models.SecurityConfig{Name: models.DefaultSecurityConfigName}
+			}
+			row.Enabled = false
+			return services.UpsertSecurityConfig(tx, row)
+		})
 	if err != nil {
 		logger.Log().WithError(err).Error("Failed to disable Cerberus")
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to disable Cerberus"})
@@ -714,13 +707,10 @@ func (h *SecurityHandler) persistDisabled(c *gin.Context) {
 		h.cerberus.InvalidateCache()
 	}
 
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("Failed to reload Caddy config after Cerberus was disabled")
-			restoreModuleState(h.db, h.cerberus, snapshot)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "saved, but applying the configuration failed"})
-			return
-		}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.caddyManager, h.db, h.cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("Failed to reload Caddy config after Cerberus was disabled")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"enabled": false})
 }
@@ -854,13 +844,10 @@ func (h *SecurityHandler) AddWAFExclusion(c *gin.Context) {
 		return
 	}
 
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply WAF exclusion changes to Caddy")
-			restoreModuleState(h.db, h.cerberus, snapshot)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.caddyManager, h.db, h.cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("failed to apply WAF exclusion changes to Caddy")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return
 	}
 
 	_ = h.svc.LogAudit(&models.SecurityAudit{
@@ -927,13 +914,10 @@ func (h *SecurityHandler) DeleteWAFExclusion(c *gin.Context) {
 		return
 	}
 
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("failed to apply WAF exclusion changes to Caddy")
-			restoreModuleState(h.db, h.cerberus, snapshot)
-			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
-			return
-		}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.caddyManager, h.db, h.cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("failed to apply WAF exclusion changes to Caddy")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return
 	}
 
 	_ = h.svc.LogAudit(&models.SecurityAudit{
@@ -1155,50 +1139,30 @@ func (h *SecurityHandler) PatchRateLimit(c *gin.Context) {
 	h.toggleSecurityModule(c, "security.rate_limit.enabled", req.Enabled)
 }
 
-// toggleSecurityModule switches one module on or off. The write and the Cerberus cache drop run under the shared write
-// lock; when the proxy apply fails, the pre-image of the module keys and the default row is restored and the request
-// answers 500.
+// switches returns the switch writer over this handler's database, proxy and Cerberus cache.
+func (h *SecurityHandler) switches() switchWriter {
+	return switchWriter{db: h.db, caddy: h.caddyManager, cerberus: h.cerberus}
+}
+
+// toggleSecurityModule switches one module on or off through the shared switch writer. When the proxy apply fails, the
+// pre-image of the module keys and the default row is restored and the request answers 500.
 func (h *SecurityHandler) toggleSecurityModule(c *gin.Context, settingKey string, enabled bool) {
 	if !requireAdmin(c) {
 		return
 	}
 
-	if settingKey == models.SecurityACLEnabledSettingKey && enabled && !allowACLEnable(c, newManagementGuard(h.db, h.cfg.ACLMode)) {
+	if settingKey == models.SecurityACLEnabledSettingKey && enabled && !allowACLEnable(c, newManagementGuard(h.db, h.cfg.ACLMode, h.geoipSvc)) {
 		return
 	}
 
-	actor := auditActor(c)
-	var snapshot models.ModuleStateSnapshot
-	err := services.WithWriteLock(h.db, &models.Setting{}, func(tx *gorm.DB) error {
-		row, err := models.ReadModuleRow(tx, models.DefaultSecurityConfigName)
-		if err != nil {
-			return err
-		}
-		if snapshot, err = models.CaptureModuleState(tx, models.DefaultSecurityConfigName, row, settingKey); err != nil {
-			return err
-		}
-		if err := writeModuleToggle(tx, settingKey, enabled, actor); err != nil {
-			return err
-		}
-		return snapshot.Seal(tx)
-	})
-	if err != nil {
-		logger.Log().WithError(err).Errorf("Failed to update security module setting %s", settingKey)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleWriteFailed})
-		return
-	}
-
-	if h.cerberus != nil {
-		h.cerberus.InvalidateCache()
-	}
-
-	if h.caddyManager != nil {
-		if err := applyProxyConfigDetached(c.Request.Context(), h.caddyManager, proxyApplyTimeout); err != nil {
-			logger.Log().WithError(err).Warn("Failed to reload Caddy config after security module toggle")
-			restoreModuleState(h.db, h.cerberus, snapshot)
+	if _, err := h.switches().write(c.Request.Context(), settingKey, enabled, auditActor(c)); err != nil {
+		if errors.Is(err, errSwitchApplyFailed) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
 			return
 		}
+		logger.Log().WithError(err).Errorf("Failed to update security module setting %s", settingKey)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleWriteFailed})
+		return
 	}
 
 	logger.Log().Info("Security module toggled")

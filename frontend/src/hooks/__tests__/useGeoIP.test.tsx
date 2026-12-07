@@ -145,6 +145,7 @@ describe('GeoIP hooks', () => {
       country_codes: countryCodes,
       ip_rules: '',
       local_network_only: false,
+      exclude_local_network: false,
       enabled: true,
     })
 

@@ -46,12 +46,24 @@ type SettingsHandler struct {
 	DataRoot      string
 	// aclMode is the static access-control mode of the configuration, used by the management lock-out guard.
 	aclMode string
+	// geoip decides country lists in the management lock-out guard. Set with SetGeoIPService.
+	geoip *services.GeoIPService
 }
 
 // WithACLMode sets the static access-control mode the management lock-out guard reads when no runtime switch is stored.
 func (h *SettingsHandler) WithACLMode(mode string) *SettingsHandler {
 	h.aclMode = mode
 	return h
+}
+
+// SetGeoIPService sets the GeoIP service the management lock-out guard decides country lists with.
+func (h *SettingsHandler) SetGeoIPService(geoipSvc *services.GeoIPService) {
+	h.geoip = geoipSvc
+}
+
+// managementGuard returns the lock-out guard for this handler.
+func (h *SettingsHandler) managementGuard() managementGuard {
+	return newManagementGuard(h.DB, h.aclMode, h.geoip)
 }
 
 // WithCrowdsecLifecycle wires the CrowdSec lifecycle that the settings API drives. A typed-nil handler is not wired.
@@ -64,6 +76,18 @@ func (h *SettingsHandler) WithCrowdsecLifecycle(l CrowdsecLifecycle) *SettingsHa
 func (h *SettingsHandler) WithBrowserOriginRefresher(r BrowserOriginRefresher) *SettingsHandler {
 	h.browserOrigin = r
 	return h
+}
+
+// reapplyForPublicURL re-applies the proxy configuration after the public URL changed. The sign-in gateway readiness
+// depends on the public URL, so the generated config must follow it. The apply is best effort: a refused apply is
+// logged, and Caddy keeps the configuration it already has until the next successful apply.
+func (h *SettingsHandler) reapplyForPublicURL(ctx context.Context) {
+	if h.CaddyManager == nil {
+		return
+	}
+	if err := applyProxyConfigDetached(ctx, h.CaddyManager, proxyApplyTimeout); err != nil {
+		logger.Log().WithError(err).Warn("Failed to re-apply Caddy config after the public URL changed")
+	}
 }
 
 // refreshBrowserOrigin rebuilds the origin check after a public address write. The write is already stored, so a
@@ -312,10 +336,6 @@ func (h *SettingsHandler) switchCrowdsecFromSetting(c *gin.Context, enable bool)
 		respondCrowdsecLifecycleError(c, err)
 		return
 	}
-	// The lifecycle changed the security state, so the Cerberus cache must not serve the old decision.
-	if h.Cerberus != nil {
-		h.Cerberus.InvalidateCache()
-	}
 	h.respondCrowdsecSetting(c)
 }
 
@@ -395,11 +415,11 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 	}
 
 	if req.Key == "security.admin_whitelist" {
-		if err := validateAdminWhitelist(req.Value); err != nil {
+		if err := services.ValidateAdminWhitelist(req.Value); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid admin_whitelist: %v", err)})
 			return
 		}
-		if refuseAdminAllowList(c, h.DB, h.aclMode, req.Value) {
+		if refuseAdminAllowList(c, h.managementGuard(), req.Value) {
 			return
 		}
 	}
@@ -407,7 +427,7 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 	// The module switches are written through the shared module writer, with the same proxy apply and restore as the
 	// toggle routes.
 	if req.Key == models.SecurityACLEnabledSettingKey {
-		if on, recognised := models.ParseModuleSettingValue(req.Value); recognised && on && !allowACLEnable(c, newManagementGuard(h.DB, h.aclMode)) {
+		if on, recognised := models.ParseModuleSettingValue(req.Value); recognised && on && !allowACLEnable(c, h.managementGuard()) {
 			return
 		}
 	}
@@ -458,6 +478,14 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 		setting.Type = req.Type
 	}
 
+	if strings.HasPrefix(req.Key, "security.") {
+		if !h.saveSecuritySetting(c, &setting, auditActor(c)) {
+			return
+		}
+		c.JSON(http.StatusOK, setting)
+		return
+	}
+
 	// Upsert
 	if err := h.DB.Where(models.Setting{Key: req.Key}).Assign(setting).FirstOrCreate(&setting).Error; err != nil {
 		if respondPermissionError(c, h.SecuritySvc, "settings_save_failed", err, h.DataRoot) {
@@ -469,42 +497,63 @@ func (h *SettingsHandler) UpdateSetting(c *gin.Context) {
 
 	if req.Key == utils.PublicURLSettingKey {
 		h.refreshBrowserOrigin()
-	}
-
-	if req.Key == "security.admin_whitelist" {
-		if err := h.syncAdminWhitelist(auditActor(c), req.Value); err != nil {
-			if errors.Is(err, services.ErrInvalidAdminCIDR) {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid admin_whitelist"})
-				return
-			}
-			if respondPermissionError(c, h.SecuritySvc, "settings_save_failed", err, h.DataRoot) {
-				return
-			}
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update security config"})
-			return
-		}
-	}
-
-	// Trigger cache invalidation and config reload for security settings
-	if strings.HasPrefix(req.Key, "security.") {
-		// Invalidate Cerberus cache immediately so middleware uses new settings
-		if h.Cerberus != nil {
-			h.Cerberus.InvalidateCache()
-		}
-
-		// Trigger sync Caddy config reload so callers can rely on deterministic applied state
-		if h.CaddyManager != nil {
-			if err := applyProxyConfigDetached(c.Request.Context(), h.CaddyManager, proxyApplyTimeout); err != nil {
-				logger.Log().WithError(err).Warn("Failed to reload Caddy config after security setting change")
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reload configuration"})
-				return
-			}
-
-			logger.Log().WithField("setting_key", sanitizeForLog(req.Key)).Info("Caddy config reloaded after security setting change")
-		}
+		h.reapplyForPublicURL(c.Request.Context())
 	}
 
 	c.JSON(http.StatusOK, setting)
+}
+
+// errAdminWhitelistSave marks a failure to store security.admin_whitelist in the default security config row.
+var errAdminWhitelistSave = errors.New("admin whitelist save failed")
+
+// saveSecuritySetting stores one security.* setting with its proxy apply as one unit. The setting is written in a
+// write-locked transaction together with the default row's allow-list for security.admin_whitelist. Then the Cerberus
+// cache is invalidated and the proxy applied; a refused apply restores the stored state and answers 500. It reports
+// whether the caller may answer success.
+func (h *SettingsHandler) saveSecuritySetting(c *gin.Context, setting *models.Setting, actor string) bool {
+	snapshot, err := writeModuleState(h.DB, []string{setting.Key}, func(tx *gorm.DB, _ *models.SecurityConfig) error {
+		if err := tx.Where(models.Setting{Key: setting.Key}).Assign(*setting).FirstOrCreate(setting).Error; err != nil {
+			return err
+		}
+		if setting.Key == "security.admin_whitelist" {
+			if err := syncAdminWhitelistTx(tx, actor, setting.Value); err != nil {
+				return fmt.Errorf("%w: %w", errAdminWhitelistSave, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		h.respondSecuritySettingSaveError(c, err)
+		return false
+	}
+
+	if h.Cerberus != nil {
+		h.Cerberus.InvalidateCache()
+	}
+	if err := applyOrRestoreModuleState(c.Request.Context(), h.CaddyManager, h.DB, h.Cerberus, snapshot); err != nil {
+		logger.Log().WithError(err).Warn("Failed to reload Caddy config after security setting change")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
+		return false
+	}
+	logger.Log().WithField("setting_key", sanitizeForLog(setting.Key)).Info("Caddy config reloaded after security setting change")
+	return true
+}
+
+// respondSecuritySettingSaveError answers a failed security.* setting write: an invalid allow-list with 400, a
+// permission problem through the permission responder, and any other failure with 500.
+func (h *SettingsHandler) respondSecuritySettingSaveError(c *gin.Context, err error) {
+	if errors.Is(err, services.ErrInvalidAdminCIDR) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid admin_whitelist"})
+		return
+	}
+	if respondPermissionError(c, h.SecuritySvc, "settings_save_failed", err, h.DataRoot) {
+		return
+	}
+	if errors.Is(err, errAdminWhitelistSave) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update security config"})
+		return
+	}
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save setting"})
 }
 
 // switches returns the switch writer over this handler's database, proxy and Cerberus cache.
@@ -588,7 +637,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	}
 
 	adminWhitelist, hasAdminWhitelist := updates["security.admin_whitelist"]
-	if hasAdminWhitelist && refuseAdminAllowList(c, h.DB, h.aclMode, adminWhitelist) {
+	if hasAdminWhitelist && refuseAdminAllowList(c, h.managementGuard(), adminWhitelist) {
 		return
 	}
 
@@ -608,7 +657,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	}
 
 	// Turning the ACL on from an address the admin allow-list excludes is refused before any write.
-	if on, found := switchValues[models.SecurityACLEnabledSettingKey]; found && on && !allowACLEnable(c, newManagementGuard(h.DB, h.aclMode)) {
+	if on, found := switchValues[models.SecurityACLEnabledSettingKey]; found && on && !allowACLEnable(c, h.managementGuard()) {
 		return
 	}
 
@@ -632,19 +681,10 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 	// The batch and its pre-image are taken under the shared write lock, so a module switch and the rows it mirrors are
 	// written together and a failed proxy apply can put the pre-image back.
 	actor := auditActor(c)
-	var snapshot models.ModuleStateSnapshot
-	if err := services.WithWriteLock(h.DB, &models.Setting{}, func(tx *gorm.DB) error {
-		row, err := models.ReadModuleRow(tx, models.DefaultSecurityConfigName)
-		if err != nil {
-			return err
-		}
-		if snapshot, err = models.CaptureModuleState(tx, models.DefaultSecurityConfigName, row, updateKeys(updates)...); err != nil {
-			return err
-		}
-
+	snapshot, err := writeModuleState(h.DB, updateKeys(updates), func(tx *gorm.DB, _ *models.SecurityConfig) error {
 		for key, value := range updates {
 			if key == "security.admin_whitelist" {
-				if err := validateAdminWhitelist(value); err != nil {
+				if err := services.ValidateAdminWhitelist(value); err != nil {
 					return fmt.Errorf("invalid admin_whitelist: %w", err)
 				}
 			}
@@ -678,8 +718,9 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 			}
 		}
 
-		return snapshot.Seal(tx)
-	}); err != nil {
+		return nil
+	})
+	if err != nil {
 		if errors.Is(err, services.ErrInvalidAdminCIDR) || strings.Contains(err.Error(), "invalid admin_whitelist") {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid admin_whitelist"})
 			return
@@ -697,6 +738,7 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 
 	if _, changedPublicURL := updates[utils.PublicURLSettingKey]; changedPublicURL {
 		h.refreshBrowserOrigin()
+		h.reapplyForPublicURL(c.Request.Context())
 	}
 
 	// Trigger cache invalidation and Caddy reload for security settings
@@ -716,9 +758,8 @@ func (h *SettingsHandler) PatchConfig(c *gin.Context) {
 
 		// Trigger sync Caddy config reload so callers can rely on deterministic applied state
 		if h.CaddyManager != nil {
-			if err := applyProxyConfigDetached(c.Request.Context(), h.CaddyManager, proxyApplyTimeout); err != nil {
+			if err := applyOrRestoreModuleState(c.Request.Context(), h.CaddyManager, h.DB, h.Cerberus, snapshot); err != nil {
 				logger.Log().WithError(err).Warn("Failed to reload Caddy config after security settings change")
-				restoreModuleState(h.DB, h.Cerberus, snapshot)
 				c.JSON(http.StatusInternalServerError, gin.H{"error": msgModuleApplyFailed})
 				return
 			}
@@ -811,28 +852,6 @@ func validateAPIRateLimitUpdates(updates map[string]string) error {
 	return nil
 }
 
-// validateAdminWhitelist validates IP CIDR format
-func validateAdminWhitelist(whitelist string) error {
-	if whitelist == "" {
-		return nil // Empty is valid (no whitelist)
-	}
-
-	cidrs := strings.Split(whitelist, ",")
-	for _, cidr := range cidrs {
-		cidr = strings.TrimSpace(cidr)
-		if cidr == "" {
-			continue
-		}
-
-		// Basic CIDR validation (simple check, more thorough validation happens in security middleware)
-		if !strings.Contains(cidr, "/") {
-			return fmt.Errorf("invalid CIDR format: %s (must include /prefix)", cidr)
-		}
-	}
-
-	return nil
-}
-
 func validateOptionalKeepaliveSetting(key, value string) error {
 	switch key {
 	case settingCaddyKeepaliveIdle:
@@ -881,11 +900,6 @@ func validateKeepaliveCountValue(value string) error {
 }
 
 // syncAdminWhitelist stores the admin allow-list on the default security row. Only that column is written.
-func (h *SettingsHandler) syncAdminWhitelist(actor, whitelist string) error {
-	_, _, err := services.NewSecurityService(h.DB).ApplyUpdate(actor, models.DefaultSecurityConfigName, services.SecurityConfigUpdate{AdminWhitelist: &whitelist})
-	return err
-}
-
 // syncAdminWhitelistTx stores the admin allow-list inside the caller's write transaction, so the save commits or rolls
 // back with the caller's other writes. Only the allow-list column is written.
 func syncAdminWhitelistTx(tx *gorm.DB, actor, whitelist string) error {

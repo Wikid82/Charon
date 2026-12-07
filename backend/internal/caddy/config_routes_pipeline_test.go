@@ -141,12 +141,14 @@ func TestRecoveryRouteCarriesHeaderPairFirst(t *testing.T) {
 		}
 	}
 	require.NotNil(t, recovery, "self upstream host has a recovery route")
-	require.GreaterOrEqual(t, len(recovery.Handle), 3)
+	recoveryHandle := functionalHandlers(recovery.Handle)
+	require.Equal(t, "log_append", recovery.Handle[0]["handler"], "the access log stage field is the first handler")
+	require.GreaterOrEqual(t, len(recoveryHandle), 3)
 
-	set := assertHeaderPair(t, recovery.Handle[:2])
+	set := assertHeaderPair(t, recoveryHandle[:2])
 	assert.Equal(t, []string{"DENY"}, set["X-Frame-Options"])
-	assert.Equal(t, "reverse_proxy", recovery.Handle[len(recovery.Handle)-1]["handler"])
-	assert.Equal(t, -1, handlerIndex(recovery.Handle, "subroute"), "recovery route has no security pre-handler")
+	assert.Equal(t, "reverse_proxy", recoveryHandle[len(recoveryHandle)-1]["handler"])
+	assert.Equal(t, -1, handlerIndex(recoveryHandle, "subroute"), "recovery route has no security pre-handler")
 }
 
 // TestHostWithoutSecurityHeaderProfileKeepsRouteShape checks that a host with
@@ -168,7 +170,7 @@ func TestHostWithoutSecurityHeaderProfileKeepsRouteShape(t *testing.T) {
 	require.NotNil(t, main)
 
 	names := make([]any, 0, len(main.Handle))
-	for _, h := range main.Handle {
+	for _, h := range functionalHandlers(main.Handle) {
 		names = append(names, h["handler"])
 	}
 	assert.Equal(t, []any{"subroute", "reverse_proxy"}, names)
@@ -193,6 +195,9 @@ func isLocationPath(locationPaths [][]string, path []string) bool {
 // route must carry no headers handler at all.
 func assertPipelineOrder(t *testing.T, handle []Handler, wantHeaders bool) {
 	t.Helper()
+	require.NotEmpty(t, handle)
+	require.Equal(t, "log_append", handle[0]["handler"], "the access log stage field is the first handler")
+	handle = functionalHandlers(handle)
 	proxyAt := handlerIndex(handle, "reverse_proxy")
 	require.GreaterOrEqual(t, proxyAt, 0, "route has a reverse_proxy handler")
 	assert.Equal(t, len(handle)-1, proxyAt, "reverse_proxy is the final handler")

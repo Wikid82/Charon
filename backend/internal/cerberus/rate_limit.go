@@ -30,10 +30,10 @@ const apiRateLimiterName = "api"
 // limiter for validated admins, so an admin can always manage security settings.
 var controlPlanePrefixes = []string{"/api/v1/security", "/api/v1/settings", "/api/v1/config"}
 
-// isAdminSecurityControlPlaneRequest reports whether the request comes from an
-// admin validated by OptionalAuth and targets a control-plane path (segment-aware).
+// isAdminSecurityControlPlaneRequest reports whether the request comes from an admin signed in with a session and
+// targets a control-plane path (segment-aware). An API key is never exempt: it stays under the API budget.
 func (c *Cerberus) isAdminSecurityControlPlaneRequest(ctx *gin.Context) bool {
-	if !c.isAuthenticatedAdmin(ctx) {
+	if !c.isAuthenticatedAdmin(ctx) || middleware.CallerCredential(ctx) != middleware.CredentialSession {
 		return false
 	}
 

@@ -50,6 +50,7 @@ tf_write_dockerfile() {
   local xx_pin="${TF_XX_PIN:-tonistiigi/xx:1.9.0@sha256:c64defb9ed5a91eacb37f96ccc3d4cd72521c4bd18d5442905b95e2226b0e707}"
   local musl_version="${TF_MUSL_VERSION:-1.2.6-r3}"
   local zlib_version="${TF_ZLIB_VERSION:-1.4-r0}"
+  local busybox_version="${TF_BUSYBOX_VERSION:-1.37.0-r32}"
   local runtime_apk_line="${TF_RUNTIME_APK_LINE:-RUN apk add --no-cache --upgrade \"zlib=\${ZLIB_VERSION}\" \"musl>=\${MUSL_VERSION}\"}"
 
   cat > "$TF_DF" <<EOF
@@ -64,6 +65,7 @@ ARG KLAUSPOST_COMPRESS_VERSION=1.20.0
 ARG GRPC_VERSION=1.83.1
 ARG MUSL_VERSION=${musl_version}
 ARG ZLIB_VERSION=${zlib_version}
+ARG BUSYBOX_VERSION=${busybox_version}
 ARG CADDY_VERSION=${caddy_version}
 ARG CADDY_PATCH_SCENARIO=B
 ARG CADDY_SECURITY_VERSION=1.1.64

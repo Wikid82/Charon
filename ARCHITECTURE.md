@@ -45,7 +45,7 @@ Charon bridges the gap between simple solutions (like Nginx Proxy Manager) and c
 - **Login Protection:** Always-on per-client throttle for sign-in and password-verifying routes, plus a per-account budget for password checks made while signed in
 - **Real-Time Monitoring:** Live logs, uptime tracking, and notifications
 - **Configuration Import:** Migrate from Caddyfile or Nginx Proxy Manager
-- **Supply Chain Security:** Cryptographic signatures, SLSA provenance, SBOM
+- **Supply Chain Security:** Cryptographic signatures, signed SBOM attestations
 
 ---
 
@@ -131,7 +131,7 @@ graph TB
 | **WebSocket** | coder/websocket | Latest | Real-time log streaming |
 | **Crypto** | golang.org/x/crypto | Latest | Password hashing, encryption |
 | **Metrics** | Prometheus Client | Latest | Application metrics |
-| **Notifications** | github.com/Wikid82/Hermes | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied SSRF/SMTP/template adapters — see Service Layer below |
+| **Notifications** | github.com/Wikid82/Hermes | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied outbound-request, SMTP and template adapters — see Service Layer below |
 | **Docker Client** | Docker SDK | Latest | Container discovery |
 | **Logging** | Logrus + Lumberjack | Latest | Structured logging with rotation |
 | **Backup Archive Encryption** | filippo.io/age | Latest | Passphrase (scrypt) encryption of backup archives; audited, pure Go, streaming AEAD — avoids buffering whole archives in RAM or hand-rolling chunked AES-GCM |
@@ -209,6 +209,9 @@ graph TB
 │   │   │   └── data/changelog.json     # Build-time generated changelog data (see "Release Workflow")
 │   │   ├── network/            # Outbound address rules: guarded dialers, safe HTTP clients, upstream name answerer
 │   │   │   └── upstreamdns/            # Loopback DNS answerer for forward target names (filters each answer)
+│   │   ├── security/           # Shared security helpers (client address, trusted proxies, self-hop)
+│   │   │   ├── forwardauth/            # Sign-in gateway identifiers: cookie name, token audience, signing-key label
+│   │   │   └── selfhop/                # Verified Caddy-to-Charon self-hop secret and request origin
 │   │   └── utils/              # Helper functions
 │   ├── pkg/                    # Public reusable packages
 │   │   └── safehttp/           # Validated outbound HTTP helpers for in-tree and community DNS provider plugins
@@ -358,7 +361,7 @@ fork/offline fallback.
 #### API Layer (`internal/api/`)
 
 - **Handlers:** Process HTTP requests, validate input, return responses
-- **Middleware:** CORS, GZIP, authentication, logging, metrics, panic recovery
+- **Middleware:** CORS, GZIP, authentication (session tokens and API keys, see [Management API Authentication & Authorization](#management-api-authentication--authorization)), logging, metrics, panic recovery
 - **Request origin:** The `SelfHop` middleware is first in the engine's chain. For proxy hosts whose upstream is Charon itself, Caddy attaches an authenticated per-boot header (`internal/caddy/self_upstream.go`); the middleware verifies it and records the client address, scheme and host (`RequestOrigin`) for later handlers. Shared helpers live in `internal/security/selfhop`.
 - **Caddy admin API:** Caddy serves its admin API on a unix socket (`CHARON_CADDY_ADMIN_API`, default `data/run/caddy-admin.sock`; `/app/data/run/caddy-admin.sock` in the container), created with mode 0600 inside a 0700 directory. No TCP admin listener exists by default, so traffic proxied through a host cannot reach it. The Go client dials the socket (`internal/caddy/client.go`); `charon caddy-admin listen|prepare|get <path>` is the in-container diagnostic. Loopback TCP URLs from older configs are ignored with a startup warning.
 - **Caller identity:** Handlers read the signed-in caller through shared accessors in `backend/internal/api/middleware/ctxkeys.go`, enforced by a guard test
@@ -381,8 +384,9 @@ fork/offline fallback.
 - **CertificateService:** ACME certificate provisioning and renewal
 - **DockerService:** Container discovery and monitoring; also exposes a lightweight local-socket availability probe (`GET /docker/status`) that the Proxy Host form uses to grey out the "Local (Docker Socket)" source when no usable socket is mounted
 - **MailService:** SMTP transport and branded HTML templates for certificate-expiry and other system emails
-- **NotificationService:** GORM CRUD for providers/templates, event-type-to-provider routing, and feature-flag gating (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/Wikid82/Hermes` module (`v0.3.0+`) through three Charon-supplied adapters — `notify_client_adapter.go` (SSRF-safe HTTP client/URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. The formerly in-repo delivery engine (`internal/notifications/`) has been removed.
+- **NotificationService:** GORM CRUD for providers/templates and event-type-to-provider routing (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/Wikid82/Hermes` module (`v0.3.0+`) through three Charon-supplied adapters — `notify_client_adapter.go` (outbound address checks and URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. Start-up and post-restore reconciliation (`services/notification_provider_states.go`, `ReconcileNotificationProviderStates`) disables only providers whose type `isSupportedNotificationProviderType` does not accept and leaves a supported provider's `enabled` setting alone. `SendExternal` runs each send on a context detached from the originating request (values kept, cancellation ignored), with a per-send limit (`notificationSendTimeout`, 60 s; Web Push fan-out `webPushFanOutTimeout`, 3 min), and ends in-flight sends when the service lifetime context (`WithLifetime`) is cancelled at shutdown.
   - **Web Push** is the one provider type that isn't a single destination: one `NotificationProvider` row (`Type = "webpush"`, a DB-enforced singleton) holds the shared VAPID application identity, while each subscribed browser/device is a row in a separate `WebPushSubscription` model (`internal/models/webpush_subscription.go`) — FK'd to that provider row, with its own `notify_webpush_adapter.go` fan-out path that sends to every subscription individually and auto-prunes rows the push service reports as gone.
+- **SecurityEventNotifier** (`internal/services/security_event_notifier.go`): sends the four security event kinds (`security_waf`, `security_acl`, `security_rate_limit`, `security_crowdsec`) through `SendExternal`, the same path as every other kind. Notices come from two origins. Charon's own management interface reports access list refusals from `Cerberus.managementAllows` and groups them per kind for one minute. Proxied hosts report blocked entries from `LogWatcher` (`NotifyLogEntry`) and group them per kind for five minutes. The grouped count is appended to the next notice of that kind. Before the grouping bucket is touched, the notifier checks `SecurityEventSubscriptions`, a set of kinds that at least one enabled provider receives, cached for 5 seconds (`securitySubscriptionTTL`); a kind nobody receives never consumes a bucket. `NotificationService.SecurityNotificationSummary` (`notification_security_summary.go`) reports the same set for `GET /notifications/settings/security`. Each provider's security event boxes are the only control; there is no separate switch.
 - **SettingsService:** Application settings management
 - **BackupService:** Format-v2 archive creation (manifest + SHA-256 checksums), configurable cron scheduling, the safe-restore pipeline (validate → pre-restore safety backup → apply → reconcile), and optional age/scrypt archive encryption — see "Backup & Restore Subsystem" below
 
@@ -540,7 +544,7 @@ Format-v2 backup archives, a validated safe-restore pipeline, optional archive e
 
 **Components:**
 
-- **`BackupService`** (`internal/services/backup_service.go`): Creates format-v2 `.zip` archives containing the SQLite snapshot, `caddy/`, `crowdsec/`, and a `manifest.json` (SHA-256 checksum per entry, written last since checksums accumulate while each preceding entry streams into the archive). Runs the configurable `robfig/cron/v3` schedule, count-based local/remote retention pruning, and the `RestoreBackupSafe` pipeline: **validate** (manifest/checksum verification, `PRAGMA integrity_check` on a temp copy) → **safety backup** (`pre_restore`-type backup of current state, exempt from retention pruning) → **apply** (extract + `RehydrateLiveDatabase` live rehydrate via `ATTACH DATABASE`; the same reference repair as start-up runs inside that rehydrate transaction, and a repair error falls back to the restart-required path) → **reconcile** (Caddy `ApplyConfig` reload). v1 archives (no manifest) and v0 raw `.db` files (upload-only, magic-byte detected) remain restorable through the same code path. Backup creation and restore both run this way: as a tracked background goroutine (`BackupJob` model, `jobWG`, mirroring the remote-upload `sync.WaitGroup` pattern above) rather than inline on the request goroutine, with any job left `running`/`pending` at a prior crash reconciled to `failed` by `reconcileStuckBackupJobs` at the next startup. Clients get an immediate `202 Accepted` with a `job_id` and poll `GET /api/v1/backups/jobs/:job_id` for progress and the final result, instead of blocking on the original request for the archive/restore's full duration.
+- **`BackupService`** (`internal/services/backup_service.go`): Creates format-v2 `.zip` archives containing the SQLite snapshot, `caddy/`, `crowdsec/`, and a `manifest.json` (SHA-256 checksum per entry, written last since checksums accumulate while each preceding entry streams into the archive). Runs the configurable `robfig/cron/v3` schedule, count-based local/remote retention pruning (applied after every successful backup — scheduled, manual, or uploaded — using the configured count; `pre_restore` backups are exempt, `pre_delete` backups are pruned in their own group of the newest 7, and a backup still uploading to a remote target or the just-created backup is never pruned), and the `RestoreBackupSafe` pipeline: **validate** (manifest/checksum verification, `PRAGMA integrity_check` on a temp copy) → **safety backup** (`pre_restore`-type backup of current state, exempt from retention pruning) → **apply** (extract + `rehydrateLiveDatabase` live rehydrate via `ATTACH DATABASE`, which copies each table's rows by column name rather than by position; the same reference repair as start-up runs inside that rehydrate transaction, and a repair error falls back to the restart-required path) → **reconcile** (Caddy `ApplyConfig` reload). v1 archives (no manifest) and v0 raw `.db` files (upload-only, magic-byte detected) remain restorable through the same code path. Backup creation and restore both run this way: as a tracked background goroutine (`BackupJob` model, `jobWG`, mirroring the remote-upload `sync.WaitGroup` pattern above) rather than inline on the request goroutine, with any job left `running`/`pending` at a prior crash reconciled to `failed` by `reconcileStuckBackupJobs` at the next startup. Clients get an immediate `202 Accepted` with a `job_id` and poll `GET /api/v1/backups/jobs/:job_id` for progress and the final result, instead of blocking on the original request for the archive/restore's full duration.
 
 - **Pending-restore boot-swap** (`internal/database/pending_restore.go`, `ApplyPendingRestore`): When live rehydrate can't complete after its retry budget, the already-validated restored database is written to a durable `<DatabaseName>.pending-restore` file (fsync'd, survives a container restart — unlike the OS temp dir the old code relied on). `ApplyPendingRestore` is wired into `cmd/api/main.go` immediately **before** `database.Connect`, so it runs before GORM opens any WAL pool: it re-verifies integrity, then swaps the pending file over the live database file, or renames it to `.pending-restore.failed` and leaves the old database untouched if the second integrity check fails. **Not** wired into the `migrate`/`reset-password` CLI subcommand paths — only the running-server boot path. Because Caddy/CrowdSec files are written to disk during the "apply" step regardless of whether the database rehydrate succeeded, there is a bounded window after a fallback restore where Caddy/CrowdSec already reflect the restored state while the database itself is still pre-restore, until the next process start completes the swap — see `docs/features/disaster-recovery.md`.
 
@@ -636,7 +640,7 @@ check.
 #### Security Suite (`internal/cerberus/`)
 
 - **ACL (Access Control Lists):** IP-based allow/deny rules, GeoIP blocking
-  - **Country lists (GeoIP):** Enforced in Caddy, not in Charon's API. When at least one enabled country list is in use, the generator adds the `geoip2` app (database directory and edition split from the configured `.mmdb` path, lock file in Charon's Caddy data directory, no account or key) and a `geoip2` handler with `enable: "strict"` immediately before the country subroute. Charon checks database availability at generation time (file exists, name ends in `.mmdb`, `GeoIPService` loaded it). When unavailable, country lists are not enforced: no `geoip2` handler and no country deny route are generated for them (fail-open, so a missing database never locks out visitors), with one Warn per apply and a passive `geoip_unavailable` reason on `/security/status`. The enforcement report of the last successful apply records which lists were left unenforced (`EnforcementReport.CountryListsWithoutDatabase`, read through `Manager.LastAppliedReport`); a failed apply keeps that report, because Caddy keeps running the last applied config. `POST /security/geoip/reload` loads the file and applies the proxy config even when the load fails.
+  - **Country lists (GeoIP):** Enforced in Caddy, not in Charon's API. When at least one enabled country list is in use, the generator adds the `geoip2` app (database directory and edition split from the configured `.mmdb` path, lock file in Charon's Caddy data directory, no account or key) and a `geoip2` handler in `trusted_proxies` mode, preceded by a `headers` handler that sets `X-Forwarded-For` to the client address (`{http.vars.client_ip}`), placed in front of the country subroute. A country allow-list's deny route also exempts local network addresses (`network.LocalNetworkCIDRs()`) unless the list's `exclude_local_network` field is set; `AccessListService.Evaluate` mirrors this rule, so the IP tester and the form's self-check give the same answer as the proxy. Charon checks database availability at generation time (file exists, name ends in `.mmdb`, `GeoIPService` loaded it). When unavailable, country lists are not enforced: no `geoip2` handler and no country deny route are generated for them (fail-open, so a missing database never locks out visitors), with one Warn per apply and a passive `geoip_unavailable` reason on `/security/status`. The enforcement report of the last successful apply records which lists were left unenforced (`EnforcementReport.CountryListsWithoutDatabase`, read through `Manager.LastAppliedReport`); a failed apply keeps that report, because Caddy keeps running the last applied config. `POST /security/geoip/reload` loads the file and applies the proxy config even when the load fails.
   - **Active alerts:** `internal/alerts` computes alerts at request time from the last applied report, not from stored rows. `GET /notifications/alerts` (management) returns them, and the notification bell shows them in red with a link to the GeoIP troubleshooting page. The current alert is `geoip_unavailable`, which appears while country lists are not enforced and clears by itself once a successful apply enforces them again.
   - **GeoIP database store:** Replace, remove and reload (admin only, same-origin for cookie sessions) write only the data-folder copy `data/geoip/GeoLite2-Country.mmdb` (plus transient `.prev` and upload temp files). The bundled copy in `/app/geoip` is never modified. Backups do not include `data/geoip/`.
   - **Allow lists without rules:** An enabled allow list with no rules, or rules that cannot be read, becomes a 403 deny handler with one Warn per apply. A block list with no rules is left out, since it blocks nobody.
@@ -667,7 +671,7 @@ check.
 - **CaddyConfig:** Generated Caddy configuration (audit trail)
 - **SSLCertificate:** Certificate metadata and renewal status
 - **AccessList:** IP whitelist/blacklist rules
-- **User:** Authentication and authorization
+- **User:** Authentication and authorization, including the optional API key (only its SHA-256 hash, prefix and timestamps are stored)
 - **Setting:** Key-value configuration storage
 - **ImportSession:** Import job tracking
 - **RequestLog:** Per-request stats record (HostID, Timestamp, Method, StatusCode, BytesSent, DurationMs, ClientIPHash)
@@ -912,8 +916,8 @@ Charon decides "who is the visitor" one way on each layer, and the proxy layer a
 Charon's own interface (`/api/v1`) is no longer checked against proxy-host lists. It is checked only against the lists in the setting `security.acl.management_lists` (a JSON array of access-list UUIDs), and only while Cerberus and the ACL module are on.
 
 - **Evaluation:** `services.EvaluateManagement` uses the same proxy-model decision as `Evaluate`: every chosen, enabled list must allow. An empty set is not restricted. A disabled list allows. A missing UUID is skipped with one warning per cache refresh. The error policy refuses an allow-type list it cannot use and skips a block-type one with a warning. The admin allow-list is exempt by address. `POST /api/v1/ws/orthrus/connect` is exempt by exact route path (`c.FullPath()`).
-- **Country lists on the interface:** use the shared GeoIP service. With no usable database they are not enforced, and the `geoip_unavailable` alert carries `scope: "management"`.
-- **Seeding:** `services.SeedManagementListsOnce` runs once at start when the key is absent. With ACL on, it stores enabled whitelist, blacklist and local-network-only lists, except `geo_*` lists with the local-network flag (they are skipped with a warning). With ACL off, it stores `[]`. A failed read retries on the next start.
+- **Country lists on the interface:** use the shared GeoIP service. With no usable database they are not enforced, and the `geoip_unavailable` alert carries `scope: "management"`. The local network rule in [Security Suite (`internal/cerberus/`)](#security-suite-internalcerberus) applies here too: a country allow-list on the interface admits local network addresses unless its `exclude_local_network` field is set.
+- **Seeding:** `services.SeedManagementListsOnce` runs once at start when the key is absent. With ACL on, it stores enabled whitelist, blacklist and local-network-only lists, except `geo_*` lists with the local-network flag (they are skipped with a warning). With ACL off, it stores `[]`. A failed read retries on the next start. `services.KeepManagementCountryListsExcludingLocal` runs once as an upgrade step in the schema migration, and only when the `exclude_local_network` column is absent before `AutoMigrate` (the first start on a database that predates the switch). It sets `exclude_local_network` to true on every `geo_whitelist` list in the management set, so those lists keep refusing local network addresses until an admin turns the switch on, and it logs the names it changed.
 - **Guards (`management_access_would_lock_out`, 403; 409 for GeoIP replace or reload):** saving the set, enabling ACL, editing or enabling a listed list, editing the admin allow-list, changing the trust list, and replacing or reloading the GeoIP database (candidate reader checked before the swap). `InUse` counts the set, so deletion returns `409 access_list_in_use`.
 - **Endpoints:** `GET /api/v1/security/management-access` (management), `PUT` (admin). Route groups are described under "Management API Authentication & Authorization".
 
@@ -942,7 +946,7 @@ Sign-in protection is a separate, always-on limiter described under "Management 
 
 **Features:**
 
-- Local log analysis (brute-force, port scans, exploits)
+- Local log analysis (repeated sign-in failures, port scans, known-bad requests)
 - Global threat intelligence (crowd-sourced IP reputation)
 - Automatic IP banning with configurable duration
 - Decision management API (view, create, delete bans)
@@ -1137,7 +1141,18 @@ pin (the stage already carries ~40 such pins).
 - **Never throttled:** validated emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server. These are exempt from this login-protection bucket only; the emergency reset route has its own limit (see [Emergency Break-Glass Protocol](#emergency-break-glass-protocol)).
 - **Configuration:** environment variables only (table below). `AuthRateLimitConfig`'s zero value is the secure default.
 - **Admin status:** `GET /api/v1/security/login-protection` (admin only) returns the effective budgets, the effective trusted-proxy count, the key Charon derives for the caller, and the forwarded-header observations. The Security dashboard renders it as a card.
+- **API key budget:** class `api_key` (default 600 requests per 60 s, per key, keyed by the key's user ID) draws on its own bucket, so a key never spends the `login` or `session` budgets. A presented key that does not match is charged to `login` by client address, and a `login` bucket that is already spent answers `429` before the key is looked up on the strict path; the optional path skips the lookup and treats the request as anonymous, so neither path looks a key up while the budget is spent. A key whose user is disabled, locked or deleted is treated as an unmatched key and is charged the same way. Metric labels: `class="api_key"`.
 - Buckets are in memory and reset on restart. Details: `docs/features/login-protection.md`.
+
+**API key authentication** (`middleware/credential.go`, `services/api_key_service.go`):
+
+- **Format and storage:** a key is `charon_` followed by 32 random bytes in unpadded base64url. Only its SHA-256 hash is stored (`users.api_key_hash`, unique, nullable); the plaintext is returned once by `POST /api/v1/user/api-key` and never persisted. One key per user; regenerating replaces the hash. `DELETE /api/v1/user/api-key` clears the hash, prefix and timestamps. Last use is written at most once a minute, best-effort: a failed write is logged (user ID only) and the key still authenticates.
+- **Where read:** only from the `Authorization: Bearer` header, and only when the value starts with `charon_`. A cookie, query-string token or the gateway check (`/auth/verify`, which reads only the gateway cookie) never carries a key. A header that begins with the prefix is always treated as a key, even when malformed, so wrong keys are always charged.
+- **Who:** a valid key authenticates as its user and inherits that user's role. Disabled, locked and deleted users are refused with the same `ErrAPIKeyInvalid` as an unknown key.
+- **Route classes:** `credentialRouteClasses` (`middleware/credential_routes.go`) marks every `/api/v1` route `api_key_ok` or `session_only`. `EnforceCredentialPolicy` answers `403` `{"error_code":"session_required"}` for a key on a `session_only` route. A route missing from the table is `session_only`, so new routes never grant keys by default. An inventory test fails when the table and the registered routes disagree. Non-table checks: access lists that protect Charon's own interface refuse key updates and deletes, and a proxy host refuses key changes to its raw advanced configuration, access list and security header profile (`middleware.RefuseAPIKeyCaller`).
+- **Fail closed:** when the throttle is not wired, the resolver refuses keys rather than accepting them unthrottled.
+- **Profile fields:** `GET /api/v1/user/profile` reports `has_api_key`, `api_key_prefix`, `api_key_created_at`, `api_key_last_used_at` and `auth_method` (`session` or `api_key`). The key is never returned there.
+- **Upgrade:** the legacy plaintext column (`users.api_key`, mapped by `LegacyAPIKey`) is discarded at start-up; those keys were never accepted, so no user loses a working credential.
 
 **Route-group boundary** (`backend/internal/api/routes/routes.go`):
 
@@ -1186,6 +1201,8 @@ newly added privileged route cannot silently land on an under-guarded group.
 | SMTP settings and `security.admin_whitelist` in `/settings` | Left out; each replaced by `<key>.has_value` | Visible | `adminOnlySettingKeys`, `settingsResponseMap` (`settings_handler.go`) |
 
 Blocked-request counters (`charon_waf_blocked_total`, `charon_crowdsec_blocked_total`) are fed by the access-log watcher (`LogWatcher`), not by the request middleware. Every metric collector is registered through `metrics.Register`, never on the default registry.
+
+**Block classification (`LogWatcher`, `internal/services/log_watcher.go`).** Every proxy host route starts with a `log_append` handler that records the `charon_stage` variable in the access log. Each blocking handler sets its own mark just before it runs: `address_block`, `access_list`, `waf`, `crowdsec` or `rate_limit`. The upstream reverse proxy sets `upstream`, and a response from it is never a block. `LogWatcher` classifies an entry by that mark alone and counts it as blocked only when the status is 403 or 429. Blocked entries feed the Security dashboard, the blocked counters and the `SecurityEventNotifier`. Upstream 403 and 429 responses are not counted.
 
 **Role-aware response helpers** (`backend/internal/api/handlers/permission_helpers.go`):
 `redactForRole` and `redactListForRole` return the item unchanged for administrators.
@@ -1241,6 +1258,28 @@ Changes made from a signed-in browser are refused when the request comes from an
 - **Refresh:** a change to the Application URL takes effect immediately. A backup restore that applies live refreshes the check straight after the rehydrate (`BackupService` → `BrowserOriginGuard.Refresh`); a restore that finishes at the next start takes effect after that restart.
 - **Refusal:** the request is rejected with `403`. Operators see this in the troubleshooting note in `docs/configuration/public-url.md`.
 - **Scope of the trusted origin:** only the configured Application URL is trusted; no wildcard or other origins are added.
+
+### Sign-In Gateway (Require Charon Sign-In)
+
+A proxy host with **Require Charon sign-in** on is protected by Charon's own login, not by the upstream app. It is the forward-auth gateway for GitHub #1395.
+
+- **Settings and readiness:** the cookie domain lives in the `settings` table, set through `GET`/`PUT /api/v1/security/forward-auth` (`services.ForwardAuthService`). The gateway is *ready* only when the cookie domain is a registrable domain (public suffixes and IP literals are refused), the public URL sits under it, and Caddy and the API share one container (`SetDeployment`). Until then, no host can turn the switch on, and a stored host fails closed.
+- **Per-host eligibility:** `CheckHostWrite` refuses a gateway host that is an IP address, is outside the cookie domain, or forwards to Charon's own API port. Already-enabled hosts are only checked for their own domains and upstreams, so unrelated edits still save.
+- **Cookie:** `POST /api/v1/auth/forward-auth/session` issues `charon_fwd_auth` for the signed-in user. It is a separate JWT from the management session: its audience is `charon-forward-auth`, its signing key is an HKDF derivation of the JWT secret (label `charon forward-auth v1`), and it is scoped to the cookie domain. Management tokens are rejected at the gateway and gateway tokens are rejected by the management API. It is not `__Secure-`-prefixed so it also works over plain HTTP on a local network.
+- **Check:** `GET /api/v1/auth/verify` accepts only the verified Caddy self-hop (`selfhop`), reads only the gateway cookie, and resolves the host from the hop. It answers `200` with `X-Forwarded-User`, `X-Forwarded-Groups` (role) and `X-Forwarded-Name`; `302` to the sign-in page for browser page loads; `401` for other callers without a valid cookie; `403` for an unknown host or a user without access to it. Each token carries the cookie domain it was issued under, and `Verify` refuses it once that domain changes. Decisions are cached per user, session version and host, and any logout, permission change, or settings write bumps the generation so stale allows are not reused. Invalid cookies are charged to the auth `session` budget (`ChargeFailedVerify`).
+- **Caddy pipeline:** for each route of a gateway host (`internal/caddy/config.go`, `forward_auth.go`), the order is:
+  1. stage log field and header pair;
+  2. security pre-handlers (ACL, WAF, CrowdSec, rate limit and the other Cerberus handlers, as today);
+  3. `BlockExploits`, when enabled;
+  4. the forward-auth stage: delete client-supplied identity headers, run the `reverse_proxy` sub-request to the self-hop verify path, copy the three identity headers only from a `2xx` answer, then strip `charon_fwd_auth` from the `Cookie` header;
+  5. the host's advanced handlers (`advanced_config`);
+  6. the upstream stage mark and `reverse_proxy` to the app.
+
+  A gateway host whose check cannot be built (no readiness or no self-hop secret) gets a fail-closed `503` in place of step 4, and the upstream is never reached. The Caddy generation report counts these hosts (`ReasonForwardAuthNotReady`, `ReasonForwardAuthNoSelfHop`).
+- **Cookie scoping:** while a cookie domain is saved, every proxy host whose domain falls under it (main route and locations) strips `charon_fwd_auth` from the `Cookie` header, even without the check, so a sibling app never receives it. Hosts outside the cookie domain generate the same configuration as before (`WithForwardAuthCookieDomain`, `SetForwardAuthCookieDomain`).
+- **Data plane during database maintenance (exception):** most proxy routes keep serving while the database is being optimized. A gateway host is the exception: its check needs the database to verify the account, so it answers `503` until maintenance ends. This is deliberate: it fails closed instead of admitting an unverified visitor.
+- **Legacy flags:** an older `forward_auth_enabled` flag that was stored but never enforced is reset once per database by `services.ResetLegacyForwardAuthFlags`, which logs a warning and writes a `SecurityAudit` row per host. Restored backups from before the reset run the reset again (restore fix-up `forward_auth_legacy_reset`).
+- **Known scope (v1):** Caddy-only. Nginx or Traefik external forward-auth integrations are not supported, and there is no path or CIDR bypass list.
 
 ### Emergency Break-Glass Protocol
 
@@ -1465,6 +1504,8 @@ sequenceDiagram
     SS-->>F: StatsSummary JSON
 ```
 
+`LogWatcher` also passes each blocked entry to the `SecurityEventNotifier`, which sends it to providers with the matching security event box ticked. That path runs in the background. See "Block classification" earlier in this document for how each entry is marked.
+
 ---
 
 ## Deployment Architecture
@@ -1559,7 +1600,7 @@ image build. Instead:
   (`caddy-crowdsec-<hex>`) from the two inline stage bodies + every consumed
   version ARG (incl. the pinned xcaddy plugins — 2 security/observability
   plugins plus the 27 `caddy-dns/*` DNS-01 provider modules and 2 forced
-  transitive `libdns/*` pins, see `docs/plans/current_spec.md` §4.1) + the
+  transitive `libdns/*` pins, documented beside the xcaddy stage in `Dockerfile`) + the
   digest-pinned `golang`/`xx` bases + a `SCHEMA_VERSION`. Scan ignore lists
   (`.trivyignore`, `.grype.yaml`) are intentionally **not** inputs: they are
   scan-time filters that never change the image bytes. `scripts/verify-toolchain-pin.sh` runs on
@@ -1619,6 +1660,8 @@ Operator runbook: `docs/ci/toolchain-image.md`.
 | `CHARON_AUTH_RATELIMIT_LOGIN_WINDOW` | Login-class window in seconds (1-86,400) | `600` | No |
 | `CHARON_AUTH_RATELIMIT_SESSION_REQUESTS` | Session-class burst size (1-10,000) | `60` | No |
 | `CHARON_AUTH_RATELIMIT_SESSION_WINDOW` | Session-class window in seconds (1-86,400) | `60` | No |
+| `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` | API-key-class burst size per key (1-10,000) | `600` | No |
+| `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` | API-key-class window in seconds (1-86,400) | `60` | No |
 | `CHARON_CADDY_CONFIG_ROOT` | Caddy autosave config root | `/config` | No |
 | `CHARON_CADDY_LOG_DIR` | Caddy log directory | `/var/log/caddy` | No |
 | `CHARON_CROWDSEC_LOG_DIR` | CrowdSec log directory | `/var/log/crowdsec` | No |
@@ -2171,9 +2214,9 @@ push, not the release tag):
 1. **Build:** Multi-platform Docker images (each build job re-checks the shared data before building)
 2. **Smoke test:** `smoke-whats-new.sh` starts the built amd64 image and checks its version, its What's New list and the modal behavior for a new user. Publishing waits for this to pass. Fork pull requests skip the smoke test, because the job cannot pull their image.
 3. **Security:** Scan for vulnerabilities (block if Critical/High)
-4. **SBOM:** Generate Software Bill of Materials (Syft)
-5. **Sign:** Cryptographic signature with Cosign
-6. **Provenance:** Generate SLSA provenance attestation
+4. **SBOM:** Generate Software Bill of Materials (Syft) and attest it to the image on GHCR and Docker Hub
+5. **Sign:** Keyless Cosign v3.1.6 signature on GHCR and Docker Hub (`scripts/ci/cosign-ci.sh`)
+6. **Verify:** Check every signature and SBOM attestation against the workflow identity right after signing; a failed check fails the build
 7. **Publish:** Push to Docker Hub and GHCR
 
 **In-app changelog data:** `scripts/generate-changelog.sh` parses conventional-commit
@@ -2215,7 +2258,8 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
 1. **SBOM (Software Bill of Materials):**
    - Generated with Syft (CycloneDX format)
    - Lists all dependencies (Go modules, NPM packages, OS packages)
-   - Attached to release as `sbom.cyclonedx.json`
+   - Attested to the image on GHCR and Docker Hub (`cyclonedx` predicate); the nightly image is attested the same way
+   - Each release also gets a signed copy, `charon-X.Y.Z-sbom.cyclonedx.json` plus a `.sigstore.json` bundle, uploaded by `release-assets.yml` before the release is published
 
 2. **Container Scanning:**
    - Trivy: Fast vulnerability scanning (filesystem)
@@ -2224,23 +2268,18 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
    - Semgrep: Static analysis for security anti-patterns (Go, JS/TS, React, secrets, Dockerfile)
 
 3. **Cryptographic Signing:**
-   - Cosign signs Docker images with keyless signing (OIDC)
-   - Signature stored in registry alongside image
-   - Verification: `cosign verify wikid82/charon:latest`
-
-4. **SLSA Provenance:**
-   - Attestation of build process (inputs, outputs, environment)
-   - Proves image was built by trusted CI pipeline
-   - Level: SLSA Build L3 (hermetic builds)
+   - Cosign v3.1.6 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
+   - Signing and verification are in `scripts/ci/cosign-ci.sh`, shared by the image and release workflows
+   - Verification pins the exact, case-sensitive identity of the building workflow (`docker-build.yml` on `main`, or `nightly-build.yml` for nightly images); regexps must be anchored
+   - Build-origin records (SLSA provenance, Build L2: GitHub-hosted runner with signed provenance) are attached to images built after this change ships, on the GHCR copy only (`docker-build.yml`, verified in the same workflow). They are not on the Docker Hub copy, the nightly image, or older releases
 
 **Verification Example:**
 
 ```bash
-# Verify image signature
-cosign verify \
-  --certificate-identity-regexp="https://github.com/Wikid82/Charon" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  wikid82/charon:latest
+# Verify image signature (exact identity, case-sensitive)
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
 syft ghcr.io/wikid82/charon@sha256:<index-digest> -o json
@@ -2297,8 +2336,8 @@ curl -X POST https://your-charon-instance/api/v1/backups/backup_2026-01-27_03-00
    - External plugins: loaded as described above
 
 2. **Notification Channels:**
-    - Current rollout is Discord-only for notifications
-    - Additional services are enabled later in validated phases
+    - All current notification provider types are available (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, custom webhook, Web Push, and email)
+    - Additional services can be added in later validated releases
 
 3. **Authentication Providers:**
    - Current: Local database authentication

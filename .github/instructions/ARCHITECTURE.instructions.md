@@ -44,7 +44,7 @@ Charon bridges the gap between simple solutions (like Nginx Proxy Manager) and c
 - **Cerberus Security Suite:** WAF, ACL, CrowdSec, Rate Limiting
 - **Real-Time Monitoring:** Live logs, uptime tracking, and notifications
 - **Configuration Import:** Migrate from Caddyfile or Nginx Proxy Manager
-- **Supply Chain Security:** Cryptographic signatures, SLSA provenance, SBOM
+- **Supply Chain Security:** Cryptographic signatures, signed SBOM attestations
 
 ---
 
@@ -1251,7 +1251,7 @@ go test ./integration/...
 4. **Security:** Scan for vulnerabilities (block if Critical/High)
 5. **SBOM:** Generate Software Bill of Materials (Syft)
 6. **Sign:** Cryptographic signature with Cosign
-7. **Provenance:** Generate SLSA provenance attestation
+7. **Verify:** Check every signature and SBOM attestation against the workflow identity right after signing
 8. **Publish:** Push to Docker Hub and GHCR
 9. **Release Notes:** Generate changelog from commits
 10. **Notify:** Send release notification (Discord, email)
@@ -1271,23 +1271,18 @@ go test ./integration/...
    - CodeQL: Static analysis (Go, JavaScript)
 
 3. **Cryptographic Signing:**
-   - Cosign signs Docker images with keyless signing (OIDC)
-   - Signature stored in registry alongside image
-   - Verification: `cosign verify wikid82/charon:latest`
-
-4. **SLSA Provenance:**
-   - Attestation of build process (inputs, outputs, environment)
-   - Proves image was built by trusted CI pipeline
-   - Level: SLSA Build L3 (hermetic builds)
+   - Cosign v3.1.6 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
+   - Signing and verification are in `scripts/ci/cosign-ci.sh`, shared by the image and release workflows
+   - Verification pins the exact, case-sensitive identity of the building workflow (`docker-build.yml` on `main`, or `nightly-build.yml` for nightly images); regexps must be anchored
+   - Build-origin records (SLSA provenance, Build L2: GitHub-hosted runner with signed provenance) are attached to images built after this change ships, on the GHCR copy only (`docker-build.yml`, verified in the same workflow). They are not on the Docker Hub copy, the nightly image, or older releases
 
 **Verification Example:**
 
 ```bash
-# Verify image signature
-cosign verify \
-  --certificate-identity-regexp="https://github.com/Wikid82/Charon" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  wikid82/charon:latest
+# Verify image signature (exact identity, case-sensitive)
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
 syft wikid82/charon:latest -o json
@@ -1397,7 +1392,7 @@ docker exec charon /app/scripts/restore-backup.sh \
 ### Known Issues
 
 1. **GORM Struct Reuse:**
-   - Fixed in v1.2.0 (see `docs/plans/current_spec.md`)
+   - Fixed in v1.2.0
    - Prior versions had ID leakage in Settings queries
 
 2. **Docker Discovery:**

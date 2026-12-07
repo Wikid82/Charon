@@ -13,7 +13,7 @@
  * client is refused by the lists, after the admin whitelist is narrowed to exclude 127.0.0.1 (see
  * utils/loopback-client-case.ts).
  *
- * @see /projects/Charon/docs/plans/current_spec.md - ACL Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - ACL Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';
@@ -179,66 +179,51 @@ test.describe('ACL Enforcement', () => {
     }
   });
 
-  test('should show correct error response format for blocked requests', async () => {
-    // Create a temporary blacklist with test IP, make blocked request, then cleanup
-    // For now, verify the error message format from the blocked response
+  test('should refuse a block-listed client through the proxy with the blacklist refusal body', async () => {
+    // The runner is admin-whitelisted and would never be refused, so the refused client is the in-container loopback
+    // client. The runner itself must still be admitted through the same host, which proves the refusal is the list's.
+    const container = findE2EContainer();
+    const domain = `acl-refusal-${Date.now()}.example.test`;
+    const proxyContext = await request.newContext();
+    let snapshot: SecurityStateSnapshot | undefined;
+    let listUuid: string | undefined;
+    let proxyUuid: string | undefined;
 
-    // This test verifies the error handling structure exists
-    // The actual blocking test would require:
-    // 1. Create blacklist entry with test IP
-    // 2. Make request from that IP (requires proxy setup)
-    // 3. Verify 403 with "Blocked by access control list" message
-    // 4. Delete blacklist entry
+    try {
+      snapshot = await captureSecurityState(requestContext);
+      await narrowAdminWhitelistForLoopbackClient(requestContext);
+      listUuid = await createIpBlockList(requestContext, `Refusal block-list ${Date.now()}`, '127.0.0.1/32');
+      proxyUuid = await createProxyHost(requestContext, {
+        domain,
+        forwardPort: DEAD_UPSTREAM_PORT,
+        name: 'Refusal host',
+        accessListUuid: listUuid,
+      });
 
-    // Instead, we verify the API structure for ACL CRUD
-    const createResponse = await requestContext.post('/api/v1/access-lists', {
-      data: {
-        name: 'Test Enforcement ACL',
-        type: 'blacklist',
-        // 10.255.255.255 is listed too, but sits inside the admin whitelist (10.0.0.0/8), so the tester must admit it.
-        ip_rules: JSON.stringify([
-          { cidr: '203.0.113.77/32', description: 'Test blocked IP' },
-          { cidr: '10.255.255.255/32', description: 'Test listed admin address' },
-        ]),
-        enabled: true,
-      },
-    });
+      await test.step('Loopback client is refused with the blacklist refusal body', async () => {
+        await expect
+          .poll(async () => (await fromLoopback(container, domain)).status, {
+            timeout: 30_000,
+            message: 'block-listed loopback client should be refused by the list',
+          })
+          .toBe(403);
 
-    if (createResponse.ok()) {
-      const createdList = await createResponse.json();
-      expect(createdList.uuid).toBeDefined();
+        const refused = await fromLoopback(container, domain);
+        expect(refused.body).toContain('Access denied: IP blacklisted');
+      });
 
-      try {
-        // Verify the list was created with correct structure
-        expect(createdList.name).toBe('Test Enforcement ACL');
-
-        // Test a listed, non-admin address using POST: the tester reports the proxy's refusal
-        const testResponse = await requestContext.post(
-          `/api/v1/access-lists/${createdList.uuid}/test`,
-          { data: { ip_address: '203.0.113.77' } }
-        );
-        expect(testResponse.ok()).toBe(true);
-        const testResult = await testResponse.json();
-        expect(testResult.allowed).toBe(false);
-        expect(testResult.reason).toBe('Blocked by blacklist rule');
-
-        // Test a listed address inside the admin whitelist: the proxy exempts it, so the tester must admit it
-        const adminResponse = await requestContext.post(
-          `/api/v1/access-lists/${createdList.uuid}/test`,
-          { data: { ip_address: '10.255.255.255' } }
-        );
-        expect(adminResponse.ok()).toBe(true);
-        const adminResult = await adminResponse.json();
-        expect(adminResult.allowed).toBe(true);
-        expect(adminResult.reason).toBe('Address is in the admin whitelist');
-      } finally {
-        // Removed even when an assertion above fails, so the enabled blacklist cannot outlive this test
-        await deleteAccessList(requestContext, createdList.uuid);
-      }
-    } else {
-      // May fail if ACL already exists or other issue
-      const errorBody = await createResponse.text();
-      console.log(`Note: Could not create test ACL: ${errorBody}`);
+      await test.step('Runner is admitted by the same host and never sees the refusal body', async () => {
+        const response = await fetchThroughProxy(proxyContext, domain, '/');
+        expect(response.status()).toBe(502);
+        expect(await response.text()).not.toContain('Access denied');
+      });
+    } finally {
+      await runCleanupSteps([
+        ...(proxyUuid ? [() => deleteProxyHost(requestContext, proxyUuid as string)] : []),
+        ...(listUuid ? [() => deleteAccessList(requestContext, listUuid as string)] : []),
+        ...(snapshot ? [() => restoreSecurityState(requestContext, snapshot as SecurityStateSnapshot)] : []),
+        () => proxyContext.dispose(),
+      ]);
     }
   });
 
@@ -273,7 +258,8 @@ test.describe('ACL Enforcement', () => {
       snapshot = await captureSecurityState(requestContext);
       await narrowAdminWhitelistForLoopbackClient(requestContext);
 
-      aclUuid = await createCountryAllowList(requestContext, listName);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, listName, 'US', { excludeLocalNetwork: true });
       proxyUuid = await createProxyHost(requestContext, {
         domain,
         forwardPort: DEAD_UPSTREAM_PORT,
@@ -355,6 +341,117 @@ test.describe('ACL Enforcement', () => {
     });
   });
 
+  test.describe('Country allow-lists and local network visitors', () => {
+    test.describe.configure({ mode: 'serial' });
+
+    const domain = `country-local-${Date.now()}.example.test`;
+    const listName = `Local Network Allow List ${Date.now()}`;
+    let snapshot: SecurityStateSnapshot | undefined;
+    let container: string;
+    let proxyContext: APIRequestContext | undefined;
+    let aclUuid: string | undefined;
+    let proxyUuid: string | undefined;
+    let geoipEnforced = false;
+
+    /** Skips a case when the running config does not enforce country lists (database missing). */
+    function skipWithoutGeoip() {
+      test.skip(!geoipEnforced, 'GeoIP database missing: country lists are not enforced');
+    }
+
+    test.beforeAll(async () => {
+      container = findE2EContainer();
+      proxyContext = await request.newContext();
+      snapshot = await captureSecurityState(requestContext);
+      await narrowAdminWhitelistForLoopbackClient(requestContext);
+
+      // Created without the switch field, so the server default (local network visitors admitted) applies.
+      aclUuid = await createCountryAllowList(requestContext, listName);
+      proxyUuid = await createProxyHost(requestContext, {
+        domain,
+        forwardPort: DEAD_UPSTREAM_PORT,
+        name: 'Local network country list host',
+        accessListUuid: aclUuid,
+      });
+
+      // Wait for the route to be loaded: a refusal or the dead-upstream 502 both mean the route is present.
+      await expect
+        .poll(async () => (await fromLoopback(container, domain)).status, {
+          timeout: 30_000,
+          message: 'country list route should be loaded (refusal or dead-upstream 502, not the catch-all page)',
+        })
+        .toBeGreaterThanOrEqual(400);
+
+      const statusResponse = await requestContext.get('/api/v1/security/status');
+      expect(statusResponse.ok()).toBe(true);
+      const status = (await statusResponse.json()) as { acl: { reason?: string } };
+      geoipEnforced = status.acl.reason !== 'geoip_unavailable';
+    });
+
+    test.afterAll(async () => {
+      await runCleanupSteps([
+        ...(proxyUuid ? [() => deleteProxyHost(requestContext, proxyUuid as string)] : []),
+        ...(aclUuid ? [() => deleteAccessList(requestContext, aclUuid as string)] : []),
+        ...(snapshot ? [() => restoreSecurityState(requestContext, snapshot as SecurityStateSnapshot)] : []),
+        ...(proxyContext ? [() => (proxyContext as APIRequestContext).dispose()] : []),
+      ]);
+    });
+
+    test('admits the loopback client on a default list (local network switch on)', async () => {
+      skipWithoutGeoip();
+
+      const response = await fromLoopback(container, domain);
+
+      expect(response.status).toBe(502);
+      expect(response.body).not.toContain(GEO_REFUSAL_BODY);
+    });
+
+    test('refuses the loopback client with the geographic body once the switch is off', async () => {
+      skipWithoutGeoip();
+      const listUuid = aclUuid as string;
+
+      try {
+        await test.step('Save the list with local network visitors excluded', async () => {
+          const response = await requestContext.put(`/api/v1/access-lists/${listUuid}`, {
+            data: { name: listName, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: true },
+          });
+
+          expect(response.ok()).toBe(true);
+        });
+
+        await test.step('Loopback client is refused with the geographic body', async () => {
+          await expect
+            .poll(async () => (await fromLoopback(container, domain)).status, {
+              timeout: 30_000,
+              message: 'loopback client should be refused once local network visitors are excluded',
+            })
+            .toBe(403);
+
+          const response = await fromLoopback(container, domain);
+          expect(response.body).toContain(GEO_REFUSAL_BODY);
+        });
+      } finally {
+        // Restore the default so the cases after this one start from the same list.
+        await requestContext.put(`/api/v1/access-lists/${listUuid}`, {
+          data: { name: listName, type: 'geo_whitelist', country_codes: 'US', enabled: true, exclude_local_network: false },
+        });
+      }
+    });
+
+    test('the tester admits 127.0.0.1 on a country list and reports the local network reason', async () => {
+      skipWithoutGeoip();
+
+      const response = await requestContext.post(`/api/v1/access-lists/${aclUuid as string}/test`, {
+        data: { ip_address: '127.0.0.1' },
+      });
+
+      expect(response.ok()).toBe(true);
+      expect(await response.json()).toEqual({
+        allowed: true,
+        reason: expect.stringMatching(/local network/i),
+      });
+    });
+  });
+
   test.describe('Route handling on proxy hosts', () => {
     // An IP allow-list cannot express a non-listed runner here: the runner is
     // admin-whitelisted, and the proxy ACL merges the admin whitelist into every
@@ -397,7 +494,10 @@ test.describe('ACL Enforcement', () => {
 
       // Allow-list that only admits one country; the loopback client has no country, so it is refused. Attached to
       // both hosts.
-      aclUuid = await createCountryAllowList(requestContext, `Route Handling Allow List ${Date.now()}`);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, `Route Handling Allow List ${Date.now()}`, 'US', {
+        excludeLocalNetwork: true,
+      });
 
       // Plain allow-listed host: upstream is a port nothing listens on, so any
       // request that gets past the ACL would fail upstream with 502.

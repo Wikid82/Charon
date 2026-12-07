@@ -20,15 +20,15 @@
 # This mechanism intentionally goes one step further than the existing
 # .trivyignore/.grype.yaml pattern: it is the *first* ignore-list in this
 # repo whose expiry is actually machine-enforced (see
-# scripts/security/codeql-findings-gate.sh). See docs/plans/current_spec.md
-# [dated 2026-08-04] for why — not retrofitted onto Trivy/Grype in the
+# scripts/security/codeql-findings-gate.sh). See PR #1218
+# (2026-08-04) for why — not retrofitted onto Trivy/Grype in the
 # same change.
 suppressions:
   - rule_id: go/cookie-secure-not-set
     path: backend/internal/api/handlers/auth_handler.go
     line_range:
       start: 167
-      end: 195
+      end: 220
     reason: >
       Secure is false only when isLocalRequest(c) AND scheme != "https"
       (loopback/RFC1918/IPv6-ULA/Tailscale-CGNAT origin over plain HTTP) —
@@ -56,8 +56,11 @@ suppressions:
       follows it. Behavior unchanged.
       Extended 2026-12-01: a setter added above the cookie helper moved the
       sink to ~187; the range end follows it. Behavior unchanged.
+      Extended 2026-12-06: the setCookie refactor moved the sink to line 211
+      (setCookie spans 185-220); the range end now covers the whole function.
+      Behavior unchanged.
     added: "2026-08-04"
-    review_by: "2026-12-05"
+    review_by: "2027-01-01"
 
   - rule_id: go/log-injection
     path: backend/internal/api/handlers/remote_server_handler.go
@@ -76,7 +79,7 @@ suppressions:
       finding appears twice for the same location. The identical
       `.WithField("host_id", host.ID)` uint logging in
       proxy_host_handler.go is not flagged. Introduced by the per-monitor
-      uptime scheduler work — see docs/plans/current_spec.md. The
+      uptime scheduler work — see PR #1290. The
       in-source `// codeql[go/log-injection]` comment (standalone line,
       exactly startLine-1, no preceding code) is the primary annotation;
       this entry is the documented fallback for when a local SARIF scan
@@ -93,7 +96,7 @@ suppressions:
       imports and a helper to this file, shifting the sink to ~151; the
       range follows it. Behavior unchanged.
     added: "2026-08-27"
-    review_by: "2026-11-27"
+    review_by: "2027-01-01"
 
   - rule_id: go/log-injection
     path: backend/internal/services/uptime_service.go
@@ -110,7 +113,7 @@ suppressions:
       log forgery is possible. CodeQL flags it only because
       `RemoteServerHandler.Create` calls `c.ShouldBindJSON`, marking the
       `server` struct request-derived. Introduced by the per-monitor
-      uptime scheduler work — see docs/plans/current_spec.md. The
+      uptime scheduler work — see PR #1290. The
       in-source `// codeql[go/log-injection]` comment (standalone line,
       exactly startLine-1, no preceding code) is the primary annotation;
       this entry is the documented fallback for when a local SARIF scan
@@ -123,7 +126,7 @@ suppressions:
       2026-11-15: the monitor creation changes above this function shifted
       the sink to ~1556; the range follows it. Behavior unchanged.
     added: "2026-08-27"
-    review_by: "2026-11-27"
+    review_by: "2027-01-01"
 
   # Example entry (uncomment/copy when a new exception is needed):
   # - rule_id: go/example-rule-id

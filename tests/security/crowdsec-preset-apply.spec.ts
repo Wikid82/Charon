@@ -9,9 +9,7 @@
  * The apply endpoint is stubbed so the tests are deterministic and do not
  * require cscli in the E2E container.
  *
- * Enabled by the curated-preset apply fix (docs/plans/current_spec.md).
- *
- * @see /projects/Charon/docs/plans/current_spec.md
+ * Enabled by the curated-preset apply fix (PR #1513).
  */
 
 import type { Page } from '@playwright/test';

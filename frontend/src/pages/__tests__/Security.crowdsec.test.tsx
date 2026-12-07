@@ -58,28 +58,8 @@ vi.mock('../../api/logs', () => ({
 vi.mock('../../components/LiveLogViewer', () => ({
   LiveLogViewer: () => <div data-testid="live-log-viewer" />,
 }))
-vi.mock('../../components/SecurityNotificationSettingsModal', () => ({
-  SecurityNotificationSettingsModal: () => <div data-testid="security-notification-modal" />,
-}))
 vi.mock('../../components/CrowdSecKeyWarning', () => ({
   CrowdSecKeyWarning: () => <div data-testid="crowdsec-key-warning">CrowdSec API Key Updated</div>,
-}))
-vi.mock('../../hooks/useNotifications', () => ({
-  useSecurityNotificationSettings: () => ({
-    data: {
-      enabled: false,
-      min_log_level: 'warn',
-      security_waf_enabled: true,
-      security_acl_enabled: true,
-      security_rate_limit_enabled: true,
-      webhook_url: '',
-    },
-    isLoading: false,
-  }),
-  useUpdateSecurityNotificationSettings: () => ({
-    mutate: vi.fn(),
-    isPending: false,
-  }),
 }))
 vi.mock('../../hooks/useSecurity', async (importOriginal) => {
   const actual = await importOriginal<typeof useSecurityModule>()

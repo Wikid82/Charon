@@ -32,7 +32,7 @@ func setupWebPushHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB) {
 	db := handlers.OpenTestDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.WebPushSubscription{}, &models.Notification{}))
 	// Mirrors routes.go's post-AutoMigrate singleton-index step exactly
-	// (docs/plans/current_spec.md §3.3.4).
+	// (PR #1340).
 	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_webpush_singleton
 		ON notification_providers(type) WHERE type = 'webpush'`).Error)
 
@@ -133,8 +133,8 @@ func TestWebPushHandler_Provision_NonAdminReturns403(t *testing.T) {
 }
 
 // TestWebPushHandler_Provision_ConcurrentRequestsNeverReturn500 is the
-// required regression test for docs/plans/current_spec.md §3.1/§3.3.4/§9
-// commit 6: two Provision requests racing the idx_webpush_singleton
+// required regression test for PR #1340
+// two Provision requests racing the idx_webpush_singleton
 // partial unique index must produce exactly one success and the loser must
 // see 409 — never a raw 500 — proving CreateProvider's constraint-violation
 // error is caught and mapped, not left to surface as an unhandled error.
@@ -338,8 +338,8 @@ func TestWebPushHandler_Unsubscribe_NonexistentReturns404(t *testing.T) {
 }
 
 // TestNotificationProviderUpdate_RoleUserForbiddenFromSecurityToggleOnWebPushProvider
-// is the required regression test from docs/plans/current_spec.md §3.4.0 /
-// §9 commit 6: it pins the CURRENT behavior that the generic
+// is the required regression test from PR #1340 /
+// it pins the CURRENT behavior that the generic
 // PUT /notifications/providers/:id endpoint's unconditional requireAdmin(c)
 // gate (notification_provider_handler.go's Update, first line) already
 // blocks a RoleUser caller from setting any NotifySecurityXxx field on a

@@ -74,7 +74,7 @@ jobs:
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
@@ -177,8 +177,7 @@ jobs:
 
       # Gates the Docker build on the agent module's own test suite,
       # including the shared anti-drift corpus with backend/internal/orthrus
-      # (testdata/muzzle_corpus.json) — see Section 3.3.5 of
-      # docs/plans/current_spec.md and GH #1161. Prior to this step, agent/
+      # (testdata/muzzle_corpus.json) — see GH #1161. Prior to this step, agent/
       # had zero CI-enforced test execution: every workflow touching it went
       # straight from checkout to docker/build-push-action, only building the
       # module's source as an opaque COPY . . step inside agent/Dockerfile's

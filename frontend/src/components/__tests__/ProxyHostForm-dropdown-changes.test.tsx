@@ -70,6 +70,7 @@ const mockAccessLists: AccessList[] = [
     ip_rules: JSON.stringify([]),
     country_codes: '',
     local_network_only: false,
+    exclude_local_network: false,
     enabled: true,
     created_at: '2024-01-01',
     updated_at: '2024-01-01',
@@ -83,6 +84,7 @@ const mockAccessLists: AccessList[] = [
     ip_rules: JSON.stringify([]),
     country_codes: '',
     local_network_only: false,
+    exclude_local_network: false,
     enabled: true,
     created_at: '2024-01-01',
     updated_at: '2024-01-01',
@@ -91,7 +93,6 @@ const mockAccessLists: AccessList[] = [
 
 const mockSecurityProfiles: SecurityHeaderProfile[] = [
   {
-    id: 1,
     uuid: 'profile-uuid-1',
     name: 'Basic Security',
     description: 'Basic security headers',
@@ -119,7 +120,6 @@ const mockSecurityProfiles: SecurityHeaderProfile[] = [
     cache_control_no_store: false,
   },
   {
-    id: 2,
     uuid: 'profile-uuid-2',
     name: 'Strict Security',
     description: 'Strict security headers',
@@ -331,7 +331,7 @@ describe('ProxyHostForm Dropdown Change Bug Fix', () => {
     await waitFor(() => {
       expect(mockOnSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          security_header_profile_id: 2, // Should be second profile
+          security_header_profile_id: 'profile-uuid-2', // Should be second profile
         })
       )
     })
@@ -434,7 +434,7 @@ describe('ProxyHostForm Dropdown Change Bug Fix', () => {
       expect(mockOnSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
           access_list_id: 2,
-          security_header_profile_id: 2,
+          security_header_profile_id: 'profile-uuid-2',
         })
       )
     })
@@ -490,7 +490,7 @@ describe('ProxyHostForm Dropdown Change Bug Fix', () => {
       expect(mockOnSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
           access_list_id: 1,
-          security_header_profile_id: 2,
+          security_header_profile_id: 'profile-uuid-2',
         })
       )
     })
@@ -673,7 +673,7 @@ describe('ProxyHostForm Dropdown Change Bug Fix', () => {
       expect(mockOnSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
           access_list_id: 2,
-          security_header_profile_id: 1,
+          security_header_profile_id: 'profile-uuid-1',
         })
       )
     })

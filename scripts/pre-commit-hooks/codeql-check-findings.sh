@@ -4,7 +4,7 @@
 # Thin wrapper around scripts/security/codeql-findings-gate.sh — the single
 # shared source of truth for blocking logic, also consumed by
 # .github/workflows/codeql.yml in CI. Do not reimplement blocking logic
-# here; see docs/plans/current_spec.md §4.1/§5.4 for why local/CI drift is
+# here; see PR #1218 for why local/CI drift is
 # the exact problem this wrapper exists to prevent.
 set -e
 

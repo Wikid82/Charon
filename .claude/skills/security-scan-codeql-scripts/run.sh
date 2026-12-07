@@ -109,45 +109,53 @@ run_codeql_scan() {
     if [[ "${lang}" == "javascript" ]]; then
         build_mode_args=(--build-mode=none)
         suite="codeql/javascript-queries:codeql-suites/javascript-security-and-quality.qls"
+    fi
+
+    log_step "CODEQL" "Scanning ${lang} code in ${source_root}"
+
+    if [[ "${lang}" == "go" ]]; then
+        # Delegate to the pre-commit Go scan so the skill and the hook share one
+        # implementation: it stages every go.work module and writes
+        # ${sarif_file} to the repo root, the same path used below.
+        if ! bash "${PROJECT_ROOT}/scripts/pre-commit-hooks/codeql-go-scan.sh"; then
+            log_error "CodeQL Go scan failed"
+            return 1
+        fi
     else
-        suite="codeql/go-queries:codeql-suites/go-security-and-quality.qls"
-    fi
+        # Clean previous database
+        rm -rf "${db_name}"
 
-    log_step "CODEQL" "Scanning ${lang} code in ${source_root}/"
+        # Create database
+        log_info "Creating CodeQL database..."
+        if ! codeql database create "${db_name}" \
+            --language="${lang}" \
+            "${build_mode_args[@]}" \
+            --source-root="${source_root}" \
+            --codescanning-config="${codescanning_config}" \
+            --threads="${CODEQL_THREADS}" \
+            --overwrite 2>&1 | while read -r line; do
+                # Filter verbose output, show important messages
+                if [[ "${line}" == *"error"* ]] || [[ "${line}" == *"Error"* ]]; then
+                    log_error "${line}"
+                elif [[ "${line}" == *"warning"* ]]; then
+                    log_warning "${line}"
+                fi
+            done; then
+            log_error "Failed to create CodeQL database for ${lang}"
+            return 1
+        fi
 
-    # Clean previous database
-    rm -rf "${db_name}"
-
-    # Create database
-    log_info "Creating CodeQL database..."
-    if ! codeql database create "${db_name}" \
-        --language="${lang}" \
-        "${build_mode_args[@]}" \
-        --source-root="${source_root}" \
-        --codescanning-config="${codescanning_config}" \
-        --threads="${CODEQL_THREADS}" \
-        --overwrite 2>&1 | while read -r line; do
-            # Filter verbose output, show important messages
-            if [[ "${line}" == *"error"* ]] || [[ "${line}" == *"Error"* ]]; then
-                log_error "${line}"
-            elif [[ "${line}" == *"warning"* ]]; then
-                log_warning "${line}"
-            fi
-        done; then
-        log_error "Failed to create CodeQL database for ${lang}"
-        return 1
-    fi
-
-    # Run analysis
-    log_info "Analyzing with CI-aligned suite: ${suite}"
-    if ! codeql database analyze "${db_name}" \
-        "${suite}" \
-        --format=sarif-latest \
-        --output="${sarif_file}" \
-        --sarif-add-baseline-file-info \
-        --threads="${CODEQL_THREADS}" 2>&1; then
-        log_error "CodeQL analysis failed for ${lang}"
-        return 1
+        # Run analysis
+        log_info "Analyzing with CI-aligned suite: ${suite}"
+        if ! codeql database analyze "${db_name}" \
+            "${suite}" \
+            --format=sarif-latest \
+            --output="${sarif_file}" \
+            --sarif-add-baseline-file-info \
+            --threads="${CODEQL_THREADS}" 2>&1; then
+            log_error "CodeQL analysis failed for ${lang}"
+            return 1
+        fi
     fi
 
     log_success "SARIF output: ${sarif_file}"
@@ -199,7 +207,7 @@ run_codeql_scan() {
 
 # Run scans based on language selection
 if [[ "${LANGUAGE}" == "all" ]] || [[ "${LANGUAGE}" == "go" ]]; then
-    if ! run_codeql_scan "go" "backend"; then
+    if ! run_codeql_scan "go" "go.work modules"; then
         SCAN_FAILED=1
     fi
 fi

@@ -40,7 +40,7 @@ func newBrowserSessionFixture(t *testing.T) *browserSessionFixture {
 	cfg := config.Config{JWTSecret: "test-secret"}
 	require.NoError(t, Register(context.Background(), router, db, cfg))
 
-	admin := &models.User{UUID: uuid.NewString(), APIKey: uuid.NewString(), Email: "admin-browser-session@example.com", Role: models.RoleAdmin, Enabled: true}
+	admin := &models.User{UUID: uuid.NewString(), Email: "admin-browser-session@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
 	token, err := services.NewAuthService(db, cfg).GenerateToken(admin)
 	require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestRegister_AuthSessionRoutesCheckCookieOriginButPublicRoutesDoNot(t *test
 	bearer := f.sendBearer(http.MethodPost, "/api/v1/auth/refresh", crossSite)
 	assert.NotContains(t, bearer.Body.String(), "cross_origin_refused")
 
-	for _, path := range []string{"/api/v1/auth/login", "/api/v1/setup", "/api/v1/invite/accept", "/api/v1/emergency/token/generate", "/api/v1/security/events"} {
+	for _, path := range []string{"/api/v1/auth/login", "/api/v1/setup", "/api/v1/invite/accept", "/api/v1/emergency/token/generate"} {
 		t.Run(path+" is not origin-checked", func(t *testing.T) {
 			w := f.send(http.MethodPost, path, false, crossSite)
 			assert.NotContains(t, w.Body.String(), "cross_origin_refused")

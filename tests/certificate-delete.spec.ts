@@ -7,8 +7,6 @@
  * - Cancel/confirm flows
  * - Disabled button with tooltip for in-use certs
  * - No delete button for valid production LE certs
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import { test, expect, loginUser } from './fixtures/auth-fixtures';
@@ -150,12 +148,12 @@ async function deleteCertViaAPI(baseURL: string, certUUID: string): Promise<void
 
 /**
  * Create a proxy host linked to a certificate via direct API.
- * Returns the proxy host ID for cleanup.
+ * Returns the proxy host UUID for cleanup. The API never sends a numeric id, so the UUID is the only usable handle.
  */
 async function createProxyHostWithCertViaAPI(
   baseURL: string,
   certificateUUID: string
-): Promise<{ id: string }> {
+): Promise<{ uuid: string }> {
   const id = generateUniqueId();
   const domain = `proxy-${id}.test.local`;
 
@@ -180,7 +178,7 @@ async function createProxyHostWithCertViaAPI(
     }
 
     const result = await response.json();
-    return { id: result.id };
+    return { uuid: result.uuid };
   } finally {
     await ctx.dispose();
   }
@@ -215,6 +213,7 @@ async function navigateToCertificates(page: import('@playwright/test').Page): Pr
 test.describe('Certificate Deletion', () => {
   const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:8080';
   const createdCertUUIDs: string[] = [];
+  const createdProxyHostUUIDs: string[] = [];
 
   test.beforeEach(async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
@@ -222,6 +221,10 @@ test.describe('Certificate Deletion', () => {
   });
 
   test.afterAll(async () => {
+    // Proxy hosts first: a certificate referenced by a host cannot be deleted
+    for (const hostUUID of createdProxyHostUUIDs) {
+      await deleteProxyHostViaAPI(baseURL, hostUUID).catch(() => {});
+    }
     // Clean up any certs created during tests that weren't deleted by the tests
     for (const certUUID of createdCertUUIDs) {
       await deleteCertViaAPI(baseURL, certUUID).catch(() => {});
@@ -400,7 +403,7 @@ test.describe('Certificate Deletion', () => {
     page,
   }) => {
     let certName: string;
-    let proxyHostId: string;
+    let proxyHostUUID: string;
 
     await test.step('Seed a custom cert and attach it to a proxy host', async () => {
       const certResult = await createCustomCertViaAPI(baseURL);
@@ -409,7 +412,8 @@ test.describe('Certificate Deletion', () => {
 
       // Create a proxy host that references this certificate via certificate_id
       const proxyResult = await createProxyHostWithCertViaAPI(baseURL, certResult.uuid);
-      proxyHostId = proxyResult.id;
+      proxyHostUUID = proxyResult.uuid;
+      createdProxyHostUUIDs.push(proxyHostUUID);
     });
 
     await test.step('Navigate to certificates page', async () => {
@@ -439,8 +443,8 @@ test.describe('Certificate Deletion', () => {
 
     // Cleanup: delete proxy host first (so cert can be cleaned up), then cert
     await test.step('Cleanup proxy host', async () => {
-      if (proxyHostId) {
-        await deleteProxyHostViaAPI(baseURL, proxyHostId).catch(() => {});
+      if (proxyHostUUID) {
+        await deleteProxyHostViaAPI(baseURL, proxyHostUUID).catch(() => {});
       }
     });
   });

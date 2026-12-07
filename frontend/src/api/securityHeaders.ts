@@ -2,7 +2,6 @@ import client from './client';
 
 // Types
 export interface SecurityHeaderProfile {
-  id: number;
   uuid: string;
   name: string;
   hsts_enabled: boolean;
@@ -90,17 +89,6 @@ export const securityHeadersApi = {
   },
 
   /**
-   * Gets a single security header profile by ID or UUID.
-   * @param id - The profile ID (number) or UUID (string)
-   * @returns Promise resolving to the SecurityHeaderProfile object
-   * @throws {AxiosError} If the request fails or profile not found
-   */
-  async getProfile(id: number | string): Promise<SecurityHeaderProfile> {
-    const response = await client.get<{profile: SecurityHeaderProfile}>(`/security/headers/profiles/${id}`);
-    return response.data.profile;
-  },
-
-  /**
    * Creates a new security header profile.
    * @param data - CreateProfileRequest with profile configuration
    * @returns Promise resolving to the created SecurityHeaderProfile
@@ -113,23 +101,26 @@ export const securityHeadersApi = {
 
   /**
    * Updates an existing security header profile.
-   * @param id - The profile ID to update
+   * @param uuid - The UUID of the profile to update
    * @param data - Partial CreateProfileRequest with fields to update
    * @returns Promise resolving to the updated SecurityHeaderProfile
    * @throws {AxiosError} If update fails or profile not found
    */
-  async updateProfile(id: number, data: Partial<CreateProfileRequest>): Promise<SecurityHeaderProfile> {
-    const response = await client.put<{profile: SecurityHeaderProfile}>(`/security/headers/profiles/${id}`, data);
+  async updateProfile(uuid: string, data: Partial<CreateProfileRequest>): Promise<SecurityHeaderProfile> {
+    const response = await client.put<{profile: SecurityHeaderProfile}>(
+      `/security/headers/profiles/${encodeURIComponent(uuid)}`,
+      data
+    );
     return response.data.profile;
   },
 
   /**
    * Deletes a security header profile.
-   * @param id - The profile ID to delete (cannot delete preset profiles)
+   * @param uuid - The UUID of the profile to delete (cannot delete preset profiles)
    * @throws {AxiosError} If deletion fails, profile not found, or is a preset
    */
-  async deleteProfile(id: number): Promise<void> {
-    await client.delete(`/security/headers/profiles/${id}`);
+  async deleteProfile(uuid: string): Promise<void> {
+    await client.delete(`/security/headers/profiles/${encodeURIComponent(uuid)}`);
   },
 
   /**

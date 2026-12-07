@@ -83,7 +83,7 @@ func TestACLEnableGuard_HelperAllowsWhenPolicyPermits(t *testing.T) {
 			if tt.emergency {
 				c.Set(middleware.EmergencyBypassContextKey, true)
 			}
-			assert.True(t, allowACLEnable(c, newManagementGuard(db, "")))
+			assert.True(t, allowACLEnable(c, newManagementGuard(db, "", nil)))
 			assert.Equal(t, http.StatusOK, w.Code, "helper must not write a response when allowing")
 		})
 	}
@@ -95,14 +95,14 @@ func TestACLEnableGuard_AdminAllowListAloneDoesNotRefuse(t *testing.T) {
 	db := aclGuardDB(t, nil)
 	require.NoError(t, db.Create(&models.SecurityConfig{Name: models.DefaultSecurityConfigName, Enabled: true, AdminWhitelist: "203.0.113.0/24"}).Error)
 	c, w := aclGuardContext(t, http.MethodPost, "")
-	assert.True(t, allowACLEnable(c, newManagementGuard(db, "")))
+	assert.True(t, allowACLEnable(c, newManagementGuard(db, "", nil)))
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestACLEnableGuard_HelperRefusesOutsideManagementList(t *testing.T) {
 	db := aclGuardDB(t, ptrString("203.0.113.0/24"))
 	c, w := aclGuardContext(t, http.MethodPost, "")
-	assert.False(t, allowACLEnable(c, newManagementGuard(db, "")))
+	assert.False(t, allowACLEnable(c, newManagementGuard(db, "", nil)))
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), codeManagementLockout)
 }
@@ -113,7 +113,7 @@ func TestACLEnableGuard_HelperReportsUnreadableConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 	c, w := aclGuardContext(t, http.MethodPost, "")
-	assert.False(t, allowACLEnable(c, newManagementGuard(db, "")))
+	assert.False(t, allowACLEnable(c, newManagementGuard(db, "", nil)))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 

@@ -26,31 +26,6 @@ func TestFlattenConfig_NestedAndScalars(t *testing.T) {
 	require.Equal(t, "8080", result["port"])
 }
 
-func TestValidateAdminWhitelist(t *testing.T) {
-	tests := []struct {
-		name      string
-		whitelist string
-		wantErr   bool
-	}{
-		{name: "empty valid", whitelist: "", wantErr: false},
-		{name: "single valid cidr", whitelist: "192.0.2.0/24", wantErr: false},
-		{name: "multiple with spaces", whitelist: "192.0.2.0/24, 203.0.113.1/32", wantErr: false},
-		{name: "blank entries ignored", whitelist: "192.0.2.0/24, ,", wantErr: false},
-		{name: "invalid no slash", whitelist: "192.0.2.1", wantErr: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := validateAdminWhitelist(tt.whitelist)
-			if tt.wantErr {
-				require.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-		})
-	}
-}
-
 func TestEnableSecurityFramework_WithDB(t *testing.T) {
 	db := OpenTestDBWithMigrations(t)
 
@@ -69,9 +44,7 @@ func TestEnableSecurityFramework_WithDB(t *testing.T) {
 
 func TestSettingsHandler_SyncAdminWhitelist(t *testing.T) {
 	db := OpenTestDBWithMigrations(t)
-	h := NewSettingsHandler(db)
-
-	require.NoError(t, h.syncAdminWhitelist("test-actor", "198.51.100.0/24"))
+	require.NoError(t, syncAdminWhitelistTx(db, "test-actor", "198.51.100.0/24"))
 
 	var cfg models.SecurityConfig
 	require.NoError(t, db.Where("name = ?", "default").First(&cfg).Error)

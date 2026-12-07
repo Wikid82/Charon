@@ -148,8 +148,8 @@ func buildRequestAuditInfo(c *gin.Context) services.RequestAuditInfo {
 // scheduled passphrase, since manual encryption is a per-request secret
 // (spec §3.6).
 //
-// Async job contract (docs/plans/current_spec.md — Async Backup/Restore
-// Jobs, §3.2.1/§3.5): the archive-creation pipeline now runs in a tracked
+// Async job contract (PR #1136 — Async Backup/Restore
+// Jobs): the archive-creation pipeline now runs in a tracked
 // background goroutine (services.BackupService.StartCreateBackupJob) so
 // this handler returns as soon as the job row exists — 202 Accepted with
 // {job_id, type, status} — instead of blocking for the full duration and
@@ -205,7 +205,7 @@ func (h *BackupHandler) Delete(c *gin.Context) {
 	}
 
 	filename := c.Param("filename")
-	if err := h.service.DeleteBackup(filename); err != nil {
+	if err := h.service.DeleteBackupAndRecords(filename); err != nil {
 		if os.IsNotExist(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Backup not found"})
 			return
@@ -215,25 +215,6 @@ func (h *BackupHandler) Delete(c *gin.Context) {
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete backup"})
 		return
-	}
-
-	if h.db != nil {
-		var record models.BackupRecord
-		if err := h.db.Where("filename = ?", filename).First(&record).Error; err == nil {
-			// The copy rows and the record go together, so a failure leaves neither half behind.
-			err := h.db.Transaction(func(tx *gorm.DB) error {
-				if err := tx.Where("backup_record_id = ?", record.ID).Delete(&models.BackupRemoteCopy{}).Error; err != nil {
-					return fmt.Errorf("delete backup remote copy rows: %w", err)
-				}
-				if err := tx.Delete(&record).Error; err != nil {
-					return fmt.Errorf("delete backup record: %w", err)
-				}
-				return nil
-			})
-			if err != nil {
-				logger.Log().WithError(err).Warn("failed to delete backup record")
-			}
-		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Backup deleted"})

@@ -106,16 +106,25 @@ func ManagementListUUIDs(db *gorm.DB) ([]string, error) {
 	return ParseManagementListUUIDs(row.Value)
 }
 
-// WriteManagementLists stores the management set inside tx, as a JSON array. The list is stored sorted, so the same
-// set always has the same value.
-func WriteManagementLists(tx *gorm.DB, uuids []string) error {
+// ManagementListsSetting returns the setting that stores the management set: a JSON array, sorted, so the same set
+// always has the same value. An empty set is the value "[]". The row must be stored even when it is empty: the boot
+// seed (SeedManagementListsOnce) runs only while the row is absent.
+func ManagementListsSetting(uuids []string) (models.Setting, error) {
 	sorted := append([]string{}, uuids...)
 	sort.Strings(sorted)
 	raw, err := json.Marshal(sorted)
 	if err != nil {
-		return fmt.Errorf("encode %s: %w", security.ManagementListsSettingKey, err)
+		return models.Setting{}, fmt.Errorf("encode %s: %w", security.ManagementListsSettingKey, err)
 	}
-	setting := models.Setting{Key: security.ManagementListsSettingKey, Value: string(raw), Category: "security", Type: "json"}
+	return models.Setting{Key: security.ManagementListsSettingKey, Value: string(raw), Category: "security", Type: "json"}, nil
+}
+
+// WriteManagementLists stores the management set inside tx. See ManagementListsSetting.
+func WriteManagementLists(tx *gorm.DB, uuids []string) error {
+	setting, err := ManagementListsSetting(uuids)
+	if err != nil {
+		return err
+	}
 	err = tx.Where(models.Setting{Key: setting.Key}).Assign(setting).FirstOrCreate(&setting).Error
 	if err != nil {
 		return fmt.Errorf("write %s setting: %w", security.ManagementListsSettingKey, err)
@@ -123,11 +132,45 @@ func WriteManagementLists(tx *gorm.DB, uuids []string) error {
 	return nil
 }
 
-// SeedManagementListsOnce chooses the management set for an upgrade, once: when the row is absent, the enabled lists
-// that took effect on Charon's own interface under the previous check are stored. Those are the whitelists, the
-// blacklists and every list with the local-network option, except geo lists with that option, whose meaning changed
-// (they would now be country lists). Country lists without the option never took effect on the interface. With access
-// control off the set is empty. Each geo list with the option is named in a warning and not carried over.
+// KeepManagementCountryListsExcludingLocal sets ExcludeLocalNetwork on every country allow-list in the management set,
+// so a list that protects Charon's own interface keeps refusing local network addresses until the admin turns its
+// switch on. It returns the names of the lists it changed. It must use only conn.
+func KeepManagementCountryListsExcludingLocal(conn *gorm.DB) ([]string, error) {
+	// Each query starts from a fresh statement: conn is a pinned connection whose chained conditions would otherwise
+	// carry from one query to the next.
+	db := conn.Session(&gorm.Session{NewDB: true})
+	uuids, err := ManagementListUUIDs(db)
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	if len(uuids) == 0 {
+		return []string{}, nil
+	}
+
+	var names []string
+	err = db.Model(&models.AccessList{}).
+		Where("type = ? AND uuid IN ?", "geo_whitelist", uuids).
+		Order("id").
+		Pluck("name", &names).Error
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	if len(names) == 0 {
+		return []string{}, nil
+	}
+	err = db.Model(&models.AccessList{}).
+		Where("type = ? AND uuid IN ?", "geo_whitelist", uuids).
+		Update("exclude_local_network", true).Error
+	if err != nil {
+		return nil, fmt.Errorf("keep management country lists excluding local network: %w", err)
+	}
+	return names, nil
+}
+
+// SeedManagementListsOnce chooses the management set once, when the row is absent: with access control on, the enabled
+// whitelists, blacklists and lists with the local-network option are stored, except country lists. Country lists are
+// never chosen; each country list with the local-network option is named in a warning. With access control off the set
+// is empty. The Info line naming the chosen lists is written only when the set is not empty.
 func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	var existing models.Setting
 	err := db.Where("key = ?", security.ManagementListsSettingKey).First(&existing).Error
@@ -139,6 +182,7 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	}
 
 	chosen := []string{}
+	var chosenNames []string
 	if aclOn {
 		var lists []models.AccessList
 		if err := db.Where("enabled = ?", true).Order("id").Find(&lists).Error; err != nil {
@@ -152,6 +196,7 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 				// A country list without the option never took effect on the interface.
 			case list.Type == "whitelist" || list.Type == "blacklist" || list.LocalNetworkOnly:
 				chosen = append(chosen, list.UUID)
+				chosenNames = append(chosenNames, list.Name)
 				if list.LocalNetworkOnly {
 					logger.Log().WithField("list", list.Name).Warn("Charon's own interface accepts only local addresses; behind a tunnel or proxy on this host, the visitor's address is checked")
 				}
@@ -162,7 +207,9 @@ func SeedManagementListsOnce(db *gorm.DB, aclOn bool) error {
 	if err := db.Transaction(func(tx *gorm.DB) error { return WriteManagementLists(tx, chosen) }); err != nil {
 		return err
 	}
-	logger.Log().WithField("lists", chosen).Info("Access lists protecting Charon's own interface chosen from the previous settings")
+	if len(chosen) > 0 {
+		logger.Log().WithField("lists", chosenNames).Info("Access lists carried over to protect Charon's own interface; review them under Management access")
+	}
 	return nil
 }
 
@@ -186,13 +233,18 @@ func parseClientAddress(raw string) (netip.Addr, error) {
 	return addr.Unmap(), nil
 }
 
-// isAllowType reports whether a list admits by an allow-rule: an allow-list, or a local-network list. A failure to use
-// one of these refuses the caller; a failure to use a block-list only stops that block-list.
+// isAllowType reports whether a list admits by an allow-rule: an allow-list, or an IP list with the local-network
+// option. Country lists are decided by Type alone, since Evaluate ignores the legacy local-network flag for them. A
+// failure to use an allow-type list refuses the caller; a failure to use a block-type list only stops that list.
 func isAllowType(acl *models.AccessList) bool {
-	if strings.HasPrefix(acl.Type, "geo_") {
-		return acl.LocalNetworkOnly
+	switch {
+	case acl.Type == "geo_whitelist":
+		return true
+	case strings.HasPrefix(acl.Type, "geo_"):
+		return false
+	default:
+		return acl.Type == "whitelist" || acl.LocalNetworkOnly
 	}
-	return acl.Type == "whitelist" || acl.LocalNetworkOnly
 }
 
 // EvaluateManagement judges the caller address against every listed, enabled access list, with the same decisions the

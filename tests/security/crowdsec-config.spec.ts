@@ -7,8 +7,6 @@
  * - Configuration file management
  * - Import/Export functionality
  * - Console enrollment (stubbed API states)
- *
- * @see /projects/Charon/docs/plans/current_spec.md
  */
 
 import type { Page } from '@playwright/test';

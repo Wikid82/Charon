@@ -14,6 +14,7 @@ import { PageShell } from '../components/layout/PageShell'
 import { LiveLogViewer } from '../components/LiveLogViewer'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
 import { LoginProtectionCard } from '../components/LoginProtectionCard'
+import { ForwardAuthCard } from '../components/security/ForwardAuthCard'
 import { SecurityEnforcementNote } from '../components/SecurityEnforcementNote'
 import { TrustedProxiesCard } from '../components/TrustedProxiesCard'
 import {
@@ -437,6 +438,7 @@ export default function Security() {
 
         {/* Sign-in throttling is always on, so this sits outside the Cerberus-enabled sections */}
         {isAdmin && <LoginProtectionCard />}
+        {isAdmin && <ForwardAuthCard />}
         <TrustedProxiesCard />
         {isAdmin && <GeoIPDatabaseCard />}
 

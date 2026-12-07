@@ -294,6 +294,18 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	} else if hashed > 0 {
 		logger.Log().WithField("count", hashed).Info("Hashed legacy invite tokens")
 	}
+	// Plaintext API keys from the previous release are discarded, never accepted, so nothing depends on them. A failure is
+	// logged and retried on the next start.
+	if cleared, err := services.DiscardLegacyAPIKeys(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to discard legacy API keys; retrying on next start")
+	} else if cleared > 0 {
+		logger.Log().WithField("count", cleared).Info("Discarded legacy plaintext API keys")
+	}
+	// Sign-in gateway flags that earlier builds stored without enforcing them are turned off once, before the first Caddy
+	// apply (#1395). A failure is logged and retried on the next start.
+	if _, err := services.ResetLegacyForwardAuthFlags(db); err != nil {
+		logger.Log().WithError(err).Warn("Failed to reset legacy sign-in gateway flags; retrying on next start")
+	}
 	// One-time clean-up of the message text that earlier builds stored with proxy apply results. A failure is logged and
 	// retried on the next start.
 	if err := clearApplyErrorText(context.Background(), db); err != nil {
@@ -412,7 +424,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	if crowdsecBinPath == "" {
 		crowdsecBinPath = "/usr/local/bin/crowdsec" // Default location in Alpine container
 	}
-	crowdsecHandler := newCrowdsecHandler(db, handlers.NewDefaultCrowdsecExecutor(), crowdsecBinPath, crowdsecDataDir, caddyManager).WithAppContext(ctx)
+	crowdsecHandler := newCrowdsecHandler(db, handlers.NewDefaultCrowdsecExecutor(), crowdsecBinPath, crowdsecDataDir, caddyManager).WithAppContext(ctx).WithCerberusCache(cerb)
 
 	securityService := services.NewSecurityService(db)
 
@@ -437,10 +449,20 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Auth routes
 	authService := services.NewAuthService(db, cfg)
 	authHandler := handlers.NewAuthHandlerWithDB(authService, db, cfg.Security.TrustedProxies)
-	authMiddleware := middleware.AuthMiddleware(authService)
+	// Always-on per-client sign-in throttle (issue #1317). It runs after the Cerberus ACL (an ACL deny consumes no
+	// budget) and before the credential checks, so unauthenticated floods are counted per client. auth.Use must run
+	// before auth.Group: Gin copies the parent's handler chain into a child group.
+	authRateLimiter, throttleErr := middleware.NewAuthRateLimiter(cfg.Security.AuthRateLimit, cfg.Security.TrustedProxies)
+	if throttleErr != nil {
+		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
+	}
+	// The resolver is the one place a request's credential is decided: a session token or an API key. Every
+	// credential-checking middleware below shares it, so the rules cannot drift between routes.
+	credentials := middleware.NewCredentialResolver(authService, services.NewAPIKeyService(db, time.Now), authRateLimiter)
+	authMiddleware := credentials.Middleware()
 
 	api := router.Group("/api/v1")
-	api.Use(middleware.OptionalAuth(authService))
+	api.Use(credentials.Optional())
 	// Rate Limiting (Emergency/Go-layer) runs after optional auth so authenticated
 	// admin control-plane requests can be exempted safely.
 	api.Use(cerb.RateLimitMiddleware())
@@ -456,14 +478,17 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		backupService.SetEncryptionRehydrator(rotation)
 	}
 	backupRemoteService := services.NewBackupRemoteService(db, secrets, backupService.BackupDir)
-	// Targets saved over http:// before the HTTPS rule are flagged at start-up so they keep working (D-36-17). A failure
-	// only means the flag is missing until the next start or live restore; uploads still work.
-	if _, err := backupRemoteService.MarkExistingInsecureWebDAV(ctx); err != nil {
-		logger.Log().WithError(err).Warn("Could not mark existing WebDAV backup targets as allowing unencrypted HTTP")
+	// Targets saved over http:// (WebDAV) or with TLS off (S3) before the encryption rules are flagged at start-up so they
+	// keep working (D-36-17). A failure only means the flag is missing until the next start or live restore; uploads still work.
+	if _, err := backupRemoteService.MarkExistingUnencryptedTargets(ctx); err != nil {
+		logger.Log().WithError(err).Warn("Could not mark existing backup targets that send without encryption")
 	}
-	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                      // re-applies the same backfill after a live restore
-	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                      // a backup taken before the clean-up has its text cleared on restore
-	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup) // a backup taken before the reset holds https schemes that it resets
+	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                                // re-applies the same backfill after a live restore
+	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                                // a backup taken before the clean-up has its text cleared on restore
+	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
+	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
+	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
+	backupService.AddRestoreFixup("legacy_api_keys", services.DiscardLegacyAPIKeysFixup)                        // a backup taken before the discard holds plaintext keys that it clears again
 	for _, fixup := range credentialRestoreFixups(secrets) {
 		backupService.AddRestoreFixup(fixup.name, fixup.run)
 	}
@@ -493,7 +518,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	wsStatusHandler := handlers.NewWebSocketStatusHandler(wsTracker)
 
 	// Notification Service (needed for multiple handlers)
-	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets))
+	notificationService := services.NewNotificationService(db, mailService, services.WithSecretCipher(secrets), services.WithLifetime(ctx))
+	// Security event notices for refused requests go through the same delivery path as other notifications.
+	securityEventNotifier := services.NewSecurityEventNotifier(notificationService, notificationService.SecurityEventSubscriptions)
+	cerb.SetSecurityEventNotifier(securityEventNotifier)
 
 	// Ensure notify-only provider migration reconciliation at boot
 	if err := notificationService.EnsureNotifyOnlyProviderMigration(context.Background()); err != nil {
@@ -503,35 +531,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Remote Server Service (needed for Docker handler)
 	remoteServerService := services.NewRemoteServerService(db)
 
-	// Security Notification Handler - created early for runtime security event intake
+	// Security Notification Handler
 	dataRoot := filepath.Dir(cfg.DatabasePath)
-	enhancedSecurityNotificationService := services.NewEnhancedSecurityNotificationService(db)
-	enhancedSecurityNotificationService.SetSecretCipher(secrets)
+	securityNotificationHandler := handlers.NewSecurityNotificationHandler(notificationService)
 
-	// Blocker 3: Invoke migration marker flow at boot with checksum rerun/no-op logic
-	if err := enhancedSecurityNotificationService.MigrateFromLegacyConfig(); err != nil {
-		logger.Log().WithError(err).Warn("Security notification migration: non-fatal error during boot-time reconciliation")
-		// Non-blocking: migration failures are logged but don't prevent startup
-	}
-
-	securityNotificationHandler := handlers.NewSecurityNotificationHandlerWithDeps(
-		enhancedSecurityNotificationService,
-		securityService,
-		dataRoot,
-		notificationService,
-		cfg.Security.ManagementCIDRs,
-	)
-
-	// Always-on per-client sign-in throttle (issue #1317). It runs after the
-	// Cerberus ACL (an ACL deny consumes no budget) and before AuthMiddleware, so
-	// unauthenticated floods are counted per client. auth.Use must run before
-	// auth.Group: Gin copies the parent's handler chain into a child group.
-	authRateLimiter, throttleErr := middleware.NewAuthRateLimiter(cfg.Security.AuthRateLimit, cfg.Security.TrustedProxies)
-	if throttleErr != nil {
-		return Registered{UptimeShutdown: uptimeShutdown}, fmt.Errorf("create sign-in throttle: %w", throttleErr)
-	}
 	logAuthThrottlePolicy(authRateLimiter.Status())
 	authHandler.SetPasswordAttemptGuard(authRateLimiter)
+	authHandler.SetVerifyFailureCharger(authRateLimiter)
 
 	// Cross-origin check for cookie sessions. It trusts the configured public address (read from the database here and
 	// on every public address save, never per request), so a proxy that rewrites Host does not refuse its own page.
@@ -553,6 +559,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// Self-service session routes — accessible to all authenticated users including passthrough
 	authSession := auth.Group("", authMiddleware)
+	authSession.Use(middleware.EnforceCredentialPolicy())
 	authSession.Use(middleware.RequireSameOriginForBrowserAuth(browserOrigin))
 	authSession.POST("/logout", authHandler.Logout)
 	authSession.POST("/refresh", authHandler.Refresh)
@@ -560,12 +567,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	authSession.POST("/change-password", authHandler.ChangePassword)
 	authSession.GET("/accessible-hosts", authHandler.GetAccessibleHosts)
 	authSession.GET("/check-host/:hostId", authHandler.CheckHostAccess)
-
-	// Runtime security event intake endpoint for Cerberus/Caddy bouncer
-	// This endpoint receives security events (WAF blocks, CrowdSec decisions, etc.) from Caddy middleware
-	// Accessible without user session auth (uses IP whitelist for Caddy/internal traffic)
-	// Auth mechanism: Handler validates request originates from localhost or management CIDRs
-	api.POST("/security/events", securityNotificationHandler.HandleSecurityEvent)
+	authSession.POST("/forward-auth/session", authHandler.ForwardAuthSession)
 
 	// User handler (public endpoints)
 	userHandler := handlers.NewUserHandler(db, authService)
@@ -612,6 +614,9 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	protected := api.Group("/")
 	protected.Use(authMiddleware)
+	// Refuses API keys on session-only routes. It is registered before any subgroup, so every route under protected
+	// is checked against the credential policy table.
+	protected.Use(middleware.EnforceCredentialPolicy())
 	// Every unsafe method on this group is checked for cross-origin browser requests. Requests with an Authorization
 	// header and non-browser clients pass, and safe methods are not checked. Registered before any subgroup so that
 	// management, managementAdmin and the security groups inherit it.
@@ -621,6 +626,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		protected.GET("/user/profile", userHandler.GetProfile)
 		protected.POST("/user/profile", userHandler.UpdateProfile)
 		protected.POST("/user/api-key", userHandler.RegenerateAPIKey)
+		protected.DELETE("/user/api-key", userHandler.RevokeAPIKey)
 
 		// Changelog / "What's New" — self-service, all authenticated
 		// roles (RolePassthrough rejected in-handler via
@@ -956,7 +962,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		management.POST("/notifications/providers/preview", middleware.RequireRole(models.RoleAdmin), notificationProviderHandler.Preview)
 		management.GET("/notifications/templates", notificationProviderHandler.Templates)
 
-		// Web Push provisioning + subscription lifecycle (docs/plans/current_spec.md §3.4).
+		// Web Push provisioning + subscription lifecycle (PR #1340).
 		// Provisioning creates the shared VAPID identity, so it is admin-only,
 		// mirroring Test/Preview above; the VAPID public key read and the
 		// subscribe/list/unsubscribe routes are self-service for any
@@ -1096,6 +1102,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		caddyManager.SetGeoIPState(geoIPProxyState(geoipSvc))
 		// The management access check decides country lists on Charon's own interface with the same database.
 		cerb.SetGeoIPService(geoipSvc)
+		settingsHandler.SetGeoIPService(geoipSvc)
 
 		// Security Status
 		securityHandler := handlers.NewSecurityHandlerWithDeps(cfg.Security, db, caddyManager, cerb).WithCrowdsecLifecycle(crowdsecHandler)
@@ -1135,11 +1142,13 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		securityAdmin.DELETE("/waf/exclusions/:rule_id", securityHandler.DeleteWAFExclusion)
 		// Proxy-layer trust list: read by management, changed by administrators only.
 		trustedProxyHandler := handlers.NewTrustedProxyHandler(db, caddyManager, cfg.Security.TrustedProxies, cfg.Security.ACLMode)
+		trustedProxyHandler.SetGeoIPService(geoipSvc)
 		management.GET("/security/trusted-proxies", trustedProxyHandler.Get)
 		securityAdmin.PUT("/trusted-proxies", trustedProxyHandler.Put)
 		securityAdmin.DELETE("/trusted-proxies", trustedProxyHandler.Delete)
 		// Access lists that protect Charon's own interface: read by management, changed by administrators only.
 		managementAccessHandler := handlers.NewManagementAccessHandler(db, cfg.Security.ACLMode, cerb)
+		managementAccessHandler.SetGeoIPService(geoipSvc)
 		management.GET("/security/management-access", managementAccessHandler.Get)
 		securityAdmin.PUT("/management-access", managementAccessHandler.Put)
 
@@ -1211,6 +1220,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// Stats pipeline: ingester fan-out from LogWatcher, hub for WebSocket push.
 		statsIngester := services.NewStatsIngester(db)
 		logWatcher.RegisterIngester(statsIngester)
+		// Blocked proxied-host requests reach the same notifier as management refusals.
+		logWatcher.RegisterSecurityNotifier(securityEventNotifier)
 		statsWSHub := handlers.NewStatsWSHub()
 		statsIngester.RegisterHub(statsWSHub)
 
@@ -1258,15 +1269,15 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		securityHeadersHandler := handlers.NewSecurityHeadersHandler(db, caddyManager)
 		securityHeaders := management.Group("/security/headers")
 		securityHeaders.GET("/profiles", securityHeadersHandler.ListProfiles)
-		securityHeaders.GET("/profiles/:id", securityHeadersHandler.GetProfile)
+		securityHeaders.GET("/profiles/:uuid", securityHeadersHandler.GetProfile)
 		securityHeaders.GET("/presets", securityHeadersHandler.GetPresets)
 		securityHeaders.POST("/score", securityHeadersHandler.CalculateScore)
 		securityHeaders.POST("/csp/validate", securityHeadersHandler.ValidateCSP)
 		securityHeaders.POST("/csp/build", securityHeadersHandler.BuildCSP)
 		securityHeadersAdmin := managementAdmin.Group("/security/headers")
 		securityHeadersAdmin.POST("/profiles", securityHeadersHandler.CreateProfile)
-		securityHeadersAdmin.PUT("/profiles/:id", securityHeadersHandler.UpdateProfile)
-		securityHeadersAdmin.DELETE("/profiles/:id", securityHeadersHandler.DeleteProfile)
+		securityHeadersAdmin.PUT("/profiles/:uuid", securityHeadersHandler.UpdateProfile)
+		securityHeadersAdmin.DELETE("/profiles/:uuid", securityHeadersHandler.DeleteProfile)
 		securityHeadersAdmin.POST("/presets/apply", securityHeadersHandler.ApplyPreset)
 
 		// Certificate routes
@@ -1309,6 +1320,29 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// updating, or deleting a proxy host's certificate_id link doesn't invalidate
 		// CertificateService's cache, and the delete-button's disabled/tooltip state
 		// can be stale for up to the cache's scan TTL (5 minutes).
+		// Sign-in gateway settings (#1395): the cookie domain and readiness. Eligibility on proxy host writes uses the same
+		// service, configured with this deployment, so a split deployment refuses the gateway.
+		forwardAuthService := services.NewForwardAuthService(db)
+		forwardAuthService.SetDeployment(cfg.SingleContainer, cfg.HTTPPort)
+		// Generated configs carry the gateway check only while the prerequisites hold. A read error counts as not ready.
+		caddyManager.SetForwardAuthReady(func() bool {
+			status, err := forwardAuthService.Status()
+			return err == nil && status.Ready
+		})
+		// Hosts under the cookie domain strip the gateway cookie whether or not the gateway check is built. A read error leaves
+		// the domain unset for that apply.
+		caddyManager.SetForwardAuthCookieDomain(func() string {
+			domain, err := forwardAuthService.CookieDomain()
+			if err != nil {
+				return ""
+			}
+			return domain
+		})
+		proxyHostHandler.SetForwardAuth(forwardAuthService)
+		authHandler.SetForwardAuth(forwardAuthService)
+		forwardAuthHandler := handlers.NewForwardAuthHandler(forwardAuthService, caddyManager)
+		managementAdmin.GET("/security/forward-auth", forwardAuthHandler.Get)
+		managementAdmin.PUT("/security/forward-auth", handlers.LimitSmallJSONBody(), forwardAuthHandler.Put)
 		proxyHostHandler.SetCertificateService(certService)
 		proxyHostHandler.RegisterRoutes(management)
 
@@ -1367,7 +1401,7 @@ func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, c
 	api := router.Group("/api/v1")
 	authService := services.NewAuthService(db, cfg)
 	authenticatedAdmin := api.Group("/")
-	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.RequireRole(models.RoleAdmin))
+	authenticatedAdmin.Use(middleware.AuthMiddleware(authService), middleware.EnforceCredentialPolicy(), middleware.RequireRole(models.RoleAdmin))
 	authenticatedAdmin.Use(middleware.RequireSameOriginForBrowserAuth(browserOrigin))
 	importHandler.RegisterRoutes(authenticatedAdmin)
 

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # GORM Security Scanner v1.0.0
 # Detects GORM security issues and common mistakes
+#
+# Scope: backend only, by design. GORM is used only in backend/ (no gorm.io
+# import in agent/go.mod or plugins/powerdns/go.mod), so SCAN_DIR is fixed to
+# backend. If another go.work module ever adds gorm.io, extend SCAN_DIR.
 
 set -euo pipefail
 

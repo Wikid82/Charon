@@ -308,7 +308,7 @@ func TestRedirectionHostRestoreUpdatedOfAMissingRowFails(t *testing.T) {
 
 	err := service.RestoreUpdated(written, written)
 
-	assert.ErrorContains(t, err, "read redirection host")
+	assert.ErrorContains(t, err, "read row")
 }
 
 func TestRedirectionHostRemoveCreatedOfAMissingRowIsSuperseded(t *testing.T) {
@@ -333,7 +333,7 @@ func TestRedirectionHostRemoveCreatedReportsAFailedLookup(t *testing.T) {
 
 	err := service.RemoveCreated(written)
 
-	assert.ErrorContains(t, err, "read redirection host")
+	assert.ErrorContains(t, err, "read row")
 	assert.NotErrorIs(t, err, ErrRestoreSuperseded)
 }
 

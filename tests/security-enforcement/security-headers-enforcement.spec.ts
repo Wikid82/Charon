@@ -6,7 +6,7 @@
  * NOTE: Security headers are applied at Caddy layer. These tests verify
  * the expected headers through the API proxy.
  *
- * @see /projects/Charon/docs/plans/current_spec.md - Security Headers Enforcement Tests
+ * @see docs/plans/archive/security_suite_remediation.md - Security Headers Enforcement Tests
  */
 
 import { test, expect } from '../fixtures/test';
@@ -207,7 +207,10 @@ test.describe('Security Headers Enforcement', () => {
       profile = await createHeaderProfile(requestContext, `Refusal Headers ${Date.now()}`);
       // Country list that admits only US; the loopback client has no country, so the ACL refuses it. The runner is
       // admin-whitelisted and is admitted.
-      aclUuid = await createCountryAllowList(requestContext, `Refusal Headers Allow List ${Date.now()}`);
+      // The loopback client must be refused, so local network visitors are excluded.
+      aclUuid = await createCountryAllowList(requestContext, `Refusal Headers Allow List ${Date.now()}`, 'US', {
+        excludeLocalNetwork: true,
+      });
       proxyUuid = await createProxyHost(requestContext, {
         domain,
         forwardPort: DEAD_UPSTREAM_PORT,
@@ -257,6 +260,69 @@ test.describe('Security Headers Enforcement', () => {
 
         expect(response.status()).toBe(502);
       });
+    });
+  });
+
+  test.describe('Profile edits reach hosts that use them', () => {
+    test('should send an edited profile header on the next response from a host that uses it', async () => {
+      const domain = `profile-edit-${Date.now()}.example.test`;
+      const profileName = `Edit Headers ${Date.now()}`;
+      const container = findE2EContainer();
+      let profile: HeaderProfile | undefined;
+      let proxyUuid: string | undefined;
+
+      try {
+        await test.step('Create a profile and a host that uses it, and wait for the route to load', async () => {
+          profile = await createHeaderProfile(requestContext, profileName);
+          proxyUuid = await createProxyHost(requestContext, {
+            domain,
+            forwardPort: DEAD_UPSTREAM_PORT,
+            name: 'Profile edit headers host',
+            headerProfileUuid: profile.uuid,
+          });
+
+          // A dead upstream answers 502 once the route is loaded; a missing route answers the catch-all page (200).
+          await expect
+            .poll(async () => (await fetchFromContainer(container, { host: domain, path: '/' })).status, {
+              timeout: 30_000,
+              message: 'profile edit route should be loaded and reach the dead upstream',
+            })
+            .toBe(502);
+        });
+
+        await test.step('Save the profile with a changed X-Frame-Options value', async () => {
+          const response = await requestContext.put(`/api/v1/security/headers/profiles/${profile?.uuid}`, {
+            data: {
+              name: profileName,
+              hsts_enabled: false,
+              csp_enabled: false,
+              x_frame_options: 'SAMEORIGIN',
+              x_content_type_options: true,
+              referrer_policy: 'no-referrer',
+              xss_protection: false,
+              cache_control_no_store: false,
+            },
+          });
+          expect(response.status()).toBe(200);
+        });
+
+        await test.step('The host answers the edited header without another apply', async () => {
+          await expect
+            .poll(
+              async () => {
+                const response = await fetchFromContainer(container, { host: domain, path: '/' });
+                return response.headers['x-frame-options'];
+              },
+              { timeout: 30_000, message: 'edited X-Frame-Options should reach the host that uses the profile' }
+            )
+            .toBe('SAMEORIGIN');
+        });
+      } finally {
+        await runCleanupSteps([
+          ...(proxyUuid ? [() => deleteProxyHost(requestContext, proxyUuid as string)] : []),
+          ...(profile ? [() => deleteHeaderProfile(requestContext, profile as HeaderProfile)] : []),
+        ]);
+      }
     });
   });
 });

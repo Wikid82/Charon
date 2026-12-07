@@ -124,7 +124,7 @@ Task: "Security: Full Supply Chain Audit"
 
 ### 3. security-slsa-provenance
 
-**Purpose:** Generate and verify SLSA provenance attestation
+**Purpose:** Generate and verify SLSA provenance attestation for a binary you build locally. This is a developer helper. It does not produce the build record that release images carry; that record comes from the GitHub Docker build (see [Release Process](#release-process)).
 
 **Usage:**
 
@@ -316,9 +316,11 @@ echo "✍️ Signing image..."
 .claude/skills/scripts/skill-runner.sh security-sign-cosign docker charon:integration-test
 
 echo "🔐 Verifying signature..."
+# Local images are never signed by the release workflow, so this check is expected to fail.
+# Verify official images with the exact identity from the release verification section below.
 cosign verify \
-  --certificate-identity-regexp='.*' \
-  --certificate-oidc-issuer='.*' \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
   charon:integration-test || echo "⚠️ Verification expected to fail for local image"
 
 echo "📄 Generating provenance..."
@@ -353,118 +355,50 @@ Before marking a feature complete:
 
 ## Release Process
 
-### Pre-Release Checklist
+Releases are automated. Do not tag, build, sign, or upload release files by hand.
 
-#### 1. Version Bump and Tag
+### How a Release Happens
 
-```bash
-# Update version
-echo "v1.0.0" > VERSION
+1. release-please (`.github/workflows/release-please.yml`) opens a release pull request on `main`. Merging it creates a **draft** GitHub Release and its `vX.Y.Z` tag.
+2. The Docker build on `main` builds the image, attests its SBOM and build provenance, and signs it on GHCR and Docker Hub. Build provenance is attached to the GHCR copy only; the Docker Hub copy has none. The build then checks each signature and attestation against the workflow identity.
+3. `release-assets.yml` waits for the image, signs the SBOM blob with keyless Cosign under `release-assets.yml@refs/heads/main`, uploads it to the draft, verifies the uploaded copies, and only then publishes the release.
 
-# Commit and tag
-git add VERSION
-git commit -m "chore: bump version to v1.0.0"
-git tag -a v1.0.0 -m "Release v1.0.0"
-```
+Never publish a draft by hand. Releases are immutable once published, so assets cannot be added afterwards. To recover a stuck draft, dispatch `release-assets.yml` from `main` with `mode=publish` and the version.
 
-#### 2. Build Release Artifacts
+### Verify a Release
+
+Use the exact identities from the [User Guide](supply-chain-security-user-guide.md). Identities are case-sensitive.
 
 ```bash
-# Build backend binary
-cd backend
-go build -ldflags="-s -w -X main.Version=v1.0.0" -o charon-linux-amd64 ./cmd/charon
+cosign verify ghcr.io/wikid82/charon:X.Y.Z \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
-# Build frontend
-cd ../frontend
-npm run build
+gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z --repo Wikid82/Charon \
+  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+  --predicate-type https://cyclonedx.org/bom
 
-# Build Docker image
-cd ..
-docker build -t charon:v1.0.0 .
-```
-
-#### 3. Generate Supply Chain Artifacts
-
-```bash
-# Generate SBOM for image
-.claude/skills/scripts/skill-runner.sh security-verify-sbom docker charon:v1.0.0
-mv sbom.spdx.json sbom-v1.0.0.spdx.json
-
-# Generate SBOM for binary
-.claude/skills/scripts/skill-runner.sh security-verify-sbom file ./backend/charon-linux-amd64
-mv sbom.spdx.json sbom-binary-v1.0.0.spdx.json
-
-# Generate provenance for binary
-.claude/skills/scripts/skill-runner.sh security-slsa-provenance generate ./backend/charon-linux-amd64
-mv provenance.json provenance-v1.0.0.json
-
-# Sign binary
-.claude/skills/scripts/skill-runner.sh security-sign-cosign file ./backend/charon-linux-amd64
-```
-
-#### 4. Push and Sign Image
-
-```bash
-# Tag image for registry
-docker tag charon:v1.0.0 ghcr.io/wikid82/charon:v1.0.0
-docker tag charon:v1.0.0 ghcr.io/wikid82/charon:latest
-
-# Push to registry
-docker push ghcr.io/wikid82/charon:v1.0.0
-docker push ghcr.io/wikid82/charon:latest
-
-# Sign images
-.claude/skills/scripts/skill-runner.sh security-sign-cosign oci ghcr.io/wikid82/charon:v1.0.0
-.claude/skills/scripts/skill-runner.sh security-sign-cosign oci ghcr.io/wikid82/charon:latest
-```
-
-#### 5. Verify Release Artifacts
-
-```bash
-# Verify image signature
-cosign verify \
-  --certificate-identity-regexp='https://github.com/Wikid82/charon' \
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:v1.0.0
-
-# Verify provenance
-slsa-verifier verify-artifact \
-  --provenance-path provenance-v1.0.0.json \
-  --source-uri github.com/Wikid82/charon \
-  ./backend/charon-linux-amd64
-
-# Scan SBOM
-grype sbom:sbom-v1.0.0.spdx.json
+  ghcr.io/wikid82/charon:X.Y.Z
 ```
 
-#### 6. Create GitHub Release
+The build provenance check (`slsaprovenance1`, predicate `https://slsa.dev/provenance/v1`) works only for release images built after the build record was introduced. Older images have none, and the Docker Hub copy never has one. Verify it against the GHCR copy. The [User Guide](supply-chain-security-user-guide.md#step-2b-check-the-build-record-newer-images-only) shows the same check for end users.
 
-Upload these files as release assets:
+Release assets (the signed SBOM file and its `.sigstore.json` bundle) are checked with `cosign verify-blob` and `gh release verify-asset`, as shown in the User Guide.
 
-- `charon-linux-amd64` - Binary
-- `charon-linux-amd64.sig` - Binary signature
-- `sbom-v1.0.0.spdx.json` - Image SBOM
-- `sbom-binary-v1.0.0.spdx.json` - Binary SBOM
-- `provenance-v1.0.0.json` - SLSA provenance
+### Checksummed Cosign Install
 
-Release notes should include:
+CI pins Cosign `v3.1.6` and the scripts in `scripts/ci/cosign-ci.sh` call it. Use the same pinned version locally:
 
-- Verification commands
-- Link to user guide
-- Known vulnerabilities (if any)
-
-### Automated Release (GitHub Actions)
-
-The release process is automated via GitHub Actions. The workflow:
-
-1. Triggers on version tags (`v*`)
-2. Builds artifacts
-3. Generates SBOMs and provenance
-4. Signs with Cosign (keyless)
-5. Pushes to registry
-6. Creates GitHub release with assets
-
-See `.github/workflows/release.yml` for implementation.
+```bash
+COSIGN_VERSION=v3.1.6
+curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
+curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign_checksums.txt"
+grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -
+sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign
+```
 
 ---
 
@@ -488,10 +422,7 @@ curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -
 
 ```bash
 make install-cosign
-# Or manually:
-curl -LO https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64
-sudo mv cosign-linux-amd64 /usr/local/bin/cosign
-sudo chmod +x /usr/local/bin/cosign
+# Or follow "Checksummed Cosign Install" in the Release Process section above.
 ```
 
 #### "grype: command not found"

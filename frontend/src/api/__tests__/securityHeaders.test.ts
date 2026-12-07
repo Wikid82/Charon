@@ -23,7 +23,7 @@ describe('securityHeadersApi', () => {
   });
 
   it('listProfiles returns profiles', async () => {
-    const mockProfiles = [{ id: 1, name: 'Profile 1' }];
+    const mockProfiles = [{ name: 'Profile 1' }];
     mockedGet.mockResolvedValue({ data: { profiles: mockProfiles } });
 
     const result = await securityHeadersApi.listProfiles();
@@ -31,27 +31,9 @@ describe('securityHeadersApi', () => {
     expect(result).toEqual(mockProfiles);
   });
 
-  it('getProfile returns a profile', async () => {
-    const mockProfile = { id: 1, name: 'Profile 1' };
-    mockedGet.mockResolvedValue({ data: { profile: mockProfile } });
-
-    const result = await securityHeadersApi.getProfile(1);
-    expect(client.get).toHaveBeenCalledWith('/security/headers/profiles/1');
-    expect(result).toEqual(mockProfile);
-  });
-
-  it('getProfile accepts UUID string identifiers', async () => {
-    const mockProfile = { id: 2, uuid: 'profile-uuid', name: 'Profile UUID' };
-    mockedGet.mockResolvedValue({ data: { profile: mockProfile } });
-
-    const result = await securityHeadersApi.getProfile('profile-uuid');
-    expect(client.get).toHaveBeenCalledWith('/security/headers/profiles/profile-uuid');
-    expect(result).toEqual(mockProfile);
-  });
-
   it('createProfile creates a profile', async () => {
     const newProfile = { name: 'New Profile' };
-    const mockResponse = { id: 1, ...newProfile };
+    const mockResponse = { ...newProfile };
     mockedPost.mockResolvedValue({ data: { profile: mockResponse } });
 
     const result = await securityHeadersApi.createProfile(newProfile);
@@ -61,19 +43,19 @@ describe('securityHeadersApi', () => {
 
   it('updateProfile updates a profile', async () => {
     const updates = { name: 'Updated Profile' };
-    const mockResponse = { id: 1, ...updates };
+    const mockResponse = { ...updates };
     mockedPut.mockResolvedValue({ data: { profile: mockResponse } });
 
-    const result = await securityHeadersApi.updateProfile(1, updates);
-    expect(client.put).toHaveBeenCalledWith('/security/headers/profiles/1', updates);
+    const result = await securityHeadersApi.updateProfile('profile-uuid', updates);
+    expect(client.put).toHaveBeenCalledWith('/security/headers/profiles/profile-uuid', updates);
     expect(result).toEqual(mockResponse);
   });
 
   it('deleteProfile deletes a profile', async () => {
     mockedDelete.mockResolvedValue({});
 
-    await securityHeadersApi.deleteProfile(1);
-    expect(client.delete).toHaveBeenCalledWith('/security/headers/profiles/1');
+    await securityHeadersApi.deleteProfile('profile-uuid');
+    expect(client.delete).toHaveBeenCalledWith('/security/headers/profiles/profile-uuid');
   });
 
   it('forwards API errors from listProfiles', async () => {
@@ -94,7 +76,7 @@ describe('securityHeadersApi', () => {
 
   it('applyPreset applies a preset', async () => {
     const request = { preset_type: 'basic', name: 'My Preset' };
-    const mockResponse = { id: 1, ...request };
+    const mockResponse = { ...request };
     mockedPost.mockResolvedValue({ data: { profile: mockResponse } });
 
     const result = await securityHeadersApi.applyPreset(request);

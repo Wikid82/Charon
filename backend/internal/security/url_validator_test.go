@@ -267,14 +267,13 @@ func TestValidateExternalURL_Options(t *testing.T) {
 	t.Parallel()
 	t.Run("WithTimeout", func(t *testing.T) {
 		t.Parallel()
-		// Test with very short timeout - should fail for slow DNS
-		_, err := ValidateExternalURL(
-			"https://example.com",
-			WithTimeout(1*time.Nanosecond),
-		)
-		// We expect this might fail due to timeout, but it's acceptable
-		// The point is the option is applied
-		_ = err // Acknowledge error
+		// Apply the option directly to a config so the assertion is deterministic
+		// and does not depend on DNS resolution.
+		cfg := &ValidationConfig{}
+		WithTimeout(5 * time.Second)(cfg)
+		if cfg.Timeout != 5*time.Second {
+			t.Errorf("WithTimeout: got Timeout %v, want %v", cfg.Timeout, 5*time.Second)
+		}
 	})
 
 	t.Run("Multiple options", func(t *testing.T) {

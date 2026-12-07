@@ -62,7 +62,7 @@ export default tseslint.config(
     files: [...TS_FILES, ...JS_FILES],
   },
 
-  // Severity policy (see docs/plans/current_spec.md, Decision 3).
+  // Severity policy (see docs/plans/archive/lint_sweep_1743_spec.md, Decision 3).
   // Correctness rules are 'error'. Style-oriented or noisy rules are 'warn' so they can be ratcheted down
   // over time. Rules are 'off' only where the pattern is intentional and fixing it would rewrite test logic.
   {

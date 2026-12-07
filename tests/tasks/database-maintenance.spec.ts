@@ -1,7 +1,7 @@
 /**
  * Automatic database maintenance (GH #1422) - E2E specs
  *
- * Covers docs/plans/current_spec.md Addendum A (D1-D8, A.4) for the passive
+ * Covers docs/plans/archive/2026-10-01_database-maintenance-1422_spec.md Addendum A (D1-D8, A.4) for the passive
  * Tasks -> Database page at /tasks/database (admin only via RequireRole):
  *
  *   1. Never-empty page: the automatic-maintenance explainer, the status list

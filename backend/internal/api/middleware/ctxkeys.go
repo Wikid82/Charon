@@ -11,6 +11,8 @@ const (
 	UserIDKey = "userID"
 	// RoleKey holds the authenticated caller's role (string).
 	RoleKey = "role"
+	// CredentialKindKey holds the CredentialKind that authenticated the caller. It is unset for emergency-path requests.
+	CredentialKindKey = "credentialKind" //nolint:gosec // G101: a context slot name, not a credential
 )
 
 // SetCaller records the caller identity on the request context.
@@ -44,4 +46,19 @@ func CallerRole(c *gin.Context) string {
 func HasCallerRole(c *gin.Context) bool {
 	_, exists := c.Get(RoleKey)
 	return exists
+}
+
+// SetCallerCredential records which kind of credential authenticated the caller.
+func SetCallerCredential(c *gin.Context, kind CredentialKind) {
+	c.Set(CredentialKindKey, kind)
+}
+
+// CallerCredential returns the kind of credential that authenticated the caller, or "" when none was recorded.
+func CallerCredential(c *gin.Context) CredentialKind {
+	v, exists := c.Get(CredentialKindKey)
+	if !exists {
+		return ""
+	}
+	kind, _ := v.(CredentialKind)
+	return kind
 }
