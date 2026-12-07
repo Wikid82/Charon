@@ -569,7 +569,7 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       expect(await rdRequest).not.toBeNull();
     });
 
-    test("a foreign rd is ignored: no request leaves the management origin and the passthrough landing page loads", async ({
+    test("a foreign rd is ignored: no request leaves the management origin and the user stays in Charon", async ({
       page,
     }) => {
       const foreignRd = "https://evil.example.org/steal";
@@ -587,8 +587,8 @@ test.describe("Forward-auth sign-in gateway (#1395)", () => {
       await page.locator('input[type="password"]').fill(fixtures.passthroughUser.password);
       await page.getByRole("button", { name: /sign in/i }).click();
 
-      // A passthrough user lands on /passthrough (RequireRole), not on the dashboard.
-      await expect(page).toHaveURL(/\/passthrough\/?$/);
+      // A rejected rd falls back to the same landing as an ordinary sign-in: the root of the management UI.
+      await expect(page).toHaveURL((url) => url.hostname !== "evil.example.org" && url.pathname === "/");
       expect(foreignRequests).toEqual([]);
     });
   });
