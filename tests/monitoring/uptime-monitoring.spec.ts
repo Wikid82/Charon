@@ -941,7 +941,7 @@ test.describe('Uptime Monitoring Page', () => {
   });
 
   test.describe('Proxy host icon on monitor cards', () => {
-    test.fixme('an uptime card shows its proxy host icon, and a card without one is unchanged', async ({
+    test('an uptime card shows its proxy host icon, and a card without one is unchanged', async ({
       page,
     }) => {
       await stubSession(page);
@@ -963,6 +963,18 @@ test.describe('Uptime Monitoring Page', () => {
         });
       });
 
+      // Serve the icon bytes too: HostIconGlyph drops an image that fails to load, which would remove the <img>.
+      await page.route('**/api/v1/auth/host-icons/**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            'base64',
+          ),
+        });
+      });
+
       await page.goto('/uptime');
       await waitForLoadingComplete(page);
 
@@ -976,6 +988,8 @@ test.describe('Uptime Monitoring Page', () => {
         const iconBox = await icon.boundingBox();
         const nameBox = await iconCard.getByRole('heading', { name: 'API Server' }).boundingBox();
         expect(iconBox && nameBox && iconBox.x < nameBox.x).toBe(true);
+        // 24 px icon sits inside the 28 px line box of text-lg, so the header row does not grow (§3.5.8).
+        expect(iconBox && iconBox.height <= 28).toBe(true);
       });
 
       await test.step('the card without a host icon renders no icon and keeps its name row', async () => {
