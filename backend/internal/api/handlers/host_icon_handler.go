@@ -51,9 +51,6 @@ const (
 	libraryMaxQueryRunes = 64
 	// iconCacheMaxAge is the browser cache lifetime of a served icon, in seconds (24 hours).
 	iconCacheMaxAge = 86400
-	// iconSourceLink is the request-only source for an icon fetched from an https URL. It is not a stored IconSource: the
-	// fetched bytes are saved as an upload.
-	iconSourceLink = "link"
 	// linkFetchTimeout bounds the whole download of an icon link.
 	linkFetchTimeout = 10 * time.Second
 	// statusClientClosedRequest is the nginx-style status recorded when the caller disconnected mid-request.
@@ -69,7 +66,7 @@ type HostIconHandler struct {
 	icons      *services.HostIconService
 	library    hosticon.IconLibrary
 	linkClient *http.Client
-	// linkValidate checks an icon link URL before it is fetched; PreviewLink and putLink call it. Production uses
+	// linkValidate checks an icon link URL before it is fetched; PreviewLink calls it. Production uses
 	// security.ValidateIconLink; tests swap in a relaxed validator so a loopback test server can stand in for a remote host.
 	linkValidate func(rawURL string) (string, error)
 }
@@ -134,7 +131,7 @@ func (h *HostIconHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, iconResponse(host.UUID, icon))
 }
 
-// Put handles PUT /proxy-hosts/:uuid/icon for the library, link and glyph sources. Each source accepts only its own fields;
+// Put handles PUT /proxy-hosts/:uuid/icon for the library and glyph sources. Each source accepts only its own fields;
 // a body carrying another source's field is refused before anything is validated or written. Uploads use POST.
 func (h *HostIconHandler) Put(c *gin.Context) {
 	host, ok := h.findHost(c)
@@ -150,31 +147,25 @@ func (h *HostIconHandler) Put(c *gin.Context) {
 	}
 	switch req.Source {
 	case string(models.IconSourceSelfhst):
-		if req.hasLucideFields() || req.hasEmojiField() || req.hasURLField() {
+		if req.hasLucideFields() || req.hasEmojiField() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putSelfhst(c, host, req.Reference)
 	case string(models.IconSourceLucide):
-		if req.Reference != "" || req.hasEmojiField() || req.hasURLField() {
+		if req.Reference != "" || req.hasEmojiField() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putLucide(c, host, req)
 	case string(models.IconSourceEmoji):
-		if req.Reference != "" || req.hasLucideFields() || req.hasURLField() {
+		if req.Reference != "" || req.hasLucideFields() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putEmoji(c, host, req.Emoji)
-	case iconSourceLink:
-		if req.Reference != "" || req.hasLucideFields() || req.hasEmojiField() {
-			respondIconSourceMismatch(c)
-			return
-		}
-		h.putLink(c, host, req.URL)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Icon source must be selfhst, link, upload, lucide or emoji", "error_code": iconCodeSourceInvalid})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Icon source must be selfhst, lucide or emoji. Uploads use POST.", "error_code": iconCodeSourceInvalid})
 	}
 }
 
@@ -191,31 +182,6 @@ func (h *HostIconHandler) putSelfhst(c *gin.Context, host *models.ProxyHost, ref
 		return
 	}
 	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceSelfhst, Data: data, SourceRef: reference})
-}
-
-// putLink fetches an image from an https URL and stores it like an upload. The bytes pass the same normalization as an
-// upload, whatever the URL served, and nothing is kept to re-fetch later.
-func (h *HostIconHandler) putLink(c *gin.Context, host *models.ProxyHost, rawURL string) {
-	validURL, err := h.linkValidate(rawURL)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "error_code": iconCodeLinkInvalid})
-		return
-	}
-	raw, err := hosticon.GetCapped(c.Request.Context(), h.linkClient, validURL, hosticon.MaxUploadBytes+1)
-	if err != nil {
-		respondIconError(c, fmt.Errorf("download icon link: %w", errors.Join(hosticon.ErrDownloadFailed, err)))
-		return
-	}
-	if len(raw) > hosticon.MaxUploadBytes {
-		respondIconError(c, fmt.Errorf("download icon link: body over %d bytes: %w", hosticon.MaxUploadBytes, hosticon.ErrTooLarge))
-		return
-	}
-	data, err := hosticon.Normalize(c.Request.Context(), raw)
-	if err != nil {
-		respondIconError(c, err)
-		return
-	}
-	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceUpload, Data: data})
 }
 
 // iconLinkPreviewRequest is the link preview body.
@@ -406,18 +372,12 @@ type iconSourceRequest struct {
 	FgColor    string `json:"fg_color"`
 	BgColor    string `json:"bg_color"`
 	Emoji      string `json:"emoji"`
-	URL        string `json:"url"`
 }
 
 // hasLucideFields reports whether any Lucide field is set. A body of another source carrying one is refused rather
 // than silently dropping data.
 func (r iconSourceRequest) hasLucideFields() bool {
 	return r.LucideName != "" || r.FgColor != "" || r.BgColor != ""
-}
-
-// hasURLField reports whether the link URL field is set.
-func (r iconSourceRequest) hasURLField() bool {
-	return r.URL != ""
 }
 
 // hasEmojiField reports whether the emoji field is set.

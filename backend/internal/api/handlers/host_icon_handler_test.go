@@ -407,13 +407,17 @@ func TestHostIcon_PutRejectsSourcesItDoesNotAccept(t *testing.T) {
 		"upload uses POST":         {"source": "upload"},
 		"unknown source":           {"source": "gif"},
 		"foreign field on selfhst": {"source": "selfhst", "reference": "jellyfin", "emoji": "🎁"},
+		"retired link source":      {"source": "link", "url": "https://cdn.example.test/i.png"},
 	}
 	for name, payload := range tests {
 		t.Run(name, func(t *testing.T) {
 			e := newHostIconEnv(t, "")
+			server, hits := newCountingLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+			e.useLinkServer(t, server)
 			w := e.putJSON(t, payload)
 			requireIconError(t, w, http.StatusBadRequest, "icon_source_invalid")
 			assert.Empty(t, e.lib.fetched, "no download happens for a refused body")
+			assert.Zero(t, hits.Load(), "no link fetch happens for a refused body")
 		})
 	}
 }
@@ -850,126 +854,6 @@ func (e *hostIconEnv) useLinkServer(t *testing.T, server *httptest.Server) {
 	}
 }
 
-func TestHostIcon_LinkFetchStoresNormalizedImageAsUpload(t *testing.T) {
-	e := newHostIconEnv(t, "")
-	server := newLinkServer(t, http.StatusOK, iconPNG(t, 16, 16))
-	e.useLinkServer(t, server)
-
-	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.png"})
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	icon := responseIcon(t, w, e.host.UUID)
-	assert.Equal(t, "upload", icon["source"], "a link is stored exactly like an upload")
-	assert.NotContains(t, icon, "source_ref", "nothing is remembered for a later re-fetch")
-
-	row := e.iconRow(t)
-	assert.Equal(t, models.IconSourceUpload, row.Source)
-	assert.Empty(t, row.SourceRef)
-	_, err := png.Decode(bytes.NewReader(row.Data))
-	require.NoError(t, err, "stored bytes are the re-encoded PNG")
-	assert.Empty(t, e.lib.fetched, "the selfh.st library is not consulted for a link")
-}
-
-func TestHostIcon_LinkRejectsNonHTTPSURLsBeforeAnyRequest(t *testing.T) {
-	tests := map[string]string{
-		"plain http":  "http://cdn.example.test/icon.png",
-		"ftp scheme":  "ftp://cdn.example.test/icon.png",
-		"file scheme": "file:///etc/passwd",
-	}
-	for name, rawURL := range tests {
-		t.Run(name, func(t *testing.T) {
-			e := newHostIconEnv(t, "")
-			server := newLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
-			e.useLinkServer(t, server)
-			w := e.putJSON(t, map[string]any{"source": "link", "url": rawURL})
-			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
-			assert.Contains(t, w.Body.String(), "https", "the refusal names the allowed scheme")
-			assert.Zero(t, e.iconRowCount(t), "no icon is written")
-		})
-	}
-}
-
-func TestHostIcon_LinkRejectsMalformedURLs(t *testing.T) {
-	tests := map[string]string{
-		"empty":        "",
-		"unparseable":  "https://%zz/icon.png",
-		"no host":      "https:///icon.png",
-		"control char": "https://cdn.example.test/\x7ficon.png",
-	}
-	for name, rawURL := range tests {
-		t.Run(name, func(t *testing.T) {
-			e := newHostIconEnv(t, "")
-			w := e.putJSON(t, map[string]any{"source": "link", "url": rawURL})
-			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
-		})
-	}
-}
-
-func TestHostIcon_LinkRejectsFieldsOfAnotherSource(t *testing.T) {
-	tests := map[string]map[string]any{
-		"link carries reference": {"source": "link", "url": "https://cdn.example.test/i.png", "reference": "jellyfin"},
-		"link carries lucide":    {"source": "link", "url": "https://cdn.example.test/i.png", "lucide_name": "gift"},
-		"link carries emoji":     {"source": "link", "url": "https://cdn.example.test/i.png", "emoji": "🎁"},
-		"selfhst carries url":    {"source": "selfhst", "reference": "jellyfin", "url": "https://cdn.example.test/i.png"},
-		"lucide carries url":     {"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#000000", "url": "https://cdn.example.test/i.png"},
-		"emoji carries url":      {"source": "emoji", "emoji": "🎁", "url": "https://cdn.example.test/i.png"},
-	}
-	for name, payload := range tests {
-		t.Run(name, func(t *testing.T) {
-			e := newHostIconEnv(t, "")
-			w := e.putJSON(t, payload)
-			requireIconError(t, w, http.StatusBadRequest, "icon_source_invalid")
-			assert.Empty(t, e.lib.fetched)
-		})
-	}
-}
-
-func TestHostIcon_LinkNon200IsDownloadFailure(t *testing.T) {
-	e := newHostIconEnv(t, "")
-	server := newLinkServer(t, http.StatusNotFound, []byte("gone"))
-	e.useLinkServer(t, server)
-
-	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/missing.png"})
-	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
-}
-
-func TestHostIcon_LinkOversizedBodyIsTooLarge(t *testing.T) {
-	e := newHostIconEnv(t, "")
-	server := newLinkServer(t, http.StatusOK, paddedPNG(t, int(hosticon.MaxUploadBytes)+1))
-	e.useLinkServer(t, server)
-
-	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/big.png"})
-	requireIconError(t, w, http.StatusRequestEntityTooLarge, "icon_too_large")
-	assert.Zero(t, e.iconRowCount(t), "no icon is written")
-}
-
-func TestHostIcon_LinkNonImageBodyIsRefused(t *testing.T) {
-	e := newHostIconEnv(t, "")
-	server := newLinkServer(t, http.StatusOK, []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
-	e.useLinkServer(t, server)
-
-	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.svg"})
-	requireIconError(t, w, http.StatusBadRequest, "icon_type_unsupported")
-}
-
-func TestHostIcon_LinkToLoopbackIsRefusedByProductionClient(t *testing.T) {
-	e := newHostIconEnv(t, "")
-	// Default validation and client are both production defaults: a loopback TLS server is never reached. The
-	// validator now refuses the loopback literal before any connection, so this is a 400 rather than a dial-time 502.
-	server := newLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
-
-	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.png"})
-	requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
-	assert.Zero(t, e.iconRowCount(t), "no icon is written")
-}
-
-// iconRowCount returns how many icon rows the host has: zero when no icon was written.
-func (e *hostIconEnv) iconRowCount(t *testing.T) int64 {
-	t.Helper()
-	var count int64
-	require.NoError(t, e.db.Model(&models.ProxyHostIcon{}).Where("proxy_host_id = ?", e.hostID(t)).Count(&count).Error)
-	return count
-}
-
 // linkPreviewPath is the POST route that downloads and normalizes an icon link for the crop step.
 const linkPreviewPath = "/api/v1/host-icons/link-preview"
 
@@ -1070,7 +954,7 @@ func TestHostIconLinkPreview_RejectsNonHTTPSBeforeAnyRequest(t *testing.T) {
 }
 
 func TestHostIconLinkPreview_RejectsMalformedURLs(t *testing.T) {
-	tests := map[string]string{
+	tests := map[string]string{ //nolint:gosec // G101: test URL with embedded credentials, must be refused
 		"empty":                "",
 		"unparseable":          "https://%zz/icon.png",
 		"no host":              "https:///icon.png",
