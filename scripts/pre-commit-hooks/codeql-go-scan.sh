@@ -27,7 +27,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 # shellcheck source=../lib/go-work-modules.sh
 source "$SCRIPT_DIR/../lib/go-work-modules.sh"
 
-# go.work pins go 1.27.4, but a host Go can be older (a distro go 1.26 wrapper
+# go.work pins go 1.27.5, but a host Go can be older (a distro go 1.26 wrapper
 # switches toolchains on demand). The CodeQL Go autobuilder forces
 # GOTOOLCHAIN=local, so the go it runs must already satisfy go.work. CI gets this
 # from setup-go on PATH; locally, put the toolchain that the auto-switching go
