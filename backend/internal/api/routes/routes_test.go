@@ -1747,6 +1747,7 @@ var userOKMutationAllowlist = map[string]string{
 	"PUT /api/v1/proxy-hosts/:uuid/icon":                   "core role=user capability (per-host authz): the host's icon is part of the host form",
 	"POST /api/v1/proxy-hosts/:uuid/icon":                  "core role=user capability (per-host authz): the host's icon is part of the host form",
 	"DELETE /api/v1/proxy-hosts/:uuid/icon":                "core role=user capability (per-host authz): the host's icon is part of the host form",
+	"POST /api/v1/host-icons/link-preview":                 "core role=user capability: previews a link for the host icon picker; fetches and returns an image, stores nothing",
 	"POST /api/v1/proxy-hosts/test":                        "connection dry-run for the proxy-host form",
 	"PUT /api/v1/proxy-hosts/bulk-update-acl":              "core role=user capability (per-host authz)",
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            "core role=user capability (per-host authz)",

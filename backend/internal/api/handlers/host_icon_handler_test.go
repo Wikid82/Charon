@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"hash/crc32"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"io"
 	"mime/multipart"
@@ -17,6 +19,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -806,12 +809,21 @@ func trustingLinkClient(t *testing.T, server *httptest.Server) *http.Client {
 // newLinkServer starts an HTTPS test server that answers every request with status and body.
 func newLinkServer(t *testing.T, status int, body []byte) *httptest.Server {
 	t.Helper()
+	server, _ := newCountingLinkServer(t, status, body)
+	return server
+}
+
+// newCountingLinkServer is newLinkServer that also counts the requests it answers, so a test can prove none arrived.
+func newCountingLinkServer(t *testing.T, status int, body []byte) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var hits atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
 		w.WriteHeader(status)
 		_, _ = w.Write(body)
 	}))
 	t.Cleanup(server.Close)
-	return server
+	return server, &hits
 }
 
 // useLinkServer points the env's link fetches at server, trusting its certificate. The URL validator is relaxed to
@@ -942,4 +954,304 @@ func (e *hostIconEnv) iconRowCount(t *testing.T) int64 {
 	var count int64
 	require.NoError(t, e.db.Model(&models.ProxyHostIcon{}).Where("proxy_host_id = ?", e.hostID(t)).Count(&count).Error)
 	return count
+}
+
+// linkPreviewPath is the POST route that downloads and normalizes an icon link for the crop step.
+const linkPreviewPath = "/api/v1/host-icons/link-preview"
+
+// postPreview sends a link preview request. A []byte payload is sent as the raw body, anything else as JSON.
+func (e *hostIconEnv) postPreview(t *testing.T, payload any) *httptest.ResponseRecorder {
+	t.Helper()
+	raw, ok := payload.([]byte)
+	if !ok {
+		var err error
+		raw, err = json.Marshal(payload)
+		require.NoError(t, err)
+	}
+	return e.do(http.MethodPost, linkPreviewPath, bytes.NewReader(raw), "application/json", nil)
+}
+
+// allIconRowCount counts every icon row, for any host: zero proves a preview stored nothing.
+func (e *hostIconEnv) allIconRowCount(t *testing.T) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, e.db.Model(&models.ProxyHostIcon{}).Count(&count).Error)
+	return count
+}
+
+func TestHostIconLinkPreview_ReturnsNormalizedPNGDataURL(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusOK, iconPNG(t, 600, 300))
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+
+	dataURL, ok := decodeIconBody(t, w)["data_url"].(string)
+	require.True(t, ok, w.Body.String())
+	const prefix = "data:image/png;base64,"
+	require.True(t, strings.HasPrefix(dataURL, prefix), "data_url is a PNG data URL")
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(dataURL, prefix))
+	require.NoError(t, err)
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	require.NoError(t, err)
+	assert.Equal(t, 256, cfg.Width, "normalized to 256 px a side")
+	assert.Equal(t, 128, cfg.Height, "aspect ratio kept")
+
+	assert.Zero(t, e.allIconRowCount(t), "a preview stores nothing")
+	assert.Empty(t, e.lib.fetched)
+}
+
+func TestHostIconLinkPreview_ReencodesJPEGAndWebPAsPNG(t *testing.T) {
+	// WebP decoding is covered in the hosticon package; the handler test uses JPEG only.
+	e := newHostIconEnv(t, "")
+	var jpg bytes.Buffer
+	require.NoError(t, jpeg.Encode(&jpg, image.NewNRGBA(image.Rect(0, 0, 16, 16)), nil))
+	server := newLinkServer(t, http.StatusOK, jpg.Bytes())
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.jpg"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	dataURL, ok := decodeIconBody(t, w)["data_url"].(string)
+	require.True(t, ok)
+	assert.True(t, strings.HasPrefix(dataURL, "data:image/png;base64,"), "JPEG comes back as PNG")
+}
+
+func TestHostIconLinkPreview_DoesNotTouchAnExistingIcon(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	require.Equal(t, http.StatusOK, e.uploadIcon(t, iconPNG(t, 16, 16)).Code)
+	before := e.iconRow(t)
+
+	server := newLinkServer(t, http.StatusOK, iconPNG(t, 32, 32))
+	e.useLinkServer(t, server)
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	after := e.iconRow(t)
+	assert.Equal(t, before.SHA256, after.SHA256)
+	assert.Equal(t, before.Source, after.Source)
+	assert.Equal(t, before.Data, after.Data)
+	assert.True(t, before.UpdatedAt.Equal(after.UpdatedAt), "the stored icon is not rewritten")
+}
+
+func TestHostIconLinkPreview_RejectsNonHTTPSBeforeAnyRequest(t *testing.T) {
+	server, hits := newCountingLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+	host := strings.TrimPrefix(server.URL, "https://")
+	tests := map[string]string{
+		"plain http":  "http://" + host + "/icon.png",
+		"ftp scheme":  "ftp://" + host + "/icon.png",
+		"file scheme": "file:///etc/passwd",
+	}
+	for name, rawURL := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.postPreview(t, map[string]any{"url": rawURL})
+			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+			assert.Equal(t, iconLinkRefusedMessage, decodeIconBody(t, w)["error"], "the refusal names the allowed scheme")
+			assert.Zero(t, e.allIconRowCount(t), "no icon is written")
+		})
+	}
+	assert.Zero(t, hits.Load(), "no request reached the server")
+}
+
+func TestHostIconLinkPreview_RejectsMalformedURLs(t *testing.T) {
+	tests := map[string]string{
+		"empty":                "",
+		"unparseable":          "https://%zz/icon.png",
+		"no host":              "https:///icon.png",
+		"control char":         "https://cdn.example.test/\x7ficon.png",
+		"embedded credentials": "https://u:p@cdn.example.test/i.png",
+	}
+	for name, rawURL := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.postPreview(t, map[string]any{"url": rawURL})
+			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+			assert.Equal(t, iconLinkRefusedMessage, decodeIconBody(t, w)["error"])
+		})
+	}
+}
+
+// TestHostIconLinkPreview_RefusalDoesNotLeakValidatorDetail is the regression test for the information leak in the
+// old link path: the validator's text named internal hosts, resolved addresses and block reasons. Every refusal must
+// answer with the one fixed body.
+func TestHostIconLinkPreview_RefusalDoesNotLeakValidatorDetail(t *testing.T) {
+	targets := []struct {
+		rawURL string
+		host   string
+	}{
+		{"https://127.0.0.1/i.png", "127.0.0.1"},
+		{"https://10.0.0.5/i.png", "10.0.0.5"},
+		{"https://169.254.169.254/latest/meta-data", "169.254.169.254"},
+		{"https://nonexistent.invalid/i.png", "nonexistent.invalid"},
+	}
+	const wantBody = `{"error":"Icon links must be public https:// addresses","error_code":"icon_link_invalid"}`
+	banned := []string{"private", "loopback", "blocked", "detected", "dns"}
+	for _, target := range targets {
+		t.Run(target.host, func(t *testing.T) {
+			e := newHostIconEnv(t, "") // production validator, no test seam
+			w := e.postPreview(t, map[string]any{"url": target.rawURL})
+			require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+			assert.Equal(t, wantBody, w.Body.String(), "body is the fixed refusal and nothing else")
+
+			lower := strings.ToLower(w.Body.String())
+			assert.NotContains(t, lower, target.host, "the target host is not echoed")
+			for _, word := range banned {
+				assert.NotContains(t, lower, word, "the validator's block reason is not echoed")
+			}
+		})
+	}
+}
+
+func TestHostIconLinkPreview_RejectsBadBodies(t *testing.T) {
+	tests := map[string][]byte{
+		"not json":     []byte("not json"),
+		"empty object": []byte(`{}`),
+		"url is 5":     []byte(`{"url":5}`),
+		"url is null":  []byte(`{"url":null}`),
+	}
+	for name, body := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.postPreview(t, body)
+			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+		})
+	}
+}
+
+func TestHostIconLinkPreview_OversizedJSONBodyIs413(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	body := []byte(`{"url":"` + strings.Repeat("a", maxSmallJSONBodyBytes) + `"}`)
+	w := e.postPreview(t, body)
+	requireIconError(t, w, http.StatusRequestEntityTooLarge, "request_too_large")
+}
+
+func TestHostIconLinkPreview_Non200IsDownloadFailure(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusNotFound, []byte("gone"))
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/missing.png"})
+	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+}
+
+func TestHostIconLinkPreview_RedirectIsDownloadFailure(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/elsewhere.png", http.StatusFound)
+	}))
+	t.Cleanup(server.Close)
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+}
+
+func TestHostIconLinkPreview_TimeoutIsDownloadFailure(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	t.Cleanup(server.Close)
+	e.useLinkServer(t, server)
+	e.handler.linkClient.Timeout = 200 * time.Millisecond
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/slow.png"})
+	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+}
+
+func TestHostIconLinkPreview_SizeBoundary(t *testing.T) {
+	tests := map[string]struct {
+		total  int
+		status int
+		code   string
+	}{
+		"exactly the cap": {int(hosticon.MaxUploadBytes), http.StatusOK, ""},
+		"one byte over":   {int(hosticon.MaxUploadBytes) + 1, http.StatusRequestEntityTooLarge, "icon_too_large"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			server := newLinkServer(t, http.StatusOK, paddedPNG(t, tt.total))
+			e.useLinkServer(t, server)
+
+			w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+			if tt.code == "" {
+				require.Equal(t, tt.status, w.Code, w.Body.String())
+				return
+			}
+			requireIconError(t, w, tt.status, tt.code)
+			assert.Zero(t, e.allIconRowCount(t))
+		})
+	}
+}
+
+func TestHostIconLinkPreview_NonImageBodyIsRefused(t *testing.T) {
+	tests := map[string]string{
+		"svg with script": `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"html page":       `<!DOCTYPE html><html><body>hello</body></html>`,
+	}
+	for name, body := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			server := newLinkServer(t, http.StatusOK, []byte(body))
+			e.useLinkServer(t, server)
+
+			w := e.postPreview(t, map[string]any{"url": server.URL + "/icon"})
+			requireIconError(t, w, http.StatusBadRequest, "icon_type_unsupported")
+		})
+	}
+}
+
+func TestHostIconLinkPreview_CorruptImageIsInvalid(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	// The 8-byte signature and the 25-byte IHDR chunk survive; the image data after them does not.
+	truncated := iconPNG(t, 4, 4)[:33]
+	server := newLinkServer(t, http.StatusOK, truncated)
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+	requireIconError(t, w, http.StatusBadRequest, "icon_image_invalid")
+}
+
+func TestHostIconLinkPreview_OversizedDimensionsAreRefused(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusOK, iconPNG(t, 2049, 1))
+	e.useLinkServer(t, server)
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/wide.png"})
+	requireIconError(t, w, http.StatusBadRequest, "icon_dimensions_too_large")
+}
+
+func TestHostIconLinkPreview_LoopbackRefusedByProductionValidator(t *testing.T) {
+	e := newHostIconEnv(t, "") // no useLinkServer: production validator and client
+	server, hits := newCountingLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+
+	w := e.postPreview(t, map[string]any{"url": server.URL + "/icon.png"})
+	requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+	assert.Equal(t, iconLinkRefusedMessage, decodeIconBody(t, w)["error"])
+	assert.Zero(t, hits.Load(), "no request reached the loopback server")
+}
+
+func TestHostIconLinkPreview_CancelledRequestIs499(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server, hits := newCountingLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+	e.useLinkServer(t, server)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	raw, err := json.Marshal(map[string]any{"url": server.URL + "/icon.png"})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, linkPreviewPath, bytes.NewReader(raw)).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	e.router.ServeHTTP(w, req)
+
+	assert.Equal(t, statusClientClosedRequest, w.Code)
+	assert.Empty(t, w.Body.String(), "a client abort gets no body")
+	assert.Zero(t, hits.Load(), "the cancelled fetch never reached the server")
 }

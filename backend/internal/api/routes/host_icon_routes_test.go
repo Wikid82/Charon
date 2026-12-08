@@ -35,7 +35,12 @@ func createIconTestHost(t *testing.T, db *gorm.DB) models.ProxyHost {
 // passthroughToken creates a passthrough account with nothing granted and returns a bearer token for it.
 func passthroughToken(t *testing.T, db *gorm.DB) string {
 	t.Helper()
-	user := &models.User{UUID: uuid.NewString(), Email: "guest-icons@example.com", Role: models.RolePassthrough, Enabled: true, PermissionMode: models.PermissionModeDenyAll}
+	return bearerTokenFor(t, db, &models.User{UUID: uuid.NewString(), Email: "guest-icons@example.com", Role: models.RolePassthrough, Enabled: true, PermissionMode: models.PermissionModeDenyAll})
+}
+
+// bearerTokenFor stores user and returns a bearer token that authenticates as it.
+func bearerTokenFor(t *testing.T, db *gorm.DB, user *models.User) string {
+	t.Helper()
 	require.NoError(t, db.Create(user).Error)
 	token, err := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"}).GenerateToken(user)
 	require.NoError(t, err)
@@ -76,6 +81,7 @@ func TestHostIconRoutes_ResolveToTheIconHandlers(t *testing.T) {
 		{"icon put refuses upload source", http.MethodPut, iconPath, `{"source":"upload"}`, "application/json", http.StatusBadRequest, "icon_source_invalid"},
 		{"icon post needs multipart", http.MethodPost, iconPath, "not multipart", "text/plain", http.StatusBadRequest, "icon_image_invalid"},
 		{"served icon", http.MethodGet, "/api/v1/auth/host-icons/" + host.UUID, "", "", http.StatusNotFound, "icon_not_found"},
+		{"link preview", http.MethodPost, "/api/v1/host-icons/link-preview", `{"url":"http://example.com/i.png"}`, "application/json", http.StatusBadRequest, "icon_link_invalid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -105,6 +111,7 @@ func TestHostIconRoutes_PassthroughIsRefusedOnManagementRoutes(t *testing.T) {
 		{http.MethodPut, iconPath},
 		{http.MethodPost, iconPath},
 		{http.MethodDelete, iconPath},
+		{http.MethodPost, "/api/v1/host-icons/link-preview"},
 	}
 	for _, r := range refused {
 		w := doIconRequest(router, r.method, r.path, guest, []byte(`{"source":"selfhst","reference":"x"}`), "application/json")
@@ -114,4 +121,16 @@ func TestHostIconRoutes_PassthroughIsRefusedOnManagementRoutes(t *testing.T) {
 	w := doIconRequest(router, http.MethodGet, "/api/v1/auth/host-icons/"+host.UUID, guest, nil, "")
 	assert.Equal(t, http.StatusNotFound, w.Code, "ungranted host image is hidden")
 	assert.Contains(t, w.Body.String(), `"error_code":"icon_not_found"`)
+}
+
+// TestHostIconRoutes_UserRoleReachesLinkPreview proves a role=user caller is allowed through to the link preview: the
+// answer is the handler's own validation refusal, not the 403 the passthrough role gets.
+func TestHostIconRoutes_UserRoleReachesLinkPreview(t *testing.T) {
+	router, db, _ := setupBackupRoutingTestRouter(t)
+	editor := &models.User{UUID: uuid.NewString(), Email: "editor-icons@example.com", Role: models.RoleUser, Enabled: true}
+	token := bearerTokenFor(t, db, editor)
+
+	w := doIconRequest(router, http.MethodPost, "/api/v1/host-icons/link-preview", token, []byte(`{"url":"http://example.com/i.png"}`), "application/json")
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"error_code":"icon_link_invalid"`)
 }
