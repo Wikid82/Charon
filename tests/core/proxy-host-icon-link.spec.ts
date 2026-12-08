@@ -99,7 +99,7 @@ function trackLinkAndIconRequests(page: Page): string[] {
   page.on("request", (request) => {
     const url = new URL(request.url());
     const isIconPut = request.method() === "PUT" && ICON_PATH_PATTERN.test(url.pathname);
-    if (request.url().startsWith(LINK_ORIGIN) || isIconPut) {
+    if (url.origin === LINK_ORIGIN || isIconPut) {
       seen.push(`${request.method()} ${request.url()}`);
     }
   });
