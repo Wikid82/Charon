@@ -1,8 +1,10 @@
 # Icon Crop/Pan Step for Upload and Link Import: Implementation Plan
 
 Folds into the open PR #2220 (`feat/host-icon-import-by-link`, not yet merged into `development`). No new branch.
-Date: 2026-12-08. Status: Rev 2, Supervisor "approve with changes" folded in (items 1-12: mapper location, generic
-validator error, accurate rate-budget wording, `bindSmallJSON`, explicit 499, F2 as its own commit, test-plan gaps).
+Date: 2026-12-08. Status: Implemented (Commits 0-9 landed). Rev 2's Supervisor "approve with changes" items (1-12:
+mapper location, generic validator error, accurate rate-budget wording, `bindSmallJSON`, explicit 499, F2 as its
+own commit, test-plan gaps) were folded in before implementation; the post-implementation review's two
+should-fix items are recorded in §11.
 Design source (approved by the user): `docs/superpowers/specs/2026-12-08-icon-crop-pan-design.md`. Approach A is decided
 there and is not reopened here.
 
@@ -120,7 +122,7 @@ with a movable, zoomable image.
 | `iconLinkPreviewRequest` | Go struct (new, handlers pkg) | `URL string \`json:"url"\`` |
 | Link preview response | JSON | `{"data_url": "data:image/png;base64,<...>"}` |
 | `IconLinkPreviewResponse` | TS interface (new, `hostIconTypes.ts`) | `{ data_url: string }` |
-| `UploadStep` | TS union (new, internal to the upload panel) | `{kind:'pick'} \| {kind:'crop-file'; imageSrc: string} \| {kind:'crop-link'; url: string}` |
+| `UploadStep` | TS union (new, internal to the upload panel) | `{step:'pick'} \| {step:'crop-file'; imageSrc: string} \| {step:'crop-link'; url: string}` (shipped with a `step` discriminant, not `kind`, to avoid colliding with `PendingIcon`'s own `kind` field in the same file) |
 | `CroppedIcon` | TS interface (new, `utils/iconCrop.ts`) | `{ file: File; previewUrl: string }`. `file` is `icon.png`, `image/png`. `previewUrl` is a `data:image/png` URL. |
 | `PendingIcon` | existing TS union | No shape change. `kind: 'upload'` now always carries a cropped PNG. |
 | `SetIconRequest` | existing TS union | `{source:'link', url}` variant removed |
@@ -987,3 +989,22 @@ file it as an issue rather than widening the PR.
 | D11 | One fixed refusal message for every validator failure; detail logged only | Returning `err.Error()` as `putLink` did (lets management users probe the internal network) |
 | D12 | Client disconnect → `c.AbortWithStatus(499)` | Returning without writing (logged as an empty 200 "success") |
 | D13 | Host-icon link error mapper in `api/errorBody.ts` | A separate `utils/hostIconErrors.ts` (would split the repo's single error-code mapping home) |
+
+## 11. Shipped State (post-implementation note)
+
+Commits 0-9 plus one unplanned `fix:` commit (a decode-failure message regression caught live while enabling the
+Commit 8 E2E suite) are landed on `feat/host-icon-import-by-link`. Supervisor-reviewed against this spec; approved
+with two should-fix items, both resolved before merge:
+
+- **F6** (unbounded link-fetch concurrency): the optional semaphore was not built. Filed as GitHub #2223 per this
+  spec's own instruction, rather than left unfiled.
+- **Missing abort-signal test**: `useIconLinkPreview`'s cancel-on-unmount behavior (§3.6.3, acceptance criterion 4)
+  was implemented correctly but unproven; a test was added to `useHostIcon.test.tsx` asserting the captured
+  `AbortSignal` is `aborted` after unmount.
+
+Minor drift from this document, left as a record rather than corrected throughout: §3.6.3's `UploadStep` union
+shipped with a `step` discriminant (not `kind`, see §3.6.2's table above); the upload/link-import unit tests
+described against `HostIconPicker.test.tsx` in §3.6.2 and §6.2 actually live in `HostIconUploadPanel.test.tsx`, moved
+there by Commit 2's refactor; `INPUT_CLASS` (§3.6.2) lives in `frontend/src/utils/hostIconPickerClasses.ts`, not
+re-exported from `HostIconPickerPanels.tsx`, since exporting a non-component const from a component file fails this
+repo's `react-refresh/only-export-components` lint rule.
