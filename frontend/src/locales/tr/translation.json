@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Etkin yapılandırmada değil",
-    "notInActiveConfigHint": "Yönlendirme hedefine izin verilmiyor ve başka bir adres gerekiyor."
+    "notInActiveConfigHint": "Yönlendirme hedefine izin verilmiyor ve başka bir adres gerekiyor.",
+    "icon": {
+      "linkLabel": "Veya bir bağlantıdan görsel içe aktarın",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon görseli bir kez alır ve saklar. Yalnızca https bağlantıları çalışır.",
+      "linkEmpty": "Önce bir görsel bağlantısı yapıştırın.",
+      "linkNotHttps": "Bağlantı https:// ile başlamalıdır.",
+      "linkUse": "Bu görseli kullan"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

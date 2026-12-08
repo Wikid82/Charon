@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Није у активној конфигурацији",
-    "notInActiveConfigHint": "Његово одредиште прослеђивања није дозвољено и потребна му је друга адреса."
+    "notInActiveConfigHint": "Његово одредиште прослеђивања није дозвољено и потребна му је друга адреса.",
+    "icon": {
+      "linkLabel": "Или увезите слику са везе",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon једном преузме слику и сачува је. Раде само https везе.",
+      "linkEmpty": "Прво налепите везу до слике.",
+      "linkNotHttps": "Веза мора почињати са https://.",
+      "linkUse": "Користи ову слику"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

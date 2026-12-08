@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Không có trong cấu hình đang hoạt động",
-    "notInActiveConfigHint": "Đích chuyển tiếp của mục này không được phép và cần một địa chỉ khác."
+    "notInActiveConfigHint": "Đích chuyển tiếp của mục này không được phép và cần một địa chỉ khác.",
+    "icon": {
+      "linkLabel": "Hoặc nhập ảnh từ liên kết",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon tải ảnh một lần và lưu lại. Chỉ liên kết https hoạt động.",
+      "linkEmpty": "Hãy dán liên kết ảnh trước.",
+      "linkNotHttps": "Liên kết phải bắt đầu bằng https://.",
+      "linkUse": "Dùng ảnh này"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

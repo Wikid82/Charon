@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "לא בתצורה הפעילה",
-    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת."
+    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת.",
+    "icon": {
+      "linkLabel": "או ייבאו תמונה מקישור",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon מוריד את התמונה פעם אחת ושומר אותה. רק קישורי https פועלים.",
+      "linkEmpty": "הדביקו קודם קישור לתמונה.",
+      "linkNotHttps": "הקישור חייב להתחיל ב-https://.",
+      "linkUse": "השתמש בתמונה זו"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

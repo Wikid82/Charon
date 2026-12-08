@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Nie in die aktiewe konfigurasie nie",
-    "notInActiveConfigHint": "Die aanstuurteiken word nie toegelaat nie en benodig 'n ander adres."
+    "notInActiveConfigHint": "Die aanstuurteiken word nie toegelaat nie en benodig 'n ander adres.",
+    "icon": {
+      "linkLabel": "Of voer 'n beeld vanaf 'n skakel in",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon haal die beeld een keer af en stoor dit. Net https-skakels werk.",
+      "linkEmpty": "Plak eers 'n skakel na 'n beeld.",
+      "linkNotHttps": "Die skakel moet met https:// begin.",
+      "linkUse": "Gebruik hierdie beeld"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

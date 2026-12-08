@@ -233,7 +233,13 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
       "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}",
-      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono."
+      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono.",
+      "linkLabel": "O importa una imagen desde un enlace",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon descarga la imagen una vez y la guarda. Solo funcionan los enlaces https.",
+      "linkEmpty": "Pega primero un enlace a una imagen.",
+      "linkNotHttps": "El enlace debe empezar por https://.",
+      "linkUse": "Usar esta imagen"
     }
   },
   "redirectionHosts": {

@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Não está na configuração ativa",
-    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço."
+    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço.",
+    "icon": {
+      "linkLabel": "Ou importe uma imagem de um link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "O Charon busca a imagem uma vez e a armazena. Apenas links https funcionam.",
+      "linkEmpty": "Cole primeiro um link para uma imagem.",
+      "linkNotHttps": "O link deve começar com https://.",
+      "linkUse": "Usar esta imagem"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

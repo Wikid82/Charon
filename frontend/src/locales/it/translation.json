@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Non nella configurazione attiva",
-    "notInActiveConfigHint": "La sua destinazione di inoltro non è consentita e richiede un altro indirizzo."
+    "notInActiveConfigHint": "La sua destinazione di inoltro non è consentita e richiede un altro indirizzo.",
+    "icon": {
+      "linkLabel": "Oppure importa un'immagine da un link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon scarica l'immagine una sola volta e la salva. Funzionano solo i link https.",
+      "linkEmpty": "Incolla prima un link a un'immagine.",
+      "linkNotHttps": "Il link deve iniziare con https://.",
+      "linkUse": "Usa questa immagine"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

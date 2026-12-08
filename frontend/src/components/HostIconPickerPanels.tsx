@@ -17,6 +17,8 @@ const LucideSymbolGrid = lazy(() => import('./LucideSymbolGrid'))
 const MAX_UPLOAD_BYTES = 512 * 1024
 /** Image types the server accepts. SVG is refused by the server by content, not only here. */
 const ACCEPTED_UPLOAD_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
+/** Scheme every imported link must use. The server enforces this too; the check here only spares a wasted request. */
+const HTTPS_PREFIX = 'https://'
 /** Preset swatches from the app's Tailwind palette, used for both colour fields. */
 const SWATCHES = ['#ffffff', '#000000', '#4f46e5', '#7c3aed', '#db2777', '#dc2626', '#16a34a', '#2563eb'] as const
 /** Size of the live preview tile in the Symbol and Emoji tabs. */
@@ -125,11 +127,18 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-/** Uploads an image after a client-side check of its type and size. The server decides on its own content check. */
+/**
+ * Uploads an image after a client-side check of its type and size, or takes an https image link. Both are staged
+ * until the host form is saved. The server stores a file, and fetches a link, only then.
+ */
 export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => void }) {
   const { t } = useTranslation()
   const inputId = useId()
+  const linkInputId = useId()
+  const linkErrorId = useId()
   const [error, setError] = useState<string | null>(null)
+  const [link, setLink] = useState('')
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -153,23 +162,75 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
     }
   }
 
+  /** Stages the link. The server fetches it when the host form is saved, so a fetch error appears after Save. */
+  const stageLink = () => {
+    const url = link.trim()
+    if (url === '') {
+      setLinkError(t('proxyHosts.icon.linkEmpty'))
+      return
+    }
+    if (!url.toLowerCase().startsWith(HTTPS_PREFIX)) {
+      setLinkError(t('proxyHosts.icon.linkNotHttps'))
+      return
+    }
+    setLinkError(null)
+    onChoose({ kind: 'set', request: { source: 'link', url }, preview: { source: 'upload', url } })
+  }
+
   return (
-    <div className="space-y-3 pt-3">
-      <label htmlFor={inputId} className="block text-sm font-medium text-gray-300">
-        {t('proxyHosts.icon.uploadLabel')}
-      </label>
-      <input
-        id={inputId}
-        type="file"
-        accept={ACCEPTED_UPLOAD_TYPES.join(',')}
-        onChange={handleFile}
-        className="block w-full text-sm text-gray-300 file:mr-3 file:rounded-md file:border-0 file:bg-gray-700 file:px-3 file:py-2 file:text-white"
-      />
-      {error && (
-        <p role="alert" className="text-sm text-red-400">
-          {error}
-        </p>
-      )}
+    <div className="space-y-5 pt-3">
+      <div className="space-y-3">
+        <label htmlFor={inputId} className="block text-sm font-medium text-gray-300">
+          {t('proxyHosts.icon.uploadLabel')}
+        </label>
+        <input
+          id={inputId}
+          type="file"
+          accept={ACCEPTED_UPLOAD_TYPES.join(',')}
+          onChange={handleFile}
+          className="block w-full text-sm text-gray-300 file:mr-3 file:rounded-md file:border-0 file:bg-gray-700 file:px-3 file:py-2 file:text-white"
+        />
+        {error && (
+          <p role="alert" className="text-sm text-red-400">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-3 border-t border-gray-800 pt-4">
+        <label htmlFor={linkInputId} className="block text-sm font-medium text-gray-300">
+          {t('proxyHosts.icon.linkLabel')}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={linkInputId}
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder={t('proxyHosts.icon.linkPlaceholder')}
+            value={link}
+            aria-invalid={linkError !== null}
+            aria-describedby={linkError ? linkErrorId : undefined}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                stageLink()
+              }
+            }}
+            className={INPUT_CLASS}
+          />
+          <Button type="button" variant="secondary" onClick={stageLink}>
+            {t('proxyHosts.icon.linkUse')}
+          </Button>
+        </div>
+        <p className="text-xs text-gray-500">{t('proxyHosts.icon.linkHint')}</p>
+        {linkError && (
+          <p id={linkErrorId} role="alert" className="text-sm text-red-400">
+            {linkError}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

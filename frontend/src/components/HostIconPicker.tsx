@@ -124,7 +124,8 @@ function PreviewRow({
       />
     )
   }
-  if (pending?.kind === 'set' && pending.preview.source === 'selfhst') {
+  // A selfh.st or linked image is previewed from its own URL. Both load from a third-party origin, so no referrer is sent.
+  if (pending?.kind === 'set' && (pending.preview.source === 'selfhst' || pending.preview.source === 'upload')) {
     return (
       <img
         src={pending.preview.url}

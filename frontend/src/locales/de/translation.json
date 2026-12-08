@@ -233,7 +233,13 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Geben Sie ein Emoji ein oder fügen Sie es ein. Die Emoji-Tastatur Ihres Systems funktioniert ebenfalls.",
       "saveFailedHostSaved": "Der Proxy-Host wurde gespeichert, aber sein Symbol konnte nicht gespeichert werden: {{error}}",
-      "retryCreateNote": "Host gespeichert. Speichern wiederholt nur das Symbol."
+      "retryCreateNote": "Host gespeichert. Speichern wiederholt nur das Symbol.",
+      "linkLabel": "Oder ein Bild über einen Link importieren",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon ruft das Bild einmal ab und speichert es. Nur https-Links funktionieren.",
+      "linkEmpty": "Fügen Sie zuerst einen Link zu einem Bild ein.",
+      "linkNotHttps": "Der Link muss mit https:// beginnen.",
+      "linkUse": "Dieses Bild verwenden"
     }
   },
   "redirectionHosts": {

@@ -233,7 +233,13 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Type or paste one emoji. Your system emoji keyboard works too.",
       "saveFailedHostSaved": "Your proxy host was saved, but its icon could not be saved: {{error}}",
-      "retryCreateNote": "Host saved. Save retries only the icon."
+      "retryCreateNote": "Host saved. Save retries only the icon.",
+      "linkLabel": "Or import an image from a link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon fetches the image once and stores it. Only https links work.",
+      "linkEmpty": "Paste a link to an image first.",
+      "linkNotHttps": "The link must start with https://.",
+      "linkUse": "Use this image"
     }
   },
   "redirectionHosts": {

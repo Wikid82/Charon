@@ -233,7 +233,13 @@
       "emojiLabel": "表情",
       "emojiHint": "输入或粘贴一个表情。也可以使用系统的表情键盘。",
       "saveFailedHostSaved": "代理主机已保存，但其图标未能保存：{{error}}",
-      "retryCreateNote": "主机已保存。保存仅重试图标。"
+      "retryCreateNote": "主机已保存。保存仅重试图标。",
+      "linkLabel": "或从链接导入图片",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon 会获取一次图片并保存。仅支持 https 链接。",
+      "linkEmpty": "请先粘贴图片链接。",
+      "linkNotHttps": "链接必须以 https:// 开头。",
+      "linkUse": "使用此图片"
     }
   },
   "redirectionHosts": {

@@ -233,7 +233,13 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Saisissez ou collez un emoji. Le clavier d’emoji de votre système fonctionne aussi.",
       "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}",
-      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône."
+      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône.",
+      "linkLabel": "Ou importer une image depuis un lien",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon récupère l'image une seule fois et la stocke. Seuls les liens https fonctionnent.",
+      "linkEmpty": "Collez d'abord un lien vers une image.",
+      "linkNotHttps": "Le lien doit commencer par https://.",
+      "linkUse": "Utiliser cette image"
     }
   },
   "redirectionHosts": {

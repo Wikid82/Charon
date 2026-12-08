@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Немає в активній конфігурації",
-    "notInActiveConfigHint": "Ціль переадресації не дозволена, потрібна інша адреса."
+    "notInActiveConfigHint": "Ціль переадресації не дозволена, потрібна інша адреса.",
+    "icon": {
+      "linkLabel": "Або імпортуйте зображення за посиланням",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon одноразово завантажує зображення і зберігає його. Працюють лише посилання https.",
+      "linkEmpty": "Спочатку вставте посилання на зображення.",
+      "linkNotHttps": "Посилання має починатися з https://.",
+      "linkUse": "Використати це зображення"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

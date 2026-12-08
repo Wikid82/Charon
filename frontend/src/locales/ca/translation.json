@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "No és a la configuració activa",
-    "notInActiveConfigHint": "El seu destí de reenviament no està permès i necessita una altra adreça."
+    "notInActiveConfigHint": "El seu destí de reenviament no està permès i necessita una altra adreça.",
+    "icon": {
+      "linkLabel": "O importa una imatge des d'un enllaç",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon obté la imatge una sola vegada i la desa. Només funcionen els enllaços https.",
+      "linkEmpty": "Enganxa primer un enllaç a una imatge.",
+      "linkNotHttps": "L'enllaç ha de començar per https://.",
+      "linkUse": "Utilitza aquesta imatge"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

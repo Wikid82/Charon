@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Δεν βρίσκεται στην ενεργή διαμόρφωση",
-    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση."
+    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση.",
+    "icon": {
+      "linkLabel": "Ή εισαγάγετε εικόνα από σύνδεσμο",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Το Charon λαμβάνει την εικόνα μία φορά και την αποθηκεύει. Λειτουργούν μόνο σύνδεσμοι https.",
+      "linkEmpty": "Επικολλήστε πρώτα έναν σύνδεσμο προς εικόνα.",
+      "linkNotHttps": "Ο σύνδεσμος πρέπει να ξεκινά με https://.",
+      "linkUse": "Χρήση αυτής της εικόνας"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

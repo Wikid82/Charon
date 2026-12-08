@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Nu este în configurația activă",
-    "notInActiveConfigHint": "Ținta de redirecționare nu este permisă și are nevoie de o altă adresă."
+    "notInActiveConfigHint": "Ținta de redirecționare nu este permisă și are nevoie de o altă adresă.",
+    "icon": {
+      "linkLabel": "Sau importați o imagine dintr-un link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon descarcă imaginea o singură dată și o salvează. Funcționează doar linkurile https.",
+      "linkEmpty": "Lipiți mai întâi un link către o imagine.",
+      "linkNotHttps": "Linkul trebuie să înceapă cu https://.",
+      "linkUse": "Folosește această imagine"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

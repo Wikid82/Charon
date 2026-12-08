@@ -12,9 +12,13 @@ export type IconView =
   | { source: 'lucide'; lucide_name: string; fg_color: string; bg_color: string }
   | { source: 'emoji'; emoji: string }
 
-/** Body of `PUT /proxy-hosts/:uuid/icon`. Each source accepts only its own fields. */
+/**
+ * Body of `PUT /proxy-hosts/:uuid/icon`. Each source accepts only its own fields. A `link` is fetched once by the
+ * server and stored as an upload, so the response is an upload icon.
+ */
 export type SetIconRequest =
   | { source: 'selfhst'; reference: string }
+  | { source: 'link'; url: string }
   | { source: 'lucide'; lucide_name: string; fg_color: string; bg_color: string }
   | { source: 'emoji'; emoji: string }
 

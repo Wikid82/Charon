@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Niet in de actieve configuratie",
-    "notInActiveConfigHint": "Het doorstuurdoel is niet toegestaan en heeft een ander adres nodig."
+    "notInActiveConfigHint": "Het doorstuurdoel is niet toegestaan en heeft een ander adres nodig.",
+    "icon": {
+      "linkLabel": "Of importeer een afbeelding via een link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon haalt de afbeelding één keer op en slaat die op. Alleen https-links werken.",
+      "linkEmpty": "Plak eerst een link naar een afbeelding.",
+      "linkNotHttps": "De link moet beginnen met https://.",
+      "linkUse": "Deze afbeelding gebruiken"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

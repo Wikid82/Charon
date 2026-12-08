@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import * as hostIconsApi from '../../api/hostIcons'
 import HostIconPicker, { type PendingIcon } from '../HostIconPicker'
 
+
 vi.mock('../../api/hostIcons', () => ({
   getHostIcon: vi.fn(),
   searchIconLibrary: vi.fn(),
@@ -519,5 +520,129 @@ describe('HostIconPicker', () => {
 
       expect(within(dialog).getByRole('textbox', { name: 'Emoji' })).toHaveValue('🏠')
     })
+  })
+})
+
+describe('HostIconPicker import by link', () => {
+  const LINK = 'https://cdn.example.test/app.png'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.searchIconLibrary.mockResolvedValue(LIBRARY_RESULT)
+    api.getHostIcon.mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  /** Opens the dialog on the Upload tab and returns the dialog, the link field and its button. */
+  async function openLinkTab(user: ReturnType<typeof userEvent.setup>) {
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('tab', { name: 'Upload' }))
+    return {
+      dialog,
+      input: within(dialog).getByRole('textbox', { name: /import an image from a link/i }),
+      button: within(dialog).getByRole('button', { name: 'Use this image' }),
+    }
+  }
+
+  it('stages a trimmed https link as a set choice, sends no request, and closes', async () => {
+    const user = userEvent.setup()
+    const { onPendingChange } = renderPicker({ hostUuid: 'h1' })
+
+    const { dialog, input, button } = await openLinkTab(user)
+    await user.type(input, `  ${LINK}  `)
+    await user.click(button)
+
+    expect(onPendingChange).toHaveBeenCalledWith({
+      kind: 'set',
+      request: { source: 'link', url: LINK },
+      preview: { source: 'upload', url: LINK },
+    })
+    expect(api.setHostIcon).not.toHaveBeenCalled()
+    expect(api.uploadHostIcon).not.toHaveBeenCalled()
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+  })
+
+  it('stages the link for a new host that has no UUID yet', async () => {
+    const user = userEvent.setup()
+    const { onPendingChange } = renderPicker()
+
+    const { input, button } = await openLinkTab(user)
+    expect(input).toBeEnabled()
+    await user.type(input, LINK)
+    await user.click(button)
+
+    expect(onPendingChange).toHaveBeenCalledWith({
+      kind: 'set',
+      request: { source: 'link', url: LINK },
+      preview: { source: 'upload', url: LINK },
+    })
+  })
+
+  it('stages the link when Enter is pressed in the link field', async () => {
+    const user = userEvent.setup()
+    const { onPendingChange } = renderPicker({ hostUuid: 'h1' })
+
+    const { input } = await openLinkTab(user)
+    await user.type(input, `${LINK}{Enter}`)
+
+    await waitFor(() =>
+      expect(onPendingChange).toHaveBeenCalledWith({
+        kind: 'set',
+        request: { source: 'link', url: LINK },
+        preview: { source: 'upload', url: LINK },
+      })
+    )
+  })
+
+  it('shows the hint and stages nothing for an empty link', async () => {
+    const user = userEvent.setup()
+    const { onPendingChange } = renderPicker({ hostUuid: 'h1' })
+
+    const { dialog, button } = await openLinkTab(user)
+    await user.click(button)
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Paste a link to an image first.')
+    expect(onPendingChange).not.toHaveBeenCalled()
+  })
+
+  it('shows the hint and stages nothing for a link that is not https', async () => {
+    const user = userEvent.setup()
+    const { onPendingChange } = renderPicker({ hostUuid: 'h1' })
+
+    const { dialog, input, button } = await openLinkTab(user)
+    await user.type(input, 'http://cdn.example.test/app.png')
+    await user.click(button)
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('must start with https://')
+    expect(onPendingChange).not.toHaveBeenCalled()
+  })
+
+  it('links the field to its alert and marks it invalid while the hint is shown', async () => {
+    const user = userEvent.setup()
+    renderPicker({ hostUuid: 'h1' })
+
+    const { dialog, input, button } = await openLinkTab(user)
+    await user.click(button)
+
+    const alert = await within(dialog).findByRole('alert')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAttribute('aria-describedby', alert.id)
+  })
+
+  it('previews a staged link from its own URL with no referrer', () => {
+    renderPicker({
+      pending: {
+        kind: 'set',
+        request: { source: 'link', url: LINK },
+        preview: { source: 'upload', url: LINK },
+      },
+    })
+
+    const img = screen.getByTestId('host-icon-preview-image')
+    expect(img).toHaveAttribute('src', LINK)
+    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
   })
 })

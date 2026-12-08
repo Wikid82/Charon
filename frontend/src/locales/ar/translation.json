@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "ليس ضمن الإعداد النشط",
-    "notInActiveConfigHint": "هدف التوجيه الخاص به غير مسموح به ويحتاج إلى عنوان آخر."
+    "notInActiveConfigHint": "هدف التوجيه الخاص به غير مسموح به ويحتاج إلى عنوان آخر.",
+    "icon": {
+      "linkLabel": "أو استورد صورة من رابط",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "يجلب Charon الصورة مرة واحدة ويحفظها. الروابط https فقط مدعومة.",
+      "linkEmpty": "الصق رابطًا لصورة أولًا.",
+      "linkNotHttps": "يجب أن يبدأ الرابط بـ https://.",
+      "linkUse": "استخدم هذه الصورة"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

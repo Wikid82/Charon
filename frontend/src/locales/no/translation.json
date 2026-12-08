@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Ikke i den aktive konfigurasjonen",
-    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse."
+    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse.",
+    "icon": {
+      "linkLabel": "Eller importer et bilde fra en lenke",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon henter bildet én gang og lagrer det. Bare https-lenker fungerer.",
+      "linkEmpty": "Lim inn en lenke til et bilde først.",
+      "linkNotHttps": "Lenken må starte med https://.",
+      "linkUse": "Bruk dette bildet"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

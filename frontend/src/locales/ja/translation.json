@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "有効な構成に含まれていません",
-    "notInActiveConfigHint": "転送先が許可されていないため、別のアドレスが必要です。"
+    "notInActiveConfigHint": "転送先が許可されていないため、別のアドレスが必要です。",
+    "icon": {
+      "linkLabel": "またはリンクから画像を読み込む",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon は画像を一度だけ取得して保存します。https のリンクのみ使用できます。",
+      "linkEmpty": "先に画像のリンクを貼り付けてください。",
+      "linkNotHttps": "リンクは https:// で始まる必要があります。",
+      "linkUse": "この画像を使う"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

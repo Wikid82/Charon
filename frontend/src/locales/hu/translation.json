@@ -179,7 +179,15 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Nincs az aktív konfigurációban",
-    "notInActiveConfigHint": "Átirányítási célja nem engedélyezett, és másik címre van szüksége."
+    "notInActiveConfigHint": "Átirányítási célja nem engedélyezett, és másik címre van szüksége.",
+    "icon": {
+      "linkLabel": "Vagy importáljon képet hivatkozásból",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "A Charon egyszer letölti és tárolja a képet. Csak https hivatkozások működnek.",
+      "linkEmpty": "Előbb illesszen be egy képhivatkozást.",
+      "linkNotHttps": "A hivatkozásnak https://-sel kell kezdődnie.",
+      "linkUse": "Ez a kép használata"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
