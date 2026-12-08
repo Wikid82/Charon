@@ -3,6 +3,8 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
 	"hash/crc32"
@@ -16,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -28,6 +31,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/hosticon"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/network"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -59,10 +63,11 @@ func (f *fakeIconLibrary) PreviewURL(reference string) string {
 
 // hostIconEnv is a router with the icon routes, the proxy host delete route and a caller taken from headers.
 type hostIconEnv struct {
-	router *gin.Engine
-	db     *gorm.DB
-	lib    *fakeIconLibrary
-	host   models.ProxyHost
+	router  *gin.Engine
+	db      *gorm.DB
+	lib     *fakeIconLibrary
+	host    models.ProxyHost
+	handler *HostIconHandler
 }
 
 // newHostIconEnv builds the env. When caddyURL is empty, proxy host deletes skip the Caddy apply entirely.
@@ -106,7 +111,7 @@ func newHostIconEnv(t *testing.T, caddyURL string) *hostIconEnv {
 	api.GET("/auth/host-icons/:uuid", icons.Serve)
 	NewProxyHostHandler(db, mgr, services.NewNotificationService(db, nil), nil).RegisterRoutes(api)
 
-	return &hostIconEnv{router: r, db: db, lib: lib, host: host}
+	return &hostIconEnv{router: r, db: db, lib: lib, host: host, handler: icons}
 }
 
 // iconTestCaller sets the caller from the X-Test-Role and X-Test-User headers. The default is admin, user 1.
@@ -784,4 +789,150 @@ func TestHostIcon_SwitchingGlyphToUploadClearsGlyphColumns(t *testing.T) {
 	assert.Empty(t, row.LucideName)
 	assert.Empty(t, row.FgColor)
 	assert.Empty(t, row.BgColor)
+}
+
+// trustingLinkClient returns a link client that can reach a loopback TLS test server. Only the test swaps in this
+// client: production clients keep the default SSRF rules, and the dial guards still apply to loopback here.
+func trustingLinkClient(t *testing.T, server *httptest.Server) *http.Client {
+	t.Helper()
+	client := network.NewSafeHTTPClient(network.WithTimeout(5*time.Second), network.WithAllowLocalhost())
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+	client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	return client
+}
+
+// newLinkServer starts an HTTPS test server that answers every request with status and body.
+func newLinkServer(t *testing.T, status int, body []byte) *httptest.Server {
+	t.Helper()
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// useLinkServer points the env's link fetches at server, trusting its certificate.
+func (e *hostIconEnv) useLinkServer(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	e.handler.linkClient = trustingLinkClient(t, server)
+}
+
+func TestHostIcon_LinkFetchStoresNormalizedImageAsUpload(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusOK, iconPNG(t, 16, 16))
+	e.useLinkServer(t, server)
+
+	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.png"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	icon := responseIcon(t, w, e.host.UUID)
+	assert.Equal(t, "upload", icon["source"], "a link is stored exactly like an upload")
+	assert.NotContains(t, icon, "source_ref", "nothing is remembered for a later re-fetch")
+
+	row := e.iconRow(t)
+	assert.Equal(t, models.IconSourceUpload, row.Source)
+	assert.Empty(t, row.SourceRef)
+	_, err := png.Decode(bytes.NewReader(row.Data))
+	require.NoError(t, err, "stored bytes are the re-encoded PNG")
+	assert.Empty(t, e.lib.fetched, "the selfh.st library is not consulted for a link")
+}
+
+func TestHostIcon_LinkRejectsNonHTTPSURLsBeforeAnyRequest(t *testing.T) {
+	tests := map[string]string{
+		"plain http":  "http://cdn.example.test/icon.png",
+		"ftp scheme":  "ftp://cdn.example.test/icon.png",
+		"file scheme": "file:///etc/passwd",
+	}
+	for name, rawURL := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			server := newLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+			e.useLinkServer(t, server)
+			w := e.putJSON(t, map[string]any{"source": "link", "url": rawURL})
+			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+			assert.Contains(t, w.Body.String(), "must use https")
+			assert.Zero(t, e.iconRowCount(t), "no icon is written")
+		})
+	}
+}
+
+func TestHostIcon_LinkRejectsMalformedURLs(t *testing.T) {
+	tests := map[string]string{
+		"empty":        "",
+		"unparseable":  "https://%zz/icon.png",
+		"no host":      "https:///icon.png",
+		"control char": "https://cdn.example.test/\x7ficon.png",
+	}
+	for name, rawURL := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.putJSON(t, map[string]any{"source": "link", "url": rawURL})
+			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+		})
+	}
+}
+
+func TestHostIcon_LinkRejectsFieldsOfAnotherSource(t *testing.T) {
+	tests := map[string]map[string]any{
+		"link carries reference": {"source": "link", "url": "https://cdn.example.test/i.png", "reference": "jellyfin"},
+		"link carries lucide":    {"source": "link", "url": "https://cdn.example.test/i.png", "lucide_name": "gift"},
+		"link carries emoji":     {"source": "link", "url": "https://cdn.example.test/i.png", "emoji": "🎁"},
+		"selfhst carries url":    {"source": "selfhst", "reference": "jellyfin", "url": "https://cdn.example.test/i.png"},
+		"lucide carries url":     {"source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#000000", "url": "https://cdn.example.test/i.png"},
+		"emoji carries url":      {"source": "emoji", "emoji": "🎁", "url": "https://cdn.example.test/i.png"},
+	}
+	for name, payload := range tests {
+		t.Run(name, func(t *testing.T) {
+			e := newHostIconEnv(t, "")
+			w := e.putJSON(t, payload)
+			requireIconError(t, w, http.StatusBadRequest, "icon_source_invalid")
+			assert.Empty(t, e.lib.fetched)
+		})
+	}
+}
+
+func TestHostIcon_LinkNon200IsDownloadFailure(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusNotFound, []byte("gone"))
+	e.useLinkServer(t, server)
+
+	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/missing.png"})
+	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+}
+
+func TestHostIcon_LinkOversizedBodyIsTooLarge(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusOK, paddedPNG(t, int(hosticon.MaxUploadBytes)+1))
+	e.useLinkServer(t, server)
+
+	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/big.png"})
+	requireIconError(t, w, http.StatusRequestEntityTooLarge, "icon_too_large")
+	assert.Zero(t, e.iconRowCount(t), "no icon is written")
+}
+
+func TestHostIcon_LinkNonImageBodyIsRefused(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	server := newLinkServer(t, http.StatusOK, []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
+	e.useLinkServer(t, server)
+
+	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.svg"})
+	requireIconError(t, w, http.StatusBadRequest, "icon_type_unsupported")
+}
+
+func TestHostIcon_LinkToLoopbackIsRefusedByProductionClient(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	// The default client keeps the SSRF dial guards: a loopback TLS server is never reached.
+	server := newLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
+
+	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.png"})
+	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+}
+
+// iconRowCount returns how many icon rows the host has: zero when no icon was written.
+func (e *hostIconEnv) iconRowCount(t *testing.T) int64 {
+	t.Helper()
+	var count int64
+	require.NoError(t, e.db.Model(&models.ProxyHostIcon{}).Where("proxy_host_id = ?", e.hostID(t)).Count(&count).Error)
+	return count
 }

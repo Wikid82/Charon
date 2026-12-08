@@ -275,14 +275,19 @@ func (l *Library) fetchIndex(ctx context.Context) (*index, error) {
 	return built, nil
 }
 
-// get performs a GET through the safe client and returns at most limit bytes of body. Any status other than 200 is an
-// error. Redirects are refused by the client.
+// get performs a size-capped GET through the library's safe client.
 func (l *Library) get(ctx context.Context, url string, limit int64) ([]byte, error) {
+	return GetCapped(ctx, l.client, url, limit)
+}
+
+// GetCapped performs a GET through client and returns at most limit bytes of body. Any status other than 200 is an
+// error. Redirects are refused by the safe client. Callers pass a client built by network.NewSafeHTTPClient.
+func GetCapped(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
-	resp, err := l.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request: %w", err)
 	}
