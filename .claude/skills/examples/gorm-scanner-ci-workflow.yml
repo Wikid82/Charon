@@ -25,7 +25,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          GO_VERSION: '1.27.4'
+          GO_VERSION: '1.27.5'
 
       - name: Run GORM Security Scanner
         id: gorm-scan

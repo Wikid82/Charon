@@ -35,7 +35,7 @@ build_passing_tree() {
   mkdir -p "$dir/.github/workflows" "$dir/scripts/pre-commit-hooks" "$dir/scripts/lib" \
     "$dir/backend" "$dir/agent" "$dir/plugins/powerdns"
 
-  printf 'go 1.27.4\n\nuse (\n\t./agent\n\t./backend\n\t./plugins/powerdns\n)\n' >"$dir/go.work"
+  printf 'go 1.27.5\n\nuse (\n\t./agent\n\t./backend\n\t./plugins/powerdns\n)\n' >"$dir/go.work"
 
   {
     echo "name: quality"
@@ -199,7 +199,7 @@ EOF
 }
 
 @test "go.work with no modules fails" {
-  printf 'go 1.27.4\n' >"$TREE/go.work"
+  printf 'go 1.27.5\n' >"$TREE/go.work"
 
   run_guard
   [ "$status" -eq 1 ]

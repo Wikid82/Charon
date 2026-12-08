@@ -31,7 +31,7 @@ run_fallback() {
 }
 
 @test "block use form lists every module sorted without the leading ./" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use (
 	./plugins/powerdns
@@ -46,7 +46,7 @@ use (
 }
 
 @test "single-line use directive is parsed" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use ./backend'
 
@@ -57,7 +57,7 @@ use ./backend'
 }
 
 @test "defaults the root to the git repository top level" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use (
 	./backend
@@ -80,7 +80,7 @@ use (
 }
 
 @test "fallback parser (no go on PATH) handles the block use form" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use (
 	./plugins/powerdns
@@ -95,7 +95,7 @@ use (
 }
 
 @test "fallback parser (no go on PATH) handles the single-line use form" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use ./backend'
 
@@ -106,7 +106,7 @@ use ./backend'
 }
 
 @test "fallback parser ignores comments, blank lines and quoted paths" {
-  write_gowork 'go 1.27.4
+  write_gowork 'go 1.27.5
 
 use (
 	// the API server
