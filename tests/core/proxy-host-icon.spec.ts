@@ -355,6 +355,16 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
     test("an SVG upload is refused with a message naming the accepted formats", async ({
       page,
     }) => {
+      const seen: string[] = [];
+      page.on("request", (request) => {
+        if (
+          request.method() !== "GET" &&
+          ICON_UPLOAD_PATTERN.test(new URL(request.url()).pathname)
+        ) {
+          seen.push(request.url());
+        }
+      });
+
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /upload/i }).click();
@@ -366,11 +376,14 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
         buffer: SVG_WITH_SCRIPT,
       });
 
-      await expect(
-        page
-          .getByRole("dialog", { name: /choose an icon/i })
-          .getByRole("alert"),
-      ).toHaveText(/PNG, JPEG or WebP/);
+      const alert = page
+        .getByRole("dialog", { name: /choose an icon/i })
+        .getByRole("alert");
+      // "could not be opened" is unique to the decode-failure message, so this pins that path rather than
+      // the MIME-type rejection, which also names the accepted formats.
+      await expect(alert).toHaveText(/could not be opened/);
+      await expect(alert).toHaveText(/PNG, JPEG or WebP/);
+      expect(seen).toEqual([]);
       await expect.poll(storedIcon).toBeNull();
     });
 

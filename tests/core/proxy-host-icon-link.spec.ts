@@ -671,6 +671,8 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     const defaultFraming = await page
       .getByTestId("host-icon-preview-image")
       .getAttribute("src");
+    // Fail here if the baseline was not captured, rather than letting the final comparison pass vacuously.
+    expect(defaultFraming).not.toBeNull();
 
     await test.step("reopen the crop with the same link and frame it from the keyboard", async () => {
       await openIconDialog(page);

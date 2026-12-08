@@ -197,4 +197,23 @@ describe('useIconLinkPreview', () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(api.previewIconLink).toHaveBeenCalledTimes(1)
   })
+
+  it('aborts the in-flight preview request when the crop step unmounts', async () => {
+    let requestSignal: AbortSignal | undefined
+    api.previewIconLink.mockImplementationOnce((_url, signal) => {
+      requestSignal = signal
+      return new Promise<never>(() => {})
+    })
+
+    const { unmount } = renderHook(() => useIconLinkPreview('https://example.com/slow.png'), {
+      wrapper: makeWrapper(queryClient),
+    })
+
+    await waitFor(() => expect(requestSignal).toBeDefined())
+    expect(requestSignal?.aborted).toBe(false)
+
+    unmount()
+
+    expect(requestSignal?.aborted).toBe(true)
+  })
 })
