@@ -91,7 +91,7 @@ func (h *HostIconHandler) RegisterManagementRoutes(r *gin.RouterGroup) {
 	r.GET("/host-icons/library", h.SearchLibrary)
 	r.GET("/proxy-hosts/:uuid/icon", h.Get)
 	r.POST("/host-icons/link-preview", h.PreviewLink)
-	r.PUT("/proxy-hosts/:uuid/icon", LimitSmallJSONBody(), h.Put)
+	r.PUT("/proxy-hosts/:uuid/icon", h.Put)
 	r.POST("/proxy-hosts/:uuid/icon", h.Upload)
 	r.DELETE("/proxy-hosts/:uuid/icon", h.Delete)
 }
@@ -143,8 +143,9 @@ func (h *HostIconHandler) Put(c *gin.Context) {
 	}
 
 	var req iconSourceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindSmallJSON(c, &req, func() {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid icon request", "error_code": iconCodeSourceInvalid})
+	}) {
 		return
 	}
 	switch req.Source {

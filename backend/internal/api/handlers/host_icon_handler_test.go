@@ -418,6 +418,20 @@ func TestHostIcon_PutRejectsSourcesItDoesNotAccept(t *testing.T) {
 	}
 }
 
+func TestHostIcon_PutMalformedJSONIsSourceInvalid(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	w := e.do(http.MethodPut, e.iconPath(), strings.NewReader("not json"), "application/json", nil)
+	requireIconError(t, w, http.StatusBadRequest, "icon_source_invalid")
+}
+
+func TestHostIcon_PutOversizedBodyIs413(t *testing.T) {
+	e := newHostIconEnv(t, "")
+	body := []byte(`{"source":"emoji","emoji":"` + strings.Repeat("a", maxSmallJSONBodyBytes) + `"}`)
+	w := e.do(http.MethodPut, e.iconPath(), bytes.NewReader(body), "application/json", nil)
+	requireIconError(t, w, http.StatusRequestEntityTooLarge, "request_too_large")
+	assert.Empty(t, e.lib.fetched, "no download happens for an oversized body")
+}
+
 func TestHostIcon_UnknownHostIsNotFoundOnEveryManagementRoute(t *testing.T) {
 	e := newHostIconEnv(t, "")
 	missing := "/api/v1/proxy-hosts/" + uuid.NewString() + "/icon"
