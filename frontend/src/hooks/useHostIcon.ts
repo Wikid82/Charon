@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import {
   deleteHostIcon,
   getHostIcon,
+  previewIconLink,
   searchIconLibrary,
   setHostIcon,
   uploadHostIcon,
@@ -42,6 +43,24 @@ export function useHostIcon(uuid: string | undefined) {
     queryKey: hostIconQueryKey(uuid),
     queryFn: () => getHostIcon(uuid as string),
     enabled: !!uuid,
+  })
+}
+
+/**
+ * Fetches the crop preview of an icon link. One request per mount. Not retried, not cached after unmount, and
+ * cancelled when the crop step unmounts.
+ * @param url - https image link, already trimmed
+ */
+export function useIconLinkPreview(url: string) {
+  return useQuery({
+    queryKey: ['host-icon-link-preview', url],
+    queryFn: ({ signal }) => previewIconLink(url, signal),
+    retry: false,
+    gcTime: 0,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
   })
 }
 

@@ -2,7 +2,14 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import client from '../client'
-import { deleteHostIcon, getHostIcon, searchIconLibrary, setHostIcon, uploadHostIcon } from '../hostIcons'
+import {
+  deleteHostIcon,
+  getHostIcon,
+  previewIconLink,
+  searchIconLibrary,
+  setHostIcon,
+  uploadHostIcon,
+} from '../hostIcons'
 
 vi.mock('../client', () => ({
   default: {
@@ -92,6 +99,26 @@ describe('hostIcons api', () => {
     expect(url).toBe('/proxy-hosts/h1/icon')
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('icon')).toBeInstanceOf(File)
+  })
+
+  it('posts the link to the preview endpoint with the abort signal and returns the data URL', async () => {
+    const controller = new AbortController()
+    mockedClient.post.mockResolvedValueOnce({ data: { data_url: 'data:image/png;base64,AAAA' } })
+
+    await expect(previewIconLink('https://example.com/logo.png', controller.signal)).resolves.toEqual({
+      data_url: 'data:image/png;base64,AAAA',
+    })
+    expect(mockedClient.post).toHaveBeenCalledWith(
+      '/host-icons/link-preview',
+      { url: 'https://example.com/logo.png' },
+      { signal: controller.signal }
+    )
+  })
+
+  it('propagates a preview failure to the caller', async () => {
+    mockedClient.post.mockRejectedValueOnce(httpError(502))
+
+    await expect(previewIconLink('https://example.com/logo.png')).rejects.toBeInstanceOf(AxiosError)
   })
 
   it('deletes the icon of a host', async () => {
