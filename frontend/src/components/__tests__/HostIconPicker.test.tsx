@@ -105,7 +105,9 @@ describe('HostIconPicker', () => {
         pending: { kind: 'upload', file: new File(['x'], 'a.png', { type: 'image/png' }), previewUrl: 'data:image/png;base64,eA==' },
       })
 
-      expect(screen.getByTestId('host-icon-preview-image')).toHaveAttribute('src', 'data:image/png;base64,eA==')
+      const img = screen.getByTestId('host-icon-preview-image')
+      expect(img).toHaveAttribute('src', 'data:image/png;base64,eA==')
+      expect(img).toHaveClass('max-w-none')
     })
 
     it('previews a selfh.st choice from its CDN preview with no referrer', () => {
@@ -120,6 +122,7 @@ describe('HostIconPicker', () => {
       const img = screen.getByTestId('host-icon-preview-image')
       expect(img).toHaveAttribute('src', 'https://cdn.example.test/plex.webp')
       expect(img).toHaveAttribute('referrerpolicy', 'no-referrer')
+      expect(img).toHaveClass('max-w-none')
     })
 
     it('shows the letter for a pending removal', () => {
