@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Δεν βρίσκεται στην ενεργή διαμόρφωση",
-    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση."
+    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση.",
+    "icon": {
+      "linkLabel": "Ή εισαγάγετε εικόνα από σύνδεσμο",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Το Charon κατεβάζει την εικόνα ώστε να μπορέσετε να την πλαισιώσετε. Λειτουργούν μόνο σύνδεσμοι https.",
+      "linkEmpty": "Επικολλήστε πρώτα έναν σύνδεσμο προς εικόνα.",
+      "linkNotHttps": "Ο σύνδεσμος πρέπει να ξεκινά με https://.",
+      "linkUse": "Χρήση αυτής της εικόνας",
+      "cropTitle": "Πλαισιώστε το εικονίδιό σας",
+      "cropInstructions": "Σύρετε την εικόνα ή χρησιμοποιήστε τα βελάκια για να τη μετακινήσετε, και χρησιμοποιήστε το ζουμ για να χωρέσει το τμήμα που θέλετε μέσα στο τετράγωνο.",
+      "cropAreaLabel": "Περιοχή πλαισίωσης εικονιδίου",
+      "cropZoom": "Ζουμ",
+      "cropLoading": "Λήψη της εικόνας από αυτόν τον σύνδεσμο…",
+      "cropRetry": "Δοκιμάστε ξανά",
+      "cropFailed": "Η εικόνα δεν μπόρεσε να περικοπεί. Δοκιμάστε ξανά ή επιλέξτε άλλη εικόνα.",
+      "uploadDecodeFailed": "Αυτή η εικόνα δεν μπόρεσε να ανοίξει. Επιλέξτε αρχείο PNG, JPEG ή WebP.",
+      "uploadDimensionsTooLarge": "Οι εικόνες εικονιδίων πρέπει να έχουν μέγιστο μέγεθος 2048 pixel σε κάθε πλευρά.",
+      "linkErrors": {
+        "invalid": "Αυτός ο σύνδεσμος δεν μπορεί να χρησιμοποιηθεί. Πρέπει να είναι δημόσια διεύθυνση https://.",
+        "downloadFailed": "Το Charon δεν μπόρεσε να κατεβάσει εικόνα από αυτόν τον σύνδεσμο. Ελέγξτε τον σύνδεσμο και δοκιμάστε ξανά.",
+        "tooLarge": "Η εικόνα σε αυτόν τον σύνδεσμο είναι μεγαλύτερη από 512 KB.",
+        "typeUnsupported": "Ο σύνδεσμος δεν οδηγεί σε εικόνα PNG, JPEG ή WebP.",
+        "imageInvalid": "Η εικόνα σε αυτόν τον σύνδεσμο δεν μπόρεσε να διαβαστεί.",
+        "dimensionsTooLarge": "Η εικόνα σε αυτόν τον σύνδεσμο είναι μεγαλύτερη από 2048 pixel σε μία πλευρά.",
+        "generic": "Η εικόνα δεν μπόρεσε να φορτωθεί από αυτόν τον σύνδεσμο. Δοκιμάστε ξανά."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

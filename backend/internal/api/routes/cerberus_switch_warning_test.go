@@ -2,7 +2,6 @@ package routes
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -19,7 +18,7 @@ import (
 // TestWarnUnrecognisedCerberusSwitches_WarnsOncePerBadKey describes the startup check: each switch key stored with a
 // value other than true or false produces one warning naming the key, and a canonical value produces none.
 func TestWarnUnrecognisedCerberusSwitches_WarnsOncePerBadKey(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:cerberus_warn_%s?mode=memory&cache=shared", t.Name())), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	require.NoError(t, db.Create(&models.Setting{Key: models.CerberusFeatureSettingKey, Value: " true", Category: "feature", Type: "bool"}).Error)
@@ -41,7 +40,7 @@ func TestWarnUnrecognisedCerberusSwitches_WarnsOncePerBadKey(t *testing.T) {
 // TestWarnUnrecognisedCerberusSwitches_ReadFailureIsLogged describes a failed read during the check: startup continues
 // and one warning records the failure.
 func TestWarnUnrecognisedCerberusSwitches_ReadFailureIsLogged(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:cerberus_warn_fail_%s?mode=memory&cache=shared", t.Name())), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	var buf bytes.Buffer

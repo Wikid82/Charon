@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Не входит в активную конфигурацию",
-    "notInActiveConfigHint": "Цель переадресации не разрешена, нужен другой адрес."
+    "notInActiveConfigHint": "Цель переадресации не разрешена, нужен другой адрес.",
+    "icon": {
+      "linkLabel": "Или импортируйте изображение по ссылке",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon загружает изображение, чтобы вы могли его кадрировать. Работают только ссылки https.",
+      "linkEmpty": "Сначала вставьте ссылку на изображение.",
+      "linkNotHttps": "Ссылка должна начинаться с https://.",
+      "linkUse": "Использовать это изображение",
+      "cropTitle": "Выберите область значка",
+      "cropInstructions": "Перетащите изображение или двигайте его стрелками, а масштабом подберите нужную часть внутри квадрата.",
+      "cropAreaLabel": "Область кадрирования значка",
+      "cropZoom": "Масштаб",
+      "cropLoading": "Загрузка изображения по ссылке…",
+      "cropRetry": "Повторить",
+      "cropFailed": "Не удалось обрезать изображение. Попробуйте ещё раз или выберите другое изображение.",
+      "uploadDecodeFailed": "Не удалось открыть это изображение. Выберите файл PNG, JPEG или WebP.",
+      "uploadDimensionsTooLarge": "Изображения значков должны быть не больше 2048 пикселей по каждой стороне.",
+      "linkErrors": {
+        "invalid": "Эту ссылку нельзя использовать. Это должен быть публичный адрес https://.",
+        "downloadFailed": "Charon не смог загрузить изображение по этой ссылке. Проверьте ссылку и попробуйте снова.",
+        "tooLarge": "Изображение по этой ссылке больше 512 КБ.",
+        "typeUnsupported": "Ссылка не ведёт к изображению PNG, JPEG или WebP.",
+        "imageInvalid": "Не удалось прочитать изображение по этой ссылке.",
+        "dimensionsTooLarge": "Изображение по этой ссылке больше 2048 пикселей по одной из сторон.",
+        "generic": "Не удалось загрузить изображение по этой ссылке. Попробуйте снова."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

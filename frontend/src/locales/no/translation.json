@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Ikke i den aktive konfigurasjonen",
-    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse."
+    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse.",
+    "icon": {
+      "linkLabel": "Eller importer et bilde fra en lenke",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon henter bildet slik at du kan tilpasse utsnittet. Bare https-lenker fungerer.",
+      "linkEmpty": "Lim inn en lenke til et bilde først.",
+      "linkNotHttps": "Lenken må starte med https://.",
+      "linkUse": "Bruk dette bildet",
+      "cropTitle": "Tilpass ikonet ditt",
+      "cropInstructions": "Dra bildet eller bruk piltastene for å flytte det, og bruk zoom for å få den delen du vil ha inn i firkanten.",
+      "cropAreaLabel": "Utsnittsområde for ikonet",
+      "cropZoom": "Zoom",
+      "cropLoading": "Henter bildet fra lenken…",
+      "cropRetry": "Prøv igjen",
+      "cropFailed": "Bildet kunne ikke beskjæres. Prøv igjen, eller velg et annet bilde.",
+      "uploadDecodeFailed": "Dette bildet kunne ikke åpnes. Velg en PNG-, JPEG- eller WebP-fil.",
+      "uploadDimensionsTooLarge": "Ikonbilder kan være høyst 2048 piksler på hver side.",
+      "linkErrors": {
+        "invalid": "Lenken kan ikke brukes. Den må være en offentlig https://-adresse.",
+        "downloadFailed": "Charon kunne ikke laste ned et bilde fra lenken. Sjekk lenken og prøv igjen.",
+        "tooLarge": "Bildet på lenken er større enn 512 KB.",
+        "typeUnsupported": "Lenken peker ikke til et PNG-, JPEG- eller WebP-bilde.",
+        "imageInvalid": "Bildet på lenken kunne ikke leses.",
+        "dimensionsTooLarge": "Bildet på lenken er større enn 2048 piksler på en side.",
+        "generic": "Bildet kunne ikke lastes fra lenken. Prøv igjen."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

@@ -1,7 +1,6 @@
 package routes_test
 
 import (
-	"context"
 	"reflect"
 	"runtime"
 	"strings"
@@ -87,7 +86,7 @@ func TestRegister_BodyLimitIsAttachedToEveryBodyRoute(t *testing.T) {
 	require.NoError(t, err)
 
 	router := gin.New()
-	require.NoError(t, routes.Register(context.Background(), router, db, config.Config{JWTSecret: "test-secret"}))
+	require.NoError(t, routes.Register(t.Context(), router, db, config.Config{JWTSecret: "test-secret"}))
 	routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil)
 	chains := routeHandlerChains(router)
 

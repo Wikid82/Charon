@@ -25,6 +25,11 @@ export interface HostIconResponse {
   updated_at: string
 }
 
+/** Response of `POST /host-icons/link-preview`: Charon's normalized PNG of the link, as a data: URL. */
+export interface IconLinkPreviewResponse {
+  data_url: string
+}
+
 /** One selfh.st library result. `preview_url` points at jsDelivr and is only ever loaded by the admin picker. */
 export interface IconLibraryEntry {
   reference: string

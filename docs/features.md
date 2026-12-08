@@ -33,7 +33,7 @@ People you share apps with don't need to learn Charon. Each passthrough account 
 
 ### 🖼️ App Icons
 
-Give each app a picture so it's easy to spot. Choose from a library of self-hosted app icons, upload your own image, pick a simple symbol with two colors, or use an emoji.
+Give each app a picture so it's easy to spot. Choose from a library of self-hosted app icons, upload your own image or bring one in from a link and frame it in a square, pick a simple symbol with two colors, or use an emoji.
 
 → [Learn More](features/app-icons.md)
 

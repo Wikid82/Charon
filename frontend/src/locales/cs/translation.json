@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Není v aktivní konfiguraci",
-    "notInActiveConfigHint": "Jeho cíl přesměrování není povolen a potřebuje jinou adresu."
+    "notInActiveConfigHint": "Jeho cíl přesměrování není povolen a potřebuje jinou adresu.",
+    "icon": {
+      "linkLabel": "Nebo importujte obrázek z odkazu",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon obrázek stáhne, abyste ho mohli zarámovat. Fungují pouze odkazy https.",
+      "linkEmpty": "Nejprve vložte odkaz na obrázek.",
+      "linkNotHttps": "Odkaz musí začínat na https://.",
+      "linkUse": "Použít tento obrázek",
+      "cropTitle": "Zarámujte ikonu",
+      "cropInstructions": "Přetažením posuňte obrázek nebo ho posuňte šipkami a pomocí přiblížení nastavte část, která se má vejít do čtverce.",
+      "cropAreaLabel": "Oblast pro výřez ikony",
+      "cropZoom": "Přiblížení",
+      "cropLoading": "Načítání obrázku z tohoto odkazu…",
+      "cropRetry": "Zkusit znovu",
+      "cropFailed": "Obrázek nelze oříznout. Zkuste to znovu nebo vyberte jiný obrázek.",
+      "uploadDecodeFailed": "Tento obrázek nelze otevřít. Vyberte soubor PNG, JPEG nebo WebP.",
+      "uploadDimensionsTooLarge": "Obrázky ikon mohou mít nejvýše 2048 pixelů na každou stranu.",
+      "linkErrors": {
+        "invalid": "Tento odkaz nelze použít. Musí to být veřejná adresa https://.",
+        "downloadFailed": "Charon z tohoto odkazu nemohl stáhnout obrázek. Zkontrolujte odkaz a zkuste to znovu.",
+        "tooLarge": "Obrázek na tomto odkazu je větší než 512 KB.",
+        "typeUnsupported": "Odkaz nevede na obrázek PNG, JPEG nebo WebP.",
+        "imageInvalid": "Obrázek na tomto odkazu nelze přečíst.",
+        "dimensionsTooLarge": "Obrázek na tomto odkazu má některou stranu větší než 2048 pixelů.",
+        "generic": "Obrázek z tohoto odkazu nelze načíst. Zkuste to znovu."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

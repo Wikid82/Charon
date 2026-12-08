@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Немає в активній конфігурації",
-    "notInActiveConfigHint": "Ціль переадресації не дозволена, потрібна інша адреса."
+    "notInActiveConfigHint": "Ціль переадресації не дозволена, потрібна інша адреса.",
+    "icon": {
+      "linkLabel": "Або імпортуйте зображення за посиланням",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon завантажує зображення, щоб ви могли його кадрувати. Працюють лише посилання https.",
+      "linkEmpty": "Спочатку вставте посилання на зображення.",
+      "linkNotHttps": "Посилання має починатися з https://.",
+      "linkUse": "Використати це зображення",
+      "cropTitle": "Оберіть область значка",
+      "cropInstructions": "Перетягніть зображення або рухайте його стрілками, а масштабом підберіть потрібну частину всередині квадрата.",
+      "cropAreaLabel": "Область кадрування значка",
+      "cropZoom": "Масштаб",
+      "cropLoading": "Завантаження зображення за посиланням…",
+      "cropRetry": "Спробувати знову",
+      "cropFailed": "Не вдалося обрізати зображення. Спробуйте ще раз або виберіть інше зображення.",
+      "uploadDecodeFailed": "Не вдалося відкрити це зображення. Виберіть файл PNG, JPEG або WebP.",
+      "uploadDimensionsTooLarge": "Зображення значків мають бути не більші за 2048 пікселів за кожною стороною.",
+      "linkErrors": {
+        "invalid": "Це посилання не можна використати. Має бути публічна адреса https://.",
+        "downloadFailed": "Charon не зміг завантажити зображення за цим посиланням. Перевірте посилання і спробуйте знову.",
+        "tooLarge": "Зображення за цим посиланням більше за 512 КБ.",
+        "typeUnsupported": "Посилання не веде до зображення PNG, JPEG або WebP.",
+        "imageInvalid": "Не вдалося прочитати зображення за цим посиланням.",
+        "dimensionsTooLarge": "Зображення за цим посиланням має сторону більшу за 2048 пікселів.",
+        "generic": "Не вдалося завантажити зображення за цим посиланням. Спробуйте знову."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

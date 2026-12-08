@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "לא בתצורה הפעילה",
-    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת."
+    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת.",
+    "icon": {
+      "linkLabel": "או ייבאו תמונה מקישור",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon מוריד את התמונה כדי שתוכלו למסגר אותה. רק קישורי https פועלים.",
+      "linkEmpty": "הדביקו קודם קישור לתמונה.",
+      "linkNotHttps": "הקישור חייב להתחיל ב-https://.",
+      "linkUse": "השתמש בתמונה זו",
+      "cropTitle": "מסגרו את הסמל שלכם",
+      "cropInstructions": "גררו את התמונה או השתמשו במקשי החצים כדי להזיז אותה, והשתמשו בהגדלה כדי להתאים את החלק הרצוי לתוך הריבוע.",
+      "cropAreaLabel": "אזור מסגור הסמל",
+      "cropZoom": "הגדלה",
+      "cropLoading": "מתבצעת טעינת התמונה מהקישור…",
+      "cropRetry": "נסו שוב",
+      "cropFailed": "לא ניתן לחתוך את התמונה. נסו שוב או בחרו תמונה אחרת.",
+      "uploadDecodeFailed": "לא ניתן לפתוח את התמונה הזאת. בחרו קובץ מסוג PNG, JPEG או WebP.",
+      "uploadDimensionsTooLarge": "תמונות סמל חייבות להיות עד 2048 פיקסלים בכל צד.",
+      "linkErrors": {
+        "invalid": "לא ניתן להשתמש בקישור הזה. הוא חייב להיות כתובת https:// ציבורית.",
+        "downloadFailed": "Charon לא הצליח להוריד תמונה מהקישור הזה. בדקו את הקישור ונסו שוב.",
+        "tooLarge": "התמונה בקישור הזה גדולה מ-512 KB.",
+        "typeUnsupported": "הקישור אינו מצביע על תמונת PNG, JPEG או WebP.",
+        "imageInvalid": "לא ניתן לקרוא את התמונה בקישור הזה.",
+        "dimensionsTooLarge": "התמונה בקישור הזה גדולה מ-2048 פיקסלים בצד אחד.",
+        "generic": "לא ניתן לטעון את התמונה מהקישור הזה. נסו שוב."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

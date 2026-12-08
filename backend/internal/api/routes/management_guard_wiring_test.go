@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -39,7 +38,7 @@ func TestRegister_ManagementAccessGuardDecidesCountryListWithGeoIP(t *testing.T)
 	require.NoError(t, err)
 	cfg := config.Config{JWTSecret: "test-secret"}
 	cfg.Security.ACLMode = "enabled"
-	require.NoError(t, Register(context.Background(), router, db, cfg))
+	require.NoError(t, Register(t.Context(), router, db, cfg))
 
 	authSvc := services.NewAuthService(db, cfg)
 	admin := &models.User{UUID: uuid.NewString(), Email: "admin-mgmt-geo@example.com", Role: models.RoleAdmin, Enabled: true}

@@ -1,10 +1,13 @@
 package handlers
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/gin-gonic/gin"
@@ -13,7 +16,10 @@ import (
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
 	"github.com/Wikid82/charon/backend/internal/hosticon"
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // Error codes returned in the error_code field of icon responses.
@@ -32,6 +38,7 @@ const (
 	iconCodeLucideNameBad   = "icon_lucide_name_invalid"
 	iconCodeColorBad        = "icon_color_invalid"
 	iconCodeEmojiBad        = "icon_emoji_invalid"
+	iconCodeLinkInvalid     = "icon_link_invalid"
 )
 
 const (
@@ -44,18 +51,35 @@ const (
 	libraryMaxQueryRunes = 64
 	// iconCacheMaxAge is the browser cache lifetime of a served icon, in seconds (24 hours).
 	iconCacheMaxAge = 86400
+	// linkFetchTimeout bounds the whole download of an icon link.
+	linkFetchTimeout = 10 * time.Second
+	// statusClientClosedRequest is the nginx-style status recorded when the caller disconnected mid-request.
+	statusClientClosedRequest = 499
+	// iconLinkRefusedMessage is the one answer for every refused icon link. The validator's detail (hostnames,
+	// resolved addresses, block reasons) is logged only, so the endpoint cannot be used to probe the internal network.
+	iconLinkRefusedMessage = "Icon links must be public https:// addresses"
 )
 
 // HostIconHandler manages the one icon each proxy host may have, and serves the image icons to the launcher.
 type HostIconHandler struct {
-	db      *gorm.DB
-	icons   *services.HostIconService
-	library hosticon.IconLibrary
+	db         *gorm.DB
+	icons      *services.HostIconService
+	library    hosticon.IconLibrary
+	linkClient *http.Client
+	// linkValidate checks an icon link URL before it is fetched; PreviewLink calls it. Production uses
+	// security.ValidateIconLink; tests swap in a relaxed validator so a loopback test server can stand in for a remote host.
+	linkValidate func(rawURL string) (string, error)
 }
 
 // NewHostIconHandler returns a HostIconHandler.
 func NewHostIconHandler(db *gorm.DB, icons *services.HostIconService, library hosticon.IconLibrary) *HostIconHandler {
-	return &HostIconHandler{db: db, icons: icons, library: library}
+	return &HostIconHandler{
+		db:           db,
+		icons:        icons,
+		library:      library,
+		linkClient:   network.NewSafeHTTPClient(network.WithTimeout(linkFetchTimeout)),
+		linkValidate: security.ValidateIconLink,
+	}
 }
 
 // RegisterManagementRoutes mounts the library search and the per-host icon routes. The group must already require
@@ -63,7 +87,8 @@ func NewHostIconHandler(db *gorm.DB, icons *services.HostIconService, library ho
 func (h *HostIconHandler) RegisterManagementRoutes(r *gin.RouterGroup) {
 	r.GET("/host-icons/library", h.SearchLibrary)
 	r.GET("/proxy-hosts/:uuid/icon", h.Get)
-	r.PUT("/proxy-hosts/:uuid/icon", LimitSmallJSONBody(), h.Put)
+	r.POST("/host-icons/link-preview", h.PreviewLink)
+	r.PUT("/proxy-hosts/:uuid/icon", h.Put)
 	r.POST("/proxy-hosts/:uuid/icon", h.Upload)
 	r.DELETE("/proxy-hosts/:uuid/icon", h.Delete)
 }
@@ -115,31 +140,32 @@ func (h *HostIconHandler) Put(c *gin.Context) {
 	}
 
 	var req iconSourceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindSmallJSON(c, &req, func() {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid icon request", "error_code": iconCodeSourceInvalid})
+	}) {
 		return
 	}
-	switch models.IconSource(req.Source) {
-	case models.IconSourceSelfhst:
+	switch req.Source {
+	case string(models.IconSourceSelfhst):
 		if req.hasLucideFields() || req.hasEmojiField() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putSelfhst(c, host, req.Reference)
-	case models.IconSourceLucide:
+	case string(models.IconSourceLucide):
 		if req.Reference != "" || req.hasEmojiField() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putLucide(c, host, req)
-	case models.IconSourceEmoji:
+	case string(models.IconSourceEmoji):
 		if req.Reference != "" || req.hasLucideFields() {
 			respondIconSourceMismatch(c)
 			return
 		}
 		h.putEmoji(c, host, req.Emoji)
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Icon source must be selfhst, upload, lucide or emoji", "error_code": iconCodeSourceInvalid})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Icon source must be selfhst, lucide or emoji. Uploads use POST.", "error_code": iconCodeSourceInvalid})
 	}
 }
 
@@ -156,6 +182,57 @@ func (h *HostIconHandler) putSelfhst(c *gin.Context, host *models.ProxyHost, ref
 		return
 	}
 	h.save(c, host, models.ProxyHostIcon{Source: models.IconSourceSelfhst, Data: data, SourceRef: reference})
+}
+
+// iconLinkPreviewRequest is the link preview body.
+type iconLinkPreviewRequest struct {
+	URL string `json:"url"`
+}
+
+// PreviewLink handles POST /host-icons/link-preview: it downloads an https image link and returns Charon's normalized
+// PNG as a data: URL, so the picker can show and crop it. Nothing is stored. The browser uploads the cropped result.
+func (h *HostIconHandler) PreviewLink(c *gin.Context) {
+	var req iconLinkPreviewRequest
+	if !bindSmallJSON(c, &req, func() {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid icon link request", "error_code": iconCodeLinkInvalid})
+	}) {
+		return
+	}
+	validURL, err := h.linkValidate(req.URL)
+	if err != nil {
+		middleware.GetRequestLogger(c).WithField("reason", util.SanitizeForLog(err.Error())).Info("icon link refused")
+		c.JSON(http.StatusBadRequest, gin.H{"error": iconLinkRefusedMessage, "error_code": iconCodeLinkInvalid})
+		return
+	}
+
+	ctx := c.Request.Context()
+	raw, err := hosticon.GetCapped(ctx, h.linkClient, validURL, hosticon.MaxUploadBytes+1)
+	if err != nil {
+		respondPreviewFailure(c, fmt.Errorf("preview icon link: %w", errors.Join(hosticon.ErrDownloadFailed, err)))
+		return
+	}
+	if len(raw) > hosticon.MaxUploadBytes {
+		respondIconError(c, fmt.Errorf("preview icon link: body over %d bytes: %w", hosticon.MaxUploadBytes, hosticon.ErrTooLarge))
+		return
+	}
+	data, err := hosticon.Normalize(ctx, raw)
+	if err != nil {
+		respondPreviewFailure(c, err)
+		return
+	}
+
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"data_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)})
+}
+
+// respondPreviewFailure answers a failed preview step. A caller that went away mid-request gets a bodiless 499 and no
+// error log, since it is not a server failure. Anything else is mapped by respondIconError.
+func respondPreviewFailure(c *gin.Context, err error) {
+	if c.Request.Context().Err() != nil {
+		c.AbortWithStatus(statusClientClosedRequest)
+		return
+	}
+	respondIconError(c, err)
 }
 
 // putLucide stores a Lucide glyph: a name and two colours, no bytes.
@@ -373,7 +450,7 @@ func respondIconError(c *gin.Context, err error) {
 	case errors.Is(err, hosticon.ErrEmoji):
 		status, code, message = http.StatusBadRequest, iconCodeEmojiBad, "Choose a single emoji"
 	default:
-		respondInternalError(c, "Could not save the icon.", err)
+		respondInternalError(c, "Could not process the icon.", err)
 		return
 	}
 	c.JSON(status, gin.H{"error": message, "error_code": code})

@@ -234,7 +234,31 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Saisissez ou collez un emoji. Le clavier d’emoji de votre système fonctionne aussi.",
       "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}",
-      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône."
+      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône.",
+      "linkLabel": "Ou importer une image depuis un lien",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon récupère l'image pour que vous puissiez la cadrer. Seuls les liens https fonctionnent.",
+      "linkEmpty": "Collez d'abord un lien vers une image.",
+      "linkNotHttps": "Le lien doit commencer par https://.",
+      "linkUse": "Utiliser cette image",
+      "cropTitle": "Cadrez votre icône",
+      "cropInstructions": "Faites glisser l'image ou utilisez les flèches pour la déplacer, et utilisez le zoom pour faire tenir la partie voulue dans le carré.",
+      "cropAreaLabel": "Zone de cadrage de l'icône",
+      "cropZoom": "Zoom",
+      "cropLoading": "Récupération de l'image depuis ce lien…",
+      "cropRetry": "Réessayer",
+      "cropFailed": "L'image n'a pas pu être recadrée. Réessayez ou choisissez une autre image.",
+      "uploadDecodeFailed": "Cette image n'a pas pu être ouverte. Choisissez un fichier PNG, JPEG ou WebP.",
+      "uploadDimensionsTooLarge": "Les images d'icône doivent faire au plus 2048 pixels de chaque côté.",
+      "linkErrors": {
+        "invalid": "Ce lien ne peut pas être utilisé. Il doit s'agir d'une adresse https:// publique.",
+        "downloadFailed": "Charon n'a pas pu télécharger d'image depuis ce lien. Vérifiez le lien et réessayez.",
+        "tooLarge": "L'image à ce lien dépasse 512 Ko.",
+        "typeUnsupported": "Le lien ne pointe pas vers une image PNG, JPEG ou WebP.",
+        "imageInvalid": "L'image à ce lien n'a pas pu être lue.",
+        "dimensionsTooLarge": "L'image à ce lien dépasse 2048 pixels sur un côté.",
+        "generic": "L'image n'a pas pu être chargée depuis ce lien. Réessayez."
+      }
     }
   },
   "redirectionHosts": {

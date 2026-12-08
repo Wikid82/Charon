@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Não está na configuração ativa",
-    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço."
+    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço.",
+    "icon": {
+      "linkLabel": "Ou importe uma imagem de um link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "O Charon busca a imagem para você enquadrá-la. Somente links https funcionam.",
+      "linkEmpty": "Cole primeiro um link para uma imagem.",
+      "linkNotHttps": "O link deve começar com https://.",
+      "linkUse": "Usar esta imagem",
+      "cropTitle": "Enquadre o seu ícone",
+      "cropInstructions": "Arraste a imagem ou use as setas do teclado para movê-la, e use o zoom para ajustar a parte que quiser dentro do quadrado.",
+      "cropAreaLabel": "Área de enquadramento do ícone",
+      "cropZoom": "Zoom",
+      "cropLoading": "Obtendo a imagem desse link…",
+      "cropRetry": "Tentar novamente",
+      "cropFailed": "Não foi possível recortar a imagem. Tente novamente ou escolha outra imagem.",
+      "uploadDecodeFailed": "Não foi possível abrir esta imagem. Escolha um arquivo PNG, JPEG ou WebP.",
+      "uploadDimensionsTooLarge": "As imagens de ícone devem ter no máximo 2048 pixels em cada lado.",
+      "linkErrors": {
+        "invalid": "Este link não pode ser usado. Ele precisa ser um endereço https:// público.",
+        "downloadFailed": "O Charon não conseguiu baixar uma imagem desse link. Verifique o link e tente novamente.",
+        "tooLarge": "A imagem desse link é maior que 512 KB.",
+        "typeUnsupported": "O link não aponta para uma imagem PNG, JPEG ou WebP.",
+        "imageInvalid": "Não foi possível ler a imagem desse link.",
+        "dimensionsTooLarge": "A imagem desse link tem mais de 2048 pixels em um dos lados.",
+        "generic": "Não foi possível carregar a imagem desse link. Tente novamente."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

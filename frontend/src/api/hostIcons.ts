@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios'
 
 import client from './client'
 
-import type { HostIconResponse, IconLibraryResult, SetIconRequest } from './hostIconTypes'
+import type { HostIconResponse, IconLibraryResult, IconLinkPreviewResponse, SetIconRequest } from './hostIconTypes'
 
 /**
  * Searches the selfh.st icon library. Rejects with a 503 Axios error when the library cannot be reached.
@@ -50,6 +50,16 @@ export const uploadHostIcon = async (uuid: string, file: File): Promise<HostIcon
   const form = new FormData()
   form.append('icon', file)
   const { data } = await client.post<HostIconResponse>(`/proxy-hosts/${uuid}/icon`, form)
+  return data
+}
+
+/**
+ * Asks the server to download an https image link and return its normalized PNG. Nothing is stored.
+ * @param url - https image link, already trimmed
+ * @param signal - aborts the request (Back, dialog closed)
+ */
+export const previewIconLink = async (url: string, signal?: AbortSignal): Promise<IconLinkPreviewResponse> => {
+  const { data } = await client.post<IconLinkPreviewResponse>('/host-icons/link-preview', { url }, { signal })
   return data
 }
 

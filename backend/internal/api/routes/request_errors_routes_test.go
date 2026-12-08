@@ -2,7 +2,6 @@ package routes_test
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -43,6 +42,7 @@ var bindHandlerMethods = []string{
 	"FeatureFlagsHandler.UpdateFlags",
 	"ForwardAuthHandler.Put",
 	"HecateHandler.Create", "HecateHandler.RotateCredentials", "HecateHandler.Update",
+	"HostIconHandler.Put", "HostIconHandler.PreviewLink",
 	"ImportHandler.Commit", "ImportHandler.DetectImports", "ImportHandler.Upload", "ImportHandler.UploadMulti",
 	"JSONImportHandler.Cancel", "JSONImportHandler.Commit", "JSONImportHandler.Upload",
 	"LogsHandler.Read",
@@ -177,7 +177,7 @@ func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	cfg := config.Config{JWTSecret: "test-secret"}
 	router = gin.New()
-	require.NoError(t, routes.Register(context.Background(), router, db, cfg))
+	require.NoError(t, routes.Register(t.Context(), router, db, cfg))
 	routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil)
 
 	admin := &models.User{Email: "bind-admin@example.com", Role: models.RoleAdmin, Enabled: true}

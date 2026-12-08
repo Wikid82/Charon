@@ -1,7 +1,14 @@
 import { AxiosError, type AxiosResponse } from 'axios'
 import { describe, it, expect } from 'vitest'
 
-import { crowdsecBusyMessage, crowdsecErrorMessage, getApiErrorCode, getCrowdsecBusyJobId, isCrowdsecBusyError } from '../errorBody'
+import {
+  crowdsecBusyMessage,
+  crowdsecErrorMessage,
+  getApiErrorCode,
+  getCrowdsecBusyJobId,
+  hostIconLinkErrorMessage,
+  isCrowdsecBusyError,
+} from '../errorBody'
 
 import type { TFunction } from 'i18next'
 
@@ -122,5 +129,40 @@ describe('crowdsecErrorMessage', () => {
     expect(crowdsecErrorMessage(axiosError({ error: 'English server text', error_code: 'some_other_code' }), t, 'Server text')).toBe(
       'Server text',
     )
+  })
+})
+
+describe('hostIconLinkErrorMessage', () => {
+  const linkError = (status: number, data: unknown, message = 'Request failed'): AxiosError => {
+    const response = { status, statusText: '', headers: {}, config: {}, data } as AxiosResponse
+    return new AxiosError(message, 'ERR_BAD_REQUEST', undefined, undefined, response)
+  }
+
+  it.each([
+    ['icon_link_invalid', 'proxyHosts.icon.linkErrors.invalid'],
+    ['icon_download_failed', 'proxyHosts.icon.linkErrors.downloadFailed'],
+    ['icon_too_large', 'proxyHosts.icon.linkErrors.tooLarge'],
+    ['icon_type_unsupported', 'proxyHosts.icon.linkErrors.typeUnsupported'],
+    ['icon_image_invalid', 'proxyHosts.icon.linkErrors.imageInvalid'],
+    ['icon_dimensions_too_large', 'proxyHosts.icon.linkErrors.dimensionsTooLarge'],
+  ])('maps the %s code to its own text', (code, key) => {
+    expect(hostIconLinkErrorMessage(linkError(422, { error_code: code }), t)).toBe(`translated:${key}`)
+  })
+
+  it('keeps the message the interceptor localized for a 429', () => {
+    const throttled = linkError(429, { error_code: 'icon_link_invalid' }, 'Too many requests. Wait a minute.')
+    expect(hostIconLinkErrorMessage(throttled, t)).toBe('Too many requests. Wait a minute.')
+  })
+
+  it('uses the generic text for an unknown code, a 500 without a code, and a network error', () => {
+    const generic = 'translated:proxyHosts.icon.linkErrors.generic'
+    expect(hostIconLinkErrorMessage(linkError(422, { error_code: 'request_too_large' }), t)).toBe(generic)
+    expect(hostIconLinkErrorMessage(linkError(500, undefined), t)).toBe(generic)
+    expect(hostIconLinkErrorMessage(new AxiosError('Network Error', 'ERR_NETWORK'), t)).toBe(generic)
+  })
+
+  it('uses the generic text for a non-Axios error', () => {
+    expect(hostIconLinkErrorMessage(new Error('boom'), t)).toBe('translated:proxyHosts.icon.linkErrors.generic')
+    expect(hostIconLinkErrorMessage('boom', t)).toBe('translated:proxyHosts.icon.linkErrors.generic')
   })
 })

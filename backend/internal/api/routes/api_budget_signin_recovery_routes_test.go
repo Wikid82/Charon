@@ -14,14 +14,15 @@ import (
 	"github.com/Wikid82/charon/backend/internal/models"
 )
 
-// saveAPIBudget stores a management API budget and turns the limiter on, as an admin does on the Rate Limiting page.
-func saveAPIBudget(t *testing.T, app *throttledApp, requests, windowSec, burst string) {
+// saveAPIBudget stores the strictest management API budget (one request per day, burst of one) and turns the limiter
+// on, as an admin does on the Rate Limiting page.
+func saveAPIBudget(t *testing.T, app *throttledApp) {
 	t.Helper()
 	rows := []models.Setting{
 		{Key: models.SecurityRateLimitEnabledSettingKey, Value: "true", Type: "bool", Category: "security"},
-		{Key: models.SecurityRateLimitRequestsSettingKey, Value: requests, Type: "int", Category: "security"},
-		{Key: models.SecurityRateLimitWindowSettingKey, Value: windowSec, Type: "int", Category: "security"},
-		{Key: models.SecurityRateLimitBurstSettingKey, Value: burst, Type: "int", Category: "security"},
+		{Key: models.SecurityRateLimitRequestsSettingKey, Value: "1", Type: "int", Category: "security"},
+		{Key: models.SecurityRateLimitWindowSettingKey, Value: "86400", Type: "int", Category: "security"},
+		{Key: models.SecurityRateLimitBurstSettingKey, Value: "1", Type: "int", Category: "security"},
 	}
 	for i := range rows {
 		require.NoError(t, app.db.Create(&rows[i]).Error)
@@ -32,7 +33,7 @@ func saveAPIBudget(t *testing.T, app *throttledApp, requests, windowSec, burst s
 // (1 call per day), an admin can still sign in, check the session, and change the limit. Other routes stay limited.
 func TestRegister_APIBudgetSignInRecovery(t *testing.T) {
 	app := newThrottledApp(t, withAuthBudget(100, 100))
-	saveAPIBudget(t, app, "1", "86400", "1")
+	saveAPIBudget(t, app)
 	admin, _ := app.createUser(models.RoleAdmin)
 
 	assert.Equal(t, http.StatusOK, app.do(http.MethodGet, "/api/v1/setup", "", "", nil).Code, "setup status is a trivial read")
@@ -73,7 +74,7 @@ func TestRegister_APIBudgetSignInRecovery(t *testing.T) {
 // limiter still refuses bad passwords once its own budget is spent, whatever the management API budget is.
 func TestRegister_APIBudgetSignInRecoveryKeepsLoginThrottle(t *testing.T) {
 	app := newThrottledApp(t, withAuthBudget(2, 60))
-	saveAPIBudget(t, app, "1", "86400", "1")
+	saveAPIBudget(t, app)
 	admin, _ := app.createUser(models.RoleAdmin)
 
 	assert.Equal(t, http.StatusUnauthorized, app.login(admin.Email, "wrong").Code)
@@ -85,7 +86,7 @@ func TestRegister_APIBudgetSignInRecoveryKeepsLoginThrottle(t *testing.T) {
 // host icon column) cannot spend the budget, while the next ordinary call is still limited.
 func TestRegister_APIBudgetHostIconReadsNotCounted(t *testing.T) {
 	app := newThrottledApp(t, withAuthBudget(100, 100))
-	saveAPIBudget(t, app, "1", "86400", "1")
+	saveAPIBudget(t, app)
 	_, token := app.createUser(models.RoleAdmin)
 
 	iconPath := "/api/v1/auth/host-icons/" + uuid.NewString()
@@ -126,4 +127,19 @@ func TestRegister_APIBudgetExemptRoutesRegistered(t *testing.T) {
 	for _, r := range apiBudgetExemptRoutes {
 		assert.True(t, registered[r.Method+" "+r.Path], "exempt route %s %s is not registered", r.Method, r.Path)
 	}
+}
+
+// TestRegister_APIBudgetIconLinkPreviewIsCounted is the opposite of TestRegister_APIBudgetHostIconReadsNotCounted: the
+// link preview does a live outbound fetch per call, so it spends the management budget (see PR #2219 for the stored
+// icon reads that are exempt). With a limit of one, the first call is answered and the second is refused.
+func TestRegister_APIBudgetIconLinkPreviewIsCounted(t *testing.T) {
+	app := newThrottledApp(t, withAuthBudget(100, 100))
+	saveAPIBudget(t, app)
+	_, token := app.createUser(models.RoleAdmin)
+
+	const previewPath = "/api/v1/host-icons/link-preview"
+	const body = `{"url":"http://x"}`
+	first := app.do(http.MethodPost, previewPath, token, body, nil)
+	assert.Equal(t, http.StatusBadRequest, first.Code, "the first preview is answered: %s", first.Body.String())
+	assertGeneric429(t, app.do(http.MethodPost, previewPath, token, body, nil))
 }

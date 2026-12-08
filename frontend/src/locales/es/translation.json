@@ -234,7 +234,31 @@
       "emojiLabel": "Emoji",
       "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
       "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}",
-      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono."
+      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono.",
+      "linkLabel": "O importa una imagen desde un enlace",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon obtiene la imagen para que puedas encuadrarla. Solo funcionan los enlaces https.",
+      "linkEmpty": "Pega primero un enlace a una imagen.",
+      "linkNotHttps": "El enlace debe empezar por https://.",
+      "linkUse": "Usar esta imagen",
+      "cropTitle": "Enmarca tu icono",
+      "cropInstructions": "Arrastra la imagen o usa las flechas del teclado para moverla, y usa Zoom para ajustar la parte que quieras dentro del cuadrado.",
+      "cropAreaLabel": "Área de encuadre del icono",
+      "cropZoom": "Zoom",
+      "cropLoading": "Obteniendo la imagen de ese enlace…",
+      "cropRetry": "Intentar de nuevo",
+      "cropFailed": "No se pudo recortar la imagen. Inténtalo de nuevo o elige otra imagen.",
+      "uploadDecodeFailed": "No se pudo abrir esta imagen. Elige un archivo PNG, JPEG o WebP.",
+      "uploadDimensionsTooLarge": "Las imágenes de icono deben tener 2048 píxeles como máximo en cada lado.",
+      "linkErrors": {
+        "invalid": "No se puede usar ese enlace. Debe ser una dirección pública https://.",
+        "downloadFailed": "Charon no pudo descargar una imagen de ese enlace. Revisa el enlace e inténtalo de nuevo.",
+        "tooLarge": "La imagen de ese enlace supera los 512 KB.",
+        "typeUnsupported": "El enlace no apunta a una imagen PNG, JPEG o WebP.",
+        "imageInvalid": "No se pudo leer la imagen de ese enlace.",
+        "dimensionsTooLarge": "La imagen de ese enlace supera los 2048 píxeles en un lado.",
+        "generic": "No se pudo cargar la imagen de ese enlace. Inténtalo de nuevo."
+      }
     }
   },
   "redirectionHosts": {

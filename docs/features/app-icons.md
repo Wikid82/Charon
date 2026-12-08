@@ -38,10 +38,15 @@ name. Use this first if your app is a well-known program.
 
 **Upload**
 
-Use a picture from your computer. Accepted formats are PNG, JPEG and WebP. SVG
-files are not accepted. Each file must be 512 KB or smaller. Charon shrinks the
-picture to fit in a 256 × 256 square and keeps its own copy, so the original file
-is not stored.
+Use a picture from your computer, or paste an `https` link to a picture on the web.
+Either way, Charon shows the picture in a square frame. Drag the picture (or use the
+arrow keys) and use **Zoom** until the part you want fills the square, then choose
+**Use this icon**.
+
+Accepted formats are PNG, JPEG and WebP. SVG files are not accepted. Each file must
+be 512 KB or smaller. Charon shrinks the picture to fit in a 256 × 256 square and
+keeps its own copy, so the original file is not stored. A linked picture is copied
+once. Charon does not keep the link.
 
 **Symbol**
 
@@ -68,7 +73,7 @@ emoji is accepted.
 
 ## Privacy: Where Icon Data Comes From
 
-Only the Library tab contacts outside services. Charon uses
+Only the Library tab and a pasted picture link contact outside services. Charon uses
 [jsDelivr](https://www.jsdelivr.com/), a free file-delivery service, to get the
 selfh.st collection.
 
@@ -78,7 +83,9 @@ selfh.st collection.
    icon, and the copy is what your apps page shows.
 2. **Your browser** loads the small preview pictures in the Library tab directly
    from jsDelivr while that tab is open. Only administrators see this.
-3. **Passthrough users' browsers never contact a third party.** Their icons come
+3. **The Charon server** downloads a picture from a link you paste, once, from the
+   address you typed. Charon does not keep the link.
+4. **Passthrough users' browsers never contact a third party.** Their icons come
    from Charon itself. Symbol and emoji icons involve no outside contact at all.
 
 The selfh.st icons are licensed under **CC BY 4.0**. The Library tab shows this

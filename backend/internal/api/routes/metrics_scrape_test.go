@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,7 +22,7 @@ func TestMetricsScrape_ServesURLTestAndBlockedCounters(t *testing.T) {
 	router := gin.New()
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, Register(context.Background(), router, db, config.Config{JWTSecret: "test-secret"}))
+	require.NoError(t, Register(t.Context(), router, db, config.Config{JWTSecret: "test-secret"}))
 
 	metrics.RecordURLValidation("blocked", "private_ip")
 	metrics.RecordSSRFBlock("metadata")

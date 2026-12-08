@@ -3,12 +3,13 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import * as hostIconsApi from '../../api/hostIcons'
-import { useHostIcon, useHostIconMutations, useIconLibrarySearch } from '../useHostIcon'
+import { useHostIcon, useHostIconMutations, useIconLibrarySearch, useIconLinkPreview } from '../useHostIcon'
 
 import type { ReactNode } from 'react'
 
 vi.mock('../../api/hostIcons', () => ({
   getHostIcon: vi.fn(),
+  previewIconLink: vi.fn(),
   searchIconLibrary: vi.fn(),
   setHostIcon: vi.fn(),
   uploadHostIcon: vi.fn(),
@@ -158,5 +159,61 @@ describe('useHostIconMutations', () => {
 
     expect(spy).not.toHaveBeenCalled()
     expect(result.current.isSaving).toBe(false)
+  })
+})
+
+describe('useIconLinkPreview', () => {
+  let queryClient: QueryClient
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  })
+
+  afterEach(() => {
+    queryClient.clear()
+  })
+
+  it('fetches the preview of the link with an abort signal', async () => {
+    api.previewIconLink.mockResolvedValueOnce({ data_url: 'data:image/png;base64,AAAA' })
+
+    const { result } = renderHook(() => useIconLinkPreview('https://example.com/logo.png'), {
+      wrapper: makeWrapper(queryClient),
+    })
+
+    await waitFor(() => expect(result.current.data).toEqual({ data_url: 'data:image/png;base64,AAAA' }))
+    expect(api.previewIconLink).toHaveBeenCalledTimes(1)
+    expect(api.previewIconLink).toHaveBeenCalledWith('https://example.com/logo.png', expect.any(AbortSignal))
+  })
+
+  it('does not retry a failed preview, so the error shows at once', async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: true } } })
+    api.previewIconLink.mockRejectedValueOnce(new Error('download failed'))
+
+    const { result } = renderHook(() => useIconLinkPreview('https://example.com/missing.png'), {
+      wrapper: makeWrapper(queryClient),
+    })
+
+    await waitFor(() => expect(result.current.isError).toBe(true))
+    expect(api.previewIconLink).toHaveBeenCalledTimes(1)
+  })
+
+  it('aborts the in-flight preview request when the crop step unmounts', async () => {
+    let requestSignal: AbortSignal | undefined
+    api.previewIconLink.mockImplementationOnce((_url, signal) => {
+      requestSignal = signal
+      return new Promise<never>(() => {})
+    })
+
+    const { unmount } = renderHook(() => useIconLinkPreview('https://example.com/slow.png'), {
+      wrapper: makeWrapper(queryClient),
+    })
+
+    await waitFor(() => expect(requestSignal).toBeDefined())
+    expect(requestSignal?.aborted).toBe(false)
+
+    unmount()
+
+    expect(requestSignal?.aborted).toBe(true)
   })
 })

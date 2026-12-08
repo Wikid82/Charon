@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { useHostIcon } from '../hooks/useHostIcon'
 import HostIconGlyph from './HostIconGlyph'
-import { EmojiPanel, LibraryPanel, SymbolPanel, UploadPanel } from './HostIconPickerPanels'
+import { EmojiPanel, LibraryPanel, SymbolPanel } from './HostIconPickerPanels'
+import { UploadPanel } from './HostIconUploadPanel'
 import { Button } from './ui/Button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/Dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/Tabs'
@@ -14,7 +15,7 @@ import type { IconView, SetIconRequest } from '../api/hostIconTypes'
 export type PendingIcon =
   /** selfh.st, Lucide or emoji: one PUT. `preview` is what the form shows before saving. */
   | { kind: 'set'; request: SetIconRequest; preview: IconView }
-  /** An image chosen in the Upload tab. `previewUrl` is a `data:` URL, which the CSP allows for images. */
+  /** A cropped image from the Upload tab, from a file or a link. `previewUrl` is a `data:` URL, which the CSP allows for images. */
   | { kind: 'upload'; file: File; previewUrl: string }
   /** Remove the host's current icon. */
   | { kind: 'remove' }
@@ -124,6 +125,7 @@ function PreviewRow({
       />
     )
   }
+  // A selfh.st choice is previewed from its CDN URL. That origin is third-party, so no referrer is sent.
   if (pending?.kind === 'set' && pending.preview.source === 'selfhst') {
     return (
       <img

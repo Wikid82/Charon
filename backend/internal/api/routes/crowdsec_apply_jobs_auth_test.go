@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +26,7 @@ func TestRegister_CrowdsecInstallJobRoutesRequireAuthentication(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(context.Background(), router, db, cfg))
+	require.NoError(t, Register(t.Context(), router, db, cfg))
 
 	const id = "00000000-0000-4000-8000-000000000001"
 	for _, rt := range []struct{ method, path, body string }{

@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Ikke i den aktive konfiguration",
-    "notInActiveConfigHint": "Dets videresendelsesmål er ikke tilladt og kræver en anden adresse."
+    "notInActiveConfigHint": "Dets videresendelsesmål er ikke tilladt og kræver en anden adresse.",
+    "icon": {
+      "linkLabel": "Eller importér et billede fra et link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon henter billedet, så du kan indramme det. Kun https-links virker.",
+      "linkEmpty": "Indsæt først et link til et billede.",
+      "linkNotHttps": "Linket skal starte med https://.",
+      "linkUse": "Brug dette billede",
+      "cropTitle": "Indram dit ikon",
+      "cropInstructions": "Træk billedet, eller brug piletasterne til at flytte det, og brug Zoom til at tilpasse den del, du vil have inde i kvadratet.",
+      "cropAreaLabel": "Indramningsområde for ikonet",
+      "cropZoom": "Zoom",
+      "cropLoading": "Henter billedet fra linket…",
+      "cropRetry": "Prøv igen",
+      "cropFailed": "Billedet kunne ikke beskæres. Prøv igen, eller vælg et andet billede.",
+      "uploadDecodeFailed": "Dette billede kunne ikke åbnes. Vælg en PNG-, JPEG- eller WebP-fil.",
+      "uploadDimensionsTooLarge": "Ikonbilleder må højst være 2048 pixels på hver side.",
+      "linkErrors": {
+        "invalid": "Linket kan ikke bruges. Det skal være en offentlig https://-adresse.",
+        "downloadFailed": "Charon kunne ikke hente et billede fra linket. Tjek linket, og prøv igen.",
+        "tooLarge": "Billedet på linket er større end 512 KB.",
+        "typeUnsupported": "Linket peger ikke på et PNG-, JPEG- eller WebP-billede.",
+        "imageInvalid": "Billedet på linket kunne ikke læses.",
+        "dimensionsTooLarge": "Billedet på linket er større end 2048 pixels på en side.",
+        "generic": "Billedet kunne ikke indlæses fra linket. Prøv igen."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",

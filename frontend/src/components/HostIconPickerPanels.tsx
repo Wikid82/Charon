@@ -1,10 +1,11 @@
 import { isAxiosError } from 'axios'
-import { lazy, Suspense, useId, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useIconLibrarySearch } from '../hooks/useHostIcon'
 import { firstGrapheme, isLikelyEmoji } from '../utils/emoji'
 import { contrastRatio, DEFAULT_LUCIDE_BG, DEFAULT_LUCIDE_FG, LOW_CONTRAST_THRESHOLD } from '../utils/hostIconColors'
+import { INPUT_CLASS } from '../utils/hostIconPickerClasses'
 import HostIconGlyph from './HostIconGlyph'
 import { Button } from './ui/Button'
 
@@ -13,18 +14,12 @@ import type { PendingIcon } from './HostIconPicker'
 
 const LucideSymbolGrid = lazy(() => import('./LucideSymbolGrid'))
 
-/** Upload size limit mirrored from the server. The server is the authority; this is a fast path. */
-const MAX_UPLOAD_BYTES = 512 * 1024
-/** Image types the server accepts. SVG is refused by the server by content, not only here. */
-const ACCEPTED_UPLOAD_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
 /** Preset swatches from the app's Tailwind palette, used for both colour fields. */
 const SWATCHES = ['#ffffff', '#000000', '#4f46e5', '#7c3aed', '#db2777', '#dc2626', '#16a34a', '#2563eb'] as const
 /** Size of the live preview tile in the Symbol and Emoji tabs. */
 const PREVIEW_SIZE = 64
 /** HTTP status the server returns when the selfh.st library cannot be reached. */
 const LIBRARY_UNAVAILABLE_STATUS = 503
-const INPUT_CLASS =
-  'w-full rounded-lg border border-gray-700 bg-gray-900 px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500'
 
 /** Searches the selfh.st library, and lets an admin pick one of its icons. */
 export function LibraryPanel({
@@ -106,68 +101,6 @@ export function LibraryPanel({
             selfh.st
           </a>
           , {t('proxyHosts.icon.attributionLicense', { license: library.data.attribution.license })}
-        </p>
-      )}
-    </div>
-  )
-}
-
-/**
- * Reads a file as a `data:` URL for the preview. A data URL is used rather than a `blob:` object URL because the
- * app's Content-Security-Policy allows `img-src data:` but not `blob:`.
- */
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read the selected file'))
-    reader.readAsDataURL(file)
-  })
-}
-
-/** Uploads an image after a client-side check of its type and size. The server decides on its own content check. */
-export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => void }) {
-  const { t } = useTranslation()
-  const inputId = useId()
-  const [error, setError] = useState<string | null>(null)
-
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) {
-      return
-    }
-    if (!ACCEPTED_UPLOAD_TYPES.includes(file.type)) {
-      setError(t('proxyHosts.icon.uploadType'))
-      return
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(t('proxyHosts.icon.uploadTooLarge'))
-      return
-    }
-    setError(null)
-    try {
-      const previewUrl = await readAsDataUrl(file)
-      onChoose({ kind: 'upload', file, previewUrl })
-    } catch {
-      setError(t('proxyHosts.icon.uploadReadFailed'))
-    }
-  }
-
-  return (
-    <div className="space-y-3 pt-3">
-      <label htmlFor={inputId} className="block text-sm font-medium text-gray-300">
-        {t('proxyHosts.icon.uploadLabel')}
-      </label>
-      <input
-        id={inputId}
-        type="file"
-        accept={ACCEPTED_UPLOAD_TYPES.join(',')}
-        onChange={handleFile}
-        className="block w-full text-sm text-gray-300 file:mr-3 file:rounded-md file:border-0 file:bg-gray-700 file:px-3 file:py-2 file:text-white"
-      />
-      {error && (
-        <p role="alert" className="text-sm text-red-400">
-          {error}
         </p>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios'
 
-import { rateLimitMessage } from '../utils/rateLimit'
+import { isRateLimitError, rateLimitMessage } from '../utils/rateLimit'
 
 import type { TFunction } from 'i18next'
 
@@ -371,4 +371,34 @@ export function forwardAuthMismatchHostNames(err: unknown): string[] {
   if (!isAxiosError<{ hosts?: { name?: unknown }[] }>(err)) return [];
   const hosts = err.response?.data?.hosts ?? [];
   return hosts.map((host) => (typeof host.name === 'string' ? host.name : '')).filter((name) => name !== '');
+}
+
+/**
+ * Coded refusals of an icon link preview, keyed by the server's `error_code`. Every other code, and any network or
+ * server failure, uses the generic text.
+ */
+const HOST_ICON_LINK_CODE_MESSAGE_KEYS = {
+  icon_link_invalid: 'proxyHosts.icon.linkErrors.invalid',
+  icon_download_failed: 'proxyHosts.icon.linkErrors.downloadFailed',
+  icon_too_large: 'proxyHosts.icon.linkErrors.tooLarge',
+  icon_type_unsupported: 'proxyHosts.icon.linkErrors.typeUnsupported',
+  icon_image_invalid: 'proxyHosts.icon.linkErrors.imageInvalid',
+  icon_dimensions_too_large: 'proxyHosts.icon.linkErrors.dimensionsTooLarge',
+} as const
+
+type HostIconLinkCodedMessage = keyof typeof HOST_ICON_LINK_CODE_MESSAGE_KEYS
+
+const HOST_ICON_LINK_CODED_MESSAGES = Object.keys(HOST_ICON_LINK_CODE_MESSAGE_KEYS) as HostIconLinkCodedMessage[]
+
+/**
+ * Localized message for a failed icon link preview, keyed by the server's `error_code`. A 429 keeps the message the
+ * client interceptor already localized; anything else unknown gets `linkErrors.generic`.
+ * @param err - The value thrown by the preview request
+ * @param t - The translation function of the calling component
+ * @returns The text to show under the crop step
+ */
+export function hostIconLinkErrorMessage(err: unknown, t: TFunction): string {
+  if (isRateLimitError(err) && err instanceof Error) return err.message
+  const code = getApiErrorCode(err, HOST_ICON_LINK_CODED_MESSAGES)
+  return t(code ? HOST_ICON_LINK_CODE_MESSAGE_KEYS[code] : 'proxyHosts.icon.linkErrors.generic')
 }

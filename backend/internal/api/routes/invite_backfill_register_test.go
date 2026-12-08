@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -50,7 +49,7 @@ func TestRegister_HashesLegacyInviteTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, id := openDBWithLegacyInvite(t)
 
-	require.NoError(t, Register(context.Background(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
+	require.NoError(t, Register(t.Context(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
 
 	stored := reloadRegisterUser(t, db, id)
 	assert.Equal(t, util.HashInviteToken(registerLegacyInviteToken), stored.InviteTokenHash)
@@ -68,7 +67,7 @@ func TestRegister_InviteHashFailureDoesNotStopStartup(t *testing.T) {
 		}
 	}))
 
-	require.NoError(t, Register(context.Background(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
+	require.NoError(t, Register(t.Context(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
 
 	require.NoError(t, db.Callback().Update().Remove("test:refuse_invite_hash"))
 	stored := reloadRegisterUser(t, db, id)

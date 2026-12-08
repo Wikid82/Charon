@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -22,7 +21,7 @@ func TestRegister_BackfillsExistingWebDAVHTTPTargetsOnStart(t *testing.T) {
 	require.NoError(t, err)
 	cfg := config.Config{JWTSecret: "test-secret"}
 
-	require.NoError(t, Register(context.Background(), gin.New(), db, cfg))
+	require.NoError(t, Register(t.Context(), gin.New(), db, cfg))
 
 	legacy := &models.RemoteStorageTarget{
 		UUID:           uuid.NewString(),
@@ -34,7 +33,7 @@ func TestRegister_BackfillsExistingWebDAVHTTPTargetsOnStart(t *testing.T) {
 	}
 	require.NoError(t, db.Create(legacy).Error)
 
-	require.NoError(t, Register(context.Background(), gin.New(), db, cfg))
+	require.NoError(t, Register(t.Context(), gin.New(), db, cfg))
 
 	var stored models.RemoteStorageTarget
 	require.NoError(t, db.Where("uuid = ?", legacy.UUID).First(&stored).Error)

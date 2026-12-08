@@ -180,7 +180,33 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Brak w aktywnej konfiguracji",
-    "notInActiveConfigHint": "Jego cel przekierowania jest niedozwolony i wymaga innego adresu."
+    "notInActiveConfigHint": "Jego cel przekierowania jest niedozwolony i wymaga innego adresu.",
+    "icon": {
+      "linkLabel": "Lub zaimportuj obraz z linku",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon pobiera obraz, abyś mógł go wykadrować. Działają tylko linki https.",
+      "linkEmpty": "Najpierw wklej link do obrazu.",
+      "linkNotHttps": "Link musi zaczynać się od https://.",
+      "linkUse": "Użyj tego obrazu",
+      "cropTitle": "Wykadruj ikonę",
+      "cropInstructions": "Przeciągnij obraz lub przesuń go strzałkami, a suwakiem powiększenia dopasuj fragment, który ma się znaleźć w kwadracie.",
+      "cropAreaLabel": "Obszar kadrowania ikony",
+      "cropZoom": "Powiększenie",
+      "cropLoading": "Pobieranie obrazu z tego linku…",
+      "cropRetry": "Spróbuj ponownie",
+      "cropFailed": "Nie udało się przyciąć obrazu. Spróbuj ponownie lub wybierz inny obraz.",
+      "uploadDecodeFailed": "Nie udało się otworzyć tego obrazu. Wybierz plik PNG, JPEG lub WebP.",
+      "uploadDimensionsTooLarge": "Obrazy ikon muszą mieć co najwyżej 2048 pikseli po każdym boku.",
+      "linkErrors": {
+        "invalid": "Tego linku nie można użyć. Musi to być publiczny adres https://.",
+        "downloadFailed": "Charon nie mógł pobrać obrazu z tego linku. Sprawdź link i spróbuj ponownie.",
+        "tooLarge": "Obraz pod tym linkiem jest większy niż 512 KB.",
+        "typeUnsupported": "Link nie wskazuje na obraz PNG, JPEG ani WebP.",
+        "imageInvalid": "Nie udało się odczytać obrazu z tego linku.",
+        "dimensionsTooLarge": "Obraz pod tym linkiem ma bok większy niż 2048 pikseli.",
+        "generic": "Nie udało się wczytać obrazu z tego linku. Spróbuj ponownie."
+      }
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
