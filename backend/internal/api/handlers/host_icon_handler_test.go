@@ -32,6 +32,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/hosticon"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -813,10 +814,14 @@ func newLinkServer(t *testing.T, status int, body []byte) *httptest.Server {
 	return server
 }
 
-// useLinkServer points the env's link fetches at server, trusting its certificate.
+// useLinkServer points the env's link fetches at server, trusting its certificate. The URL validator is relaxed to
+// allow the loopback literal only; the production client still refuses it at dial time if validation were bypassed.
 func (e *hostIconEnv) useLinkServer(t *testing.T, server *httptest.Server) {
 	t.Helper()
 	e.handler.linkClient = trustingLinkClient(t, server)
+	e.handler.linkValidate = func(rawURL string) (string, error) {
+		return security.ValidateExternalURL(rawURL, security.WithAllowLocalhost())
+	}
 }
 
 func TestHostIcon_LinkFetchStoresNormalizedImageAsUpload(t *testing.T) {
@@ -851,7 +856,7 @@ func TestHostIcon_LinkRejectsNonHTTPSURLsBeforeAnyRequest(t *testing.T) {
 			e.useLinkServer(t, server)
 			w := e.putJSON(t, map[string]any{"source": "link", "url": rawURL})
 			requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
-			assert.Contains(t, w.Body.String(), "must use https")
+			assert.Contains(t, w.Body.String(), "https", "the refusal names the allowed scheme")
 			assert.Zero(t, e.iconRowCount(t), "no icon is written")
 		})
 	}
@@ -922,11 +927,13 @@ func TestHostIcon_LinkNonImageBodyIsRefused(t *testing.T) {
 
 func TestHostIcon_LinkToLoopbackIsRefusedByProductionClient(t *testing.T) {
 	e := newHostIconEnv(t, "")
-	// The default client keeps the SSRF dial guards: a loopback TLS server is never reached.
+	// Default validation and client are both production defaults: a loopback TLS server is never reached. The
+	// validator now refuses the loopback literal before any connection, so this is a 400 rather than a dial-time 502.
 	server := newLinkServer(t, http.StatusOK, iconPNG(t, 4, 4))
 
 	w := e.putJSON(t, map[string]any{"source": "link", "url": server.URL + "/icon.png"})
-	requireIconError(t, w, http.StatusBadGateway, "icon_download_failed")
+	requireIconError(t, w, http.StatusBadRequest, "icon_link_invalid")
+	assert.Zero(t, e.iconRowCount(t), "no icon is written")
 }
 
 // iconRowCount returns how many icon rows the host has: zero when no icon was written.

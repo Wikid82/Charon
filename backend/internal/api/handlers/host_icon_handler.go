@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/hosticon"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
 
@@ -62,15 +62,19 @@ type HostIconHandler struct {
 	icons      *services.HostIconService
 	library    hosticon.IconLibrary
 	linkClient *http.Client
+	// linkValidate checks an icon link URL before it is fetched. Production uses security.ValidateIconLink; tests
+	// swap in a relaxed validator so a loopback test server can stand in for a remote host.
+	linkValidate func(rawURL string) (string, error)
 }
 
 // NewHostIconHandler returns a HostIconHandler.
 func NewHostIconHandler(db *gorm.DB, icons *services.HostIconService, library hosticon.IconLibrary) *HostIconHandler {
 	return &HostIconHandler{
-		db:         db,
-		icons:      icons,
-		library:    library,
-		linkClient: network.NewSafeHTTPClient(network.WithTimeout(linkFetchTimeout)),
+		db:           db,
+		icons:        icons,
+		library:      library,
+		linkClient:   network.NewSafeHTTPClient(network.WithTimeout(linkFetchTimeout)),
+		linkValidate: security.ValidateIconLink,
 	}
 }
 
@@ -183,11 +187,12 @@ func (h *HostIconHandler) putSelfhst(c *gin.Context, host *models.ProxyHost, ref
 // putLink fetches an image from an https URL and stores it like an upload. The bytes pass the same normalization as an
 // upload, whatever the URL served, and nothing is kept to re-fetch later.
 func (h *HostIconHandler) putLink(c *gin.Context, host *models.ProxyHost, rawURL string) {
-	if problem := linkURLProblem(rawURL); problem != "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": problem, "error_code": iconCodeLinkInvalid})
+	validURL, err := h.linkValidate(rawURL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error(), "error_code": iconCodeLinkInvalid})
 		return
 	}
-	raw, err := hosticon.GetCapped(c.Request.Context(), h.linkClient, rawURL, hosticon.MaxUploadBytes+1)
+	raw, err := hosticon.GetCapped(c.Request.Context(), h.linkClient, validURL, hosticon.MaxUploadBytes+1)
 	if err != nil {
 		respondIconError(c, fmt.Errorf("download icon link: %w", errors.Join(hosticon.ErrDownloadFailed, err)))
 		return
@@ -358,24 +363,6 @@ func (r iconSourceRequest) hasURLField() bool {
 // hasEmojiField reports whether the emoji field is set.
 func (r iconSourceRequest) hasEmojiField() bool {
 	return r.Emoji != ""
-}
-
-// linkURLProblem returns why rawURL cannot be fetched as an icon link, or "" when it can. Only https URLs with a host pass.
-func linkURLProblem(rawURL string) string {
-	if rawURL == "" {
-		return "Enter the address of an image"
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return "The URL is not valid"
-	}
-	if parsed.Scheme != "https" {
-		return "The URL must use https"
-	}
-	if parsed.Host == "" {
-		return "The URL must include a host name"
-	}
-	return ""
 }
 
 // respondIconSourceMismatch refuses a body whose fields belong to a different source than its source field.
