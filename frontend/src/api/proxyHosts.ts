@@ -1,5 +1,7 @@
 import client from './client';
 
+import type { IconView } from './hostIconTypes';
+
 export interface Location {
   uuid?: string;
   path: string;
@@ -44,6 +46,8 @@ export interface ProxyHost {
   /** False when the last successful apply left this host out of the configuration. Omitted (active) otherwise. */
   active_config?: boolean;
   enabled: boolean;
+  /** Host icon for the list view; null or omitted when the host has none. */
+  icon?: IconView | null;
   certificate_id?: number | string | null;
   certificate?: Certificate | null;
   access_list_id?: number | string | null;

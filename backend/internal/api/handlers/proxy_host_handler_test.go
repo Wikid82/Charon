@@ -29,6 +29,7 @@ func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	db := OpenTestDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.Notification{},
 		&models.NotificationProvider{},

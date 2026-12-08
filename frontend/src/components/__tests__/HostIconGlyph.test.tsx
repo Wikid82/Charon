@@ -44,6 +44,7 @@ describe('HostIconGlyph', () => {
     expect(img).toHaveAttribute('src', IMAGE_URL)
     expect(img).toHaveAttribute('alt', '')
     expect(img).toHaveAttribute('width', '64')
+    expect(img).toHaveClass('max-w-none')
   })
 
   it('falls back to the letter when the image fails to load', () => {

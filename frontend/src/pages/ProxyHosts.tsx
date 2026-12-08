@@ -19,6 +19,7 @@ import { getSettings } from '../api/settings'
 import { getMonitors, type UptimeMonitor } from '../api/uptime'
 import CertificateCleanupDialog from '../components/dialogs/CertificateCleanupDialog'
 import { GroupDropZone } from '../components/GroupDropZone'
+import HostIconGlyph from '../components/HostIconGlyph'
 import { PageShell } from '../components/layout/PageShell'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
 import { ManageGroupsDialog } from '../components/ManageGroupsDialog'
@@ -501,10 +502,17 @@ export default function ProxyHosts() {
   // DataTable columns definition
   const flatColumns: Column<ProxyHost>[] = [
     {
+      key: 'icon',
+      header: t('proxyHosts.columnIcon'),
+      srOnlyHeader: true,
+      width: '6%',
+      cell: (host) => <HostIconGlyph icon={host.icon} size={32} fallback={null} />,
+    },
+    {
       key: 'name',
       header: t('proxyHosts.columnName'),
       sortable: true,
-      width: '14%',
+      width: '13%',
       cell: (host) => (
         <div className="text-sm font-medium text-content-primary truncate">
           {host.name || <span className="text-content-muted italic">{t('proxyHosts.unnamed')}</span>}
@@ -515,7 +523,7 @@ export default function ProxyHosts() {
       key: 'domain',
       header: t('proxyHosts.columnDomain'),
       sortable: true,
-      width: '18%',
+      width: '16%',
       cell: (host) => (
         <div className="text-sm font-medium text-content-primary">
           {host.domain_names.split(',').map((domain, i) => {
@@ -545,7 +553,7 @@ export default function ProxyHosts() {
       key: 'forward',
       header: t('proxyHosts.columnForwardTo'),
       sortable: true,
-      width: '14%',
+      width: '13%',
       cell: (host) => (
         <div className="flex flex-col gap-0.5">
           <div className="text-sm text-content-secondary">
@@ -658,7 +666,7 @@ export default function ProxyHosts() {
   const groupedColumns: Column<ProxyHost>[] = flatColumns
     .filter((col) => col.key !== 'group')
     .map((col) => {
-      if (col.key === 'domain') return { ...col, width: '22%' }
+      if (col.key === 'domain') return { ...col, width: '20%' }
       if (col.key === 'actions') return { ...col, width: '13%', minWidth: '140px' }
       return col
     })
