@@ -43,6 +43,7 @@ var bindHandlerMethods = []string{
 	"FeatureFlagsHandler.UpdateFlags",
 	"ForwardAuthHandler.Put",
 	"HecateHandler.Create", "HecateHandler.RotateCredentials", "HecateHandler.Update",
+	"HostIconHandler.Put", "HostIconHandler.PreviewLink",
 	"ImportHandler.Commit", "ImportHandler.DetectImports", "ImportHandler.Upload", "ImportHandler.UploadMulti",
 	"JSONImportHandler.Cancel", "JSONImportHandler.Commit", "JSONImportHandler.Upload",
 	"LogsHandler.Read",

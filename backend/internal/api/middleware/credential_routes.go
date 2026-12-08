@@ -125,6 +125,7 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"POST /api/v1/proxy-hosts/:uuid/icon":    CredentialAPIKeyOK,
 	"DELETE /api/v1/proxy-hosts/:uuid/icon":  CredentialAPIKeyOK,
 	"GET /api/v1/host-icons/library":         CredentialAPIKeyOK,
+	"POST /api/v1/host-icons/link-preview":   CredentialAPIKeyOK,
 	"GET /api/v1/proxy-groups":               CredentialAPIKeyOK,
 	"POST /api/v1/proxy-groups":              CredentialAPIKeyOK,
 	"GET /api/v1/proxy-groups/:uuid":         CredentialAPIKeyOK,
