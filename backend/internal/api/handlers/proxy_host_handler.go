@@ -181,6 +181,7 @@ type ProxyHostHandler struct {
 	caddyManager        hostConfigApplier
 	notificationService *services.NotificationService
 	uptime              hostMonitorSync
+	hostIcons           *services.HostIconService
 	connectionTestGate
 }
 
@@ -437,6 +438,7 @@ func NewProxyHostHandler(db *gorm.DB, caddyManager *caddy.Manager, ns *services.
 		caddyManager:        nilIfTypedNil[hostConfigApplier](caddyManager),
 		notificationService: ns,
 		uptime:              nilIfTypedNil[hostMonitorSync](uptimeService),
+		hostIcons:           services.NewHostIconService(db),
 	}
 }
 
@@ -484,7 +486,32 @@ func (h *ProxyHostHandler) List(c *gin.Context) {
 		return
 	}
 
-	jsonListForRoleWithFlags(c, http.StatusOK, hosts, proxyHostRedactedFields, proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)))
+	ids := make([]uint, 0, len(hosts))
+	for i := range hosts {
+		ids = append(ids, hosts[i].ID)
+	}
+	icons, err := h.hostIcons.Views(c.Request.Context(), ids)
+	if err != nil {
+		respondInternalError(c, "Could not load the proxy hosts.", err)
+		return
+	}
+
+	flags := proxyHostListFlagsWith(proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)), icons)
+	jsonListForRoleWithFlags(c, http.StatusOK, hosts, proxyHostRedactedFields, flags)
+}
+
+// proxyHostListFlagsWith extends base with the host's icon under "icon". Hosts without an icon get
+// null, so the key is always present in the list response.
+func proxyHostListFlagsWith(base func(models.ProxyHost) map[string]any, icons map[uint]services.IconView) func(models.ProxyHost) map[string]any {
+	return func(host models.ProxyHost) map[string]any {
+		flags := base(host)
+		var icon *services.IconView
+		if view, ok := icons[host.ID]; ok {
+			icon = &view
+		}
+		flags["icon"] = icon
+		return flags
+	}
 }
 
 // Create creates a new proxy host.
