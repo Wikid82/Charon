@@ -126,6 +126,7 @@
     "sslForced": "强制SSL",
     "columnName": "名称",
     "columnDomain": "域名",
+    "columnIcon": "图标",
     "columnForwardTo": "转发至",
     "columnSSL": "SSL",
     "columnFeatures": "功能",

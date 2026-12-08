@@ -63,6 +63,7 @@ func openHostRestoreDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.AccessList{},
 		&models.ProxyGroup{},

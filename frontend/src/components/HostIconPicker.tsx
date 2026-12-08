@@ -120,7 +120,7 @@ function PreviewRow({
         width={size}
         height={size}
         data-testid="host-icon-preview-image"
-        className="shrink-0 rounded-lg object-contain"
+        className="max-w-none shrink-0 rounded-lg object-contain"
       />
     )
   }
@@ -135,7 +135,7 @@ function PreviewRow({
         referrerPolicy="no-referrer"
         loading="lazy"
         data-testid="host-icon-preview-image"
-        className="shrink-0 rounded-lg object-contain"
+        className="max-w-none shrink-0 rounded-lg object-contain"
       />
     )
   }

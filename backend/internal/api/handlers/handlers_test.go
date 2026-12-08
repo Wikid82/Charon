@@ -24,6 +24,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	// Auto migrate all models that handlers depend on
 	_ = db.AutoMigrate(
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.RemoteServer{},
 		&models.ImportSession{},

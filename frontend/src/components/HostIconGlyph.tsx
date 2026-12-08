@@ -58,7 +58,7 @@ export default function HostIconGlyph({ icon, size, name = '', fallback }: HostI
           height={size}
           loading="lazy"
           data-testid="host-icon-image"
-          className="shrink-0 rounded-lg object-contain"
+          className="max-w-none shrink-0 rounded-lg object-contain"
           onError={() => setFailedUrl(icon.url)}
         />
       )

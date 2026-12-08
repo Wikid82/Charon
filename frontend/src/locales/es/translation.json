@@ -126,6 +126,7 @@
     "sslForced": "Forzar SSL",
     "columnName": "Nombre",
     "columnDomain": "Dominio",
+    "columnIcon": "Icono",
     "columnForwardTo": "Reenviar a",
     "columnSSL": "SSL",
     "columnFeatures": "Características",

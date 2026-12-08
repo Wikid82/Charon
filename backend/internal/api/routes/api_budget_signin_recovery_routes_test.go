@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -80,10 +81,33 @@ func TestRegister_APIBudgetSignInRecoveryKeepsLoginThrottle(t *testing.T) {
 	assertGeneric429(t, app.login(admin.Email, "wrong"))
 }
 
+// TestRegister_APIBudgetHostIconReadsNotCounted shows a burst of host icon loads (the launcher grid and the proxy
+// host icon column) cannot spend the budget, while the next ordinary call is still limited.
+func TestRegister_APIBudgetHostIconReadsNotCounted(t *testing.T) {
+	app := newThrottledApp(t, withAuthBudget(100, 100))
+	saveAPIBudget(t, app, "1", "86400", "1")
+	_, token := app.createUser(models.RoleAdmin)
+
+	iconPath := "/api/v1/auth/host-icons/" + uuid.NewString()
+	for i := 0; i < 5; i++ {
+		assert.NotEqual(t, http.StatusTooManyRequests, app.do(http.MethodGet, iconPath, token, "", nil).Code,
+			"icon read %d must not spend the budget", i)
+	}
+
+	assert.Equal(t, http.StatusOK, app.do(http.MethodGet, "/api/v1/changelog/status", token, "", nil).Code,
+		"the first call outside the exempt set uses the one allowed request")
+	assertGeneric429(t, app.do(http.MethodGet, "/api/v1/changelog/status", token, "", nil))
+}
+
 // TestRegister_APIBudgetExemptRoutesAreExact pins the exempt set. Adding a route here must be a deliberate change
 // that also keeps the route under its own limiter or makes it a trivial read.
 func TestRegister_APIBudgetExemptRoutesAreExact(t *testing.T) {
-	want := []string{"POST /api/v1/auth/login", "GET /api/v1/auth/me", "GET /api/v1/setup"}
+	want := []string{
+		"POST /api/v1/auth/login",
+		"GET /api/v1/auth/me",
+		"GET /api/v1/auth/host-icons/:uuid",
+		"GET /api/v1/setup",
+	}
 	got := make([]string, 0, len(apiBudgetExemptRoutes))
 	for _, r := range apiBudgetExemptRoutes {
 		got = append(got, fmt.Sprintf("%s %s", r.Method, r.Path))
