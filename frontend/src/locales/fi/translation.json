@@ -195,7 +195,7 @@
       "cropLoading": "Haetaan kuvaa tästä linkistä…",
       "cropRetry": "Yritä uudelleen",
       "cropFailed": "Kuvaa ei voitu rajata. Yritä uudelleen tai valitse toinen kuva.",
-      "uploadDecodeFailed": "Tätä kuvaa ei voitu avata. Valitse toinen tiedosto.",
+      "uploadDecodeFailed": "Tätä kuvaa ei voitu avata. Valitse PNG-, JPEG- tai WebP-tiedosto.",
       "uploadDimensionsTooLarge": "Kuvakkeiden kuvien on oltava enintään 2048 pikseliä kummallakin sivulla.",
       "linkErrors": {
         "invalid": "Tätä linkkiä ei voi käyttää. Sen on oltava julkinen https://-osoite.",

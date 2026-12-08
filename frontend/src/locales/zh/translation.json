@@ -248,7 +248,7 @@
       "cropLoading": "正在从该链接获取图片…",
       "cropRetry": "重试",
       "cropFailed": "无法裁剪图片。请重试或选择其他图片。",
-      "uploadDecodeFailed": "无法打开此图片。请选择其他文件。",
+      "uploadDecodeFailed": "无法打开此图片。请选择 PNG、JPEG 或 WebP 格式的文件。",
       "uploadDimensionsTooLarge": "图标图片的每条边必须不超过 2048 像素。",
       "linkErrors": {
         "invalid": "无法使用该链接。它必须是公开的 https:// 地址。",

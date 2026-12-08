@@ -195,7 +195,7 @@
       "cropLoading": "Se preia imaginea de la acest link…",
       "cropRetry": "Încearcă din nou",
       "cropFailed": "Imaginea nu a putut fi decupată. Încearcă din nou sau alege altă imagine.",
-      "uploadDecodeFailed": "Această imagine nu a putut fi deschisă. Alege alt fișier.",
+      "uploadDecodeFailed": "Această imagine nu a putut fi deschisă. Alege un fișier PNG, JPEG sau WebP.",
       "uploadDimensionsTooLarge": "Imaginile pentru pictograme trebuie să aibă cel mult 2048 de pixeli pe fiecare latură.",
       "linkErrors": {
         "invalid": "Acest link nu poate fi folosit. Trebuie să fie o adresă https:// publică.",

@@ -195,7 +195,7 @@
       "cropLoading": "Henter bildet fra lenken…",
       "cropRetry": "Prøv igjen",
       "cropFailed": "Bildet kunne ikke beskjæres. Prøv igjen, eller velg et annet bilde.",
-      "uploadDecodeFailed": "Dette bildet kunne ikke åpnes. Velg en annen fil.",
+      "uploadDecodeFailed": "Dette bildet kunne ikke åpnes. Velg en PNG-, JPEG- eller WebP-fil.",
       "uploadDimensionsTooLarge": "Ikonbilder kan være høyst 2048 piksler på hver side.",
       "linkErrors": {
         "invalid": "Lenken kan ikke brukes. Den må være en offentlig https://-adresse.",

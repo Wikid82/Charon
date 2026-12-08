@@ -195,7 +195,7 @@
       "cropLoading": "Obtendo a imagem desse link…",
       "cropRetry": "Tentar novamente",
       "cropFailed": "Não foi possível recortar a imagem. Tente novamente ou escolha outra imagem.",
-      "uploadDecodeFailed": "Não foi possível abrir esta imagem. Escolha outro arquivo.",
+      "uploadDecodeFailed": "Não foi possível abrir esta imagem. Escolha um arquivo PNG, JPEG ou WebP.",
       "uploadDimensionsTooLarge": "As imagens de ícone devem ter no máximo 2048 pixels em cada lado.",
       "linkErrors": {
         "invalid": "Este link não pode ser usado. Ele precisa ser um endereço https:// público.",

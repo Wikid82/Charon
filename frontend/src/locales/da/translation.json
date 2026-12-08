@@ -195,7 +195,7 @@
       "cropLoading": "Henter billedet fra linket…",
       "cropRetry": "Prøv igen",
       "cropFailed": "Billedet kunne ikke beskæres. Prøv igen, eller vælg et andet billede.",
-      "uploadDecodeFailed": "Dette billede kunne ikke åbnes. Vælg en anden fil.",
+      "uploadDecodeFailed": "Dette billede kunne ikke åbnes. Vælg en PNG-, JPEG- eller WebP-fil.",
       "uploadDimensionsTooLarge": "Ikonbilleder må højst være 2048 pixels på hver side.",
       "linkErrors": {
         "invalid": "Linket kan ikke bruges. Det skal være en offentlig https://-adresse.",

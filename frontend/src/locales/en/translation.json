@@ -248,7 +248,7 @@
       "cropLoading": "Getting the image from that link…",
       "cropRetry": "Try again",
       "cropFailed": "The image could not be cropped. Try again or choose another image.",
-      "uploadDecodeFailed": "This image could not be opened. Choose another file.",
+      "uploadDecodeFailed": "This image could not be opened. Choose a PNG, JPEG or WebP file.",
       "uploadDimensionsTooLarge": "Icon images must be 2048 pixels or smaller on each side.",
       "linkErrors": {
         "invalid": "That link can't be used. It must be a public https:// address.",

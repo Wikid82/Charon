@@ -195,7 +195,7 @@
       "cropLoading": "Pobieranie obrazu z tego linku…",
       "cropRetry": "Spróbuj ponownie",
       "cropFailed": "Nie udało się przyciąć obrazu. Spróbuj ponownie lub wybierz inny obraz.",
-      "uploadDecodeFailed": "Nie udało się otworzyć tego obrazu. Wybierz inny plik.",
+      "uploadDecodeFailed": "Nie udało się otworzyć tego obrazu. Wybierz plik PNG, JPEG lub WebP.",
       "uploadDimensionsTooLarge": "Obrazy ikon muszą mieć co najwyżej 2048 pikseli po każdym boku.",
       "linkErrors": {
         "invalid": "Tego linku nie można użyć. Musi to być publiczny adres https://.",

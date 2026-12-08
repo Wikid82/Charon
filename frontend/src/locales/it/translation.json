@@ -195,7 +195,7 @@
       "cropLoading": "Recupero dell'immagine da questo link…",
       "cropRetry": "Riprova",
       "cropFailed": "Impossibile ritagliare l'immagine. Riprova o scegli un'altra immagine.",
-      "uploadDecodeFailed": "Impossibile aprire questa immagine. Scegli un altro file.",
+      "uploadDecodeFailed": "Impossibile aprire questa immagine. Scegli un file PNG, JPEG o WebP.",
       "uploadDimensionsTooLarge": "Le immagini delle icone devono misurare al massimo 2048 pixel per lato.",
       "linkErrors": {
         "invalid": "Questo link non può essere usato. Deve essere un indirizzo https:// pubblico.",

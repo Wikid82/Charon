@@ -195,7 +195,7 @@
       "cropLoading": "Načítání obrázku z tohoto odkazu…",
       "cropRetry": "Zkusit znovu",
       "cropFailed": "Obrázek nelze oříznout. Zkuste to znovu nebo vyberte jiný obrázek.",
-      "uploadDecodeFailed": "Tento obrázek nelze otevřít. Vyberte jiný soubor.",
+      "uploadDecodeFailed": "Tento obrázek nelze otevřít. Vyberte soubor PNG, JPEG nebo WebP.",
       "uploadDimensionsTooLarge": "Obrázky ikon mohou mít nejvýše 2048 pixelů na každou stranu.",
       "linkErrors": {
         "invalid": "Tento odkaz nelze použít. Musí to být veřejná adresa https://.",

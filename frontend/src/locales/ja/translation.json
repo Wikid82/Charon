@@ -195,7 +195,7 @@
       "cropLoading": "このリンクから画像を取得しています…",
       "cropRetry": "再試行",
       "cropFailed": "画像を切り抜けませんでした。もう一度試すか、別の画像を選んでください。",
-      "uploadDecodeFailed": "この画像を開けませんでした。別のファイルを選んでください。",
+      "uploadDecodeFailed": "この画像を開けませんでした。PNG、JPEG、WebP のいずれかのファイルを選んでください。",
       "uploadDimensionsTooLarge": "アイコン画像は、どの辺も 2048 ピクセル以下にしてください。",
       "linkErrors": {
         "invalid": "このリンクは使用できません。公開されている https:// のアドレスである必要があります。",

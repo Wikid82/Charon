@@ -195,7 +195,7 @@
       "cropLoading": "Đang lấy ảnh từ liên kết này…",
       "cropRetry": "Thử lại",
       "cropFailed": "Không thể cắt ảnh. Hãy thử lại hoặc chọn ảnh khác.",
-      "uploadDecodeFailed": "Không thể mở ảnh này. Hãy chọn tệp khác.",
+      "uploadDecodeFailed": "Không thể mở ảnh này. Hãy chọn tệp PNG, JPEG hoặc WebP.",
       "uploadDimensionsTooLarge": "Ảnh biểu tượng phải có kích thước tối đa 2048 pixel mỗi cạnh.",
       "linkErrors": {
         "invalid": "Không thể dùng liên kết này. Liên kết phải là địa chỉ https:// công khai.",

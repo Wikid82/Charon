@@ -195,7 +195,7 @@
       "cropLoading": "Hämtar bilden från länken…",
       "cropRetry": "Försök igen",
       "cropFailed": "Bilden kunde inte beskäras. Försök igen eller välj en annan bild.",
-      "uploadDecodeFailed": "Den här bilden kunde inte öppnas. Välj en annan fil.",
+      "uploadDecodeFailed": "Den här bilden kunde inte öppnas. Välj en PNG-, JPEG- eller WebP-fil.",
       "uploadDimensionsTooLarge": "Ikonbilder får vara högst 2048 pixlar på varje sida.",
       "linkErrors": {
         "invalid": "Länken kan inte användas. Den måste vara en offentlig https://-adress.",

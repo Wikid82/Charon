@@ -195,7 +195,7 @@
       "cropLoading": "A kép betöltése erről a linkről…",
       "cropRetry": "Próbáld újra",
       "cropFailed": "A képet nem sikerült kivágni. Próbáld újra, vagy válassz másik képet.",
-      "uploadDecodeFailed": "Ez a kép nem nyitható meg. Válassz másik fájlt.",
+      "uploadDecodeFailed": "Ez a kép nem nyitható meg. Válassz PNG, JPEG vagy WebP fájlt.",
       "uploadDimensionsTooLarge": "Az ikonképek egyik oldala sem lehet nagyobb 2048 pixelnél.",
       "linkErrors": {
         "invalid": "Ez a link nem használható. Nyilvános https:// címnek kell lennie.",

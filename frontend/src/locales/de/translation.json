@@ -248,7 +248,7 @@
       "cropLoading": "Bild wird von diesem Link geladen…",
       "cropRetry": "Erneut versuchen",
       "cropFailed": "Das Bild konnte nicht zugeschnitten werden. Versuche es erneut oder wähle ein anderes Bild.",
-      "uploadDecodeFailed": "Dieses Bild konnte nicht geöffnet werden. Wähle eine andere Datei.",
+      "uploadDecodeFailed": "Dieses Bild konnte nicht geöffnet werden. Wähle eine PNG-, JPEG- oder WebP-Datei.",
       "uploadDimensionsTooLarge": "Symbolbilder dürfen auf jeder Seite höchstens 2048 Pixel groß sein.",
       "linkErrors": {
         "invalid": "Dieser Link kann nicht verwendet werden. Er muss eine öffentliche https://-Adresse sein.",

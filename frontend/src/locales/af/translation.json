@@ -195,7 +195,7 @@
       "cropLoading": "Haal die prent van daardie skakel…",
       "cropRetry": "Probeer weer",
       "cropFailed": "Die prent kon nie gesny word nie. Probeer weer of kies ’n ander prent.",
-      "uploadDecodeFailed": "Hierdie prent kon nie oopgemaak word nie. Kies ’n ander lêer.",
+      "uploadDecodeFailed": "Hierdie prent kon nie oopgemaak word nie. Kies ’n PNG-, JPEG- of WebP-lêer.",
       "uploadDimensionsTooLarge": "Ikoonprente moet 2048 pixels of minder aan elke kant wees.",
       "linkErrors": {
         "invalid": "Daardie skakel kan nie gebruik word nie. Dit moet ’n openbare https://-adres wees.",

@@ -195,7 +195,7 @@
       "cropLoading": "Görsel bu bağlantıdan alınıyor…",
       "cropRetry": "Yeniden dene",
       "cropFailed": "Görsel kırpılamadı. Yeniden deneyin ya da başka bir görsel seçin.",
-      "uploadDecodeFailed": "Bu görsel açılamadı. Başka bir dosya seçin.",
+      "uploadDecodeFailed": "Bu görsel açılamadı. PNG, JPEG veya WebP dosyası seçin.",
       "uploadDimensionsTooLarge": "Simge görselleri her kenarda en fazla 2048 piksel olmalıdır.",
       "linkErrors": {
         "invalid": "Bu bağlantı kullanılamaz. Herkese açık bir https:// adresi olmalıdır.",

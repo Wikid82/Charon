@@ -195,7 +195,7 @@
       "cropLoading": "Afbeelding wordt opgehaald van deze link…",
       "cropRetry": "Opnieuw proberen",
       "cropFailed": "De afbeelding kon niet worden bijgesneden. Probeer opnieuw of kies een andere afbeelding.",
-      "uploadDecodeFailed": "Deze afbeelding kon niet worden geopend. Kies een ander bestand.",
+      "uploadDecodeFailed": "Deze afbeelding kon niet worden geopend. Kies een PNG-, JPEG- of WebP-bestand.",
       "uploadDimensionsTooLarge": "Pictogramafbeeldingen mogen aan elke kant maximaal 2048 pixels zijn.",
       "linkErrors": {
         "invalid": "Deze link kan niet worden gebruikt. Het moet een openbaar https://-adres zijn.",
