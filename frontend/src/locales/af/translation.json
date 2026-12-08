@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Of voer 'n beeld vanaf 'n skakel in",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon haal die beeld een keer af en stoor dit. Net https-skakels werk.",
+      "linkHint": "Charon haal die prent sodat jy dit kan raam. Net https-skakels werk.",
       "linkEmpty": "Plak eers 'n skakel na 'n beeld.",
       "linkNotHttps": "Die skakel moet met https:// begin.",
-      "linkUse": "Gebruik hierdie beeld"
+      "linkUse": "Gebruik hierdie beeld",
+      "cropTitle": "Raam jou ikoon",
+      "cropInstructions": "Sleep die prent of gebruik die pyltjiesleutels om dit te skuif, en gebruik Zoem om die deel wat jy wil hê binne die vierkant te pas.",
+      "cropAreaLabel": "Ikoon-raamgebied",
+      "cropZoom": "Zoem",
+      "cropLoading": "Haal die prent van daardie skakel…",
+      "cropRetry": "Probeer weer",
+      "cropFailed": "Die prent kon nie gesny word nie. Probeer weer of kies ’n ander prent.",
+      "uploadDecodeFailed": "Hierdie prent kon nie oopgemaak word nie. Kies ’n ander lêer.",
+      "uploadDimensionsTooLarge": "Ikoonprente moet 2048 pixels of minder aan elke kant wees.",
+      "linkErrors": {
+        "invalid": "Daardie skakel kan nie gebruik word nie. Dit moet ’n openbare https://-adres wees.",
+        "downloadFailed": "Charon kon nie ’n prent van daardie skakel aflaai nie. Kontroleer die skakel en probeer weer.",
+        "tooLarge": "Die prent by daardie skakel is groter as 512 KB.",
+        "typeUnsupported": "Die skakel wys nie na ’n PNG-, JPEG- of WebP-prent nie.",
+        "imageInvalid": "Die prent by daardie skakel kon nie gelees word nie.",
+        "dimensionsTooLarge": "Die prent by daardie skakel is groter as 2048 pixels aan een kant.",
+        "generic": "Die prent kon nie van daardie skakel gelaai word nie. Probeer weer."
+      }
     }
   },
   "redirectionHosts": {

@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Tai tuo kuva linkistä",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon hakee kuvan kerran ja tallentaa sen. Vain https-linkit toimivat.",
+      "linkHint": "Charon hakee kuvan, jotta voit rajata sen. Vain https-linkit toimivat.",
       "linkEmpty": "Liitä ensin linkki kuvaan.",
       "linkNotHttps": "Linkin on alettava https://.",
-      "linkUse": "Käytä tätä kuvaa"
+      "linkUse": "Käytä tätä kuvaa",
+      "cropTitle": "Rajaa kuvake",
+      "cropInstructions": "Siirrä kuvaa vetämällä tai nuolinäppäimillä, ja sovita haluamasi osa neliöön zoomin avulla.",
+      "cropAreaLabel": "Kuvakkeen rajausalue",
+      "cropZoom": "Zoom",
+      "cropLoading": "Haetaan kuvaa tästä linkistä…",
+      "cropRetry": "Yritä uudelleen",
+      "cropFailed": "Kuvaa ei voitu rajata. Yritä uudelleen tai valitse toinen kuva.",
+      "uploadDecodeFailed": "Tätä kuvaa ei voitu avata. Valitse toinen tiedosto.",
+      "uploadDimensionsTooLarge": "Kuvakkeiden kuvien on oltava enintään 2048 pikseliä kummallakin sivulla.",
+      "linkErrors": {
+        "invalid": "Tätä linkkiä ei voi käyttää. Sen on oltava julkinen https://-osoite.",
+        "downloadFailed": "Charon ei voinut ladata kuvaa tästä linkistä. Tarkista linkki ja yritä uudelleen.",
+        "tooLarge": "Tämän linkin kuva on yli 512 KB.",
+        "typeUnsupported": "Linkki ei osoita PNG-, JPEG- tai WebP-kuvaan.",
+        "imageInvalid": "Tämän linkin kuvaa ei voitu lukea.",
+        "dimensionsTooLarge": "Tämän linkin kuva on yli 2048 pikseliä yhdellä sivulla.",
+        "generic": "Kuvaa ei voitu ladata tästä linkistä. Yritä uudelleen."
+      }
     }
   },
   "redirectionHosts": {

@@ -1,10 +1,16 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { lazy, Suspense, useId, useState, type ChangeEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { hostIconLinkErrorMessage } from '../api/errorBody'
+import { useIconLinkPreview } from '../hooks/useHostIcon'
 import { INPUT_CLASS } from '../utils/hostIconPickerClasses'
+import { checkSourceDimensions, loadImage, type CroppedIcon } from '../utils/iconCrop'
 import { Button } from './ui/Button'
 
 import type { PendingIcon } from './HostIconPicker'
+
+/** The cropper pulls in `react-easy-crop`, so it is loaded only when a crop step opens. */
+const HostIconCropper = lazy(() => import('./HostIconCropper'))
 
 /** Upload size limit mirrored from the server. The server is the authority; this is a fast path. */
 const MAX_UPLOAD_BYTES = 512 * 1024
@@ -12,6 +18,12 @@ const MAX_UPLOAD_BYTES = 512 * 1024
 const ACCEPTED_UPLOAD_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
 /** Scheme every imported link must use. The server enforces this too; the check here only spares a wasted request. */
 const HTTPS_PREFIX = 'https://'
+
+/**
+ * What the upload tab is showing. `pick` is the file input and link field. The two crop steps frame an image before
+ * it is staged: a local file (`imageSrc` is its data: URL) or a link (`url` is the trimmed link to preview).
+ */
+type UploadStep = { step: 'pick' } | { step: 'crop-file'; imageSrc: string } | { step: 'crop-link'; url: string }
 
 /**
  * Reads a file as a `data:` URL for the preview. A data URL is used rather than a `blob:` object URL because the
@@ -27,7 +39,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Uploads an image after a client-side check of its type and size, or takes an https image link. Both are staged
+ * Uploads an image or takes an https image link. Either one opens a square crop step; the cropped square is staged
  * until the host form is saved. The server stores a file, and fetches a link, only then.
  */
 export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => void }) {
@@ -35,9 +47,20 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
   const inputId = useId()
   const linkInputId = useId()
   const linkErrorId = useId()
+  const [step, setStep] = useState<UploadStep>({ step: 'pick' })
   const [error, setError] = useState<string | null>(null)
   const [link, setLink] = useState('')
   const [linkError, setLinkError] = useState<string | null>(null)
+
+  const backToPick = () => {
+    setStep({ step: 'pick' })
+    setError(null)
+    setLinkError(null)
+  }
+
+  const confirmCrop = (icon: CroppedIcon) => {
+    onChoose({ kind: 'upload', file: icon.file, previewUrl: icon.previewUrl })
+  }
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -53,15 +76,28 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
       return
     }
     setError(null)
+    let imageSrc: string
     try {
-      const previewUrl = await readAsDataUrl(file)
-      onChoose({ kind: 'upload', file, previewUrl })
+      imageSrc = await readAsDataUrl(file)
     } catch {
       setError(t('proxyHosts.icon.uploadReadFailed'))
+      return
     }
+    let image: HTMLImageElement
+    try {
+      image = await loadImage(imageSrc)
+    } catch {
+      setError(t('proxyHosts.icon.uploadDecodeFailed'))
+      return
+    }
+    if (!checkSourceDimensions(image.naturalWidth, image.naturalHeight)) {
+      setError(t('proxyHosts.icon.uploadDimensionsTooLarge'))
+      return
+    }
+    setStep({ step: 'crop-file', imageSrc })
   }
 
-  /** Stages the link. The server fetches it when the host form is saved, so a fetch error appears after Save. */
+  /** Opens the crop step for the link. The preview is fetched there, so a fetch error appears in that step. */
   const stageLink = () => {
     const url = link.trim()
     if (url === '') {
@@ -73,7 +109,14 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
       return
     }
     setLinkError(null)
-    onChoose({ kind: 'set', request: { source: 'link', url }, preview: { source: 'upload', url } })
+    setStep({ step: 'crop-link', url })
+  }
+
+  if (step.step === 'crop-file') {
+    return <CropFrame imageSrc={step.imageSrc} onConfirm={confirmCrop} onBack={backToPick} />
+  }
+  if (step.step === 'crop-link') {
+    return <LinkCropStep url={step.url} onConfirm={confirmCrop} onBack={backToPick} />
   }
 
   return (
@@ -129,6 +172,79 @@ export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => v
             {linkError}
           </p>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Heading and lazily loaded cropper for an image that is ready to frame. */
+function CropFrame({
+  imageSrc,
+  onConfirm,
+  onBack,
+}: {
+  imageSrc: string
+  onConfirm: (icon: CroppedIcon) => void
+  onBack: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-3 pt-3">
+      <h3 className="text-sm font-medium text-gray-300">{t('proxyHosts.icon.cropTitle')}</h3>
+      <Suspense fallback={null}>
+        <HostIconCropper imageSrc={imageSrc} onConfirm={onConfirm} onBack={onBack} />
+      </Suspense>
+    </div>
+  )
+}
+
+/**
+ * Crop step for a link. Shows a loading status while the server fetches the preview, the localized error with a
+ * retry, or the cropper once the preview arrives. Back works in every state and cancels an in-flight preview.
+ */
+function LinkCropStep({
+  url,
+  onConfirm,
+  onBack,
+}: {
+  url: string
+  onConfirm: (icon: CroppedIcon) => void
+  onBack: () => void
+}) {
+  const { t } = useTranslation()
+  const preview = useIconLinkPreview(url)
+
+  if (preview.data) {
+    return <CropFrame imageSrc={preview.data.data_url} onConfirm={onConfirm} onBack={onBack} />
+  }
+
+  let body: ReactNode
+  if (preview.isError && !preview.isFetching) {
+    body = (
+      <>
+        <p role="alert" className="text-sm text-red-400">
+          {hostIconLinkErrorMessage(preview.error, t)}
+        </p>
+        <Button type="button" variant="secondary" onClick={() => void preview.refetch()}>
+          {t('proxyHosts.icon.cropRetry')}
+        </Button>
+      </>
+    )
+  } else {
+    body = (
+      <p role="status" className="text-sm text-gray-300">
+        {t('proxyHosts.icon.cropLoading')}
+      </p>
+    )
+  }
+
+  return (
+    <div className="space-y-3 pt-3">
+      {body}
+      <div className="flex justify-end">
+        <Button type="button" variant="secondary" onClick={onBack}>
+          {t('common.back')}
+        </Button>
       </div>
     </div>
   )

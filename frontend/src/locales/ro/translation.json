@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Sau importați o imagine dintr-un link",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon descarcă imaginea o singură dată și o salvează. Funcționează doar linkurile https.",
+      "linkHint": "Charon preia imaginea ca s-o poți încadra. Funcționează doar linkurile https.",
       "linkEmpty": "Lipiți mai întâi un link către o imagine.",
       "linkNotHttps": "Linkul trebuie să înceapă cu https://.",
-      "linkUse": "Folosește această imagine"
+      "linkUse": "Folosește această imagine",
+      "cropTitle": "Încadrează pictograma",
+      "cropInstructions": "Trage imaginea sau folosește tastele cu săgeți ca s-o miști, iar zoomul pentru a încadra partea dorită în pătrat.",
+      "cropAreaLabel": "Zona de încadrare a pictogramei",
+      "cropZoom": "Zoom",
+      "cropLoading": "Se preia imaginea de la acest link…",
+      "cropRetry": "Încearcă din nou",
+      "cropFailed": "Imaginea nu a putut fi decupată. Încearcă din nou sau alege altă imagine.",
+      "uploadDecodeFailed": "Această imagine nu a putut fi deschisă. Alege alt fișier.",
+      "uploadDimensionsTooLarge": "Imaginile pentru pictograme trebuie să aibă cel mult 2048 de pixeli pe fiecare latură.",
+      "linkErrors": {
+        "invalid": "Acest link nu poate fi folosit. Trebuie să fie o adresă https:// publică.",
+        "downloadFailed": "Charon nu a putut descărca o imagine de la acest link. Verifică linkul și încearcă din nou.",
+        "tooLarge": "Imaginea de la acest link depășește 512 KB.",
+        "typeUnsupported": "Linkul nu indică o imagine PNG, JPEG sau WebP.",
+        "imageInvalid": "Imaginea de la acest link nu a putut fi citită.",
+        "dimensionsTooLarge": "Imaginea de la acest link depășește 2048 de pixeli pe o latură.",
+        "generic": "Imaginea nu a putut fi încărcată de la acest link. Încearcă din nou."
+      }
     }
   },
   "redirectionHosts": {

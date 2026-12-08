@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Veya bir bağlantıdan görsel içe aktarın",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon görseli bir kez alır ve saklar. Yalnızca https bağlantıları çalışır.",
+      "linkHint": "Charon görseli çerçevelemeniz için indirir. Yalnızca https bağlantıları çalışır.",
       "linkEmpty": "Önce bir görsel bağlantısı yapıştırın.",
       "linkNotHttps": "Bağlantı https:// ile başlamalıdır.",
-      "linkUse": "Bu görseli kullan"
+      "linkUse": "Bu görseli kullan",
+      "cropTitle": "Simgeni çerçeveleyin",
+      "cropInstructions": "Görseli sürükleyin ya da taşımak için ok tuşlarını kullanın; istediğiniz kısmı kareye sığdırmak için Yakınlaştır’ı kullanın.",
+      "cropAreaLabel": "Simge çerçeve alanı",
+      "cropZoom": "Yakınlaştır",
+      "cropLoading": "Görsel bu bağlantıdan alınıyor…",
+      "cropRetry": "Yeniden dene",
+      "cropFailed": "Görsel kırpılamadı. Yeniden deneyin ya da başka bir görsel seçin.",
+      "uploadDecodeFailed": "Bu görsel açılamadı. Başka bir dosya seçin.",
+      "uploadDimensionsTooLarge": "Simge görselleri her kenarda en fazla 2048 piksel olmalıdır.",
+      "linkErrors": {
+        "invalid": "Bu bağlantı kullanılamaz. Herkese açık bir https:// adresi olmalıdır.",
+        "downloadFailed": "Charon bu bağlantıdan görsel indiremedi. Bağlantıyı kontrol edip yeniden deneyin.",
+        "tooLarge": "Bu bağlantıdaki görsel 512 KB’tan büyük.",
+        "typeUnsupported": "Bağlantı bir PNG, JPEG veya WebP görseline işaret etmiyor.",
+        "imageInvalid": "Bu bağlantıdaki görsel okunamadı.",
+        "dimensionsTooLarge": "Bu bağlantıdaki görselin bir kenarı 2048 pikselden büyük.",
+        "generic": "Görsel bu bağlantıdan yüklenemedi. Yeniden deneyin."
+      }
     }
   },
   "redirectionHosts": {

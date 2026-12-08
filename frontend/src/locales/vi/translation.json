@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Hoặc nhập ảnh từ liên kết",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon tải ảnh một lần và lưu lại. Chỉ liên kết https hoạt động.",
+      "linkHint": "Charon tải ảnh để bạn có thể căn khung. Chỉ liên kết https hoạt động.",
       "linkEmpty": "Hãy dán liên kết ảnh trước.",
       "linkNotHttps": "Liên kết phải bắt đầu bằng https://.",
-      "linkUse": "Dùng ảnh này"
+      "linkUse": "Dùng ảnh này",
+      "cropTitle": "Căn khung biểu tượng",
+      "cropInstructions": "Kéo ảnh hoặc dùng phím mũi tên để di chuyển, và dùng Thu phóng để đưa phần mong muốn vào trong hình vuông.",
+      "cropAreaLabel": "Vùng căn khung biểu tượng",
+      "cropZoom": "Thu phóng",
+      "cropLoading": "Đang lấy ảnh từ liên kết này…",
+      "cropRetry": "Thử lại",
+      "cropFailed": "Không thể cắt ảnh. Hãy thử lại hoặc chọn ảnh khác.",
+      "uploadDecodeFailed": "Không thể mở ảnh này. Hãy chọn tệp khác.",
+      "uploadDimensionsTooLarge": "Ảnh biểu tượng phải có kích thước tối đa 2048 pixel mỗi cạnh.",
+      "linkErrors": {
+        "invalid": "Không thể dùng liên kết này. Liên kết phải là địa chỉ https:// công khai.",
+        "downloadFailed": "Charon không thể tải ảnh từ liên kết này. Hãy kiểm tra liên kết và thử lại.",
+        "tooLarge": "Ảnh ở liên kết này lớn hơn 512 KB.",
+        "typeUnsupported": "Liên kết không trỏ đến ảnh PNG, JPEG hoặc WebP.",
+        "imageInvalid": "Không thể đọc ảnh ở liên kết này.",
+        "dimensionsTooLarge": "Ảnh ở liên kết này có một cạnh lớn hơn 2048 pixel.",
+        "generic": "Không thể tải ảnh từ liên kết này. Hãy thử lại."
+      }
     }
   },
   "redirectionHosts": {

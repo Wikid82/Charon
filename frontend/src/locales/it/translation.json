@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Oppure importa un'immagine da un link",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon scarica l'immagine una sola volta e la salva. Funzionano solo i link https.",
+      "linkHint": "Charon scarica l'immagine così puoi inquadrarla. Funzionano solo i link https.",
       "linkEmpty": "Incolla prima un link a un'immagine.",
       "linkNotHttps": "Il link deve iniziare con https://.",
-      "linkUse": "Usa questa immagine"
+      "linkUse": "Usa questa immagine",
+      "cropTitle": "Inquadra la tua icona",
+      "cropInstructions": "Trascina l'immagine o usa i tasti freccia per spostarla, e usa Zoom per adattare la parte che vuoi dentro il quadrato.",
+      "cropAreaLabel": "Area di inquadratura dell'icona",
+      "cropZoom": "Zoom",
+      "cropLoading": "Recupero dell'immagine da questo link…",
+      "cropRetry": "Riprova",
+      "cropFailed": "Impossibile ritagliare l'immagine. Riprova o scegli un'altra immagine.",
+      "uploadDecodeFailed": "Impossibile aprire questa immagine. Scegli un altro file.",
+      "uploadDimensionsTooLarge": "Le immagini delle icone devono misurare al massimo 2048 pixel per lato.",
+      "linkErrors": {
+        "invalid": "Questo link non può essere usato. Deve essere un indirizzo https:// pubblico.",
+        "downloadFailed": "Charon non è riuscito a scaricare un'immagine da questo link. Controlla il link e riprova.",
+        "tooLarge": "L'immagine a questo link supera i 512 KB.",
+        "typeUnsupported": "Il link non punta a un'immagine PNG, JPEG o WebP.",
+        "imageInvalid": "Impossibile leggere l'immagine a questo link.",
+        "dimensionsTooLarge": "L'immagine a questo link supera i 2048 pixel su un lato.",
+        "generic": "Impossibile caricare l'immagine da questo link. Riprova."
+      }
     }
   },
   "redirectionHosts": {

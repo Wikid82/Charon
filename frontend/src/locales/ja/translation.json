@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "またはリンクから画像を読み込む",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon は画像を一度だけ取得して保存します。https のリンクのみ使用できます。",
+      "linkHint": "Charon が画像を取得して、切り抜きができるようにします。https のリンクのみ使用できます。",
       "linkEmpty": "先に画像のリンクを貼り付けてください。",
       "linkNotHttps": "リンクは https:// で始まる必要があります。",
-      "linkUse": "この画像を使う"
+      "linkUse": "この画像を使う",
+      "cropTitle": "アイコンの範囲を決める",
+      "cropInstructions": "画像をドラッグするか矢印キーで動かし、ズームで正方形に収めたい部分を合わせてください。",
+      "cropAreaLabel": "アイコンの切り抜き範囲",
+      "cropZoom": "ズーム",
+      "cropLoading": "このリンクから画像を取得しています…",
+      "cropRetry": "再試行",
+      "cropFailed": "画像を切り抜けませんでした。もう一度試すか、別の画像を選んでください。",
+      "uploadDecodeFailed": "この画像を開けませんでした。別のファイルを選んでください。",
+      "uploadDimensionsTooLarge": "アイコン画像は、どの辺も 2048 ピクセル以下にしてください。",
+      "linkErrors": {
+        "invalid": "このリンクは使用できません。公開されている https:// のアドレスである必要があります。",
+        "downloadFailed": "Charon はこのリンクから画像をダウンロードできませんでした。リンクを確認して再試行してください。",
+        "tooLarge": "このリンクの画像は 512 KB を超えています。",
+        "typeUnsupported": "このリンクは PNG、JPEG、WebP の画像を指していません。",
+        "imageInvalid": "このリンクの画像を読み取れませんでした。",
+        "dimensionsTooLarge": "このリンクの画像は、一辺が 2048 ピクセルを超えています。",
+        "generic": "このリンクから画像を読み込めませんでした。もう一度試してください。"
+      }
     }
   },
   "redirectionHosts": {

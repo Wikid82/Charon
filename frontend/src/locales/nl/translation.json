@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Of importeer een afbeelding via een link",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon haalt de afbeelding één keer op en slaat die op. Alleen https-links werken.",
+      "linkHint": "Charon haalt de afbeelding op zodat je deze kunt kaderen. Alleen https-links werken.",
       "linkEmpty": "Plak eerst een link naar een afbeelding.",
       "linkNotHttps": "De link moet beginnen met https://.",
-      "linkUse": "Deze afbeelding gebruiken"
+      "linkUse": "Deze afbeelding gebruiken",
+      "cropTitle": "Kader je pictogram",
+      "cropInstructions": "Sleep de afbeelding of gebruik de pijltjestoetsen om hem te verplaatsen, en gebruik Zoom om het gewenste deel in het vierkant te passen.",
+      "cropAreaLabel": "Kadergebied van het pictogram",
+      "cropZoom": "Zoom",
+      "cropLoading": "Afbeelding wordt opgehaald van deze link…",
+      "cropRetry": "Opnieuw proberen",
+      "cropFailed": "De afbeelding kon niet worden bijgesneden. Probeer opnieuw of kies een andere afbeelding.",
+      "uploadDecodeFailed": "Deze afbeelding kon niet worden geopend. Kies een ander bestand.",
+      "uploadDimensionsTooLarge": "Pictogramafbeeldingen mogen aan elke kant maximaal 2048 pixels zijn.",
+      "linkErrors": {
+        "invalid": "Deze link kan niet worden gebruikt. Het moet een openbaar https://-adres zijn.",
+        "downloadFailed": "Charon kon geen afbeelding van deze link downloaden. Controleer de link en probeer het opnieuw.",
+        "tooLarge": "De afbeelding op deze link is groter dan 512 KB.",
+        "typeUnsupported": "De link verwijst niet naar een PNG-, JPEG- of WebP-afbeelding.",
+        "imageInvalid": "De afbeelding op deze link kon niet worden gelezen.",
+        "dimensionsTooLarge": "De afbeelding op deze link is aan een kant groter dan 2048 pixels.",
+        "generic": "De afbeelding kon niet van deze link worden geladen. Probeer het opnieuw."
+      }
     }
   },
   "redirectionHosts": {

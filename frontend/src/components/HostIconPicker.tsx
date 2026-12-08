@@ -15,7 +15,7 @@ import type { IconView, SetIconRequest } from '../api/hostIconTypes'
 export type PendingIcon =
   /** selfh.st, Lucide or emoji: one PUT. `preview` is what the form shows before saving. */
   | { kind: 'set'; request: SetIconRequest; preview: IconView }
-  /** An image chosen in the Upload tab. `previewUrl` is a `data:` URL, which the CSP allows for images. */
+  /** A cropped image from the Upload tab, from a file or a link. `previewUrl` is a `data:` URL, which the CSP allows for images. */
   | { kind: 'upload'; file: File; previewUrl: string }
   /** Remove the host's current icon. */
   | { kind: 'remove' }
@@ -125,8 +125,8 @@ function PreviewRow({
       />
     )
   }
-  // A selfh.st or linked image is previewed from its own URL. Both load from a third-party origin, so no referrer is sent.
-  if (pending?.kind === 'set' && (pending.preview.source === 'selfhst' || pending.preview.source === 'upload')) {
+  // A selfh.st choice is previewed from its CDN URL. That origin is third-party, so no referrer is sent.
+  if (pending?.kind === 'set' && pending.preview.source === 'selfhst') {
     return (
       <img
         src={pending.preview.url}

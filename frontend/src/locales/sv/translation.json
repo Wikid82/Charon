@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Eller importera en bild från en länk",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon hämtar bilden en gång och sparar den. Endast https-länkar fungerar.",
+      "linkHint": "Charon hämtar bilden så att du kan rama in den. Endast https-länkar fungerar.",
       "linkEmpty": "Klistra först in en länk till en bild.",
       "linkNotHttps": "Länken måste börja med https://.",
-      "linkUse": "Använd den här bilden"
+      "linkUse": "Använd den här bilden",
+      "cropTitle": "Rama in din ikon",
+      "cropInstructions": "Dra i bilden eller använd piltangenterna för att flytta den, och använd zoomen för att passa in den del du vill ha i kvadraten.",
+      "cropAreaLabel": "Beskärningsområde för ikonen",
+      "cropZoom": "Zoom",
+      "cropLoading": "Hämtar bilden från länken…",
+      "cropRetry": "Försök igen",
+      "cropFailed": "Bilden kunde inte beskäras. Försök igen eller välj en annan bild.",
+      "uploadDecodeFailed": "Den här bilden kunde inte öppnas. Välj en annan fil.",
+      "uploadDimensionsTooLarge": "Ikonbilder får vara högst 2048 pixlar på varje sida.",
+      "linkErrors": {
+        "invalid": "Länken kan inte användas. Den måste vara en offentlig https://-adress.",
+        "downloadFailed": "Charon kunde inte hämta någon bild från länken. Kontrollera länken och försök igen.",
+        "tooLarge": "Bilden på länken är större än 512 KB.",
+        "typeUnsupported": "Länken pekar inte på en PNG-, JPEG- eller WebP-bild.",
+        "imageInvalid": "Bilden på länken kunde inte läsas.",
+        "dimensionsTooLarge": "Bilden på länken är större än 2048 pixlar på en sida.",
+        "generic": "Bilden kunde inte läsas in från länken. Försök igen."
+      }
     }
   },
   "redirectionHosts": {

@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "O importa una imatge des d'un enllaç",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon obté la imatge una sola vegada i la desa. Només funcionen els enllaços https.",
+      "linkHint": "Charon obté la imatge perquè la puguis enquadrar. Només funcionen els enllaços https.",
       "linkEmpty": "Enganxa primer un enllaç a una imatge.",
       "linkNotHttps": "L'enllaç ha de començar per https://.",
-      "linkUse": "Utilitza aquesta imatge"
+      "linkUse": "Utilitza aquesta imatge",
+      "cropTitle": "Enquadra la icona",
+      "cropInstructions": "Arrossega la imatge o fes servir les tecles de fletxa per moure-la, i fes servir el zoom per ajustar la part que vols dins del quadrat.",
+      "cropAreaLabel": "Àrea d'enquadrament de la icona",
+      "cropZoom": "Zoom",
+      "cropLoading": "S'està obtenint la imatge d'aquest enllaç…",
+      "cropRetry": "Torna-ho a provar",
+      "cropFailed": "No s'ha pogut retallar la imatge. Torna-ho a provar o tria una altra imatge.",
+      "uploadDecodeFailed": "No s'ha pogut obrir aquesta imatge. Tria un altre fitxer.",
+      "uploadDimensionsTooLarge": "Les imatges de icona han de fer 2048 píxels com a màxim a cada costat.",
+      "linkErrors": {
+        "invalid": "No es pot utilitzar aquest enllaç. Ha de ser una adreça https:// pública.",
+        "downloadFailed": "Charon no ha pogut baixar cap imatge d'aquest enllaç. Revisa l'enllaç i torna-ho a provar.",
+        "tooLarge": "La imatge d'aquest enllaç és més gran de 512 KB.",
+        "typeUnsupported": "L'enllaç no apunta a una imatge PNG, JPEG o WebP.",
+        "imageInvalid": "No s'ha pogut llegir la imatge d'aquest enllaç.",
+        "dimensionsTooLarge": "La imatge d'aquest enllaç és més gran de 2048 píxels en un costat.",
+        "generic": "No s'ha pogut carregar la imatge d'aquest enllaç. Torna-ho a provar."
+      }
     }
   },
   "redirectionHosts": {

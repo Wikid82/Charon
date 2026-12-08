@@ -237,10 +237,28 @@
       "retryCreateNote": "主机已保存。保存仅重试图标。",
       "linkLabel": "或从链接导入图片",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon 会获取一次图片并保存。仅支持 https 链接。",
+      "linkHint": "Charon 会获取图片，方便你进行裁剪。仅支持 https 链接。",
       "linkEmpty": "请先粘贴图片链接。",
       "linkNotHttps": "链接必须以 https:// 开头。",
-      "linkUse": "使用此图片"
+      "linkUse": "使用此图片",
+      "cropTitle": "裁剪图标",
+      "cropInstructions": "拖动图片或使用方向键移动，并使用缩放让想要的部分适配正方形区域。",
+      "cropAreaLabel": "图标裁剪区域",
+      "cropZoom": "缩放",
+      "cropLoading": "正在从该链接获取图片…",
+      "cropRetry": "重试",
+      "cropFailed": "无法裁剪图片。请重试或选择其他图片。",
+      "uploadDecodeFailed": "无法打开此图片。请选择其他文件。",
+      "uploadDimensionsTooLarge": "图标图片的每条边必须不超过 2048 像素。",
+      "linkErrors": {
+        "invalid": "无法使用该链接。它必须是公开的 https:// 地址。",
+        "downloadFailed": "Charon 无法从该链接下载图片。请检查链接后重试。",
+        "tooLarge": "该链接的图片超过 512 KB。",
+        "typeUnsupported": "该链接指向的不是 PNG、JPEG 或 WebP 图片。",
+        "imageInvalid": "无法读取该链接的图片。",
+        "dimensionsTooLarge": "该链接的图片有一条边超过 2048 像素。",
+        "generic": "无法从该链接加载图片。请重试。"
+      }
     }
   },
   "redirectionHosts": {

@@ -237,10 +237,28 @@
       "retryCreateNote": "Host saved. Save retries only the icon.",
       "linkLabel": "Or import an image from a link",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "Charon fetches the image once and stores it. Only https links work.",
+      "linkHint": "Charon fetches the image so you can frame it. Only https links work.",
       "linkEmpty": "Paste a link to an image first.",
       "linkNotHttps": "The link must start with https://.",
-      "linkUse": "Use this image"
+      "linkUse": "Use this image",
+      "cropTitle": "Frame your icon",
+      "cropInstructions": "Drag the image or use the arrow keys to move it, and use Zoom to fit the part you want inside the square.",
+      "cropAreaLabel": "Icon framing area",
+      "cropZoom": "Zoom",
+      "cropLoading": "Getting the image from that link…",
+      "cropRetry": "Try again",
+      "cropFailed": "The image could not be cropped. Try again or choose another image.",
+      "uploadDecodeFailed": "This image could not be opened. Choose another file.",
+      "uploadDimensionsTooLarge": "Icon images must be 2048 pixels or smaller on each side.",
+      "linkErrors": {
+        "invalid": "That link can't be used. It must be a public https:// address.",
+        "downloadFailed": "Charon couldn't download an image from that link. Check the link and try again.",
+        "tooLarge": "The image at that link is larger than 512 KB.",
+        "typeUnsupported": "The link doesn't point to a PNG, JPEG or WebP image.",
+        "imageInvalid": "The image at that link could not be read.",
+        "dimensionsTooLarge": "The image at that link is larger than 2048 pixels on a side.",
+        "generic": "The image could not be loaded from that link. Try again."
+      }
     }
   },
   "redirectionHosts": {

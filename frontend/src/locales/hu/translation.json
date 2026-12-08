@@ -184,10 +184,28 @@
     "icon": {
       "linkLabel": "Vagy importáljon képet hivatkozásból",
       "linkPlaceholder": "https://example.com/icon.png",
-      "linkHint": "A Charon egyszer letölti és tárolja a képet. Csak https hivatkozások működnek.",
+      "linkHint": "A Charon letölti a képet, hogy keretezhesd. Csak a https linkek működnek.",
       "linkEmpty": "Előbb illesszen be egy képhivatkozást.",
       "linkNotHttps": "A hivatkozásnak https://-sel kell kezdődnie.",
-      "linkUse": "Ez a kép használata"
+      "linkUse": "Ez a kép használata",
+      "cropTitle": "Keretezd be az ikonodat",
+      "cropInstructions": "Húzd a képet, vagy mozgasd a nyilak segítségével, a nagyítással pedig illeszd a kívánt részt a négyzetbe.",
+      "cropAreaLabel": "Ikonkeretező terület",
+      "cropZoom": "Nagyítás",
+      "cropLoading": "A kép betöltése erről a linkről…",
+      "cropRetry": "Próbáld újra",
+      "cropFailed": "A képet nem sikerült kivágni. Próbáld újra, vagy válassz másik képet.",
+      "uploadDecodeFailed": "Ez a kép nem nyitható meg. Válassz másik fájlt.",
+      "uploadDimensionsTooLarge": "Az ikonképek egyik oldala sem lehet nagyobb 2048 pixelnél.",
+      "linkErrors": {
+        "invalid": "Ez a link nem használható. Nyilvános https:// címnek kell lennie.",
+        "downloadFailed": "A Charon nem tudta letölteni a képet erről a linkről. Ellenőrizd a linket, és próbáld újra.",
+        "tooLarge": "A link alatti kép nagyobb, mint 512 KB.",
+        "typeUnsupported": "A link nem PNG, JPEG vagy WebP képre mutat.",
+        "imageInvalid": "A link alatti képet nem sikerült beolvasni.",
+        "dimensionsTooLarge": "A link alatti kép egyik oldala nagyobb, mint 2048 pixel.",
+        "generic": "A képet nem sikerült betölteni erről a linkről. Próbáld újra."
+      }
     }
   },
   "redirectionHosts": {
