@@ -4,7 +4,7 @@
  * The proxy host form has an icon picker with four tabs: selfh.st library search, file upload, a Lucide
  * symbol with two colours, and a single emoji. Choosing one only stages it; the icon is saved with the
  * host. A file or link image opens a crop step first (PR #2220), and the cropped square is what gets saved.
- * The upload tests that depend on the crop step are test.fixme until it lands. These tests run as the admin
+ * The upload tests cover the crop step that a file upload opens (PR #2220). These tests run as the admin
  * from the shared storage state.
  *
  * The selfh.st library needs live internet on the backend, so the library tab is exercised against a
@@ -200,7 +200,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
   });
 
   test.describe("upload tab", () => {
-    test.fixme("admin uploads a PNG icon in the proxy host form and it persists after reload", async ({
+    test("admin uploads a PNG icon in the proxy host form and it persists after reload", async ({
       page,
     }) => {
       await openHostForm(page);
@@ -232,7 +232,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       });
     });
 
-    test.fixme("a non-square upload is stored as a square icon", async ({
+    test("a non-square upload is stored as a square icon", async ({
       page,
     }) => {
       await openHostForm(page);
@@ -267,7 +267,7 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       });
     });
 
-    test.fixme("Back from the file crop step stages nothing", async ({
+    test("Back from the file crop step stages nothing", async ({
       page,
     }) => {
       const seen: string[] = [];
@@ -304,13 +304,21 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       });
 
       await test.step("saving the host sends no icon request", async () => {
+        // The picker is still open after Back, and it covers the form, so close it before saving.
+        await page
+          .getByRole("dialog", { name: /choose an icon/i })
+          .getByRole("button", { name: /^close$/i })
+          .click();
+        await expect(
+          page.getByRole("dialog", { name: /choose an icon/i }),
+        ).toBeHidden();
         await saveHostForm(page);
         expect(seen).toEqual([]);
         await expect.poll(storedIcon).toBeNull();
       });
     });
 
-    test.fixme("a file over 2048 pixels on a side is refused before the crop step", async ({
+    test("a file over 2048 pixels on a side is refused before the crop step", async ({
       page,
     }) => {
       const seen: string[] = [];
@@ -350,17 +358,19 @@ test.describe("Proxy host icon picker (GitHub #2201)", () => {
       await openHostForm(page);
       await openIconDialog(page);
       await page.getByRole("tab", { name: /upload/i }).click();
-      // The file is named .png, so the client pre-check passes and the server's content sniffing decides.
+      // The file is named .png, so the client MIME pre-check passes. The browser cannot decode the SVG, so the
+      // picker refuses it before any request is sent and names the accepted formats in its alert.
       await page.getByLabel(/^upload an image/i).setInputFiles({
         name: "evil.png",
         mimeType: "image/png",
         buffer: SVG_WITH_SCRIPT,
       });
-      await saveHostForm(page);
 
       await expect(
-        page.getByText(/PNG.*JPEG.*WebP|PNG, JPEG or WebP/i),
-      ).toBeVisible();
+        page
+          .getByRole("dialog", { name: /choose an icon/i })
+          .getByRole("alert"),
+      ).toHaveText(/PNG, JPEG or WebP/);
       await expect.poll(storedIcon).toBeNull();
     });
 

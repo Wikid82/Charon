@@ -7,8 +7,8 @@
  * crop stages the cropped PNG as an upload. Saving the host form then uploads it, so a cancelled form never
  * reaches the icon API.
  *
- * Most tests here are test.fixme until the crop step lands. The client-side checks (empty link, non-https link)
- * run live because they never leave the browser.
+ * The client-side checks (empty link, non-https link) run without a preview request because they never leave
+ * the browser.
  *
  * The backend cannot reach an external https host from the test container, so the preview endpoint is mocked
  * with page.route in the tests that need a successful external fetch. Refusal tests hit the real backend.
@@ -255,7 +255,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     await management.dispose();
   });
 
-  test.fixme("a link staged in a new host's form is cropped and saved with the host as a square upload icon", async ({
+  test("a link staged in a new host's form is cropped and saved with the host as a square upload icon", async ({
     page,
   }) => {
     const previewBodies = await mockLinkPreview(page);
@@ -314,7 +314,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("a link cropped on an existing host and confirmed with Enter is uploaded on Save", async ({
+  test("a link cropped on an existing host and confirmed with Enter is uploaded on Save", async ({
     page,
   }) => {
     const previewBodies = await mockLinkPreview(page);
@@ -343,7 +343,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("the link is fetched once for the crop step and never again at Save", async ({
+  test("the link is fetched once for the crop step and never again at Save", async ({
     page,
   }) => {
     const previewBodies = await mockLinkPreview(page);
@@ -369,7 +369,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("cancelling the host form discards a cropped link and leaves the saved icon unchanged", async ({
+  test("cancelling the host form discards a cropped link and leaves the saved icon unchanged", async ({
     page,
   }) => {
     await mockLinkPreview(page);
@@ -412,7 +412,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("Back from the crop step returns to the link field with the URL kept and nothing staged", async ({
+  test("Back from the crop step returns to the link field with the URL kept and nothing staged", async ({
     page,
   }) => {
     const previewBodies = await mockLinkPreview(page);
@@ -485,7 +485,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("a failed link preview shows a message, and Try again recovers into the crop step", async ({
+  test("a failed link preview shows a message, and Try again recovers into the crop step", async ({
     page,
   }) => {
     const previewBodies = await mockLinkPreview(page, [
@@ -531,7 +531,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     });
   });
 
-  test.fixme("the real backend refuses a loopback link before the crop step, with nothing staged", async ({
+  test("the real backend refuses a loopback link before the crop step, with nothing staged", async ({
     page,
   }) => {
     await openHostForm(page);
@@ -559,7 +559,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     await expect(page.getByTestId("host-icon-preview-image")).toHaveCount(0);
   });
 
-  test.fixme("a failed icon upload after Save keeps the host saved, keeps the form open, and Save retries only the icon", async ({
+  test("a failed icon upload after Save keeps the host saved, keeps the form open, and Save retries only the icon", async ({
     page,
   }) => {
     await mockLinkPreview(page);
@@ -654,7 +654,7 @@ test.describe("Proxy host icon from an image link (follows PR #2220)", () => {
     await page.unroute(ICON_PATH_PATTERN);
   });
 
-  test.fixme("keyboard framing moves the image and zoom changes the staged result", async ({
+  test("keyboard framing moves the image and zoom changes the staged result", async ({
     page,
   }) => {
     await mockLinkPreview(page);
