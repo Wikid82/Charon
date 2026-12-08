@@ -1,7 +1,6 @@
 package routes_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +34,7 @@ func setupBackupRoutingTestRouter(t *testing.T) (*gin.Engine, *gorm.DB, string) 
 
 	cfg := config.Config{JWTSecret: "test-secret"}
 	router := gin.New()
-	require.NoError(t, routes.Register(context.Background(), router, db, cfg))
+	require.NoError(t, routes.Register(t.Context(), router, db, cfg))
 
 	admin := &models.User{Email: "admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)

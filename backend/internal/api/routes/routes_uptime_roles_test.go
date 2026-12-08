@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -37,7 +36,7 @@ func TestRegister_UptimeMonitorWritesAreAdminOnly(t *testing.T) {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	cfg := config.Config{JWTSecret: "test-secret", DatabasePath: dbPath, DBCompactOnStart: config.DBCompactAuto}
-	require.NoError(t, Register(context.Background(), router, db, cfg))
+	require.NoError(t, Register(t.Context(), router, db, cfg))
 
 	authSvc := services.NewAuthService(db, cfg)
 	tokenFor := func(role models.UserRole) string {
