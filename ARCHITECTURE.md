@@ -1126,7 +1126,10 @@ pin (the stage already carries ~40 such pins).
   (`internal/hosticon`) is the only subsystem that fetches from a fixed third-party origin (a single hard-coded
   jsDelivr base URL), and only when an admin searches or picks a library icon; it goes through
   `network.NewSafeHTTPClient` like everything else, and a download is allowed only for a reference already present
-  in the cached index. `network.NewSafeHTTPClient` disables HTTP keep-alives by default;
+  in the cached index. The icon picker's link preview (`POST /host-icons/link-preview`) is the only icon fetch to a
+  user-chosen address. It accepts only URLs that pass `security.ValidateIconLink` (https, public addresses only),
+  downloads through `network.NewSafeHTTPClient` with a 512 KiB cap, and returns a re-encoded PNG without storing
+  anything. `network.NewSafeHTTPClient` disables HTTP keep-alives by default;
   the uptime worker pool opts into a pooled variant via
   `network.WithKeepAlive(100, 4, 30s)`, where `safeDialer` still re-validates
   every new connection and the 30 s idle timeout bounds how long a reused
