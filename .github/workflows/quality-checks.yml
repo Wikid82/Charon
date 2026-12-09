@@ -16,7 +16,7 @@ permissions:
   checks: write
 
 env:
-  NODE_VERSION: '26.14.0'
+  NODE_VERSION: '26.15.0'
   GOTOOLCHAIN: auto
   # Shard counts for the unit-test matrices; keep in sync with the matrix lists.
   BACKEND_TEST_SHARDS: '3'
