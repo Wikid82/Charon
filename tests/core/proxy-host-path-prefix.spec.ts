@@ -7,22 +7,18 @@
  * `site.example.com`, plus `site.example.com/deploy` (webhook) and `site.example.com/oauth`
  * (OAuth callback), each routed to its own upstream.
  *
- * Every test here is `test.fixme`. The behavior is not implemented yet. The specs encode the target
- * behavior for GitHub #2222 (path validation, uniqueness, routing precedence, and inherited security
- * settings on create), so Commits 2-6 have a target. Commit 7 removes `test.fixme` once the feature lands.
+ * The tests cover path validation, uniqueness, routing precedence, and inherited security settings on
+ * create for GitHub #2222.
  *
  * Traffic checks send requests to the Caddy proxy origin with an explicit Host header and redirects
  * disabled, as tests/core/proxy-host-forward-auth.spec.ts does. The browser is used only for the
- * proxy host form and list. Route assertions need one upstream per host. The compose upstreams named
- * below are a Commit 7 wiring task; the assertions rely on each upstream answering with its marker.
- *
- * Locators are provisional, following the proxy host form's expected labels for this feature. Commit 6
- * confirms them against the rendered form and this spec is updated if they differ.
+ * proxy host form and list. Route assertions need one upstream per host: the upstream-main,
+ * upstream-deploy and upstream-oauth compose services, each answering every path with its marker.
  */
 
 import { test, expect, loginUser } from '../fixtures/auth-fixtures';
 import { caddyProxyOrigin, getAuthTokenFromPage } from '../utils/api-helpers';
-import { waitForDialog, waitForLoadingComplete } from '../utils/wait-helpers';
+import { dismissNewDomainPromptIfPresent, waitForDialog, waitForLoadingComplete } from '../utils/wait-helpers';
 
 import type { APIRequestContext, APIResponse, Locator, Page } from '@playwright/test';
 
@@ -60,15 +56,20 @@ async function openNewProxyHostForm(page: Page): Promise<Locator> {
 
 /** Fills the host form fields the specs need. The Path field is set only when `path` is given. */
 async function fillHostForm(
+  page: Page,
   dialog: Locator,
-  fields: { domain: string; forwardHost: string; forwardPort: number; path?: string }
+  fields: { domain: string; forwardHost: string; forwardPort: number; name?: string; path?: string }
 ): Promise<void> {
+  // Name is required, and a blank required field makes Save a silent no-op.
+  await dialog.getByLabel(/^Name/).fill(fields.name ?? 'Path host');
   await dialog.getByLabel(/domain names/i).fill(fields.domain);
-  await dialog.getByLabel(/forward host/i).fill(fields.forwardHost);
-  await dialog.getByLabel(/forward port/i).fill(String(fields.forwardPort));
+  await dialog.getByRole('textbox', { name: 'Host', exact: true }).fill(fields.forwardHost);
+  await dialog.getByRole('spinbutton', { name: 'Port', exact: true }).fill(String(fields.forwardPort));
   if (fields.path !== undefined) {
     await dialog.getByLabel('Path (optional)').fill(fields.path);
   }
+  // Blurring Domain Names opens "New Base Domain Detected" for an unseen base domain, and its backdrop blocks Save.
+  await dismissNewDomainPromptIfPresent(page);
 }
 
 /** Sends a request through the proxy with the given Host header and never follows redirects. */
@@ -134,6 +135,88 @@ async function patchHostViaApi(
   expect(response.ok(), await response.text()).toBeTruthy();
 }
 
+/** Reads one app setting through the API. */
+async function readSetting(request: APIRequestContext, token: string, key: string): Promise<string | null> {
+  const response = await request.get('/api/v1/settings', { headers: { Authorization: `Bearer ${token}` } });
+  expect(response.ok()).toBeTruthy();
+  const value = ((await response.json()) as Record<string, unknown>)[key];
+  return typeof value === 'string' ? value : null;
+}
+
+/** Writes one app setting through the API. */
+async function writeSetting(request: APIRequestContext, token: string, key: string, value: string): Promise<void> {
+  const response = await request.post('/api/v1/settings', {
+    data: { key, value },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+/** Sets the sign-in gateway cookie domain. The API rejects a host outside it when its gateway is turned on. */
+async function setSignInGatewayCookieDomain(request: APIRequestContext, token: string, cookieDomain: string): Promise<void> {
+  const response = await request.put('/api/v1/security/forward-auth', {
+    data: { cookie_domain: cookieDomain },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+/**
+ * Turns the sign-in gateway on for a cookie domain. The gateway is global state: it needs the public URL and a cookie
+ * domain that contains the host. Returns the previous public URL so `resetSignInGateway` can restore it.
+ */
+async function enableSignInGateway(
+  request: APIRequestContext,
+  token: string,
+  cookieDomain: string,
+  proxyOrigin: string
+): Promise<string | null> {
+  const previousPublicUrl = await readSetting(request, token, 'app.public_url');
+  const proxyPort = new URL(proxyOrigin).port || '80';
+  await writeSetting(request, token, 'app.public_url', new URL(`http://portal.${cookieDomain}:${proxyPort}`).origin);
+  await setSignInGatewayCookieDomain(request, token, cookieDomain);
+  return previousPublicUrl;
+}
+
+/**
+ * Turns the gateway off on every host under the cookie domain, clears the cookie domain, and restores the public URL.
+ * The API refuses to clear the cookie domain while a host still has the gateway on.
+ */
+async function resetSignInGateway(
+  request: APIRequestContext,
+  token: string,
+  cookieDomain: string,
+  previousPublicUrl: string | null
+): Promise<void> {
+  const hosts = await listHostsViaApi(request, token);
+  for (const host of hosts) {
+    if (host.forward_auth_enabled && host.domain_names.includes(cookieDomain)) {
+      await patchHostViaApi(request, token, host.uuid, { forward_auth_enabled: false });
+    }
+  }
+  await setSignInGatewayCookieDomain(request, token, '');
+  await writeSetting(request, token, 'app.public_url', previousPublicUrl ?? '');
+}
+
+/** The domain without its first label. testData namespaces the first label, so this is the cookie domain the host sits in. */
+function parentDomain(domain: string): string {
+  return domain.slice(domain.indexOf('.') + 1);
+}
+
+/**
+ * The list row for one path host. The domain cell is a link that opens the site, so the row's Edit button opens the
+ * form instead.
+ */
+function pathHostRow(page: Page, label: string): Locator {
+  return page.getByRole('row').filter({ hasText: label });
+}
+
+/** Reloads /proxy-hosts so the list and the form pick up rows and protections written through the API. */
+async function reloadProxyHostsPage(page: Page): Promise<void> {
+  await page.reload();
+  await waitForLoadingComplete(page);
+}
+
 /** Lists every stored proxy host through the API. */
 async function listHostsViaApi(request: APIRequestContext, token: string): Promise<StoredProxyHost[]> {
   const response = await request.get('/api/v1/proxy-hosts', {
@@ -151,7 +234,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
   });
 
   test.describe('Creating path-prefixed hosts', () => {
-    test.fixme('creates a /deploy host next to a host-only host on the same domain', async ({ page, testData }) => {
+    test('creates a /deploy host next to a host-only host on the same domain', async ({ page, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'site.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -161,7 +244,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('Open the form and enter the host-only domain with a /deploy path', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.deploy.host,
           forwardPort: UPSTREAMS.deploy.port,
@@ -181,7 +264,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('creates /deploy and /oauth hosts on the same domain and both save', async ({ page, testData }) => {
+    test('creates /deploy and /oauth hosts on the same domain and both save', async ({ page, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'oauth.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -190,7 +273,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('Create the /deploy host', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.deploy.host,
           forwardPort: UPSTREAMS.deploy.port,
@@ -202,7 +285,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('Create the /oauth host', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.oauth.host,
           forwardPort: UPSTREAMS.oauth.port,
@@ -220,7 +303,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('rejects a second host with the same domain and the same path', async ({ page, request, testData }) => {
+    test('rejects a second host with the same domain and the same path', async ({ page, request, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'dup.example.test',
         forwardHost: UPSTREAMS.deploy.host,
@@ -237,7 +320,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('Try to save another host with the same domain and /deploy', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.oauth.host,
           forwardPort: UPSTREAMS.oauth.port,
@@ -252,7 +335,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('rejects a duplicate domain and path even when the existing host is disabled', async ({ page, request, testData }) => {
+    test('rejects a duplicate domain and path even when the existing host is disabled', async ({ page, request, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'disabled-dup.example.test',
         forwardHost: UPSTREAMS.deploy.host,
@@ -272,7 +355,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('A new enabled host with the same domain and /deploy is refused', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.oauth.host,
           forwardPort: UPSTREAMS.oauth.port,
@@ -283,7 +366,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('leaving Path empty creates a host-only host exactly as before', async ({ page, request, testData }) => {
+    test('leaving Path empty creates a host-only host exactly as before', async ({ page, request, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'plain.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -292,7 +375,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('Save a second host on the domain with the Path field left empty', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain,
           forwardHost: UPSTREAMS.oauth.host,
           forwardPort: UPSTREAMS.oauth.port,
@@ -310,7 +393,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('the Path field is a labelled textbox in the form accessibility tree', async ({ page, testData }) => {
+    test('the Path field is a labelled textbox in the form accessibility tree', async ({ page, testData }) => {
       const { domain } = await testData.createProxyHost({
         domain: 'a11y-path.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -333,12 +416,16 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
   test.describe('Path field validation', () => {
     for (const { rule, path } of INVALID_PATHS) {
-      test.fixme(`rejects a Path that ${rule}`, async ({ page }) => {
+      test(`rejects a Path that ${rule}`, async ({ page }) => {
         const dialog = await openNewProxyHostForm(page);
 
         await test.step('Fill the required fields, so only the Path rule can block Save', async () => {
-          await dialog.getByLabel(/^Name/).fill('Path check');
-          await fillHostForm(dialog, { domain: 'path-validation.example.test', forwardHost: UPSTREAMS.main.host, forwardPort: UPSTREAMS.main.port });
+          await fillHostForm(page, dialog, {
+            domain: 'path-validation.example.test',
+            name: 'Path check',
+            forwardHost: UPSTREAMS.main.host,
+            forwardPort: UPSTREAMS.main.port,
+          });
         });
 
         await test.step('Enter the invalid path and leave the field', async () => {
@@ -359,7 +446,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     }
 
-    test.fixme('accepts a well-formed Path such as /deploy without an inline error', async ({ page }) => {
+    test('accepts a well-formed Path such as /deploy without an inline error', async ({ page }) => {
       const dialog = await openNewProxyHostForm(page);
 
       await test.step('Enter a valid path and leave the field', async () => {
@@ -375,7 +462,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
   });
 
   test.describe('Request routing by path', () => {
-    test.fixme('requests to /deploy and /deploy/anything reach the path host upstream, and / reaches the main host', async ({ page, request, testData }) => {
+    test('requests to /deploy and /deploy/anything reach the path host upstream, and / reaches the main host', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'route-main.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -405,7 +492,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('a path that only shares the prefix text does not match the path host', async ({ page, request, testData }) => {
+    test('a path that only shares the prefix text does not match the path host', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'route-boundary.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -428,7 +515,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('the path match is case-insensitive, so /DEPLOY reaches the /deploy host', async ({ page, request, testData }) => {
+    test('the path match is case-insensitive, so /DEPLOY reaches the /deploy host', async ({ page, request, testData }) => {
       // Caddy's path matcher is case-insensitive (plan section 2.5); the stored prefix is lower-cased
       const main = await testData.createProxyHost({
         domain: 'route-case.example.test',
@@ -448,7 +535,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       );
     });
 
-    test.fixme('two path hosts on one domain route independently, and the main host still serves the rest', async ({ page, request, testData }) => {
+    test('two path hosts on one domain route independently, and the main host still serves the rest', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'route-two.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -486,7 +573,21 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
   });
 
   test.describe('Inherited protections and passive notes', () => {
-    test.fixme('a new path host copies the main host sign-in gateway and exploit blocking on create', async ({ page, request, testData }) => {
+    // These tests share one global sign-in gateway setting, so they run one at a time.
+    test.describe.configure({ mode: 'serial' });
+
+    // Gateway state a test turned on. Reset in afterEach so the global setting does not leak to other tests.
+    let gateway: { cookieDomain: string; previousPublicUrl: string | null } | undefined;
+
+    test.afterEach(async ({ page, request }) => {
+      if (gateway === undefined) {
+        return;
+      }
+      await resetSignInGateway(request, await getAuthTokenFromPage(page), gateway.cookieDomain, gateway.previousPublicUrl);
+      gateway = undefined;
+    });
+
+    test('a new path host copies the main host sign-in gateway and exploit blocking on create', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'inherit.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -496,7 +597,10 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       const token = await getAuthTokenFromPage(page);
 
       await test.step('Turn on the protections on the main host', async () => {
+        const cookieDomain = parentDomain(main.domain);
+        gateway = { cookieDomain, previousPublicUrl: await enableSignInGateway(request, token, cookieDomain, caddyProxyOrigin(page)) };
         await patchHostViaApi(request, token, main.id, { forward_auth_enabled: true, block_exploits: true });
+        await reloadProxyHostsPage(page);
       });
 
       await test.step('Enter the same domain and a path in a new host form', async () => {
@@ -518,18 +622,21 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('the sign-in gateway of a path host can be turned off, and the note then lists it as missing', async ({ page, request, testData }) => {
+    test('the sign-in gateway of a path host can be turned off, and the note then lists it as missing', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'gateway-off.example.test',
         forwardHost: UPSTREAMS.main.host,
         forwardPort: UPSTREAMS.main.port,
       });
       const token = await getAuthTokenFromPage(page);
+      const cookieDomain = parentDomain(main.domain);
+      gateway = { cookieDomain, previousPublicUrl: await enableSignInGateway(request, token, cookieDomain, caddyProxyOrigin(page)) };
       await patchHostViaApi(request, token, main.id, { forward_auth_enabled: true });
+      await reloadProxyHostsPage(page);
 
       await test.step('Create /oauth on the domain, so the gateway is prefilled on', async () => {
         const dialog = await openNewProxyHostForm(page);
-        await fillHostForm(dialog, {
+        await fillHostForm(page, dialog, {
           domain: main.domain,
           forwardHost: UPSTREAMS.oauth.host,
           forwardPort: UPSTREAMS.oauth.port,
@@ -540,7 +647,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
 
       await test.step('Open the /oauth host and turn the sign-in gateway off for the GitHub callback', async () => {
-        await page.getByRole('table').getByText(`${main.domain}/oauth`).click();
+        await pathHostRow(page, `${main.domain}/oauth`).getByRole('button', { name: /^Edit proxy host/ }).click();
         const dialog = await waitForDialog(page);
         const gateway = dialog.getByRole('checkbox', { name: /require charon sign-in/i });
         await gateway.click();
@@ -557,7 +664,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('the HTTPS note names the main host that owns the certificate for a path host', async ({ page, testData }) => {
+    test('the HTTPS note names the main host that owns the certificate for a path host', async ({ page, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'https-note.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -576,7 +683,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
     });
 
-    test.fixme('editing an existing path host does not prefill protections from the main host', async ({ page, request, testData }) => {
+    test('editing an existing path host does not prefill protections from the main host', async ({ page, request, testData }) => {
       const main = await testData.createProxyHost({
         domain: 'no-prefill-edit.example.test',
         forwardHost: UPSTREAMS.main.host,
@@ -591,11 +698,14 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       });
 
       await test.step('Protect the main host after the path host already exists', async () => {
+        const cookieDomain = parentDomain(main.domain);
+        gateway = { cookieDomain, previousPublicUrl: await enableSignInGateway(request, token, cookieDomain, caddyProxyOrigin(page)) };
         await patchHostViaApi(request, token, main.id, { forward_auth_enabled: true });
+        await reloadProxyHostsPage(page);
       });
 
       await test.step('Open the existing path host for edit and leave it unchanged', async () => {
-        await page.getByRole('table').getByText(`${main.domain}/deploy`).click();
+        await pathHostRow(page, `${main.domain}/deploy`).getByRole('button', { name: /^Edit proxy host/ }).click();
         const dialog = await waitForDialog(page);
         // Edits never prefill, so the gateway stays off on the existing path host
         await expect(dialog.getByRole('checkbox', { name: /require charon sign-in/i })).not.toBeChecked();
