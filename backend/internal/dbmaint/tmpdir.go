@@ -79,7 +79,7 @@ func PrepareTempDir(dataDir string) (string, error) {
 		return "", fmt.Errorf("%w: %s is not owned by the current user", ErrTempDirUnsafe, dir)
 	}
 	if info.Mode().Perm() != tempDirMode {
-		if err := os.Chmod(dir, tempDirMode); err != nil {
+		if err := os.Chmod(dir, tempDirMode); err != nil { //nolint:gosec // G302: directory mode, the execute (search) bit is required
 			return "", fmt.Errorf("restrict temp directory: %w", err)
 		}
 	}
