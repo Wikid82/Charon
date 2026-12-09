@@ -60,7 +60,7 @@ func TestValidate_DuplicateHosts(t *testing.T) {
 
 	err := Validate(config)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "duplicate host")
+	require.Contains(t, err.Error(), "duplicate route for host test.com")
 }
 
 func TestValidate_NoListenAddresses(t *testing.T) {
@@ -274,4 +274,160 @@ func TestValidate_DecodedTopLevelReverseProxy(t *testing.T) {
 	var badCfg Config
 	require.NoError(t, json.Unmarshal([]byte(bad), &badCfg))
 	require.Error(t, Validate(&badCfg))
+}
+
+// newValidatorTestConfig wraps routes in a single HTTP server for Validate.
+func newValidatorTestConfig(routes ...*Route) *Config {
+	return &Config{
+		Apps: Apps{
+			HTTP: &HTTPApp{
+				Servers: map[string]*Server{
+					"srv": {
+						Listen: []string{":80"},
+						Routes: routes,
+					},
+				},
+			},
+		},
+	}
+}
+
+// pathRoute builds a reverse-proxy route for host restricted to paths.
+func pathRoute(host string, paths ...string) *Route {
+	return &Route{
+		Match:  []Match{{Host: []string{host}, Path: paths}},
+		Handle: []Handler{ReverseProxyHandler("app:8080", "none", true)},
+	}
+}
+
+// mainRoute builds a reverse-proxy route for host without path restrictions.
+func mainRoute(host string) *Route {
+	return &Route{
+		Match:  []Match{{Host: []string{host}}},
+		Handle: []Handler{ReverseProxyHandler("app:8080", "none", true)},
+	}
+}
+
+// TestValidate_Issue1984TwoLocationsOneHost reproduces #1984: two Location
+// routes on one host must pass the pre-flight check.
+func TestValidate_Issue1984TwoLocationsOneHost(t *testing.T) {
+	config := newValidatorTestConfig(
+		pathRoute("test.com", "/deploy/*"),
+		pathRoute("test.com", "/oauth/*"),
+	)
+
+	require.NoError(t, Validate(config))
+}
+
+// TestValidate_MultiplePathRoutesWithMain allows several distinct path routes
+// plus the main route on one host, in any order.
+func TestValidate_MultiplePathRoutesWithMain(t *testing.T) {
+	tests := []struct {
+		name   string
+		routes []*Route
+	}{
+		{
+			name: "paths then main",
+			routes: []*Route{
+				pathRoute("smftestsite.hatfieldhosted.com", "/deploy/*"),
+				pathRoute("smftestsite.hatfieldhosted.com", "/oauth/*"),
+				mainRoute("smftestsite.hatfieldhosted.com"),
+			},
+		},
+		{
+			name: "multi-path route beside a single-path route",
+			routes: []*Route{
+				pathRoute("test.com", "/api/*", "/emergency/*"),
+				pathRoute("test.com", "/admin/*"),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, Validate(newValidatorTestConfig(tt.routes...)))
+		})
+	}
+}
+
+// TestValidate_SameHostSamePathRejected keeps genuine duplicates refused: the
+// same host with the same path set, regardless of path order or case.
+func TestValidate_SameHostSamePathRejected(t *testing.T) {
+	tests := []struct {
+		name   string
+		routes []*Route
+	}{
+		{
+			name: "identical single path",
+			routes: []*Route{
+				pathRoute("test.com", "/deploy/*"),
+				pathRoute("test.com", "/deploy/*"),
+			},
+		},
+		{
+			name: "same path set in different order",
+			routes: []*Route{
+				pathRoute("test.com", "/api/*", "/emergency/*"),
+				pathRoute("test.com", "/emergency/*", "/api/*"),
+			},
+		},
+		{
+			name: "same path set differing only in case",
+			routes: []*Route{
+				pathRoute("test.com", "/Deploy/*"),
+				pathRoute("test.com", "/deploy/*"),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := Validate(newValidatorTestConfig(tt.routes...))
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "duplicate route for host test.com")
+		})
+	}
+}
+
+// TestValidate_SingleAndMainRoutesUnchanged pins the existing behavior for a
+// single path route beside the main route and for two catch-all routes.
+func TestValidate_SingleAndMainRoutesUnchanged(t *testing.T) {
+	require.NoError(t, Validate(newValidatorTestConfig(
+		pathRoute("test.com", "/emergency/*"),
+		mainRoute("test.com"),
+	)))
+
+	err := Validate(newValidatorTestConfig(
+		mainRoute("test.com"),
+		mainRoute("test.com"),
+	))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "duplicate route for host test.com")
+}
+
+// TestValidate_PathRouteAfterCatchAllRejected refuses a path route for a host
+// once that host's catch-all (no-path) route has been seen in the same server.
+func TestValidate_PathRouteAfterCatchAllRejected(t *testing.T) {
+	err := Validate(newValidatorTestConfig(
+		mainRoute("app.example.com"),
+		pathRoute("app.example.com", "/deploy/*"),
+	))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "path route for host app.example.com follows its catch-all route")
+}
+
+// TestValidate_CatchAllScopedPerServer keeps the catch-all rule per server, so
+// a catch-all in one server does not affect path routes in another server.
+func TestValidate_CatchAllScopedPerServer(t *testing.T) {
+	config := &Config{
+		Apps: Apps{
+			HTTP: &HTTPApp{
+				Servers: map[string]*Server{
+					"a": {Listen: []string{":80"}, Routes: []*Route{mainRoute("app.example.com")}},
+					"b": {Listen: []string{":8080"}, Routes: []*Route{pathRoute("app.example.com", "/deploy/*")}},
+				},
+			},
+		},
+	}
+	require.NoError(t, Validate(config))
 }
