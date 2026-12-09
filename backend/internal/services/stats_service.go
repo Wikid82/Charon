@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wikid82/charon/backend/internal/domainname"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
@@ -153,21 +154,45 @@ func (s *StatsService) GetTopHosts(ctx context.Context, period string, limit int
 func (s *StatsService) domainNameLookup(ctx context.Context) (map[string]string, error) {
 	var hosts []models.ProxyHost
 	if err := s.db.WithContext(ctx).
-		Select("name, domain_names").
+		Select("name, domain_names, path_prefix").
 		Find(&hosts).Error; err != nil {
 		return nil, err
 	}
 
 	lookup := make(map[string]string, len(hosts))
+	// A host-only host names its domains, so its name is the one shown. A path-prefixed host shares its domains with the
+	// host that serves the bare domain, so its name fills a domain only when no host-only host names that domain.
 	for _, h := range hosts {
-		for _, d := range strings.Split(h.DomainNames, ",") {
-			d = strings.ToLower(strings.TrimSpace(d))
-			if d != "" {
-				lookup[d] = h.Name
+		if h.HasPathPrefix() {
+			continue
+		}
+		for _, d := range normalizedDomainList(h.DomainNames) {
+			lookup[d] = h.Name
+		}
+	}
+	for _, h := range hosts {
+		if !h.HasPathPrefix() {
+			continue
+		}
+		for _, d := range normalizedDomainList(h.DomainNames) {
+			if _, named := lookup[d]; !named {
+				lookup[d] = h.DisplayName(d)
 			}
 		}
 	}
 	return lookup, nil
+}
+
+// normalizedDomainList splits a comma-separated domain_names value into normalized, non-empty entries, the same form
+// the generator uses (domainname.NormalizeDomain).
+func normalizedDomainList(domainNames string) []string {
+	var domains []string
+	for _, d := range strings.Split(domainNames, ",") {
+		if d = domainname.NormalizeDomain(d); d != "" {
+			domains = append(domains, d)
+		}
+	}
+	return domains
 }
 
 // GetStatusDistribution returns HTTP status code counts over the given period.

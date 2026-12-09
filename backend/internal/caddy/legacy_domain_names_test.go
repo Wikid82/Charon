@@ -73,12 +73,27 @@ func TestBuildRedirectRoutes_SkipsLegacyInvalidDomainEntries(t *testing.T) {
 	assert.Empty(t, processed, "a skipped entry must not claim the domain")
 }
 
-func TestDedupeAndTrackDomains_InvalidEntryDoesNotClaimDomain(t *testing.T) {
+func TestClaimRoutes_InvalidEntryDoesNotClaimDomain(t *testing.T) {
 	processed := map[string]bool{}
 
-	domains, isIPOnly := dedupeAndTrackDomains("https://bad.example.com/x,ok.example.com", processed, "proxy_host", "ph-1")
+	domains, isIPOnly := claimRoutes("https://bad.example.com/x,ok.example.com", "", processed, "proxy_host", "ph-1")
 	assert.Equal(t, []string{"ok.example.com"}, domains)
 	assert.False(t, isIPOnly)
 	assert.False(t, processed["https://bad.example.com/x"])
 	assert.False(t, strings.Contains(strings.Join(domains, ","), "https://"))
+}
+
+// A legacy entry with a trailing dot used to be dropped, because it was validated before the dot was stripped. It is now
+// served under its plain name (Section 3.4.3 row 5).
+func TestGenerateConfig_ServesLegacyTrailingDotEntry(t *testing.T) {
+	hosts := []models.ProxyHost{
+		{UUID: "legacy-dot", DomainNames: "Example.com.", ForwardHost: "app1", ForwardPort: 8080, Enabled: true},
+	}
+	config, err := GenerateConfig(hosts, "/tmp/caddy-data", "admin@example.com", "", "", false, false, false, false, true, "", nil, nil, nil, nil, nil)
+	require.NoError(t, err)
+
+	routes := config.Apps.HTTP.Servers["charon_server"].Routes
+	require.Len(t, routes, 1)
+	assert.Equal(t, []string{"example.com"}, routes[0].Match[0].Host)
+	assert.Equal(t, []string{"example.com"}, config.Apps.TLS.Automation.Policies[0].Subjects)
 }

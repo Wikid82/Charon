@@ -1,6 +1,6 @@
 {
   "admin": {
-    "listen": "unix//projects/Charon/backend/internal/caddy/data/run/caddy-admin.sock|0600"
+    "listen": "unix///app/data/run/caddy-admin.sock|0600"
   },
   "apps": {
     "http": {

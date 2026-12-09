@@ -457,14 +457,25 @@ Notes:
   - redirect hosts (`pathKey ""`);
   - host-only main routes (`""`);
   - prefixed main routes (`domainname.PathPrefixKey(prefix)`);
-  - **each Location route** (`domainname.PathPrefixKey(trimTrailingSlash(loc.Path))`), registered for the domains its
-    host claimed (passed as `strings.Join(claimedDomains, ",")`, since `claimRoutes` takes a `domainNames string`).
+  - **each Location route** (`domainname.PathPrefixKey(loc.Path)`, no trailing-slash trim — `/api/` and `/api` are
+    distinct keys, since they already emit distinct matcher arrays and HEAD routes them to separate Locations),
+    registered for the domains its host claimed (passed as `strings.Join(claimedDomains, ",")`, since `claimRoutes`
+    takes a `domainNames string`).
 
-  Iteration is newest-first, so the **newest claim wins and the older one is skipped with a Warn**. That is the
-  existing Ghost Host convention (`config.go:476-494`), applied to path keys. A Location whose domains are all claimed
-  is not emitted. A prefixed host whose domains are all claimed is not emitted, and it shows in `leftOut` as today.
-  Result: the generator never emits two routes with identical matcher sets, so the R13 duplicate check cannot refuse a
-  whole apply because of one bad row.
+  Iteration across resources/hosts is newest-first, so the **newest host's claim wins over an older host's, and the
+  older one is skipped with a Warn**. That is the existing Ghost Host convention (`config.go:476-494`), applied to
+  path keys. Within one host, a host's own Locations are processed in stored order, so a same-host collision (two
+  Locations whose keys coincide, e.g. matching case-folded paths) resolves **first-stored-wins** — this is not a
+  contradiction of "newest wins," which only governs cross-host/cross-resource claims; it is simply the order a
+  single host's Locations are walked in. A Location whose domains are all claimed is not emitted. A prefixed host
+  whose domains are all claimed is not emitted, and it shows in `leftOut` as today. Result: the generator never emits
+  two routes with identical matcher sets, so the R13 duplicate check cannot refuse a whole apply because of one bad
+  row.
+  - **Empty-path Location:** an empty `loc.Path` claims a route key too (the implementation uses a distinct sentinel
+    since `""` could collide with `routeKey(d, "")`'s host-only form) and keeps its historical behavior as a bare
+    catch-all for its host (matcher `["", "/*"]`), sorting last among that host's path routes but still ahead of the
+    main route — unchanged from HEAD. Any Location stored after an empty-path Location on the same host is already
+    unreachable on HEAD (the catch-all is terminal), so it is dropped; this changes no live route.
 - After `BuildRedirectRoutes`, `redirectDomains := maps.Clone(claimed)`. Any prefixed host or Location route on a
   domain in `redirectDomains` is skipped with a Warn (path routes would otherwise sort in front of the redirect's
   catch-all).
