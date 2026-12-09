@@ -203,17 +203,17 @@ GOLANGCI_TIMEOUT ?= 25m
 lint-backend:
 	@echo "Running golangci-lint (full config) on backend..."
 	@# renovate: datasource=github-releases depName=golangci/golangci-lint
-	docker run --rm -v $(PWD):/app -w /app/backend golangci/golangci-lint:v2.15.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) ./...
+	docker run --rm -v $(PWD):/app -w /app/backend golangci/golangci-lint:v2.16.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) ./...
 
 lint-agent:
 	@echo "Running golangci-lint (full config, shared from backend/) on agent..."
 	@# renovate: datasource=github-releases depName=golangci/golangci-lint
-	docker run --rm -v $(PWD):/app -w /app/agent golangci/golangci-lint:v2.15.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../backend/.golangci.yml ./...
+	docker run --rm -v $(PWD):/app -w /app/agent golangci/golangci-lint:v2.16.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../backend/.golangci.yml ./...
 
 lint-plugins:
 	@echo "Running golangci-lint (full config, shared from backend/) on plugins/powerdns..."
 	@# renovate: datasource=github-releases depName=golangci/golangci-lint
-	docker run --rm -v $(PWD):/app -w /app/plugins/powerdns golangci/golangci-lint:v2.15.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../../backend/.golangci.yml ./...
+	docker run --rm -v $(PWD):/app -w /app/plugins/powerdns golangci/golangci-lint:v2.16.0 golangci-lint run -v --timeout=$(GOLANGCI_TIMEOUT) --config ../../backend/.golangci.yml ./...
 
 lint-fast:
 	@echo "Running fast linters (staticcheck, govet, errcheck, ineffassign, unused) — backend + agent..."

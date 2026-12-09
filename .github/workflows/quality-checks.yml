@@ -612,7 +612,7 @@ jobs:
         uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
-          version: v2.15.0
+          version: v2.16.0
           working-directory: plugins/powerdns
           args: --config ../../backend/.golangci.yml --timeout=10m
 
@@ -704,7 +704,7 @@ jobs:
         uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
-          version: v2.15.0
+          version: v2.16.0
           working-directory: backend
           args: --timeout=10m
 
@@ -785,7 +785,7 @@ jobs:
         uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
-          version: v2.15.0
+          version: v2.16.0
           working-directory: agent
           args: --config ../backend/.golangci.yml --timeout=10m
 
