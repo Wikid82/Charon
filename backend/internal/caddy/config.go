@@ -41,19 +41,37 @@ var resetRecoveryPaths = []string{
 
 // keyedRoute is one route of the path-route bucket, with the fields that order it. key is the route's path prefix in
 // comparison form; a longer key that matches a request is more specific than a shorter one. recovery marks the reset
-// endpoint's route, which sorts first. seq is the route's position in its bucket as emitted: hosts newest first, a
-// host's Locations in stored order, then its recovery and main routes.
+// endpoint's route, which sorts first. wildcard marks a route whose host matcher is wildcard-only (see
+// isWildcardMatcher), which sorts after an exact-host route of the same key length. seq is the route's position in its
+// bucket as emitted: hosts newest first, a host's Locations in stored order, then its recovery and main routes.
 type keyedRoute struct {
 	route    *Route
 	key      string
 	recovery bool
+	wildcard bool
 	seq      int
 }
 
-// comparePathRoutes orders the path-route bucket: recovery routes first, then the longest key, then emission order.
-// A recovery route sorts first unconditionally, so a prefixed host on the same domain cannot send the reset request
-// (and its token) to another upstream.
-func comparePathRoutes(a, b keyedRoute) int {
+// isWildcardMatcher reports whether every host of a route's matcher is a wildcard (*.example.com). A matcher that
+// names any exact host, even alongside a wildcard, is not wildcard.
+func isWildcardMatcher(hosts []string) bool {
+	if len(hosts) == 0 {
+		return false
+	}
+	for _, host := range hosts {
+		if !strings.HasPrefix(host, "*.") {
+			return false
+		}
+	}
+	return true
+}
+
+// compareKeyedRoutes orders a route bucket: recovery routes first, then the longest key, then exact hosts before
+// wildcards (#2226), then emission order. The exact-before-wildcard step never applies between two recovery routes,
+// which keep newest-first order. It orders the path-route bucket and the host-only bucket, whose keys are all empty. A
+// recovery route sorts first unconditionally, so a prefixed host on the same domain cannot send the reset request (and
+// its token) to another upstream.
+func compareKeyedRoutes(a, b keyedRoute) int {
 	switch {
 	case a.recovery != b.recovery:
 		if a.recovery {
@@ -62,6 +80,13 @@ func comparePathRoutes(a, b keyedRoute) int {
 		return 1
 	case len(a.key) != len(b.key):
 		return len(b.key) - len(a.key)
+	case a.wildcard != b.wildcard && !a.recovery:
+		// Recovery routes keep their newest-first order, so the exact-before-wildcard tie-break covers only the
+		// Location, prefixed main and host-only routes. Both sides share the recovery flag at this point.
+		if a.wildcard {
+			return 1
+		}
+		return -1
 	default:
 		return a.seq - b.seq
 	}
@@ -506,7 +531,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 	// Path routes (recovery, Location and prefixed main routes) and host-only main routes are collected into two buckets
 	// and emitted after the redirects: path routes first, then host routes, then the catch-all.
 	var pathRoutes []keyedRoute
-	var hostRoutes []*Route
+	var hostRoutes []keyedRoute
 
 	// Sort hosts by UpdatedAt desc to prefer newer configs in case of duplicates
 	// Note: This assumes the input slice is already sorted or we don't care about order beyond duplicates
@@ -731,7 +756,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 				Handle:   locHandlers,
 				Terminal: true,
 			}
-			pathRoutes = append(pathRoutes, keyedRoute{route: locRoute, key: domainname.PathPrefixKey(loc.Path), seq: len(pathRoutes)})
+			pathRoutes = append(pathRoutes, keyedRoute{route: locRoute, key: domainname.PathPrefixKey(loc.Path), wildcard: isWildcardMatcher(locDomains), seq: len(pathRoutes)})
 		}
 
 		// Main proxy handler
@@ -806,7 +831,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 				"path_count":     len(resetRecoveryPaths),
 			}).Debug("[CONFIG DEBUG] Creating recovery route for the reset endpoint")
 			// Recovery routes sort ahead of every other path route and carry no key, so among themselves they keep emission order.
-			pathRoutes = append(pathRoutes, keyedRoute{route: recoveryRoute, recovery: true, seq: len(pathRoutes)})
+			pathRoutes = append(pathRoutes, keyedRoute{route: recoveryRoute, recovery: true, wildcard: isWildcardMatcher(uniqueDomains), seq: len(pathRoutes)})
 		}
 
 		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, host.ForwardScheme)
@@ -824,9 +849,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		if host.HasPathPrefix() {
 			// A prefixed host's main route matches its prefix and the paths under it, so it is a path route.
 			route.Match[0].Path = pathPrefixMatch(proxyLiteral(host.PathPrefix))
-			pathRoutes = append(pathRoutes, keyedRoute{route: route, key: domainname.PathPrefixKey(host.PathPrefix), seq: len(pathRoutes)})
+			pathRoutes = append(pathRoutes, keyedRoute{route: route, key: domainname.PathPrefixKey(host.PathPrefix), wildcard: isWildcardMatcher(uniqueDomains), seq: len(pathRoutes)})
 		} else {
-			hostRoutes = append(hostRoutes, route)
+			hostRoutes = append(hostRoutes, keyedRoute{route: route, wildcard: isWildcardMatcher(uniqueDomains), seq: len(hostRoutes)})
 		}
 
 		logger.Log().WithFields(map[string]any{
@@ -838,13 +863,17 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		}).Debug("[CONFIG DEBUG] Creating MAIN route")
 	}
 
-	// Path routes sort ahead of host routes: recovery first, then the longest key, then the newest host. Host routes are
-	// already in newest-first order, the order the hosts were processed in.
-	slices.SortFunc(pathRoutes, comparePathRoutes)
+	// Path routes sort ahead of host routes. Each bucket is ordered by compareKeyedRoutes: recovery first, then the longest
+	// key, then exact hosts before wildcards, then the newest host. Host-only routes have no key, so the same comparator
+	// orders them by exact-before-wildcard and then newest first.
+	slices.SortFunc(pathRoutes, compareKeyedRoutes)
 	for _, r := range pathRoutes {
 		routes = append(routes, r.route)
 	}
-	routes = append(routes, hostRoutes...)
+	slices.SortFunc(hostRoutes, compareKeyedRoutes)
+	for _, r := range hostRoutes {
+		routes = append(routes, r.route)
+	}
 
 	// WAF is enabled but some hosts got no handler: no ruleset could be resolved (or its
 	// file could not be written). Say so, otherwise the UI toggle looks active while

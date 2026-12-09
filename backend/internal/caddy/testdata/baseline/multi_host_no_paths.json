@@ -132,54 +132,6 @@
               "match": [
                 {
                   "host": [
-                    "*.example.org"
-                  ]
-                }
-              ],
-              "handle": [
-                {
-                  "handler": "log_append",
-                  "key": "charon_stage",
-                  "value": "charon_stage"
-                },
-                {
-                  "charon_stage": "upstream",
-                  "handler": "vars"
-                },
-                {
-                  "flush_interval": -1,
-                  "handler": "reverse_proxy",
-                  "headers": {
-                    "request": {
-                      "set": {
-                        "X-Forwarded-Host": [
-                          "{http.request.host}"
-                        ],
-                        "X-Forwarded-Port": [
-                          "{http.request.local.port}"
-                        ],
-                        "X-Forwarded-Proto": [
-                          "{http.request.scheme}"
-                        ],
-                        "X-Real-IP": [
-                          "{http.vars.client_ip}"
-                        ]
-                      }
-                    }
-                  },
-                  "upstreams": [
-                    {
-                      "dial": "10.0.0.7:80"
-                    }
-                  ]
-                }
-              ],
-              "terminal": true
-            },
-            {
-              "match": [
-                {
-                  "host": [
                     "app.example.com",
                     "app-alias.example.com"
                   ]
@@ -219,6 +171,54 @@
                   "upstreams": [
                     {
                       "dial": "10.0.0.5:8080"
+                    }
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "match": [
+                {
+                  "host": [
+                    "*.example.org"
+                  ]
+                }
+              ],
+              "handle": [
+                {
+                  "handler": "log_append",
+                  "key": "charon_stage",
+                  "value": "charon_stage"
+                },
+                {
+                  "charon_stage": "upstream",
+                  "handler": "vars"
+                },
+                {
+                  "flush_interval": -1,
+                  "handler": "reverse_proxy",
+                  "headers": {
+                    "request": {
+                      "set": {
+                        "X-Forwarded-Host": [
+                          "{http.request.host}"
+                        ],
+                        "X-Forwarded-Port": [
+                          "{http.request.local.port}"
+                        ],
+                        "X-Forwarded-Proto": [
+                          "{http.request.scheme}"
+                        ],
+                        "X-Real-IP": [
+                          "{http.vars.client_ip}"
+                        ]
+                      }
+                    }
+                  },
+                  "upstreams": [
+                    {
+                      "dial": "10.0.0.7:80"
                     }
                   ]
                 }

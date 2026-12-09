@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,6 +47,14 @@ func routingMatrixFixtures(t *testing.T) []routingFixture {
 		// Rows 1 and 2: a newer wildcard host over an older host with a Location.
 		{name: "wildcard_newer_location", hosts: []models.ProxyHost{singleLocationHost(), {
 			UUID: "wild", DomainNames: "*.example.com", ForwardHost: "10.0.0.7", ForwardPort: 80, Enabled: true,
+		}}},
+		// Row 2b: a newer wildcard Location and an older host Location at the same path, over the host-only main routes.
+		{name: "wildcard_newer_same_location", hosts: []models.ProxyHost{{
+			UUID: "app-x", DomainNames: "app.example.com", ForwardHost: "10.0.0.5", ForwardPort: 8080, Enabled: true,
+			Locations: []models.Location{{UUID: "app-x-loc", Path: "/x", ForwardScheme: "http", ForwardHost: "10.0.0.6", ForwardPort: 9000}},
+		}, {
+			UUID: "wild-x", DomainNames: "*.example.com", ForwardHost: "10.0.0.7", ForwardPort: 80, Enabled: true,
+			Locations: []models.Location{{UUID: "wild-x-loc", Path: "/x", ForwardScheme: "http", ForwardHost: "10.0.0.8", ForwardPort: 8001}},
 		}}},
 		// Row 3: an older wildcard Location over a newer host.
 		{name: "wildcard_older_location", hosts: []models.ProxyHost{{
@@ -118,41 +128,60 @@ func routingMatrixRun(t *testing.T, fx routingFixture) map[string]string {
 
 // routingMatrixChange is one cell the Section 3.4.3 table changes in this commit, with the row that documents it.
 type routingMatrixChange struct {
-	row      int
+	row      string
 	upstream string
 }
 
 // routingMatrixChanges lists every cell whose upstream the path-prefix change moves, keyed by fixture and "host path".
-// Rows 2 and 2b are Commit 4b and are not listed: their cells must still match the golden here.
+// Rows 2 and 2b are Commit 4b: a cell moves only where the exact app host answers the path. Commit 4 alone left them
+// unchanged, so they are asserted here alongside the Commit 4 rows.
 func routingMatrixChanges() map[string]map[string]routingMatrixChange {
 	changes := map[string]map[string]routingMatrixChange{
 		"wildcard_newer_location": {
-			"app.example.com /api":                             {row: 1, upstream: "10.0.0.6:9000"},
-			"app.example.com /api/v1/x":                        {row: 1, upstream: "10.0.0.6:9000"},
-			"app.example.com /api/v1/emergency/security-reset": {row: 1, upstream: "10.0.0.6:9000"},
-			"app.example.com /api/":                            {row: 1, upstream: "10.0.0.6:9000"},
+			"app.example.com /api":                             {row: "1", upstream: "10.0.0.6:9000"},
+			"app.example.com /api/v1/x":                        {row: "1", upstream: "10.0.0.6:9000"},
+			"app.example.com /api/v1/emergency/security-reset": {row: "1", upstream: "10.0.0.6:9000"},
+			"app.example.com /api/":                            {row: "1", upstream: "10.0.0.6:9000"},
+		},
+		"wildcard_newer_same_location": {
+			// Row 2b: at the same path, app's Location answers instead of the newer wildcard's Location.
+			"app.example.com /x":   {row: "2b", upstream: "10.0.0.6:9000"},
+			"app.example.com /x/y": {row: "2b", upstream: "10.0.0.6:9000"},
 		},
 		"wildcard_older_location": {
-			"app.example.com /x":   {row: 3, upstream: "10.0.0.8:8001"},
-			"app.example.com /x/y": {row: 3, upstream: "10.0.0.8:8001"},
+			"app.example.com /x":   {row: "3", upstream: "10.0.0.8:8001"},
+			"app.example.com /x/y": {row: "3", upstream: "10.0.0.8:8001"},
 		},
 		"wildcard_self_upstream": {
-			"app.example.com /emergency/security-reset":        {row: 4, upstream: "127.0.0.1:8080"},
-			"app.example.com /api/v1/emergency/security-reset": {row: 4, upstream: "127.0.0.1:8080"},
+			"app.example.com /emergency/security-reset":        {row: "4", upstream: "127.0.0.1:8080"},
+			"app.example.com /api/v1/emergency/security-reset": {row: "4", upstream: "127.0.0.1:8080"},
 		},
 		"trailing_dot_entry": {},
 		"nested_locations": {
-			"nest.example.com /a/b":   {row: 6, upstream: "10.0.0.2:2222"},
-			"nest.example.com /a/b/x": {row: 6, upstream: "10.0.0.2:2222"},
+			"nest.example.com /a/b":   {row: "6", upstream: "10.0.0.2:2222"},
+			"nest.example.com /a/b/x": {row: "6", upstream: "10.0.0.2:2222"},
 		},
 		"self_upstream_locations": {
-			"self.example.com /api/v1/emergency/security-reset": {row: 7, upstream: "127.0.0.1:8080"},
-			"self.example.com /emergency/security-reset":        {row: 7, upstream: "127.0.0.1:8080"},
+			"self.example.com /api/v1/emergency/security-reset": {row: "7", upstream: "127.0.0.1:8080"},
+			"self.example.com /emergency/security-reset":        {row: "7", upstream: "127.0.0.1:8080"},
 		},
+	}
+	// Row 2: the exact app host's main route answers each path that its own Location does not, where the wildcard's main
+	// route answered before. The paths are the matrix paths outside each fixture's app Location prefixes.
+	appLocations := map[string][]string{"wildcard_newer_location": {"/api"}, "wildcard_newer_same_location": {"/x"}}
+	for fixture, prefixes := range appLocations {
+		for _, path := range routingMatrixPaths {
+			underLocation := slices.ContainsFunc(prefixes, func(prefix string) bool {
+				return path == prefix || strings.HasPrefix(path, prefix+"/")
+			})
+			if !underLocation {
+				changes[fixture]["app.example.com "+path] = routingMatrixChange{row: "2", upstream: "10.0.0.5:8080"}
+			}
+		}
 	}
 	// Row 5: the legacy trailing-dot entry is served on every path, so every cell of its host changes.
 	for _, path := range routingMatrixPaths {
-		changes["trailing_dot_entry"]["example.com "+path] = routingMatrixChange{row: 5, upstream: "10.0.0.9:7000"}
+		changes["trailing_dot_entry"]["example.com "+path] = routingMatrixChange{row: "5", upstream: "10.0.0.9:7000"}
 	}
 	return changes
 }
@@ -188,7 +217,7 @@ func TestRoutingMatrixEquivalence(t *testing.T) {
 			want := before
 			if change, ok := changes[fx.name][cell]; ok {
 				want = change.upstream
-				assert.NotEqual(t, before, want, "row %d must change %s %s", change.row, fx.name, cell)
+				assert.NotEqual(t, before, want, "row %s must change %s %s", change.row, fx.name, cell)
 			}
 			assert.Equal(t, want, got[cell], "fixture %s, cell %q", fx.name, cell)
 		}

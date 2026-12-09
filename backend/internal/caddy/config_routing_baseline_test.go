@@ -75,11 +75,11 @@ func TestBaselineRoutingEquivalence(t *testing.T) {
 	tests := []struct {
 		host, path, want string
 	}{
-		{"app.example.com", "/", "10.0.0.7:80"},
+		{"app.example.com", "/", "10.0.0.5:8080"},         // Section 3.4.3 row 2 (GitHub #2226)
 		{"app.example.com", "/api", "10.0.0.6:9000"},      // Section 3.4.3 row 1 (GitHub #2222)
 		{"app.example.com", "/api/v1/x", "10.0.0.6:9000"}, // Section 3.4.3 row 1 (GitHub #2222)
-		{"app.example.com", "/apiary", "10.0.0.7:80"},
-		{"app.example.com", "/unknown", "10.0.0.7:80"},
+		{"app.example.com", "/apiary", "10.0.0.5:8080"},   // Section 3.4.3 row 2 (GitHub #2226)
+		{"app.example.com", "/unknown", "10.0.0.5:8080"},  // Section 3.4.3 row 2 (GitHub #2226)
 		{"other.example.com", "/", "10.0.0.7:80"},
 		{"other.example.com", "/api", "10.0.0.7:80"},
 	}
