@@ -3,12 +3,14 @@ package services
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/testutil/gormfault"
 )
 
@@ -131,4 +133,100 @@ func TestCreateKeepingSent_ErrorsAreReturned(t *testing.T) {
 		probe := sentProbe{Name: "restore-fails", Enabled: false}
 		require.Error(t, CreateKeepingSent(db, &probe, []string{"enabled"}))
 	})
+}
+
+// dupDefaultsProbe has a primary key, an auto-increment column with a default, two auto-timestamps and one plain defaulted
+// column. Only the plain defaulted column is restorable.
+type dupDefaultsProbe struct {
+	ID        uint      `gorm:"primaryKey"`
+	Serial    int       `gorm:"autoIncrement;default:9"`
+	CreatedAt time.Time `gorm:"autoCreateTime"`
+	UpdatedAt time.Time `gorm:"autoUpdateTime"`
+	Flag      bool      `json:"flag" gorm:"default:true"`
+	Name      string    `json:"name"`
+}
+
+// pkDefaultProbe has a defaulted primary key that is serialised, so a JSON-name lookup alone would list it.
+type pkDefaultProbe struct {
+	ID   uint `json:"id" gorm:"primaryKey;default:3"`
+	Flag bool `json:"flag" gorm:"default:true"`
+}
+
+// TestAllDefaultColumns_ExcludesPrimaryKeyAndAutoColumns describes the predicate on a probe: primary key, auto-increment
+// and auto-timestamp columns are never listed, even when they carry a default.
+func TestAllDefaultColumns_ExcludesPrimaryKeyAndAutoColumns(t *testing.T) {
+	db := newSentProbeDB(t)
+
+	cols, err := AllDefaultColumns(db, &dupDefaultsProbe{})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"flag"}, cols)
+}
+
+// TestAllDefaultColumns_ProxyHostListsRestorableDefaults describes the real ProxyHost list and that its primary key is
+// absent. Serialisation does not matter: a field tagged json:"-" is still listed when it has a default.
+func TestAllDefaultColumns_ProxyHostListsRestorableDefaults(t *testing.T) {
+	db := newSentProbeDB(t)
+
+	cols, err := AllDefaultColumns(db, &models.ProxyHost{})
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{
+		"path_prefix", "forward_scheme", "ssl_forced", "http2_support", "hsts_enabled", "hsts_subdomains",
+		"block_exploits", "websocket_support", "application", "enabled", "forward_auth_enabled", "waf_disabled",
+		"security_headers_enabled", "enable_standard_headers", "use_dns_challenge",
+	}, cols)
+	assert.NotContains(t, cols, "id")
+}
+
+// TestAllDefaultColumns_LocationAndIconLists describes the Location list (forward_scheme only, no primary key) and the
+// icon list (no defaults at all).
+func TestAllDefaultColumns_LocationAndIconLists(t *testing.T) {
+	db := newSentProbeDB(t)
+
+	locationCols, err := AllDefaultColumns(db, &models.Location{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"forward_scheme"}, locationCols)
+
+	iconCols, err := AllDefaultColumns(db, &models.ProxyHostIcon{})
+	require.NoError(t, err)
+	assert.Empty(t, iconCols)
+}
+
+// TestAllDefaultColumns_SchemaErrorIsReturned describes a model that cannot be parsed as a schema.
+func TestAllDefaultColumns_SchemaErrorIsReturned(t *testing.T) {
+	db := newSentProbeDB(t)
+
+	_, err := AllDefaultColumns(db, 42)
+
+	require.Error(t, err)
+}
+
+// TestSentDefaultColumns_NeverReturnsPrimaryKey describes the hardened SentDefaultColumns: a defaulted, serialised primary
+// key is not listed even when the client sent its JSON name.
+func TestSentDefaultColumns_NeverReturnsPrimaryKey(t *testing.T) {
+	db := newSentProbeDB(t)
+
+	cols, err := SentDefaultColumns(db, &pkDefaultProbe{}, []string{"id", "flag"})
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"flag"}, cols)
+}
+
+// TestCreateKeepingSent_LocationKeepsSentEmptyScheme describes the restore path with the real Location list: an empty
+// forward scheme that the client sent is stored as sent, and the row gets a non-zero ID.
+func TestCreateKeepingSent_LocationKeepsSentEmptyScheme(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:create_sent_location_"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.Location{}))
+	loc := models.Location{UUID: "loc-keep-sent", ProxyHostID: 1, Path: "/a", ForwardScheme: ""}
+	cols, err := AllDefaultColumns(db, &models.Location{})
+	require.NoError(t, err)
+
+	require.NoError(t, CreateKeepingSent(db, &loc, cols))
+
+	assert.NotZero(t, loc.ID)
+	var stored models.Location
+	require.NoError(t, db.First(&stored, loc.ID).Error)
+	assert.Equal(t, "", stored.ForwardScheme)
 }

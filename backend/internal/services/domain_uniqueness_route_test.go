@@ -239,3 +239,76 @@ func TestLoadHostRoutes_ReadsPrefixAndSkipsExcludedRow(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, "/deploy", rows[0].PathPrefix)
 }
+
+func TestCheckCrossTableDomainConflict_ReturnsSentinel(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	require.NoError(t, db.Create(&models.RedirectionHost{UUID: "rh", DomainNames: "claimed.example.com", TargetURL: "https://new.example.com", StatusCode: 301}).Error)
+
+	err := checkCrossTableDomainConflict(db, "claimed.example.com", &models.RedirectionHost{})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, errCrossTableDomainTaken)
+	assert.EqualError(t, err, "domain already in use by another host")
+}
+
+func TestRouteClaimFree_FreeWhenNothingCollides(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	seedRouteHost(t, db, "a", "other.example.com", "/deploy", true)
+
+	free, err := routeClaimFree(db, "copy.app.example.com", "/deploy", []models.Location{{Path: "/api"}})
+
+	require.NoError(t, err)
+	assert.True(t, free)
+}
+
+func TestRouteClaimFree_HostOnlyRouteTakenIsNotFree(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	seedRouteHost(t, db, "a", "app.example.com", "", true)
+
+	free, err := routeClaimFree(db, "app.example.com", "", nil)
+
+	require.NoError(t, err)
+	assert.False(t, free)
+}
+
+func TestRouteClaimFree_PrefixedRouteTakenIsNotFree(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	seedRouteHost(t, db, "a", "app.example.com", "/deploy", true)
+
+	free, err := routeClaimFree(db, "app.example.com", "/deploy", nil)
+
+	require.NoError(t, err)
+	assert.False(t, free)
+}
+
+func TestRouteClaimFree_LocationPathTakenIsNotFree(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	seedRouteHost(t, db, "a", "app.example.com", "", true, models.Location{Path: "/deploy"})
+
+	free, err := routeClaimFree(db, "app.example.com", "/deploy", nil)
+
+	require.NoError(t, err)
+	assert.False(t, free)
+}
+
+func TestRouteClaimFree_RedirectionDomainTakenIsNotFree(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	require.NoError(t, db.Create(&models.RedirectionHost{UUID: "rh", DomainNames: "app.example.com", TargetURL: "https://new.example.com", StatusCode: 301}).Error)
+
+	free, err := routeClaimFree(db, "app.example.com", "/deploy", nil)
+
+	require.NoError(t, err)
+	assert.False(t, free)
+}
+
+func TestRouteClaimFree_StorageErrorIsReturned(t *testing.T) {
+	db := setupRouteUniquenessTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	free, err := routeClaimFree(db, "app.example.com", "/deploy", nil)
+
+	require.Error(t, err)
+	assert.False(t, free)
+}
