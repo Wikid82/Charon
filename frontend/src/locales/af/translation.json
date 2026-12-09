@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Die prent by daardie skakel is groter as 2048 pixels aan een kant.",
         "generic": "Die prent kon nie van daardie skakel gelaai word nie. Probeer weer."
       }
+    },
+    "pathPrefix": {
+      "label": "Pad (opsioneel)",
+      "placeholder": "/deploy",
+      "help": "Stuur slegs hierdie pad van die domein na hierdie gasheer, soos /deploy. Laat leeg om die hele domein te bedien.",
+      "tlsOwner": "HTTPS vir hierdie domein word van die hoofgasheer, {{name}}, geneem.",
+      "missingProtections": "Die hoofgasheer gebruik {{list}}. Hierdie pad doen nie, so versoeke daarna slaan hierdie kontroles oor.",
+      "protection": {
+        "gateway": "die aanmeldhek",
+        "accessList": "'n toegangslys",
+        "blockExploits": "blokkering van uitbuiting",
+        "waf": "die webtoepassingsfirewall",
+        "securityHeaders": "'n profiel vir sekuriteitskopteks"
+      },
+      "errorStart": "Pad moet met / begin.",
+      "errorChars": "Pad kan slegs letters, syfers en - . _ ~ ! $ & ' ( ) + , ; = : @ / bevat.",
+      "errorSegments": "Pad mag nie leë, . of .. dele bevat nie.",
+      "errorLength": "Pad mag hoogstens 256 karakters bevat.",
+      "errorRecovery": "Hierdie pad is gereserveer vir Charon se noodherstel."
     }
   },
   "redirectionHosts": {

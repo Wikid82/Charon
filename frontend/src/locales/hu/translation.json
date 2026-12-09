@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "A link alatti kép egyik oldala nagyobb, mint 2048 pixel.",
         "generic": "A képet nem sikerült betölteni erről a linkről. Próbáld újra."
       }
+    },
+    "pathPrefix": {
+      "label": "Útvonal (opcionális)",
+      "placeholder": "/deploy",
+      "help": "Csak a domain ezen útvonalát küldi ennek a gazdagépnek, pl. /deploy. Üresen hagyva a teljes domaint kiszolgálja.",
+      "tlsOwner": "Ennek a domainnek a HTTPS-beállítását a főgazdagép ({{name}}) adja.",
+      "missingProtections": "A főgazdagép ezeket használja: {{list}}. Ez az útvonal nem, ezért a hozzá érkező kérések átugorják ezeket az ellenőrzéseket.",
+      "protection": {
+        "gateway": "a bejelentkezési átjárót",
+        "accessList": "egy hozzáférési listát",
+        "blockExploits": "a kihasználások blokkolását",
+        "waf": "a webalkalmazás-tűzfalat",
+        "securityHeaders": "egy biztonsági fejléc-profilt"
+      },
+      "errorStart": "Az útvonalnak / karakterrel kell kezdődnie.",
+      "errorChars": "Az útvonal csak betűket, számjegyeket és a - . _ ~ ! $ & ' ( ) + , ; = : @ / karaktereket tartalmazhat.",
+      "errorSegments": "Az útvonal nem tartalmazhat üres, . vagy .. szakaszt.",
+      "errorLength": "Az útvonal legfeljebb 256 karakter lehet.",
+      "errorRecovery": "Ez az útvonal a Charon vészhelyzeti visszaállításához van fenntartva."
     }
   },
   "redirectionHosts": {

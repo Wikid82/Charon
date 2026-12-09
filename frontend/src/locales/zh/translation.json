@@ -259,6 +259,25 @@
         "dimensionsTooLarge": "该链接的图片有一条边超过 2048 像素。",
         "generic": "无法从该链接加载图片。请重试。"
       }
+    },
+    "pathPrefix": {
+      "label": "路径（可选）",
+      "placeholder": "/deploy",
+      "help": "仅将该域名的此路径转发到此主机，例如 /deploy。留空则提供整个域名。",
+      "tlsOwner": "该域名的 HTTPS 设置取自主主机 {{name}}。",
+      "missingProtections": "主主机使用了{{list}}，而此路径没有，因此发往此路径的请求会跳过这些检查。",
+      "protection": {
+        "gateway": "登录网关",
+        "accessList": "访问列表",
+        "blockExploits": "漏洞利用拦截",
+        "waf": "Web 应用防火墙",
+        "securityHeaders": "安全响应头配置"
+      },
+      "errorStart": "路径必须以 / 开头。",
+      "errorChars": "路径只能包含字母、数字以及 - . _ ~ ! $ & ' ( ) + , ; = : @ / 字符。",
+      "errorSegments": "路径不能包含空段、. 或 ..。",
+      "errorLength": "路径不能超过 256 个字符。",
+      "errorRecovery": "此路径保留给 Charon 的紧急重置使用。"
     }
   },
   "redirectionHosts": {

@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Bildet på lenken er større enn 2048 piksler på en side.",
         "generic": "Bildet kunne ikke lastes fra lenken. Prøv igjen."
       }
+    },
+    "pathPrefix": {
+      "label": "Sti (valgfri)",
+      "placeholder": "/deploy",
+      "help": "Sender bare denne stien av domenet til denne verten, f.eks. /deploy. La stå tomt for å tjene hele domenet.",
+      "tlsOwner": "HTTPS for dette domenet hentes fra hovedverten {{name}}.",
+      "missingProtections": "Hovedverten bruker {{list}}. Denne stien gjør ikke det, så forespørsler til den hopper over disse kontrollene.",
+      "protection": {
+        "gateway": "innloggingsporten",
+        "accessList": "en tilgangsliste",
+        "blockExploits": "blokkering av utnyttelser",
+        "waf": "brannmuren for webapplikasjoner",
+        "securityHeaders": "en profil for sikkerhetshoder"
+      },
+      "errorStart": "Stien må begynne med /.",
+      "errorChars": "Stien kan bare inneholde bokstaver, tall og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Stien kan ikke inneholde tomme deler, . eller ..",
+      "errorLength": "Stien kan være maks 256 tegn.",
+      "errorRecovery": "Denne stien er reservert for Charons nødtilbakestilling."
     }
   },
   "redirectionHosts": {

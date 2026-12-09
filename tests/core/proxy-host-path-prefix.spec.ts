@@ -336,6 +336,11 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       test.fixme(`rejects a Path that ${rule}`, async ({ page }) => {
         const dialog = await openNewProxyHostForm(page);
 
+        await test.step('Fill the required fields, so only the Path rule can block Save', async () => {
+          await dialog.getByLabel(/^Name/).fill('Path check');
+          await fillHostForm(dialog, { domain: 'path-validation.example.test', forwardHost: UPSTREAMS.main.host, forwardPort: UPSTREAMS.main.port });
+        });
+
         await test.step('Enter the invalid path and leave the field', async () => {
           await dialog.getByLabel('Path (optional)').fill(path);
           await dialog.getByLabel('Path (optional)').blur();
@@ -502,12 +507,14 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
 
       await test.step('The sign-in gateway and exploit blocking switches are prefilled on', async () => {
         const dialog = page.getByRole('dialog');
-        await expect(dialog.getByRole('switch', { name: /require charon sign-in/i })).toBeChecked();
-        await expect(dialog.getByRole('switch', { name: /block exploits/i })).toBeChecked();
+        await expect(dialog.getByRole('checkbox', { name: /require charon sign-in/i })).toBeChecked();
+        await expect(dialog.getByRole('checkbox', { name: /block exploits/i })).toBeChecked();
       });
 
-      await test.step('A passive note says the main host protections apply', async () => {
-        await expect(page.getByRole('dialog').getByText(/the main host uses/i)).toBeVisible();
+      await test.step('The HTTPS note names the main host, and no protection is left to report', async () => {
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByText(/https for this domain is taken from the main host/i)).toBeVisible();
+        await expect(dialog.getByText(/the main host uses/i)).toHaveCount(0);
       });
     });
 
@@ -535,9 +542,10 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       await test.step('Open the /oauth host and turn the sign-in gateway off for the GitHub callback', async () => {
         await page.getByRole('table').getByText(`${main.domain}/oauth`).click();
         const dialog = await waitForDialog(page);
-        const gateway = dialog.getByRole('switch', { name: /require charon sign-in/i });
+        const gateway = dialog.getByRole('checkbox', { name: /require charon sign-in/i });
         await gateway.click();
         await expect(gateway).not.toBeChecked();
+        await expect(dialog.getByText(/the main host uses the sign-in gateway/i)).toBeVisible();
         await dialog.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
       });
@@ -590,7 +598,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
         await page.getByRole('table').getByText(`${main.domain}/deploy`).click();
         const dialog = await waitForDialog(page);
         // Edits never prefill, so the gateway stays off on the existing path host
-        await expect(dialog.getByRole('switch', { name: /require charon sign-in/i })).not.toBeChecked();
+        await expect(dialog.getByRole('checkbox', { name: /require charon sign-in/i })).not.toBeChecked();
       });
 
       await test.step('The stored path host keeps its own forward auth value', async () => {

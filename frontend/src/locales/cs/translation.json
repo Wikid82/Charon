@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Obrázek na tomto odkazu má některou stranu větší než 2048 pixelů.",
         "generic": "Obrázek z tohoto odkazu nelze načíst. Zkuste to znovu."
       }
+    },
+    "pathPrefix": {
+      "label": "Cesta (volitelné)",
+      "placeholder": "/deploy",
+      "help": "Odesílá na tohoto hostitele jen tuto cestu domény, například /deploy. Nechte prázdné pro celou doménu.",
+      "tlsOwner": "HTTPS pro tuto doménu se převezme z hlavního hostitele {{name}}.",
+      "missingProtections": "Hlavní hostitel používá {{list}}. Tato cesta ne, takže požadavky na ni tyto kontroly přeskočí.",
+      "protection": {
+        "gateway": "přihlašovací bránu",
+        "accessList": "seznam přístupu",
+        "blockExploits": "blokování zneužití",
+        "waf": "webový aplikační firewall",
+        "securityHeaders": "profil bezpečnostních hlaviček"
+      },
+      "errorStart": "Cesta musí začínat znakem /.",
+      "errorChars": "Cesta smí obsahovat jen písmena, číslice a znaky - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Cesta nesmí obsahovat prázdné části, . nebo ..",
+      "errorLength": "Cesta smí mít nejvýše 256 znaků.",
+      "errorRecovery": "Tato cesta je vyhrazena pro nouzové obnovení Charonu."
     }
   },
   "redirectionHosts": {

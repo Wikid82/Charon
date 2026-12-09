@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Billedet på linket er større end 2048 pixels på en side.",
         "generic": "Billedet kunne ikke indlæses fra linket. Prøv igen."
       }
+    },
+    "pathPrefix": {
+      "label": "Sti (valgfri)",
+      "placeholder": "/deploy",
+      "help": "Sender kun denne sti af domænet til denne vært, f.eks. /deploy. Lad feltet være tomt for at betjene hele domænet.",
+      "tlsOwner": "HTTPS for dette domæne hentes fra hovedværten {{name}}.",
+      "missingProtections": "Hovedværten bruger {{list}}. Denne sti gør ikke, så forespørgsler til den springer disse kontroller over.",
+      "protection": {
+        "gateway": "login-gatewayen",
+        "accessList": "en adgangsliste",
+        "blockExploits": "blokering af udnyttelser",
+        "waf": "webapplikationsfirewallen",
+        "securityHeaders": "en profil for sikkerhedsheadere"
+      },
+      "errorStart": "Stien skal starte med /.",
+      "errorChars": "Stien må kun indeholde bogstaver, tal og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Stien må ikke indeholde tomme dele, . eller ..",
+      "errorLength": "Stien må højst være 256 tegn.",
+      "errorRecovery": "Denne sti er reserveret til Charons nødnulstilling."
     }
   },
   "redirectionHosts": {

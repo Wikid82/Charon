@@ -65,4 +65,18 @@ describe('compareHosts', () => {
   it('sorts by forward', () => {
     expect(compareHosts(hostA, hostB, 'forward', 'asc')).toBeLessThan(0)
   })
+
+  it('puts the host-only host before its path hosts when the sort keys are equal', () => {
+    const main: ProxyHost = { ...hostA, uuid: 'main', name: 'Same', domain_names: 'site.com' }
+    const pathHost: ProxyHost = { ...main, uuid: 'deploy', path_prefix: '/deploy' }
+    expect(compareHosts(pathHost, main, 'domain', 'asc')).toBeGreaterThan(0)
+    expect(compareHosts(main, pathHost, 'domain', 'asc')).toBeLessThan(0)
+    expect(compareHosts(main, pathHost, 'name', 'desc')).toBeLessThan(0)
+  })
+
+  it('treats two hosts with the same path prefix as equal', () => {
+    const first: ProxyHost = { ...hostA, uuid: 'x', name: 'Same', domain_names: 'site.com', path_prefix: '/a' }
+    const second: ProxyHost = { ...first, uuid: 'y' }
+    expect(compareHosts(first, second, 'domain', 'asc')).toBe(0)
+  })
 })

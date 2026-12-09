@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Tämän linkin kuva on yli 2048 pikseliä yhdellä sivulla.",
         "generic": "Kuvaa ei voitu ladata tästä linkistä. Yritä uudelleen."
       }
+    },
+    "pathPrefix": {
+      "label": "Polku (valinnainen)",
+      "placeholder": "/deploy",
+      "help": "Lähettää tälle isännälle vain tämän verkkotunnuksen polun, esim. /deploy. Jätä tyhjäksi, jos haluat palvella koko verkkotunnuksen.",
+      "tlsOwner": "Tämän verkkotunnuksen HTTPS otetaan pääisännältä {{name}}.",
+      "missingProtections": "Pääisäntä käyttää: {{list}}. Tämä polku ei, joten sen pyynnöt ohittavat nämä tarkistukset.",
+      "protection": {
+        "gateway": "kirjautumisyhdyskäytävä",
+        "accessList": "käyttöluettelo",
+        "blockExploits": "hyökkäysten esto",
+        "waf": "web-sovelluspalomuuri",
+        "securityHeaders": "suojausotsikkoprofiili"
+      },
+      "errorStart": "Polun on alettava merkillä /.",
+      "errorChars": "Polku voi sisältää vain kirjaimia, numeroita ja merkit - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Polku ei saa sisältää tyhjiä osia, . tai ..",
+      "errorLength": "Polun enimmäispituus on 256 merkkiä.",
+      "errorRecovery": "Tämä polku on varattu Charonin hätäpalautukseen."
     }
   },
   "redirectionHosts": {

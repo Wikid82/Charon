@@ -25,6 +25,8 @@ export interface ProxyHost {
   uuid: string;
   name: string;
   domain_names: string;
+  /** Optional path the host serves (for example `/deploy`). Empty or omitted means the whole domain. */
+  path_prefix?: string;
   forward_scheme: string;
   forward_host: string;
   forward_port: number;

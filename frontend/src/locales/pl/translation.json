@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Obraz pod tym linkiem ma bok większy niż 2048 pikseli.",
         "generic": "Nie udało się wczytać obrazu z tego linku. Spróbuj ponownie."
       }
+    },
+    "pathPrefix": {
+      "label": "Ścieżka (opcjonalnie)",
+      "placeholder": "/deploy",
+      "help": "Przekazuje do tego hosta tylko tę ścieżkę domeny, np. /deploy. Pozostaw puste, aby obsługiwać całą domenę.",
+      "tlsOwner": "HTTPS dla tej domeny jest pobierany z hosta głównego {{name}}.",
+      "missingProtections": "Host główny używa: {{list}}. Ta ścieżka nie, więc żądania do niej pomijają te kontrole.",
+      "protection": {
+        "gateway": "bramka logowania",
+        "accessList": "lista dostępu",
+        "blockExploits": "blokowanie exploitów",
+        "waf": "zapora aplikacji webowych",
+        "securityHeaders": "profil nagłówków bezpieczeństwa"
+      },
+      "errorStart": "Ścieżka musi zaczynać się od /.",
+      "errorChars": "Ścieżka może zawierać tylko litery, cyfry oraz znaki - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Ścieżka nie może zawierać pustych segmentów, . ani ..",
+      "errorLength": "Ścieżka może mieć najwyżej 256 znaków.",
+      "errorRecovery": "Ta ścieżka jest zarezerwowana dla awaryjnego resetu Charon."
     }
   },
   "redirectionHosts": {

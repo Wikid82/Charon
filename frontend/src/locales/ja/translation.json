@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "このリンクの画像は、一辺が 2048 ピクセルを超えています。",
         "generic": "このリンクから画像を読み込めませんでした。もう一度試してください。"
       }
+    },
+    "pathPrefix": {
+      "label": "パス（任意）",
+      "placeholder": "/deploy",
+      "help": "ドメインのこのパスだけをこのホストに転送します（例: /deploy）。空欄の場合はドメイン全体を配信します。",
+      "tlsOwner": "このドメインの HTTPS は、メインホスト {{name}} から取得されます。",
+      "missingProtections": "メインホストは {{list}} を使用していますが、このパスでは使用されないため、このパスへのリクエストはこれらのチェックを経由しません。",
+      "protection": {
+        "gateway": "サインインゲートウェイ",
+        "accessList": "アクセスリスト",
+        "blockExploits": "エクスプロイトのブロック",
+        "waf": "Web アプリケーションファイアウォール",
+        "securityHeaders": "セキュリティヘッダープロファイル"
+      },
+      "errorStart": "パスは / で始める必要があります。",
+      "errorChars": "パスには英数字と - . _ ~ ! $ & ' ( ) + , ; = : @ / のみ使用できます。",
+      "errorSegments": "パスに空の区間、. または .. を含めることはできません。",
+      "errorLength": "パスは256文字以内にしてください。",
+      "errorRecovery": "このパスは Charon の緊急リセット用に予約されています。"
     }
   },
   "redirectionHosts": {

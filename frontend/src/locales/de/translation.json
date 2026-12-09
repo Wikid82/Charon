@@ -259,6 +259,25 @@
         "dimensionsTooLarge": "Das Bild unter diesem Link ist an einer Seite größer als 2048 Pixel.",
         "generic": "Das Bild konnte von diesem Link nicht geladen werden. Versuche es erneut."
       }
+    },
+    "pathPrefix": {
+      "label": "Pfad (optional)",
+      "placeholder": "/deploy",
+      "help": "Leitet nur diesen Pfad der Domain an diesen Host weiter, z. B. /deploy. Leer lassen, um die ganze Domain auszuliefern.",
+      "tlsOwner": "HTTPS für diese Domain wird vom Haupthost {{name}} übernommen.",
+      "missingProtections": "Der Haupthost verwendet {{list}}. Dieser Pfad nicht, daher überspringen Anfragen daran diese Prüfungen.",
+      "protection": {
+        "gateway": "das Anmeldegateway",
+        "accessList": "eine Zugriffsliste",
+        "blockExploits": "das Blockieren von Exploits",
+        "waf": "die Web-Application-Firewall",
+        "securityHeaders": "ein Sicherheits-Header-Profil"
+      },
+      "errorStart": "Der Pfad muss mit / beginnen.",
+      "errorChars": "Der Pfad darf nur Buchstaben, Ziffern und - . _ ~ ! $ & ' ( ) + , ; = : @ / enthalten.",
+      "errorSegments": "Der Pfad darf keine leeren Segmente, . oder .. enthalten.",
+      "errorLength": "Der Pfad darf höchstens 256 Zeichen lang sein.",
+      "errorRecovery": "Dieser Pfad ist für die Notfall-Zurücksetzung von Charon reserviert."
     }
   },
   "redirectionHosts": {

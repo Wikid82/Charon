@@ -259,6 +259,25 @@
         "dimensionsTooLarge": "La imagen de ese enlace supera los 2048 píxeles en un lado.",
         "generic": "No se pudo cargar la imagen de ese enlace. Inténtalo de nuevo."
       }
+    },
+    "pathPrefix": {
+      "label": "Ruta (opcional)",
+      "placeholder": "/deploy",
+      "help": "Envía solo esta ruta del dominio a este host, por ejemplo /deploy. Déjalo vacío para servir todo el dominio.",
+      "tlsOwner": "El HTTPS de este dominio se toma del host principal, {{name}}.",
+      "missingProtections": "El host principal usa {{list}}. Esta ruta no, así que las peticiones a ella omiten esas comprobaciones.",
+      "protection": {
+        "gateway": "la pasarela de inicio de sesión",
+        "accessList": "una lista de acceso",
+        "blockExploits": "el bloqueo de explotaciones",
+        "waf": "el firewall de aplicaciones web",
+        "securityHeaders": "un perfil de cabeceras de seguridad"
+      },
+      "errorStart": "La ruta debe empezar por /.",
+      "errorChars": "La ruta solo puede contener letras, dígitos y - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "La ruta no puede contener segmentos vacíos, . ni ..",
+      "errorLength": "La ruta debe tener 256 caracteres o menos.",
+      "errorRecovery": "Esta ruta está reservada para el restablecimiento de emergencia de Charon."
     }
   },
   "redirectionHosts": {
