@@ -1911,3 +1911,9 @@ func trustedProxiesFor(configured []string) *TrustedProxies {
 	}
 	return &TrustedProxies{Source: "static", Ranges: configured}
 }
+
+// pathPrefixMatch returns the Caddy path matcher for a normalized path prefix: the prefix itself and everything below
+// it at a segment boundary. "/deploy" yields ["/deploy", "/deploy/*"], so "/deployment" is not matched.
+func pathPrefixMatch(prefix string) []string {
+	return []string{prefix, prefix + "/*"}
+}

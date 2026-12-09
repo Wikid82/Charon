@@ -67,7 +67,7 @@ func warnInvalidDomainNamesIn(db *gorm.DB, resource string, model any) (int, err
 	flagged := 0
 	for _, row := range rows {
 		for _, raw := range strings.Split(row.DomainNames, ",") {
-			domain := normalizeDomain(raw)
+			domain := domainname.NormalizeDomain(raw)
 			if domain == "" {
 				continue
 			}

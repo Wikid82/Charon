@@ -56,3 +56,29 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeDomain(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "lower-cased", in: "Example.COM", want: "example.com"},
+		{name: "whitespace trimmed", in: "  app.example.com \t", want: "app.example.com"},
+		{name: "single trailing dot stripped", in: "example.com.", want: "example.com"},
+		{name: "only one trailing dot stripped", in: "example.com..", want: "example.com."},
+		{name: "blank becomes empty", in: "   ", want: ""},
+		{name: "lone dot becomes empty", in: ".", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, NormalizeDomain(tt.in))
+		})
+	}
+}
+
+func TestPathPrefixKey(t *testing.T) {
+	assert.Equal(t, "/deploy", PathPrefixKey("/Deploy"), "Caddy path matching is case-insensitive")
+	assert.Equal(t, "/deploy/hook", PathPrefixKey("/deploy/hook"))
+	assert.Equal(t, "", PathPrefixKey(""), "no prefix keeps no key")
+}

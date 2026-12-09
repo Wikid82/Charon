@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Wikid82/charon/backend/internal/domainname"
 	"gorm.io/gorm"
 )
 
@@ -91,35 +92,27 @@ func domainsOverlap(db *gorm.DB, domainNames string, table any, excludeID uint) 
 	return false, nil
 }
 
-// normalizeDomain trims whitespace, lowercases and strips a single trailing dot
-// so that "example.com." and "example.com" compare as the same host. An empty
-// result means the entry carries no domain and should be dropped.
-func normalizeDomain(d string) string {
-	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
-}
-
 // splitDomains parses a comma-separated domain list into a normalized set for
 // per-domain comparison. Empty entries are dropped.
 func splitDomains(domainNames string) map[string]bool {
 	parts := strings.Split(domainNames, ",")
 	set := make(map[string]bool, len(parts))
 	for _, p := range parts {
-		if p = normalizeDomain(p); p != "" {
+		if p = domainname.NormalizeDomain(p); p != "" {
 			set[p] = true
 		}
 	}
 	return set
 }
 
-// CanonicalDomainNames returns domainNames with each element normalized (see
-// normalizeDomain), empty elements dropped and duplicates removed (first
+// CanonicalDomainNames returns domainNames with each element normalized (see domainname.NormalizeDomain), empty elements dropped and duplicates removed (first
 // occurrence wins), rejoined with ",".
 func CanonicalDomainNames(domainNames string) string {
 	parts := strings.Split(domainNames, ",")
 	seen := make(map[string]bool, len(parts))
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
-		p = normalizeDomain(p)
+		p = domainname.NormalizeDomain(p)
 		if p == "" || seen[p] {
 			continue
 		}

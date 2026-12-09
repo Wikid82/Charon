@@ -8,10 +8,13 @@ import (
 
 // ProxyHost represents a reverse proxy configuration.
 type ProxyHost struct {
-	ID                   uint            `json:"-" gorm:"primaryKey"`
-	UUID                 string          `json:"uuid" gorm:"uniqueIndex;not null"`
-	Name                 string          `json:"name" gorm:"index"`
-	DomainNames          string          `json:"domain_names" gorm:"not null;index"` // Comma-separated list
+	ID          uint   `json:"-" gorm:"primaryKey"`
+	UUID        string `json:"uuid" gorm:"uniqueIndex;not null"`
+	Name        string `json:"name" gorm:"index"`
+	DomainNames string `json:"domain_names" gorm:"not null;index"` // Comma-separated list
+	// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
+	// "/deploy/..."). Empty means every path. Stored as normalized by the service.
+	PathPrefix           string          `json:"path_prefix" gorm:"not null;default:''"`
 	ForwardScheme        string          `json:"forward_scheme" gorm:"default:http"`
 	ForwardHost          string          `json:"forward_host" gorm:"not null;index"`
 	ForwardPort          int             `json:"forward_port" gorm:"not null"`
@@ -92,20 +95,25 @@ func (h *ProxyHost) LaunchDomain() string {
 	return ""
 }
 
-// PublicURL returns scheme://domain for the given domain: https when SSLForced, else http.
+// HasPathPrefix reports whether the host is limited to a path prefix rather than every path.
+func (h *ProxyHost) HasPathPrefix() bool {
+	return h.PathPrefix != ""
+}
+
+// PublicURL returns scheme://domain+PathPrefix for the given domain: https when SSLForced, else http.
 func (h *ProxyHost) PublicURL(domain string) string {
 	scheme := "http"
 	if h.SSLForced {
 		scheme = "https"
 	}
-	return fmt.Sprintf("%s://%s", scheme, domain)
+	return fmt.Sprintf("%s://%s%s", scheme, domain, h.PathPrefix)
 }
 
-// DisplayName returns Name, or domain when Name is empty. Callers pass the fallback domain they want: uptime uses
-// FirstDomain and the launcher uses LaunchDomain.
+// DisplayName returns Name, or domain+PathPrefix when Name is empty, so two hosts on one domain stay distinct.
+// Callers pass the fallback domain they want: uptime uses FirstDomain and the launcher uses LaunchDomain.
 func (h *ProxyHost) DisplayName(domain string) string {
 	if h.Name == "" {
-		return domain
+		return domain + h.PathPrefix
 	}
 	return h.Name
 }

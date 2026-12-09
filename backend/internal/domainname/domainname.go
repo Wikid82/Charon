@@ -1,6 +1,9 @@
-// Package domainname validates the entries of a host's domain_names list. It
-// has no internal dependencies so the services layer and the Caddy config
-// generator can share one definition of an acceptable domain.
+// Package domainname holds the rules for a host's route identity, shared by the services layer (uniqueness, input
+// validation) and the Caddy config generator (route keys, TLS subjects). The services and caddy packages must agree on
+// these rules without importing each other, so the rules live here. The package has no internal dependencies.
+//
+// It covers three things: Validate refuses a domain_names entry that is not a bare hostname or IP; NormalizeDomain
+// gives the one comparison form of a domain; PathPrefixKey gives the comparison form of a path_prefix.
 package domainname
 
 import (
@@ -71,4 +74,16 @@ func validLabel(label string) bool {
 		}
 	}
 	return true
+}
+
+// NormalizeDomain trims whitespace, lowercases and strips a single trailing dot so that "example.com." and
+// "example.com" compare as the same host. An empty result means the entry carries no domain and should be dropped.
+func NormalizeDomain(d string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+}
+
+// PathPrefixKey returns the comparison form of a stored path prefix. Caddy's path matcher is case-insensitive, so two
+// prefixes that differ only in case route the same requests and must count as the same route.
+func PathPrefixKey(prefix string) string {
+	return strings.ToLower(prefix)
 }

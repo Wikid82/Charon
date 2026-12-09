@@ -157,12 +157,20 @@ func normalizeAdvancedJSON(raw string) (string, error) {
 	return string(norm), nil
 }
 
+// errPathPrefixNotSupported is the temporary refusal for a non-empty PathPrefix (see checkHostWrite).
+var errPathPrefixNotSupported = errors.New("path prefixes are not supported yet")
+
 // checkHostWrite runs the uniqueness and validation checks shared by Create
 // and Update. It must run inside the write-locked transaction so the checks
 // and the subsequent write are atomic. A non-nil certificate_id must reference
 // an existing certificate. When admin is false, the write must not change the
 // admin-only fields relative to the stored row.
 func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, excludeID uint, admin bool, v forwardVerdicts) error {
+	// TEMPORARY (removed when the generator routes path prefixes): refuse any prefix so no stored row carries one the
+	// generator does not yet honor.
+	if host.HasPathPrefix() {
+		return errPathPrefixNotSupported
+	}
 	if err := checkSameTableDomainConflict(tx, host.DomainNames, &models.ProxyHost{}, excludeID); err != nil {
 		return err
 	}
