@@ -393,7 +393,7 @@ func TestProxyHostCreate_TriggersAsyncUptimeSyncWhenServiceConfigured(t *testing
 	}))
 	t.Cleanup(upstream.Close)
 
-	domain := strings.TrimPrefix(upstream.URL, "http://")
+	domain := "uptime-hook.example.com"
 	body := fmt.Sprintf(`{"name":"Uptime Hook","domain_names":"%s","forward_scheme":"http","forward_host":"app-service","forward_port":8080,"enabled":true}`, domain)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/proxy-hosts", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -429,7 +429,7 @@ func TestProxyHostCreate_TriggersAsyncUptimeSyncWhenServiceConfigured_Concurrent
 			w.WriteHeader(http.StatusOK)
 		}))
 		t.Cleanup(upstream.Close)
-		domains[i] = fmt.Sprintf("concurrent-load-%d-%s", i, strings.TrimPrefix(upstream.URL, "http://"))
+		domains[i] = fmt.Sprintf("concurrent-load-%d.example.com", i)
 
 		wg.Add(1)
 		go func(i int) {

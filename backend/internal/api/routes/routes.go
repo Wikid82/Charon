@@ -358,6 +358,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 	// Stored redirect targets that validation now refuses keep working as literals; this warns once per such row.
 	services.WarnRefusedRedirectTargets(db)
+	// Stored domain names that validation now refuses (for example a scheme or path) are left as they are; this warns once per entry.
+	services.WarnInvalidStoredDomainNames(db)
 
 	if caddyManager == nil {
 		caddyClient := caddy.NewClient(cfg.CaddyAdminAPI)

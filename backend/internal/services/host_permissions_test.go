@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"testing"
@@ -220,8 +221,8 @@ func TestHostPermsAdminListenerTargetRefusedForEveryRole(t *testing.T) {
 	for _, admin := range []bool{true, false} {
 		db := setupProxyHostTestDB(t)
 		svc := NewProxyHostService(db)
-		for _, target := range targets {
-			host := &models.ProxyHost{DomainNames: "loop-" + target + ".example.com", ForwardHost: target, ForwardPort: 2019}
+		for i, target := range targets {
+			host := &models.ProxyHost{DomainNames: fmt.Sprintf("loop-%d.example.com", i), ForwardHost: target, ForwardPort: 2019}
 			requireForwardRefused(t, svc.CreateAs(host, admin))
 		}
 	}

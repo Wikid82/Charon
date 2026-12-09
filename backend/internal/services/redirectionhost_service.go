@@ -38,6 +38,9 @@ func (s *RedirectionHostService) validateRedirectionHost(host *models.Redirectio
 	if host.DomainNames == "" {
 		return errors.New("domain names is required")
 	}
+	if err := validateDomainNames(host.DomainNames); err != nil {
+		return err
+	}
 
 	if host.TargetURL == "" {
 		return errors.New("target_url is required")

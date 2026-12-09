@@ -82,7 +82,7 @@ func TestGenerateConfig_UserValuesAreWrittenAsLiterals(t *testing.T) {
 	hosts := []models.ProxyHost{
 		{
 			UUID:        "h-literal",
-			DomainNames: "{env.DOMAIN}.example.com",
+			DomainNames: "literal.example.com",
 			ForwardHost: "127.0.0.1",
 			ForwardPort: 8080,
 			Enabled:     true,
@@ -97,7 +97,7 @@ func TestGenerateConfig_UserValuesAreWrittenAsLiterals(t *testing.T) {
 	raw, err := json.Marshal(cfg.Apps.HTTP.Servers["charon_server"].Routes)
 	require.NoError(t, err)
 	out := string(raw)
-	assert.Contains(t, out, "%7Benv.domain%7D.example.com")
+	assert.Contains(t, out, "literal.example.com")
 	assert.Contains(t, out, "/%7Benv.SECTION%7D")
 	assert.Contains(t, out, "%7Benv.LOC_HOST%7D:8081")
 	for _, placeholder := range []string{"{env.domain}", "{env.SECTION}", "{env.LOC_HOST}"} {
