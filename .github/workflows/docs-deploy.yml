@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PYTHON_VERSION: '3.15.2'
+  PYTHON_VERSION: '3.15.3'
 
 jobs:
   build:
