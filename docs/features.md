@@ -53,6 +53,14 @@ Moved your site to a new domain, or retired an old one? Set up a Redirection Hos
 
 ---
 
+### 🛤️ Path Routing
+
+Run several apps on one domain. Add a Path such as `/deploy` to a proxy host, and only that part of your domain goes to that app. Everything else on the domain keeps going to your main host.
+
+→ [Learn More](features/path-routing.md)
+
+---
+
 ### 🔐 Automatic HTTPS Certificates
 
 Every website deserves the green padlock. Charon automatically obtains free SSL certificates from Let's Encrypt or ZeroSSL, installs them, and renews them before they expire—all without you lifting a finger.
