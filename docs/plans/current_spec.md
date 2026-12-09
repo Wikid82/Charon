@@ -1,30 +1,29 @@
-# Icon Crop/Pan Step for Upload and Link Import: Implementation Plan
+# Path-Prefix Routing for Proxy Hosts: Implementation Plan
 
-Folds into the open PR #2220 (`feat/host-icon-import-by-link`, not yet merged into `development`). No new branch.
-Date: 2026-12-08. Status: Implemented (Commits 0-9 landed). Rev 2's Supervisor "approve with changes" items (1-12:
-mapper location, generic validator error, accurate rate-budget wording, `bindSmallJSON`, explicit 499, F2 as its
-own commit, test-plan gaps) were folded in before implementation; the post-implementation review's two
-should-fix items are recorded in §11.
-Design source (approved by the user): `docs/superpowers/specs/2026-12-08-icon-crop-pan-design.md`. Approach A is decided
-there and is not reopened here.
+GitHub #2222 (user-submitted, labelled `critical`). Date: 2026-12-09. Status: **Rev 4**. Rev 2 addressed the
+Supervisor's "approve with changes" review (items 1-8 plus the non-blocking suggestions). Rev 3 fixes stale references
+after #2221 merged (commit `4f841daf9` on `development`, PR #2229). Rev 4 adds the same-host reordering rows (Section
+3.4.3 rows 6 and 7). Every line reference and function name below was
+re-checked against `feat/path-prefix-routing-2222`, which is branched from that commit. Changelogs are in Sections 9-11.
+Previous spec (icon crop/pan, PR #2220, merged) archived at
+`docs/plans/archive/2026-12-08_icon-crop-pan_spec.md`.
 
-**Goal:** Every image chosen in the icon picker's Upload tab, from a local file or from an https link, goes through a
-required square crop/pan step before it is staged. The step shows the real image, so the user confirms the choice as
-they frame it. A confirmed crop is staged as a normal `kind: 'upload'` `PendingIcon` and uploaded with the existing
-multipart `POST` when the host form is saved. The `source: "link"` PUT shape that PR #2220 added is retired before it
-ships. A link is fetched once, by a new preview endpoint, while the user frames it.
+**Goal:** A proxy host can match a domain **and** an optional path prefix. Several proxy hosts can share one domain
+with different prefixes, each going to its own upstream, while a host without a prefix (the domain's "main host")
+serves everything else. Example from the issue: `site.example.com/deploy` goes to a webhook container,
+`site.example.com/oauth` to an OAuth helper, and everything else on `site.example.com` to the main site.
 
-**Architecture (summary):**
+**Approach (summary):** a new `path_prefix` column on `ProxyHost`, kept fully separate from `domain_names`. The
+service normalizes and validates it, and route uniqueness becomes "(domain, path prefix)". The generator emits it as a
+sibling `path` matcher next to `host` and puts every path-matched route ahead of the host-only routes:
 
-- **Backend:** new `POST /api/v1/host-icons/link-preview` (management group). It validates the URL with
-  `security.ValidateIconLink`, downloads it with the existing SSRF-safe client through `hosticon.GetCapped`, runs
-  `hosticon.Normalize`, and returns the canonical PNG as a `data:` URL in JSON. It writes nothing. It is not exempt
-  from the management API budget, so it is counted whenever that budget is enabled (it is opt-in). A refused link gets
-  one fixed message; the validator's detail is logged on the server only. `putLink`, `iconSourceLink` and the `url`
-  request field are removed.
-- **Frontend:** `UploadPanel` gets two steps, "pick a source" and "crop". The crop step uses `react-easy-crop`, loaded
-  lazily so it stays out of the initial bundle. A confirmed crop is drawn to a canvas and re-encoded as a square PNG
-  of at most 256 px. The server still decodes and re-encodes every upload, so the crop is never a trust boundary.
+- Recovery routes come first, unconditionally.
+- Then the remaining path routes, longest first.
+- Host-only routes follow, exact hosts before wildcards (this fixes #2226).
+
+Each domain has exactly one TLS owner. The pre-flight validator accepts several path routes per host (this fixes
+GitHub #1984). The generator drops colliding routes one at a time instead of failing the whole apply. The frontend adds an
+optional "Path" field with passive notes about HTTPS ownership and missing protections.
 
 ---
 
@@ -32,979 +31,810 @@ ships. A link is fetched once, by a new preview endpoint, while the user frames 
 
 ### 1.1 Objectives
 
-1. Every upload and every link-sourced icon passes an interactive 1:1 crop/pan step before it is staged.
-2. The step works the same for a new host (no UUID yet) and for an existing host.
-3. Nothing is stored until the host form is saved. Cancel discards the choice, and a failed icon save after the host
-   saved keeps the existing icon-retry flow.
-4. A link is fetched once, by the preview endpoint, and never again at Save. The bytes the user cropped are the bytes
-   that get uploaded.
-5. The SSRF protections for link fetches are unchanged: the same validator, the same safe client, the same caps. The
-   new endpoint reuses them as they are.
+1. `ProxyHost.PathPrefix` (`json:"path_prefix"`), empty by default. Empty means today's route shape for that host: a
+   host-only match with no `path` key.
+2. A non-empty prefix produces `"match": [{"host": [...], "path": ["/deploy", "/deploy/*"]}]`.
+3. Path-matched routes precede host-only routes. The recovery route is always first, and a longer prefix beats a
+   shorter one.
+4. The server validates the prefix and returns plain `{"error": "..."}` responses, the same way domain errors are
+   returned. The form mirrors the main rules for fast feedback.
+5. Same domain with different prefixes is allowed. Same domain with the same prefix (case-insensitive) is refused. Every
+   path that checks route uniqueness uses the same rule: create, update, delete-undo, and import overwrite.
+6. TLS issuance, wildcard and IP-literal domains keep working. A prefix never changes a certificate subject, and each
+   domain gets exactly one TLS policy from exactly one owner.
+7. One bad row (a collision written by a direct DB edit) never blocks the whole apply.
 
-### 1.2 Non-goals
+### 1.2 Non-goals (explicit)
 
-Re-cropping saved icons. Cropping selfh.st, Lucide or emoji icons. Any change to how those three sources work.
-Keeping `source: "link"` as a request shape. A "use as-is" shortcut past the crop step. Zooming out past the image
-edge to pad a non-square image (see decision D4).
+- **`RedirectionHost` gets no path prefix.** A redirection host redirects a whole domain. A path-scoped redirect is a
+  different feature (should the rest of the path be appended, and so on), and the repro does not need it. The
+  cross-table rule is unchanged: a redirection host owns its whole domain, so no proxy host may share it, with or
+  without a prefix.
+- **No prefix stripping.** The upstream receives the full original path (`/deploy/hook`), as Locations do today.
+- **Locations are not reworked.** This PR adds only the shared matcher helper, one validation rule (a prefixed host
+  cannot have Locations), collision checks between Locations and prefixes (service and generator), and the validator
+  fix for #1984. #2023, #2174 and #2227 stay separate.
+- **Importers do not learn to read paths.** The Caddyfile, NPM and JSON importers keep creating hosts with an empty
+  prefix. They **do** change in one way: an overwrite only targets a host without a prefix (Section 3.3.6).
+- **No per-path gateway permissions** (Section 3.6, #2228).
 
 ---
 
 ## 2. Research Findings
 
-### 2.1 Current state on the branch (after `506d7fc5a`)
+### 2.1 Current data flow (Context First map)
 
-| Area | File | What exists today |
+| Stage | Where | Notes |
 | --- | --- | --- |
-| Link save | `backend/internal/api/handlers/host_icon_handler.go:187-210` | `putLink(c, host, rawURL)`: `h.linkValidate` → `hosticon.GetCapped(ctx, h.linkClient, url, MaxUploadBytes+1)` → size check → `hosticon.Normalize` → `h.save(... IconSourceUpload ...)` |
-| Source switch | same file `:131-170` | `Put` switch with `case iconSourceLink:` and `hasURLField()` mismatch checks on the other three sources |
-| Constants / fields | same file `:52-57`, `:60-79` | `iconSourceLink = "link"`, `linkFetchTimeout = 10s`, `linkClient *http.Client`, `linkValidate func(string) (string, error)` (test seam) |
-| Request struct | same file `:341-366` | `iconSourceRequest.URL`, `hasURLField()` |
-| Error mapping | same file `:399-437` | `respondIconError` maps `hosticon` sentinels to codes. Default branch writes `"Could not save the icon."` |
-| Validator | `backend/internal/security/url_validator.go:213-220` | `ValidateIconLink(rawURL)` = `ValidateExternalURL(rawURL)` with no options (https only, DNS resolved, private/loopback/link-local/reserved refused) |
-| Validator tests | `backend/internal/security/url_validator_icon_link_test.go` | Two tests of the function itself (accepts a public https literal, rejects unsafe targets). No caller-specific coverage. |
-| CodeQL barrier | `.github/codeql/extensions/charon-safehttp-models/models/safehttp.model.yml` | Unconditional `request-forgery` barrier on `security.ValidateIconLink` `ReturnValue[0]` |
-| Image pipeline | `backend/internal/hosticon/normalize.go` | `Normalize`: 512 KiB cap (`ErrTooLarge`), sniffed PNG/JPEG/WebP only (`ErrUnsupportedType`), header/decode failures (`ErrInvalidImage`), 2048 per side and 2048×2048 pixels (`ErrDimensions`), output scaled to fit 256 per side, re-encoded PNG. Two concurrent decodes at most. |
-| Fetch helper | `backend/internal/hosticon/library.go:283-304` | `GetCapped`: GET through the given client, non-200 is an error, body read through `io.LimitReader` |
-| Routes | `host_icon_handler.go:83-89`, `routes.go:1354` | `RegisterManagementRoutes(management)`; group guarded by `middleware.RequireManagementAccess()` (admin and user; passthrough refused) |
-| API budget exemptions | `backend/internal/api/routes/api_budget_exempt.go` | Exact set: login, `/auth/me`, `GET /auth/host-icons/:uuid` (PR #2219 reasoning), `/setup`. Pinned by `TestRegister_APIBudgetExemptRoutesAreExact`. |
-| Mutation inventory | `backend/internal/api/routes/routes_test.go:1726-1760` | `userOKMutationAllowlist`: every non-admin-guarded mutation (any POST/PUT/DELETE) on the management group must be listed, or `TestManagementGroup_MutationsAreAdminGuarded` fails |
-| Route tests | `backend/internal/api/routes/host_icon_routes_test.go` | `TestHostIconRoutes_ResolveToTheIconHandlers`, `TestHostIconRoutes_PassthroughIsRefusedOnManagementRoutes` |
-| Picker | `frontend/src/components/HostIconPicker.tsx` | `PendingIcon = {kind:'set', request, preview} \| {kind:'upload', file, previewUrl} \| {kind:'remove'}`. `PreviewRow` has a `kind:'set'` + `preview.source === 'upload'` branch that only a link reaches. |
-| Upload tab | `frontend/src/components/HostIconPickerPanels.tsx:117-236` | `readAsDataUrl`, `UploadPanel`: file control (type and 512 KiB checks, `onChoose({kind:'upload'})`) and link field (`stageLink` → `{kind:'set', request:{source:'link', url}, preview:{source:'upload', url}}`) |
-| Wire types | `frontend/src/api/hostIconTypes.ts:19-24` | `SetIconRequest` has `{ source: 'link'; url: string }` |
-| Save | `frontend/src/components/ProxyHostForm.tsx:612-627` | `applyPendingIcon` switch: `set` → PUT, `upload` → multipart POST, `remove` → DELETE |
-| CSP | `backend/internal/api/middleware/security.go:84-96` | `img-src 'self' data: https:` (no `blob:`), `style-src 'self' 'unsafe-inline'`, `connect-src 'self'` |
-| Bundle gate | `frontend/scripts/check-initial-chunks.mjs` | Initial JS may grow by at most 10 KiB against a baseline (CI). Lazy chunks are not counted. |
-| Locales | `frontend/src/locales/*/translation.json` (28), `frontend/src/__tests__/utils/localeKeys.ts` | PR #2220 added translated keys to all 28 locales. `missingLocaleKeys([...])` helper. |
-| Unit tests | `frontend/src/components/__tests__/HostIconPicker.test.tsx` | `upload tab` block (`:285-382`), `HostIconPicker import by link` block (`:529-end`) |
-| E2E | `tests/core/proxy-host-icon-link.spec.ts`, `tests/core/proxy-host-icon.spec.ts:175-236` | Link spec asserts `{source:"link", url}` PUT bodies. Upload test expects the dialog to close right after the file pick. |
-| Docs | `docs/api.md:1484-1495`, `docs/features/app-icons.md:39-45`, `ARCHITECTURE.md:1125-1128` | api.md documents the `link` PUT shape. app-icons.md and ARCHITECTURE.md never mention link import (gap left by PR #2220). |
+| Entry | `POST /api/v1/proxy-hosts` binds the body into `models.ProxyHost` (`proxy_host_handler.go`, around 560-620). `PUT /:uuid` loads the stored host with `GetByUUID` (which preloads `Locations`), then copies only the payload keys it knows (lines 680-830). | A new model field binds on create automatically. On update it must be added to the key copy. Because `GetByUUID` preloads Locations, `host.Locations` holds the stored set when `locations` is absent from the payload, so the R8 check also covers updates. |
+| Transformation | `ProxyHostService.checkHostWrite` (`proxyhost_service.go:165`) runs the uniqueness checks **before** `validateProxyHost`. | A path must be normalized before uniqueness (Section 3.3.2). |
+| Uniqueness | `services/domain_uniqueness.go` `domainsOverlap` reads every row (enabled or not). Callers: create and update (`checkHostWrite`), delete-undo (`ReinsertDeleted`, `host_restore.go:204`), redirection-host writes and restore (cross-table). | Every proxy-host same-table caller becomes route-aware. |
+| Import overwrite | `findOverlappingHost` (`api/handlers/import_conflicts.go:36`). Overwrite callers: `import_handler.go:883`, `json_import_handler.go:298, 367`, `npm_import_handler.go:220`. Conflict detection: `import_conflicts.go:51`. | Returns the first host sharing any domain, which could be a prefixed host (Section 3.3.6). |
+| Persistence | `models.ProxyHost`, migrated by `migrateModels` (`api/routes/migrate.go:34`). | Adding the field to the struct is enough. The `AutoMigrate` list already has `&models.ProxyHost{}` and needs **no** edit. |
+| Config generation | `caddy.GenerateConfig` (`caddy/config.go:43`). Redirect routes first (`BuildRedirectRoutes`, `redirect_routes.go:58`, called at `config.go:472`), then proxy hosts newest-first (`config.go:496`). Per host: Location routes (`config.go:661-681`), an optional recovery route (`config.go:733-755`, emitted only when `isSelfUpstream(dial)`), then the main route (`config.go:761-767`). Ghost Host: `dedupeAndTrackDomains` (`redirect_routes.go:27-51`, called at `config.go:511` and `redirect_routes.go:68`), keyed by domain only. Since #2221 it also skips, with a Warn, any entry failing `domainname.Validate` (`redirect_routes.go:36-39`). It returns `isIPOnly`, used at `config.go:517` and `redirect_routes.go:72`. | No specificity ordering. A second host on a domain is dropped today. |
+| Pre-flight | `caddy.Validate` (`validator.go:87-130`), called from `Manager.ApplyConfig` (`manager.go:588`). | Refuses a second path route on the same host. This is the root cause of #1984, and it would also refuse the issue's `/deploy` + `/oauth` scenario. |
+| TLS | `classifyACMEDomains` (`config.go:166-196`) is called once per host, in input order. It applies lower-case + trim only, then the merged #2221 filter `domainname.Validate(d) == nil` (`config.go:178`). | Not deduplicated across hosts. No trailing-dot strip **before** validation, so a legacy `example.com.` entry is dropped today (Section 3.4.3 row 5). |
+| Exit | `ProxyHostResponse` / `NewProxyHostResponse` (`proxy_host_handler.go:36-147`) list fields explicitly. | The new field must be added. |
 
-### 2.2 Crop library check: `react-easy-crop`
+### 2.2 The #2221 dependency (merged)
 
-Checked with `npm view` on 2026-12-08:
+GitHub #2221 merged into `development` as `4f841daf9` (PR #2229). This branch starts from it. What exists now:
 
-| Property | Value |
-| --- | --- |
-| Latest version | `6.2.5`, published 2026-11-09 (maintained) |
-| License | MIT |
-| Runtime dependencies | one: `normalize-wheel` |
-| Peer dependencies | `react >=16.4.0`, `react-dom >=16.4.0` (works with this repo's React 19) |
-| Unpacked size | 281 KB across all builds. The ESM build used by Vite is much smaller (roughly 15 KB minified before gzip). The implementer records the real lazy chunk size from `npm run build` in the commit body. |
-| Keyboard | Arrow keys move the image (`keyboardStep` prop, default 1 px). `onInteractionStart/End` report `source: 'keyboard'`. |
-| Styles | Injects a `<style>` tag by default. `disableAutomaticStylesInjection` plus `import 'react-easy-crop/react-easy-crop.css'` bundles the CSS instead. |
-| Extension points | `cropperProps` (container attributes), `mediaProps` (`<img>` attributes), `classes` |
+- **`backend/internal/domainname/domainname.go`** is a dependency-free package with `domainname.Validate(domain string)
+  error`. It refuses a scheme, port, path, query, fragment, userinfo, whitespace and Unicode labels, and allows one
+  leading `*.` and IP literals. The error is `invalid domain name %q: use a bare hostname or IP address without a
+  scheme, port or path`. Tests are in `domainname_test.go`.
+- **`backend/internal/services/domain_name_validation.go`:**
+  - `validateDomainNames` (line 18) loops `domainname.Validate` over `CanonicalDomainNames(...)`, so it normalizes
+    first, then validates.
+  - `WarnInvalidStoredDomainNames` (line 40) runs at startup and logs one Warn per bad stored entry (text at line 81).
+    It uses `normalizeDomain` (line 70). Rows are never rewritten.
+- `ValidateHostname` is removed. `validateProxyHost` (`proxyhost_service.go:75`) calls `validateDomainNames` at
+  line 88. `validateRedirectionHost` does the same.
+- **The generator guard is merged:**
+  - `dedupeAndTrackDomains` (`redirect_routes.go:36-39`) skips, with a Warn, any entry failing `domainname.Validate`
+    before it can claim a domain.
+  - `classifyACMEDomains` (`config.go:178`) keeps such entries out of every TLS policy.
+  - Tests: `backend/internal/caddy/legacy_domain_names_test.go`.
+  - So a stored `https://site.example.com/deploy` row no longer reaches Caddy as a TLS subject or host matcher. This
+    plan's premise (the workaround is gone and harmless) holds.
 
-**Decision:** use `react-easy-crop` (`^6.2.5`). It is small, has one dependency, is maintained and handles keyboard
-input. Writing the drag, zoom and touch math ourselves would break the repo's "leverage" rule. `react-image-crop` was
-considered and rejected: it crops by drawing a box over a fixed image, while this design needs a fixed square frame
-with a movable, zoomable image.
+What this plan takes from it, and must preserve:
 
-### 2.3 Why the preview returns a `data:` URL in JSON
+- `site.example.com/deploy` in `domain_names` is refused. `path_prefix` is the only way to route by path. The two
+  fields share no parsing and no storage.
+- `NormalizePathPrefix` follows `domainname.Validate`'s shape: a pure function with fixed messages, surfaced through
+  `respondHostWriteError` as a 400.
+- **The generator rewrites in Sections 3.4.4 and 3.4.5 keep the merged guard.** Invalid entries are still skipped with
+  the Warn, never claim a route key, and never reach a TLS policy. **Order:** normalize first
+  (`domainname.NormalizeDomain`: trim, lower-case, strip one trailing dot), **then** validate (`domainname.Validate`).
+  That matches the service path (`CanonicalDomainNames` then `Validate`). The current generator validates before
+  stripping the trailing dot, which drops a legacy `example.com.` entry the service would accept. The behavior change
+  is recorded as Section 3.4.3 row 5.
 
-- The CSP allows `img-src data:` but not `blob:` (see the existing `readAsDataUrl` comment). A binary response would
-  have to be turned into a `data:` URL in the browser anyway.
-- With a JSON body, failures keep the shared Axios interceptor (`frontend/src/api/client.ts:70-88`). It copies `error`
-  into `err.message`, and it handles the 429 throttle message and the maintenance view. With `responseType: 'blob'`,
-  error bodies arrive as Blobs and that handling silently stops working.
-- The payload is small. `Normalize` caps output at 256×256, so the PNG is at most about 260 KB in the worst case and
-  usually under 50 KB. Base64 adds a third.
-- A `data:` URL is same-origin for canvas, so drawing it never taints the canvas.
+**Path-field hints added by this PR (Commit 5, backend):**
+
+1. `domainname.Validate`: when the refused entry contains `/`, the error carries one more fixed sentence: `To send
+   only part of a site to this host, put the domain here and the path (such as /deploy) in the Path field.`
+   `domainname_test.go` asserts it. Because the hint is in `Validate` itself, `services.validateDomainNames` (API 400s)
+   inherits it with no wrapper.
+2. `warnInvalidDomainNamesIn` (`domain_name_validation.go:81`): the Warn text adds `Move the path into the host's Path
+   field.` when the entry contains `/`.
+3. The generator's skip-Warn (today `redirect_routes.go:37`, after Commit 4 inside `claimRoutes`) gets the same sentence
+   when the entry contains `/`.
+
+**Real migration scenario (not hypothetical):** the reporter's live instance had `domain_names =
+https://smftestsite.hatfieldhosted.com/oath` and `.../deploy` rows. One was already removed from his database by hand
+as an emergency unblock. Upgraded users with such rows need a documented path (Phase 5): edit the row, put the bare
+domain in Domain Names and `/deploy` in Path, and save. If a host-only host for the domain already exists, no domain
+conflict occurs, because the prefixes differ. No automatic rewrite: #2221 decided against silently changing user data,
+and this plan keeps that decision.
+
+### 2.3 Existing path machinery (why not reuse Locations)
+
+| | Locations (rejected) | `path_prefix` on ProxyHost (chosen) |
+| --- | --- | --- |
+| Matches the issue's request ("a separate Path field") | No, a nested list editor | Yes |
+| Per-path security settings | Inherits the parent's settings. A GitHub webhook behind the parent's sign-in gateway cannot work. | Own settings per route |
+| Uptime monitor, launcher entry, icon, name | No | Yes |
+| Current health | #1984, #2023, #2174, #2227; no UI | New code, fully validated |
+
+### 2.4 Other consumers of `domain_names`
+
+| Consumer | File | Impact |
+| --- | --- | --- |
+| Uptime URL and name | `services/uptime_service.go:229-240, 1166-1168, 1441-1442` via `PublicURL` / `DisplayName` | Both include the prefix (Section 3.2). |
+| Launcher URL and name | `services/launcher.go:42-60` | Same. |
+| Delete-undo | `services/host_restore.go:204` `ReinsertDeleted` | **Must change.** Today it calls domain-only `checkSameTableDomainConflict`, so undoing the delete of a prefixed host (or of a main host on a domain that still has prefixed hosts) would always fail as "superseded". It becomes route-aware (Section 3.3.5). |
+| Restore of update/create snapshots | `host_restore.go` (row-level restore, `RemoveCreated`) | The column travels with the row; no uniqueness check is involved. Unaffected. |
+| Import overwrite and conflict listing | `import_conflicts.go`, `import_handler.go:883`, `json_import_handler.go:298, 367`, `npm_import_handler.go:220` | **Must change** (Section 3.3.6). |
+| Gateway authorization | `api/handlers/auth_forward_auth.go:183` | Domain-level, fails closed (Section 3.6, #2228). |
+| Stats name lookup | `services/stats_service.go:155-170` | Main host's name wins (Section 3.4.8). |
+| Certificate "in use" | `services/certificate_service.go:352` | Unaffected. |
+
+### 2.5 Caddy semantics relied on
+
+- Routes run in array order, and the first matching terminal route ends the request. Matchers in one set are AND-ed.
+- The `path` matcher matches the **cleaned, unescaped, case-folded** request path, and a trailing `*` is a prefix
+  wildcard. The upstream still receives the raw request URI. Matrix parameters (`;x=y`) are not stripped. Section 3.8
+  explains why this means a path host is not a security boundary.
+- `["/deploy", "/deploy/*"]` matches `/deploy`, `/deploy/` and `/deploy/a/b`, **not** `/deployment`. The issue's literal
+  `"/deploy*"` would also match `/deployment`. This plan uses the segment-boundary form, like Locations do
+  (`config.go:674`). This is open question 1.
 
 ---
 
-## 3. Technical Specifications (EARS)
+## 3. Technical Specifications
 
-### 3.1 Entities
+### 3.1 EARS requirements
 
-| Entity | Kind | Notes |
+| ID | Type | Requirement |
 | --- | --- | --- |
-| `iconLinkPreviewRequest` | Go struct (new, handlers pkg) | `URL string \`json:"url"\`` |
-| Link preview response | JSON | `{"data_url": "data:image/png;base64,<...>"}` |
-| `IconLinkPreviewResponse` | TS interface (new, `hostIconTypes.ts`) | `{ data_url: string }` |
-| `UploadStep` | TS union (new, internal to the upload panel) | `{step:'pick'} \| {step:'crop-file'; imageSrc: string} \| {step:'crop-link'; url: string}` (shipped with a `step` discriminant, not `kind`, to avoid colliding with `PendingIcon`'s own `kind` field in the same file) |
-| `CroppedIcon` | TS interface (new, `utils/iconCrop.ts`) | `{ file: File; previewUrl: string }`. `file` is `icon.png`, `image/png`. `previewUrl` is a `data:image/png` URL. |
-| `PendingIcon` | existing TS union | No shape change. `kind: 'upload'` now always carries a cropped PNG. |
-| `SetIconRequest` | existing TS union | `{source:'link', url}` variant removed |
+| R1 | Ubiquitous | Each proxy host shall have a `path_prefix` string, empty by default. |
+| R2 | Event | When a proxy host is written with a non-empty `path_prefix`, the service shall normalize it (Section 3.3.1) and refuse an invalid value with a 400. |
+| R3 | State | While `path_prefix` is empty, the host's own route shall have no `path` key. |
+| R4 | State | While `path_prefix` is `P`, the host's route shall match its domains AND `path = [P, P + "/*"]`. |
+| R5 | Ubiquitous | Server route order shall be: redirect routes; recovery routes; other path routes by descending key (ties: exact host before wildcard, then newest first); host-only routes (exact before wildcard, then newest first); catch-all. |
+| R6 | Unwanted | If another proxy host shares a domain and has the same prefix key, then any create, update, delete-undo or import write shall be refused. |
+| R7 | Unwanted | If a redirection host shares a domain, then the proxy host write shall be refused (unchanged). |
+| R8 | Unwanted | If a host has a non-empty prefix and any Locations (sent or stored), then the write shall be refused. |
+| R9 | Unwanted | If a prefix key equals a Location path key of another proxy host on a shared domain (either direction), then the write shall be refused. |
+| R10 | Unwanted | If a prefix is equal to, or lies under, a reserved recovery path, then the write shall be refused. |
+| R11 | Ubiquitous | Each normalized domain shall be in at most one TLS policy, decided by its TLS owner (Section 3.4.5). |
+| R12 | Unwanted | If two generated routes would claim the same host and path key, then the generator shall keep the newer one, skip the other with a Warn, and complete the apply. |
+| R13 | Ubiquitous | The pre-flight shall accept routes for one host with different path sets, and refuse identical matcher sets and path routes placed after the host's catch-all. |
+| R14 | Ubiquitous | The form shall show an optional "Path" field. Every host label shall include the prefix. The form shall show passive text for HTTPS ownership and for protections the main host has that this host lacks. |
 
-No database schema change. No migration. `source: "link"` was never stored: link icons were already saved as
-`IconSourceUpload`.
+### 3.2 Data model and API contract
 
-### 3.2 Actions and Scenarios (EARS)
-
-- **E1 (ubiquitous):** The system shall send every file or link chosen in the Upload tab to the crop step before
-  anything is staged.
-- **E2 (event):** When the user picks a file that passes the client checks (type, at most 512 KiB, decodes, at most
-  2048 px per side and 2048×2048 px total), the system shall open the crop step with the file's `data:` URL and send no
-  network request.
-- **E3 (event):** When the user submits a link that passes the client checks (not empty, starts with `https://`), the
-  system shall open the crop step in a loading state and send exactly one `POST /api/v1/host-icons/link-preview`.
-- **E4 (event):** When the preview succeeds, the system shall show the returned image in the cropper.
-- **E5 (event):** When the preview fails, the system shall show a localized message for the `error_code` and offer
-  Try again (repeats the request) and Back. It shall not stage anything.
-- **E6 (event):** When the user confirms a crop, the system shall draw the framed square to a canvas, at most 256 px a
-  side, encode it as PNG, and call `onChoose({ kind: 'upload', file, previewUrl })`. The dialog then closes.
-- **E7 (event):** When the user chooses Back in the crop step, the system shall return to the pick step. The link text
-  stays in the field and the file input is cleared. Fetched or read data is dropped, and any preview request still in
-  flight is cancelled.
-- **E8 (state):** While a link preview is in flight, the system shall show a loading status, keep Back usable, and
-  disable confirm.
-- **E9 (unwanted):** If the host form is saved with a staged cropped icon, the system shall upload it with the existing
-  multipart `POST /proxy-hosts/:uuid/icon` and never request the original link again.
-- **E10 (unwanted):** If the preview endpoint gets a URL that fails `ValidateIconLink`, it shall answer
-  `400 icon_link_invalid` with one fixed message before any outbound connection. It shall never return the
-  validator's own text (hostnames, resolved addresses, block reasons).
-- **E11 (ubiquitous):** The preview endpoint shall never write to the database.
-- **E12 (state):** While the management API rate budget is enabled, the preview endpoint shall count against it. It
-  shall never be on the exempt list.
-- **E13 (unwanted):** If a `PUT /proxy-hosts/:uuid/icon` body has `source: "link"`, the system shall answer
-  `400 icon_source_invalid`, the same as any other unknown source.
-
-### 3.3 Relationships / data flow
-
-```text
-Link:  UploadPanel(pick) --https check--> LinkCropStep --useIconLinkPreview(url)--> POST /host-icons/link-preview
-         --> PreviewLink: ValidateIconLink -> GetCapped(safe client, 512KiB+1) -> size check -> Normalize -> base64
-         <-- {data_url} -- HostIconCropper(imageSrc=data_url) --confirm--> cropToSquarePng -> onChoose({kind:'upload'})
-File:  UploadPanel(pick) --type/size check--> readAsDataUrl -> loadImage + checkSourceDimensions
-         --> HostIconCropper(imageSrc=data_url) --confirm--> cropToSquarePng -> onChoose({kind:'upload'})
-Save:  ProxyHostForm.applyPendingIcon('upload') -> POST /proxy-hosts/:uuid/icon (multipart "icon")
-         -> readMultipartFile -> Normalize -> store (unchanged code path)
-```
-
-### 3.4 API contract: `POST /api/v1/host-icons/link-preview`
-
-| Item | Value |
-| --- | --- |
-| Group | `management` (registered in `HostIconHandler.RegisterManagementRoutes`), so it needs `RequireManagementAccess`: admin or user role, session cookie or API key. Passthrough gets `403`. Same access as every other host-icon management route. |
-| Body limit | Applied by the existing `bindSmallJSON` helper (`handlers/request_body.go:42`), which wraps the body at `maxSmallJSONBodyBytes` itself. So the route is registered without the `LimitSmallJSONBody()` middleware, as the other seven `bindSmallJSON` callers are. |
-| Why not host-scoped | The crop step must work before a new host has a UUID. The endpoint reads and writes no host. |
-| Why POST | The URL goes in the body, not the query string, so it stays out of access logs and caches. Each call does an outbound fetch, so it is not a safe idempotent read. |
-| API budget | **Not** added to `apiBudgetExemptRoutes`, so it is counted **when the API rate budget is enabled**. The budget is opt-in: `cerberus.RateLimitEnabled()` is false unless `RateLimitMode == "enabled"` or the setting is on. Each call is a live outbound fetch and a decode, the opposite of the exempt `GET /auth/host-icons/:uuid`, which is a no-network read of stored bytes. The exact-set test already pins the non-exemption. A new positive test proves the route is counted with the budget on (§6.1.3). On a default install with the budget off, the bounds are the ones in §4 (auth, 10 s timeout, 512 KiB cap, decode semaphore). |
-| Request | `Content-Type: application/json`, body `{"url": "https://example.com/icon.png"}`. Unknown fields are ignored, as on the icon PUT. |
-| Success | `200`, `Content-Type: application/json`, header `Cache-Control: no-store`, body `{"data_url":"data:image/png;base64,iVBORw0KGgo..."}`. The PNG is `Normalize` output: re-encoded by Charon, at most 256 px a side, aspect ratio kept. |
-
-**Error responses** (all `{"error": "<message>", "error_code": "<code>"}`):
-
-| Status | `error_code` | When | Source |
-| --- | --- | --- | --- |
-| 400 | `icon_link_invalid` | Body not valid JSON, `url` missing or not a string, or `ValidateIconLink` refuses it (empty, malformed, not https, embedded credentials, resolves to a private/loopback/link-local/reserved address, DNS failure). Message is **fixed**: `"Icon links must be public https:// addresses"` for every validator failure, `"Invalid icon link request"` for bind failures. The validator's own text is logged through `middleware.GetRequestLogger(c)` (sanitized with `util.SanitizeForLog`, Info level, message `"icon link refused"`) and is never returned (see §4). | handler |
-| 413 | `request_too_large` | JSON body over the small-JSON limit | `bindSmallJSON` (existing shared helper and code) |
-| 502 | `icon_download_failed` | Connect/TLS failure, timeout (10 s), a redirect (the safe client refuses them), a non-200 status, a body read error | `GetCapped` error wrapped in `hosticon.ErrDownloadFailed` → `respondIconError` |
-| 413 | `icon_too_large` | Body over 512 KiB (`MaxUploadBytes`; read cap is `MaxUploadBytes+1`) | `hosticon.ErrTooLarge` → `respondIconError` |
-| 400 | `icon_type_unsupported` | Sniffed content is not PNG/JPEG/WebP (SVG, HTML, GIF ...) | `Normalize` |
-| 400 | `icon_image_invalid` | Claims a supported type but the header or decode fails, the header and content disagree, or the image is empty (0×N) | `Normalize` |
-| 400 | `icon_dimensions_too_large` | Over 2048 px a side or 2048×2048 px total | `Normalize` |
-| 429 | (budget body) | Management API budget enabled and spent | existing Cerberus budget middleware |
-| 499 | (no body) | The client went away during the fetch or normalize (see below) | handler |
-| 500 | (generic) | Anything unexpected, through `respondIconError`'s default branch | handler |
-
-**Error-code decision:** no new codes. The one call needing thought was a malformed JSON body. The PUT uses
-`icon_source_invalid` for that, but the preview has no `source` field. The only thing the caller can get wrong is the
-link, so `icon_link_invalid` fits. The generic shared `invalid_request` from `bindJSON` was rejected so that the
-frontend maps one code set for this step.
-
-**Client disconnect:** if the request context is already done when a fetch or normalize error comes back (the user
-pressed Back, closed the dialog, or the browser aborted), the handler calls
-`c.AbortWithStatus(statusClientClosedRequest)` (a new handler constant, `499`, the nginx convention; Go has no named
-constant for it) and logs nothing at error level. The access log then records it as a client abort, not as a
-spurious 502/500 or an empty 200 "success".
-
-### 3.5 Backend component design
-
-**`backend/internal/api/handlers/host_icon_handler.go`**
+`backend/internal/models/proxy_host.go`, after `DomainNames`:
 
 ```go
-// RegisterManagementRoutes: add (no LimitSmallJSONBody: bindSmallJSON applies the same cap)
-r.POST("/host-icons/link-preview", h.PreviewLink)
-
-const (
-    // statusClientClosedRequest is the nginx-style status recorded when the caller disconnected mid-request.
-    statusClientClosedRequest = 499
-    // iconLinkRefusedMessage is the one answer for every refused icon link. The validator's detail (hostnames,
-    // resolved addresses, block reasons) is logged only, so the endpoint cannot be used to probe the internal network.
-    iconLinkRefusedMessage = "Icon links must be public https:// addresses"
-)
-
-// PreviewLink handles POST /host-icons/link-preview: it downloads an https image link and returns Charon's normalized
-// PNG as a data: URL, so the picker can show and crop it. Nothing is stored. The browser uploads the cropped result.
-func (h *HostIconHandler) PreviewLink(c *gin.Context)
-
-// iconLinkPreviewRequest is the link preview body.
-type iconLinkPreviewRequest struct {
-    URL string `json:"url"`
-}
+// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
+// "/deploy/..."). Empty means every path. Stored as normalized by the service.
+PathPrefix string `json:"path_prefix" gorm:"not null;default:''"`
 ```
 
-`PreviewLink` steps, in order:
+- **Migration:** GORM adds `path_prefix TEXT NOT NULL DEFAULT ''`. Existing rows read `''`. No backfill, no
+  `migrate.go` change, no index.
+- `HasPathPrefix() bool`.
+- `PublicURL(domain)` appends `PathPrefix`.
+- `DisplayName(domain)` returns `Name`, or `domain + PathPrefix` when `Name` is empty, so uptime monitor and launcher
+  names tell two hosts on one domain apart. Doc comments are updated.
+- **Shared route-identity helpers go in `backend/internal/domainname`.** That package was created by #2221 so that
+  `services` and `caddy` share one definition. Its package doc is extended to cover route identity.
+  - `domainname.NormalizeDomain(d string) string` **moves** there from `services/domain_uniqueness.go:97`
+    (`normalizeDomain`: trim, lower-case, strip one trailing dot). Callers to update:
+    - `services/domain_uniqueness.go:107, 122` (`splitDomains`, `CanonicalDomainNames`);
+    - `services/domain_name_validation.go:70` (`warnInvalidDomainNamesIn`);
+    - `services/redirectionhost_service.go:62` (self-redirect guard).
+  - `domainname.PathPrefixKey(p string) string` lower-cases a stored prefix. Caddy's path matcher is case-insensitive.
+  - Result: one normalization for uniqueness, Ghost Host and route keys, and TLS classification.
 
-1. `if !bindSmallJSON(c, &req, func() { c.JSON(400, gin.H{"error": "Invalid icon link request", "error_code":
-   iconCodeLinkInvalid}) }) { return }`. An oversized body gets `413 request_too_large` from the helper.
-2. `validURL, err := h.linkValidate(req.URL)`. On error: log `util.SanitizeForLog(err.Error())` with the request
-   logger, then `400 icon_link_invalid` with `iconLinkRefusedMessage`. Never `err.Error()` in the response. This
-   happens before any connection.
-3. `raw, err := hosticon.GetCapped(ctx, h.linkClient, validURL, hosticon.MaxUploadBytes+1)`. On error: if `ctx.Err()
-   != nil`, `c.AbortWithStatus(statusClientClosedRequest)`. Otherwise `respondIconError(c, fmt.Errorf("preview icon
-   link: %w", errors.Join(hosticon.ErrDownloadFailed, err)))`. `respondIconError` writes only its fixed message for
-   download failures, so the dial-time block reason is not returned either.
-4. `len(raw) > hosticon.MaxUploadBytes` → `respondIconError` with `hosticon.ErrTooLarge`.
-5. `data, err := hosticon.Normalize(ctx, raw)`. On error: `c.AbortWithStatus(statusClientClosedRequest)` if `ctx.Err()
-   != nil`, otherwise `respondIconError(c, err)`.
-6. `c.Header("Cache-Control", "no-store")`, then
-   `c.JSON(200, gin.H{"data_url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)})`.
+API (existing endpoints, one new field, snake_case):
 
-Steps 3 to 5 are lifted out of `putLink` unchanged. Step 2 changes on purpose: `putLink` returned `err.Error()`, and
-`ValidateExternalURL`'s text names internal hostnames, resolved IPs and the block reason (for example "connection to
-private ip addresses is blocked (detected: 10.x.x.x)"). Any management-role user, not only an admin, could have used
-that as an internal-network probe. The fixed message still contains "https", which the §6.1.1 and E2E checks rely on.
-This change ships inside Commit 3 and is not named in its subject (§5.2).
+| Endpoint | Change |
+| --- | --- |
+| `POST /api/v1/proxy-hosts` | Optional `"path_prefix"`. Omitted or `""` means none. |
+| `PUT /api/v1/proxy-hosts/:uuid` | Optional `"path_prefix"`. Present (even `""`) replaces the value; absent keeps it. Copied right after `domain_names` (`proxy_host_handler.go:697`). A non-string value returns `400 {"error": "path_prefix must be a string"}`. |
+| All read and write responses | `ProxyHostResponse.PathPrefix string \`json:"path_prefix"\`` (never `omitempty`). |
+| Permissions | Open to standard users like `domain_names`. Not admin-only, not API-key-protected, not redacted. |
+| Create notification | **Decision:** add a `"Path"` key holding `util.SanitizeForLog(host.PathPrefix)` (empty string when none) to the `proxy_host` "created" payload at `proxy_host_handler.go:641`. Templates that do not use it ignore it, because the payload is a `map[string]any` rendered by name. `"Domains"` is unchanged, so existing templates keep working. Test: the payload carries the key. |
 
-The `linkClient` and `linkValidate` fields and `linkFetchTimeout` **stay**: `PreviewLink` uses them now, and
-`linkValidate` is still the test seam for the loopback TLS server. Update the `linkValidate` field comment to name
-`PreviewLink`.
+Generated route for the issue's example:
 
-**Recommended hardening (optional, implementer's call; not an acceptance criterion):** decode concurrency is capped
-process-wide (`hosticon.maxConcurrentDecodes = 2`), but outbound link fetches are not. Add a small process-wide
-semaphore for link fetches in the handler (for example `linkFetchSlots = make(chan struct{}, 4)`), acquired with a
-`select` on `ctx.Done()` before `GetCapped` and released after it. If added, include a unit test that a fifth
-concurrent preview waits until a slot frees, and that a cancelled waiter returns 499. If skipped, file a low-severity
-issue.
+```json
+{ "match": [ { "host": ["site.example.com"], "path": ["/deploy", "/deploy/*"] } ],
+  "handle": [ "...same pipeline as any proxy host..." ], "terminal": true }
+```
 
-**Removals (Commit 7):**
+Errors (`400 {"error": msg}` via the existing `respondHostWriteError` fallthrough; fixed texts, never echo input):
 
-| Item | Location | Action |
-| --- | --- | --- |
-| `putLink` | `host_icon_handler.go:187-210` | delete |
-| `iconSourceLink` constant and its comment | `:52-54` | delete |
-| `case iconSourceLink:` | `Put` switch `:161-166` | delete |
-| `\|\| req.hasURLField()` | `Put` `:144`, `:150`, `:156` | delete |
-| `iconSourceRequest.URL`, `hasURLField()` | `:349`, `:358-361` | delete. A stray `url` field is then ignored, like any other unknown field, which matches the behavior before PR #2220. |
-| Default-branch message | `Put` `:168` | `"Icon source must be selfhst, lucide or emoji. Uploads use POST."` |
-| `Put` doc comment | `:129-130` | "for the library and glyph sources" |
-| `linkClient`, `linkValidate`, `linkFetchTimeout`, `network` and `security` imports | | **keep** (used by `PreviewLink`) |
+| Sentinel (`services`) | Message |
+| --- | --- |
+| `ErrPathPrefixForm` | `path must start with / and contain only letters, digits and - . _ ~ ! $ & ' ( ) + , ; = : @ /` |
+| `ErrPathPrefixSegments` | `path cannot contain empty, "." or ".." segments` |
+| `ErrPathPrefixTooLong` | `path must be 256 characters or fewer` |
+| `ErrPathPrefixReserved` | `path contains reserved text` |
+| `ErrPathPrefixRecovery` | `this path is reserved for Charon's emergency reset` |
+| `errPathPrefixWithLocations` | `a proxy host with a path cannot also have custom locations` |
+| `errRouteExists` | `this domain and path are already used by another proxy host` |
+| `errLocationPathTaken` | `this path is already used by a custom location on the same domain` |
+| `errDomainExists` (unchanged) | `domain already exists` (still used when both prefixes are empty) |
 
-**Small fixes in the same file:**
+### 3.3 Backend service design
 
-- (Commit 3) `respondIconError` default message `"Could not save the icon."` → `"Could not process the icon."`. That
-  branch is now reached from the preview as well, where nothing is saved. No test pins the old string (checked with
-  grep).
-- (Commit 4, its own `fix:` commit, finding F2) `Put` switches from `c.ShouldBindJSON` to `bindSmallJSON(c, &req,
-  func() { 400 icon_source_invalid })`. An oversized PUT body currently gets `400 icon_source_invalid` instead of the
-  repo-standard `413 request_too_large`. The PUT route's `LimitSmallJSONBody()` middleware is then redundant and is
-  removed in the same commit, matching the other `bindSmallJSON` callers.
+#### 3.3.1 `backend/internal/services/path_prefix.go` (new)
 
-**`backend/internal/security/url_validator.go`:** no code change. Keep `ValidateIconLink`; `PreviewLink` is now its
-only caller. Its doc comment describes the policy, not a caller, so it stays accurate.
+```go
+const MaxPathPrefixLen = 256
 
-**`url_validator_icon_link_test.go`:** keep both tests unchanged. They test the function's fixed policy. Nothing in
-them is tied to `putLink`, so there is nothing to remove. The caller is covered by the handler tests in §6.1.
+// NormalizePathPrefix trims a path prefix and returns its stored form. "" and "/" return "" (every path).
+func NormalizePathPrefix(raw string) (string, error)
+```
 
-**CodeQL model (`safehttp.model.yml`):** keep the `ValidateIconLink` barrier row as it is. The function, its fixed
-policy and the reasoning are unchanged; only the caller is new, and the call pattern is the same
-(`h.linkValidate(...)` then the safe client). The header comment describes what the function guarantees and never
-says "save", so no wording change is needed. Validation: the local CodeQL Go scan shows no `go/request-forgery`
-result for `PreviewLink` (§5, Commit 3 gate).
+Comparisons use `domainname.PathPrefixKey` (Section 3.2), so the service and the generator share one key.
+`NormalizePathPrefix` stays in `services` because it depends on `selfhop` and `caddy.ResetRecoveryPaths()`. The rules,
+in order:
 
-**Routes / inventory updates:**
+1. Apply `TrimSpace`. An empty result returns `""`.
+2. More than 256 bytes returns `ErrPathPrefixTooLong`.
+3. A first byte other than `/` returns `ErrPathPrefixForm`. This refuses `https://...`, `site.example.com/deploy` and
+   `deploy`.
+4. Any byte outside `A-Z a-z 0-9 - . _ ~ ! $ & ' ( ) + , ; = : @ /` returns `ErrPathPrefixForm`. This refuses `?`, `#`,
+   `*`, `%` (percent-encoding is out of scope in v1), `{`, `}`, `\`, whitespace, control characters and non-ASCII.
+5. Strip trailing `/`. An empty result returns `""`.
+6. An empty, `.` or `..` segment returns `ErrPathPrefixSegments`.
+7. `selfhop.ContainsReservedText` returns `ErrPathPrefixReserved`.
+8. **R10:** for each recovery path `r` (exported from `caddy` as `caddy.ResetRecoveryPaths()`, a copy of
+   `resetRecoveryPaths`), if `PathPrefixKey(p) == key(r)` or `key(p)` starts with `key(r) + "/"`, return
+   `ErrPathPrefixRecovery`. Prefixes *above* a recovery path (`/api`, `/emergency`) stay allowed, because the recovery
+   route always sorts first (Section 3.4.2).
 
-- `backend/internal/api/routes/routes_test.go` `userOKMutationAllowlist`: add
-  `"POST /api/v1/host-icons/link-preview": "core role=user capability: previews a link for the host icon picker; fetches and returns an image, stores nothing"`.
-  Without it `TestManagementGroup_MutationsAreAdminGuarded` fails.
-- `api_budget_exempt.go`: **no change**.
+The stored value keeps the user's letter case.
 
-### 3.6 Frontend component design
-
-#### 3.6.1 Component tree
+#### 3.3.2 `checkHostWrite` (`proxyhost_service.go`, about line 165 after #2221)
 
 ```text
-HostIconPicker (unchanged except PreviewRow cleanup)
-└─ Dialog > Tabs > TabsContent "upload"
-   └─ UploadPanel  (moved to new file HostIconUploadPanel.tsx)
-      ├─ step 'pick':      file input + link field (today's markup)
-      ├─ step 'crop-file': <CropFrame>  → Suspense → HostIconCropper(imageSrc)
-      └─ step 'crop-link': <LinkCropStep url> → useIconLinkPreview(url)
-                              ├─ pending → loading status + Back
-                              ├─ error   → alert (localized by error_code) + Try again + Back
-                              └─ success → <CropFrame> → Suspense → HostIconCropper(imageSrc=data_url)
+1. host.PathPrefix, err = NormalizePathPrefix(host.PathPrefix)
+2. if host.PathPrefix != "" && len(host.Locations) > 0 -> errPathPrefixWithLocations        // R8, create + update (stored set preloaded)
+3. checkSameTableRouteConflict(tx, host.DomainNames, host.PathPrefix, excludeID)            // R6
+4. checkCrossTableDomainConflict(tx, host.DomainNames, &models.RedirectionHost{})             // R7, unchanged
+5. checkLocationPathConflict(tx, host.DomainNames, host.PathPrefix, host.Locations, excludeID) // R9
+6. s.validateProxyHost(host) ... unchanged
 ```
 
-Radix `TabsContent` unmounts inactive panels. Switching tabs mid-crop therefore drops the attempt, which is the same as
-Back (the in-flight query is cancelled because nothing observes it any more). This is accepted and tested (§6.2).
+Trusted internal entry points (`Create`, `Update`, and `UpdateImported` used by importers) all pass through here.
 
-#### 3.6.2 Files
+#### 3.3.3 Uniqueness (`domain_uniqueness.go`): two functions, one row loader
 
-| File | Status | Contents |
-| --- | --- | --- |
-| `frontend/src/components/HostIconUploadPanel.tsx` | **new** (moved) | `UploadPanel` (export), internal `LinkCropStep`, internal `CropFrame` (Suspense wrapper + heading). Also moves `readAsDataUrl`, `MAX_UPLOAD_BYTES`, `ACCEPTED_UPLOAD_TYPES`, `HTTPS_PREFIX` out of `HostIconPickerPanels.tsx`. That file is 390 lines and the step logic would grow it further, and the other three panels share none of this. |
-| `frontend/src/components/HostIconPickerPanels.tsx` | edit | Remove `UploadPanel` and its private helpers/constants. Keep `INPUT_CLASS` and export it for the moved panel (one shared style, DRY). |
-| `frontend/src/components/HostIconCropper.tsx` | **new** | `default export function HostIconCropper(props)`: wraps `react-easy-crop`. Default export so `React.lazy` can load it. Imports `react-easy-crop/react-easy-crop.css`. |
-| `frontend/src/utils/iconCrop.ts` | **new** | `loadImage`, `checkSourceDimensions`, `cropToSquarePng`, constants |
-| `frontend/src/api/errorBody.ts` | edit | add `HOST_ICON_LINK_CODE_MESSAGE_KEYS` and `hostIconLinkErrorMessage(err, t)`, following the file's existing `*_CODE_MESSAGE_KEYS` + `getApiErrorCode(err, codes)` pattern (as `redirectionErrorMessage` and `accessListErrorMessage` do). No new error-mapping file. |
-| `frontend/src/api/hostIcons.ts` | edit | add `previewIconLink` |
-| `frontend/src/api/hostIconTypes.ts` | edit | add `IconLinkPreviewResponse`; remove `link` variant and its doc sentence |
-| `frontend/src/hooks/useHostIcon.ts` | edit | add `useIconLinkPreview` |
-| `frontend/src/components/HostIconPicker.tsx` | edit | import `UploadPanel` from the new file; drop the `'upload'` case in `PreviewRow`'s `kind:'set'` image branch and the "or linked image" comment; update the `PendingIcon` `upload` doc comment |
-| `frontend/package.json`, `package-lock.json` | edit | `"react-easy-crop": "^6.2.5"` in `dependencies`, added in the same commit as `HostIconCropper.tsx` (Commit 6) |
+There is no boolean-flag function:
 
-#### 3.6.3 Signatures
+```go
+// hostRouteRow is one stored row's claim: its domains and its path prefix ("" for tables without the column).
+type hostRouteRow struct { ID uint; DomainNames string; PathPrefix string }
 
-```ts
-// api/hostIconTypes.ts
-/** Response of `POST /host-icons/link-preview`: Charon's normalized PNG of the link, as a data: URL. */
-export interface IconLinkPreviewResponse { data_url: string }
+// loadHostRoutes reads the claims of every row of table except excludeID (when > 0). A table without a path_prefix
+// column (RedirectionHost) is read with every PathPrefix "".
+func loadHostRoutes(db *gorm.DB, table any, excludeID uint) ([]hostRouteRow, error)
 
-// api/hostIcons.ts
-/**
- * Asks the server to download an https image link and return its normalized PNG. Nothing is stored.
- * @param url - https image link, already trimmed
- * @param signal - aborts the request (Back, dialog closed)
- */
-export const previewIconLink = async (url: string, signal?: AbortSignal): Promise<IconLinkPreviewResponse>
-// client.post<IconLinkPreviewResponse>('/host-icons/link-preview', { url }, { signal })
+// domainsOverlap (existing name, now built on loadHostRoutes): any shared domain, whatever the prefixes.
+func domainsOverlap(db *gorm.DB, domainNames string, table any, excludeID uint) (bool, error)
 
-// hooks/useHostIcon.ts
-/**
- * Fetches the crop preview of an icon link. One request per mount. Not retried, not cached after unmount, and
- * cancelled when the crop step unmounts.
- */
-export function useIconLinkPreview(url: string)
-// useQuery({
-//   queryKey: ['host-icon-link-preview', url],
-//   queryFn: ({ signal }) => previewIconLink(url, signal),
-//   retry: false, gcTime: 0, staleTime: Infinity,
-//   refetchOnWindowFocus: false, refetchOnReconnect: false, refetchOnMount: false,
-// })
+// routesOverlap: a shared domain AND the same PathPrefixKey.
+func routesOverlap(db *gorm.DB, domainNames, pathPrefix string, table any, excludeID uint) (bool, error)
 
-// utils/iconCrop.ts
-export const ICON_OUTPUT_MAX_SIDE = 256          // mirrors hosticon.OutputMaxSide
-export const MAX_SOURCE_SIDE = 2048              // mirrors hosticon.MaxSourceSide
-export const MAX_SOURCE_PIXELS = 2048 * 2048     // mirrors hosticon.MaxSourcePixels
-export interface CropArea { x: number; y: number; width: number; height: number } // natural pixels
-export interface CroppedIcon { file: File; previewUrl: string }
-/** Loads a data: URL into an HTMLImageElement. Rejects when the browser cannot decode it. */
-export function loadImage(src: string): Promise<HTMLImageElement>
-/** True when the image fits the server's source limits. Fast path only; the server re-checks. */
-export function checkSourceDimensions(width: number, height: number): boolean
-/**
- * Draws the square `area` of `src` onto a canvas of min(area.width, ICON_OUTPUT_MAX_SIDE) px a side, with
- * high-quality smoothing, and encodes it as PNG (transparency kept). Rejects when the canvas cannot encode.
- */
-export function cropToSquarePng(src: string, area: CropArea): Promise<CroppedIcon>
+// checkSameTableRouteConflict wraps routesOverlap for the ProxyHost table: errDomainExists for an empty prefix
+// (today's message), errRouteExists otherwise.
+func checkSameTableRouteConflict(db *gorm.DB, domainNames, pathPrefix string, excludeID uint) error
 
-// api/errorBody.ts (existing file, existing pattern)
-const HOST_ICON_LINK_CODE_MESSAGE_KEYS = {
-  icon_link_invalid: 'proxyHosts.icon.linkErrors.invalid',
-  icon_download_failed: 'proxyHosts.icon.linkErrors.downloadFailed',
-  icon_too_large: 'proxyHosts.icon.linkErrors.tooLarge',
-  icon_type_unsupported: 'proxyHosts.icon.linkErrors.typeUnsupported',
-  icon_image_invalid: 'proxyHosts.icon.linkErrors.imageInvalid',
-  icon_dimensions_too_large: 'proxyHosts.icon.linkErrors.dimensionsTooLarge',
-} as const
-/**
- * Localized message for a failed icon link preview, keyed by the server's error_code. A 429 keeps the message the
- * client interceptor already localized; anything else unknown gets linkErrors.generic.
- */
-export function hostIconLinkErrorMessage(err: unknown, t: TFunction): string
-
-// components/HostIconCropper.tsx
-export interface HostIconCropperProps {
-  /** data: URL of the image to frame (file read locally, or the link preview). */
-  imageSrc: string
-  onConfirm: (icon: CroppedIcon) => void
-  onBack: () => void
-}
-export default function HostIconCropper(props: HostIconCropperProps): JSX.Element
-
-// components/HostIconUploadPanel.tsx
-export function UploadPanel({ onChoose }: { onChoose: (choice: PendingIcon) => void }): JSX.Element
+// checkLocationPathConflict implements R9 in both directions (Section 3.1).
+func checkLocationPathConflict(db *gorm.DB, domainNames, pathPrefix string, locations []models.Location, excludeID uint) error
 ```
 
-Why `useQuery` and not `useMutation` for the preview: the step needs "fetch on mount, cancel on unmount, retry on
-demand". `useQuery` does all three. It passes an `AbortSignal` that is aborted when the query loses its last observer,
-so Back and dialog close cancel the outbound fetch, and the server sees a closed context (§3.4). `refetch()` drives Try
-again. `gcTime: 0` drops the image from the cache once the step is gone. (In development, React StrictMode's simulated
-unmount and remount can send a second request because of `gcTime: 0`. That is dev-only and does not affect the "one
-fetch per link" promise in production builds.) The request is a POST, but it has
-no side effects, so a query is the honest model.
+- The cross-table checks keep calling `domainsOverlap` (redirects own the whole domain, in both directions).
+- `checkSameTableDomainConflict` stays only for `RedirectionHostService`.
+- All rows count, enabled or not (unchanged behavior, open question 2).
+- Overlapping but different prefixes are allowed. Wildcard-vs-specific overlap stays a non-goal, as before.
 
-#### 3.6.4 `HostIconCropper` behavior
+#### 3.3.4 Handler (`proxy_host_handler.go`)
 
-- State: `crop: {x, y}` (start `{0,0}`), `zoom` (start `1`), `area: CropArea | null` (set from `onCropComplete`'s
-  second argument, which is in natural pixels), `busy`, `error`.
-- `<Cropper image={imageSrc} aspect={1} cropShape="rect" objectFit="contain" minZoom={1} maxZoom={4}
-  restrictPosition keyboardStep={10} zoomWithScroll disableAutomaticStylesInjection
-  cropperProps={{ 'aria-label': t('proxyHosts.icon.cropAreaLabel') }}
-  mediaProps={{ alt: '' }} ... />`, inside a fixed-height (`h-64`) relative container.
-- Zoom: a native `<input type="range" min=1 max=4 step=0.01>` labelled with `cropZoom`, with
-  `aria-valuetext={`${Math.round(zoom*100)}%`}`. It is keyboard reachable by nature.
-- Instructions: `<p id=...>{cropInstructions}</p>`, linked to the crop area with `aria-describedby`.
-- Buttons, in order: Back (`common.back`, `variant="secondary"`) and confirm (`proxyHosts.icon.useThisIcon`,
-  `variant="primary"`, disabled while `!area || busy`).
-- Confirm: `busy=true`, then `cropToSquarePng(imageSrc, area)`, then `onConfirm(result)`. On rejection: `busy=false` and
-  a `role="alert"` with `cropFailed`. Stay on the step.
-- **Implementer check:** confirm that `react-easy-crop` 6.x makes the crop area focusable (`tabIndex=0`) so that arrow
-  keys work. If it does not, add `tabIndex: 0` to `cropperProps`. An E2E test proves arrow keys move the image
-  (§6.3).
+- Add the response field, the update key copy and the notification `"Path"` key (Section 3.2).
+- No other handler logic changes. The standard-user path is covered by a test (Section 4).
 
-#### 3.6.5 `UploadPanel` behavior
+#### 3.3.5 Delete-undo (`host_restore.go:204`, `ReinsertDeleted`)
 
-| Trigger | Before | After |
+Replace
+
+```go
+checkSameTableDomainConflict(tx, snap.Host.DomainNames, &models.ProxyHost{}, 0)
+```
+
+with
+
+```go
+checkSameTableRouteConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, 0)
+checkLocationPathConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, snap.Locations, 0)
+```
+
+Both are wrapped in `ErrRestoreSuperseded` exactly as today. The cross-table check is unchanged. Section 2.4's earlier
+"restore unaffected" claim is corrected: only row-level update and create restores are unaffected.
+
+#### 3.3.6 Import overwrite (`import_conflicts.go`)
+
+- `findOverlappingHost` gains the rule "only hosts with `PathPrefix == ""`". The doc comment says so. Imported hosts
+  never carry a prefix, so an overwrite must target the domain's main host, never a prefixed one. Overwriting a prefixed
+  host would reset its prefix to `""` and collide with the real main host.
+- `detectImportConflicts` uses the same function, so the review screen compares against the main host. A domain served
+  only by prefixed hosts is **not** listed as a conflict. The import then creates a host-only main host alongside them,
+  which is valid.
+- The four overwrite callers need no change, because they call the function.
+
+### 3.4 Caddy config generation (`caddy/config.go`, `redirect_routes.go`)
+
+#### 3.4.1 Shared matcher helper
+
+```go
+// pathPrefixMatch returns [prefix, prefix + "/*"]: the prefix and everything below it, at a segment boundary.
+func pathPrefixMatch(prefix string) []string
+```
+
+Locations switch to it. The output is byte-identical.
+
+#### 3.4.2 Route order
+
+The proxy-host loop fills two buckets of `keyedRoute{route, key, kind, wildcard, seq}` (`seq` is the newest-first
+position):
+
+| Bucket | Contents | Sort |
 | --- | --- | --- |
-| File chosen, wrong type | pick | pick + `uploadType` alert (unchanged) |
-| File chosen, > 512 KiB | pick | pick + `uploadTooLarge` alert (unchanged) |
-| File chosen, FileReader fails | pick | pick + `uploadReadFailed` alert (unchanged) |
-| File read; `loadImage` fails | pick | pick + `uploadDecodeFailed` alert (new) |
-| File read; over 2048 px a side or 4,194,304 px total | pick | pick + `uploadDimensionsTooLarge` alert (new) |
-| File read and fits | pick | `crop-file` with `imageSrc` |
-| Link empty / not https | pick | pick + `linkEmpty` / `linkNotHttps` alert, no request (unchanged) |
-| Link valid (button or Enter) | pick | `crop-link` with trimmed `url` |
-| Back (any crop step) | crop-* | pick. Link text kept. File input reset (keyed remount) so the same file can be picked again. Errors cleared. |
-| Confirm | crop-* | `onChoose({ kind: 'upload', file: icon.file, previewUrl: icon.previewUrl })` (the picker closes the dialog) |
+| `pathRoutes` | Recovery routes (`kind = recovery`), Location routes, main routes of prefixed hosts | Commit 4: 1. `kind == recovery` first, **always**. 2. `key` (longest `Path` entry with trailing `/*` removed) descending. 3. `seq`. Commit 4b inserts "exact host before wildcard" between 2 and 3. |
+| `hostRoutes` | Main routes of host-only hosts | Commit 4: `seq` (newest first, exactly as today). Commit 4b: exact host before wildcard (a route is "wildcard" when every host in its matcher starts with `*.`), then `seq`. |
 
-`LinkCropStep` renders by query state:
+Final order: `redirectRoutes`, `pathRoutes`, `hostRoutes`, then the catch-all.
 
-- pending: `<p role="status">{cropLoading}</p>` and Back.
-- error: `<p role="alert">{hostIconLinkErrorMessage(error, t)}</p>`, Try again (`cropRetry`, calls `refetch()`), Back.
-- success: `CropFrame` with `HostIconCropper imageSrc={data.data_url}`.
+Recovery routes go first unconditionally because a prefixed host such as `/emergency` sits above a recovery path.
+Without this rule, the same key length or a newer host could send the reset request (and its token) to the wrong
+upstream. R10 also refuses prefixes equal to or under a recovery path. Test: a prefixed host whose key ties the
+recovery path's key length on the same domain still sorts after the recovery route. The cost of this rule is row 4 in
+Section 3.4.3.
 
-Back is an ordinary button and works in every state.
+**Exact-before-wildcard (#2226, folded in as Commit 4b):** the bucket split changes how a wildcard host's routes sit
+relative to another host's routes (Section 3.4.3). That makes #2226 hard to separate from this design, so this PR fixes
+it in its own commit. Commit 4 alone keeps newest-first ties in both buckets, so each commit's equivalence gate
+asserts only its own rows. Without 4b, a newer `*.example.com` main route still shadows the specific
+`app.example.com` main route.
 
-**Mapping a confirmed crop to `PendingIcon`:** `{ kind: 'upload', file: new File([blob], 'icon.png', { type:
-'image/png' }), previewUrl: canvas.toDataURL('image/png') }`. `PreviewRow`'s existing `kind === 'upload'` branch renders
-`previewUrl`. `ProxyHostForm.applyPendingIcon` already uploads it, and the icon-retry flow already retries it. None of
-these change. A cropped link and a cropped file are the same from here on.
+#### 3.4.3 Behavior change for existing installs (documented, with a migration-safety argument)
 
-**Why the client keeps its pre-crop caps:** the design says the per-source caps do not change. The crop output is always
-small enough for the server, so without client checks a 20 MB or 8000×8000 file would get through by being cropped
-down. The 512 KiB and 2048 px checks keep the old upload limits and keep the browser from decoding huge images.
+Old order: per host, newest first: `[N loc, N recovery, N main, N-1 loc, N-1 main, ...]`. New order: `[all recovery,
+all loc and prefix routes sorted, all main routes sorted]`. Within one host, today's emission order is `[Locations in
+stored order, recovery route, main route]`. A request's destination changes in exactly two kinds of case:
 
-**EXIF orientation:** modern browsers apply EXIF orientation to `<img>` and `drawImage`, so a rotated phone JPEG is
-cropped upright. Go's decoder ignores EXIF, so this also fixes sideways JPEG uploads. No code is needed; note it in the
-commit body.
+- **Across hosts:** a route of one host can match a request meant for another host. Domains are unique across
+  host-only hosts (service rule), so this needs wildcard overlap. That gives rows 1-4.
+- **Within one host, no wildcard needed:** the new sort puts recovery first, then the remaining path routes longest key
+  first. So a host's own routes change order when two of its path routes can both match one request. Today that
+  happens only through nested Locations (row 6) or a Location at or above a recovery path on a self-upstream host
+  (row 7). Path routes of one host with equal keys keep their stored order: `seq` includes the Location index, and the
+  sort is stable.
 
-#### 3.6.6 `hostIconLinkErrorMessage` mapping (`api/errorBody.ts`)
+Row 5 is a normalization change, not an ordering change.
 
-| Condition | i18n key |
+| # | Situation (existing install) | Old result | New result | Changed by |
+| --- | --- | --- | --- | --- |
+| 1 | Newer `*.example.com` (host-only), older `app.example.com` with Location `/api` | `app.example.com/api` reaches the wildcard upstream (#2226) | reaches `app`'s Location upstream | Commit 4 |
+| 2 | Newer `*.example.com`, older `app.example.com` | `app.example.com/` reaches the wildcard (#2226) | reaches `app` | Commit 4b |
+| 2b | Newer `*.example.com` with Location `/x`, older `app.example.com` with Location `/x` | `app.example.com/x` reaches the wildcard's Location | reaches `app`'s Location | Commit 4b |
+| 3 | Older `*.example.com` with Location `/x`, newer `app.example.com` | `app.example.com/x` reaches `app` | reaches the **wildcard's Location** `/x` | Commit 4 |
+| 4 | Older `*.example.com` whose upstream is Charon itself (so it has a recovery route), newer non-Charon `app.example.com` | `app.example.com/emergency/security-reset` (and `/api/v1/emergency/security-reset`) reaches `app`'s upstream | reaches Charon's reset endpoint through the wildcard's recovery route | Commit 4 |
+| 5 | Legacy stored entry with a trailing dot (`example.com.`) | skipped by the generator (validated before the dot is stripped) and not served | normalized to `example.com`, validated, served and classified like the service would store it | Commit 4 |
+| 6 | One host with Locations stored as `/a` then `/a/b` (nested), no wildcard | `/a/b/x` reaches `/a`'s upstream (`/a/*` is emitted first, in stored order) | reaches `/a/b`'s upstream (longest key first) | Commit 4 |
+| 7 | One host whose own upstream is Charon (so it has a recovery route) and an unvalidated Location (#2227) at or above a recovery path, such as `/api`, `/emergency` or `/emergency/security-reset` | `/api/v1/emergency/security-reset` (or `/emergency/security-reset`) reaches that Location's upstream | reaches Charon's reset endpoint through the host's recovery route | Commit 4 |
+| - | No wildcard overlap, no nested Locations, no Location at or above a recovery path on a self-upstream host, no trailing-dot entries | unchanged | unchanged | - |
+
+Notes:
+
+- Row 3 is the least intuitive case. A path route on a wildcard beats a specific host's catch-all. It follows the single
+  rule "a path route is more specific than a host-only route".
+- Row 4 is not a security hole. The reset endpoint does its own token and management-network checks, and the request
+  only reaches it when the wildcard host already forwards to Charon. It is still a routing change, so it is documented.
+- Row 6 is arguably a fix (the most specific Location now wins), but it changes where requests go, so it is listed.
+- Row 7 is not a security hole either, and it is an intentional, documented routing change. The reset endpoint does
+  its own token and management-network checks, and the host already forwards to Charon. It extends the existing intent
+  (`ARCHITECTURE.md:786`: "the recovery route (when present) is evaluated before the main route") to the host's
+  Locations too. A Location such as `/api` can no longer capture the reset paths.
+- The user docs state the ordering rule. The release-note line in the PR body lists rows 1-7.
+- Existing Caddy tests that assert absolute route positions **may be updated** to the new order. The test comment
+  cites `GitHub #2222` (or `#2226` for rows 2 and 2b), never the spec file.
+- Tests that assert where a request ends up must keep their expectations, except for these rows. Each commit's
+  equivalence gate asserts only the rows in its own "Changed by" column.
+
+#### 3.4.4 Prefixed host route, recovery, and route-key collisions (R12)
+
+- Main route: `Match{Host: matchHosts}`, plus `Path: pathPrefixMatch(host.PathPrefix)` when prefixed. Same handler
+  pipeline for both.
+- Recovery route: only for host-only hosts.
+- Locations of a prefixed host (only possible through a DB edit) are skipped with a Warn.
+- **Unified route-key tracking.** `dedupeAndTrackDomains` (`redirect_routes.go:27`) is replaced by
+
+  ```go
+  // claimRoutes returns the entries of domainNames this route may serve and registers their route keys in claimed.
+  // isIPOnly keeps dedupeAndTrackDomains' meaning: true when no claimed entry is a DNS name (callers check
+  // len(claimedDomains) == 0 first, as today at config.go:513 and redirect_routes.go:69).
+  func claimRoutes(domainNames, pathKey string, claimed map[string]bool, resourceType, resourceID string) (claimedDomains []string, isIPOnly bool)
+  ```
+
+  For each comma-separated entry, in this order:
+  1. `d := domainname.NormalizeDomain(raw)`; skip it if empty.
+  2. If `domainname.Validate(d)` fails, Warn (the merged #2221 skip message) and skip it. **It never claims a route
+     key.** This preserves the guard from `redirect_routes.go:36-39`.
+  3. If `routeKey(d, pathKey)` is already in `claimed`, Warn ("Ghost Host") and skip it.
+  4. Otherwise register the key and keep `d`.
+
+  The `isIPOnly` callers (`config.go:517`, `redirect_routes.go:72`) are unchanged. `routeKey(d, "")` is just `d`, so
+  redirect and host-only claims keep today's map contents. It is used for:
+  - redirect hosts (`pathKey ""`);
+  - host-only main routes (`""`);
+  - prefixed main routes (`domainname.PathPrefixKey(prefix)`);
+  - **each Location route** (`domainname.PathPrefixKey(loc.Path)`, no trailing-slash trim — `/api/` and `/api` are
+    distinct keys, since they already emit distinct matcher arrays and HEAD routes them to separate Locations),
+    registered for the domains its host claimed (passed as `strings.Join(claimedDomains, ",")`, since `claimRoutes`
+    takes a `domainNames string`).
+
+  Iteration across resources/hosts is newest-first, so the **newest host's claim wins over an older host's, and the
+  older one is skipped with a Warn**. That is the existing Ghost Host convention (`config.go:476-494`), applied to
+  path keys. Within one host, a host's own Locations are processed in stored order, so a same-host collision (two
+  Locations whose keys coincide, e.g. matching case-folded paths) resolves **first-stored-wins** — this is not a
+  contradiction of "newest wins," which only governs cross-host/cross-resource claims; it is simply the order a
+  single host's Locations are walked in. A Location whose domains are all claimed is not emitted. A prefixed host
+  whose domains are all claimed is not emitted, and it shows in `leftOut` as today. Result: the generator never emits
+  two routes with identical matcher sets, so the R13 duplicate check cannot refuse a whole apply because of one bad
+  row.
+  - **Empty-path Location:** an empty `loc.Path` claims a route key too (the implementation uses a distinct sentinel
+    since `""` could collide with `routeKey(d, "")`'s host-only form) and keeps its historical behavior as a bare
+    catch-all for its host (matcher `["", "/*"]`), sorting last among that host's path routes but still ahead of the
+    main route — unchanged from HEAD. Any Location stored after an empty-path Location on the same host is already
+    unreachable on HEAD (the catch-all is terminal), so it is dropped; this changes no live route.
+- After `BuildRedirectRoutes`, `redirectDomains := maps.Clone(claimed)`. Any prefixed host or Location route on a
+  domain in `redirectDomains` is skipped with a Warn (path routes would otherwise sort in front of the redirect's
+  catch-all).
+- Processing order inside the loop is unchanged (newest first). The buckets only change emission order.
+
+#### 3.4.5 TLS ownership and classification (R11)
+
+`classifyACMEDomains` changes:
+
+1. **Normalize, then validate, then key.** Each entry is `d := domainname.NormalizeDomain(raw)` (trim, lower-case,
+   strip trailing dot). It is dropped if empty or if `domainname.Validate(d)` fails. **This keeps the merged #2221
+   filter** from `config.go:178`, now applied after normalization, as the service path does. `classified
+   map[string]bool` is keyed by `d`, and subjects are emitted in that form, so `Example.com.` and `example.com` cannot
+   land in two policies (row 5 of Section 3.4.3).
+2. **Order** (explicit and deterministic, not input order):
+   1. Redirection hosts, newest first.
+   2. Host-only proxy hosts, newest first.
+   3. Prefixed proxy hosts, newest first.
+
+   Redirects go first because the Ghost Host check already gives a redirect the routing for its domain (its routes are
+   built first). So the resource that serves the domain also owns its certificate. This **resolves** the existing quirk
+   where, for a legacy or DB-edited proxy host + redirect pair on one domain, the proxy host decided TLS while the
+   redirect's route won. The service forbids such pairs, so only legacy rows are affected. Prefixed hosts go last, so
+   the main host (or the redirect) owns the domain whenever one exists.
+3. **Wildcard decision first:** `hasWildcard` and the DNS-provider check run on the host's **full** list of valid
+   normalized entries (step 1) **before** already-classified domains are dropped. The host's remaining domains then go into the bucket that
+   decision picked. A host's leftover domains can no longer move from DNS-01 to HTTP-01 just because a sibling domain
+   was owned elsewhere.
+4. `ipSubjects` is passed through `dedupeDomains`.
+
+**TLS owner rule for certificates and DNS settings.** For each domain, the TLS owner is the first resource that
+classifies it. A prefixed host's `certificate_id`, `dns_provider_id` and `use_dns_challenge` are **ignored** for every
+domain it does not own:
+
+- Its custom certificate goes into `customCerts` only when it owns at least one of its domains. So two different custom
+  certificates never load for one name because of a prefixed host.
+- No server-side refusal: the settings stay valid and take effect if the main host is later deleted (the prefixed host
+  then becomes owner).
+- The form shows this passively (Section 3.5.3).
+- Test: a main host and a prefixed host on one domain with different custom certificates load only the main host's
+  certificate.
+
+#### 3.4.6 Wildcards and IP literals
+
+A prefix on `*.example.com` or on an IP literal is allowed. Ordering follows Section 3.4.2.
+
+#### 3.4.7 Validator (`validator.go`), fixes #1984
+
+`matcherKey(host, paths)` is the host plus its sorted, case-folded path list (`""` when none).
+
+- Identical key on one host: `duplicate route for host %s`.
+- Different path sets on one host: allowed. This covers two Locations, `/deploy` + `/oauth` + main, recovery + main,
+  and a Location next to a recovery route on the same host.
+- A path route for host H after H's catch-all: `path route for host %s follows its catch-all route`.
+
+Thanks to R12 the generator never triggers either error. They guard against generator regressions, and they fail
+before any `/load` call, so nothing stalls.
+
+#### 3.4.8 Small consumers
+
+`StatsService` selects `path_prefix`. A host-only host's name wins for its domains.
+
+### 3.5 Frontend design
+
+#### 3.5.1 API type
+
+`path_prefix?: string` on `ProxyHost` in `frontend/src/api/proxyHosts.ts` (optional, so existing fixtures need no
+change).
+
+#### 3.5.2 `frontend/src/utils/pathPrefix.ts` (new)
+
+- `pathPrefixError(value): PathPrefixErrorKey | null` mirrors server rules 3-8. The recovery paths are a constant
+  that a test keeps in sync with the server list.
+- `hostRouteLabel(domain, pathPrefix?)`.
+- `findMainHost(hosts, domainNames, excludeUuid?)` returns the host-only host sharing a domain (the newest by
+  `updated_at` when several match through legacy data), or null.
+
+#### 3.5.3 Form (`ProxyHostForm.tsx`)
+
+- `buildInitialFormData`: `path_prefix: host?.path_prefix || ''`.
+- The field goes right after Domain Names (line 996): label "Path (optional)", `id="path-prefix"`, placeholder
+  `/deploy`, help text, inline error (`role="alert"`) on blur and submit. An invalid value blocks submit and focuses
+  the field.
+- **Passive notes** (plain muted text, no banners, badges, toasts or buttons, per the passive-UI convention), shown
+  only when a prefix is set and `findMainHost` finds a main host (the form already has the host list via
+  `useProxyHosts`):
+  - HTTPS ownership: "HTTPS for this domain is taken from the main host, {name}." It replaces the earlier generic note.
+    The certificate and DNS fields stay editable. Their values take effect only if this host owns the domain.
+  - Missing protections: "The main host uses {list}. This path does not, so requests to it skip those checks." Shown
+    only when the main host has one of the following that this form state lacks:
+    - sign-in gateway (`forward_auth_enabled`);
+    - access list (`access_list_id`);
+    - exploit blocking (`block_exploits`);
+    - WAF not disabled (`!waf_disabled`);
+    - a security header profile.
+
+    CrowdSec and rate limiting are global and apply to every host, so they are not listed.
+- **Prefill on create (decision: yes):** on a **new** host, the first time a prefix is entered and a main host is
+  found, copy those five protection fields from the main host into the form once, unless the user already changed them
+  (tracked by a `touchedProtection` set). Nothing is prompted. The passive note then lists nothing, or explains any the
+  user later turns off. This keeps the "secure with zero effort" default. The GitHub-webhook case means turning the
+  gateway off for that host, which the docs show. Edits of existing hosts never prefill.
+- Not admin-only. `withoutAdminOnlyFields` is unchanged.
+
+#### 3.5.4 Labels
+
+`hostRouteLabel` is used in:
+
+- `ProxyHosts.tsx:529-545`: the domain column and its link;
+- the seven `host.name || host.domain_names` uses (`ProxyHosts.tsx:240, 430, 623, 638, 650, 941, 1423`), folded into
+  one local `hostLabel(host)` (DRY);
+- `UsersPage.tsx:91-99`;
+- `CertificateDetailDialog.tsx:122`.
+
+`compareHosts.ts` tie-breaks on `path_prefix` (main host first).
+
+#### 3.5.5 i18n
+
+New keys under `proxyHosts.pathPrefix`:
+
+- `label`, `placeholder`, `help`;
+- `tlsOwner` (with `{{name}}`), `missingProtections` (with `{{list}}`);
+- `protection.gateway`, `protection.accessList`, `protection.blockExploits`, `protection.waf`,
+  `protection.securityHeaders`;
+- `errorStart`, `errorChars`, `errorSegments`, `errorLength`, `errorRecovery`.
+
+They go into all 28 locales, with a parity test modelled on `src/__tests__/connectionTestLocales.test.ts`.
+
+### 3.6 Known limitation: gateway permissions are per domain
+
+`authorizeHost` requires permission on every gateway-enabled host matching the domain. This fails closed. A request
+only reaches the verify endpoint when its own route has the gateway on. Documented; #2228 tracks per-path permissions.
+
+### 3.7 Edge cases
+
+| Case | Behavior |
 | --- | --- |
-| HTTP 429 | `err.message` (already localized by the client interceptor's `rateLimitMessage`) |
-| `error_code === 'icon_link_invalid'` | `proxyHosts.icon.linkErrors.invalid` |
-| `icon_download_failed` | `proxyHosts.icon.linkErrors.downloadFailed` |
-| `icon_too_large` | `proxyHosts.icon.linkErrors.tooLarge` |
-| `icon_type_unsupported` | `proxyHosts.icon.linkErrors.typeUnsupported` |
-| `icon_image_invalid` | `proxyHosts.icon.linkErrors.imageInvalid` |
-| `icon_dimensions_too_large` | `proxyHosts.icon.linkErrors.dimensionsTooLarge` |
-| anything else (network, 500, `request_too_large`) | `proxyHosts.icon.linkErrors.generic` |
+| Existing rows after upgrade | `path_prefix = ''`. Routing is unchanged, except Section 3.4.3 rows 1-7. |
+| `"/"`, `"   "` | Stored `""`. |
+| `"/deploy/"` | Stored `/deploy`. |
+| `"/Deploy"` vs stored `"/deploy"` on the same domain | `errRouteExists`. |
+| `deploy`, `https://x/deploy`, `/deploy?x`, `/deploy#a`, `/deploy*`, `/a%20b`, `/a b`, `/a//b`, `/a/../b`, `/{x}` | 400. |
+| `/emergency/security-reset`, `/emergency/security-reset/x`, `/API/v1/emergency/security-reset` | `ErrPathPrefixRecovery`. |
+| `/api`, `/emergency` | Allowed; the recovery route still sorts first. |
+| 257 bytes | `ErrPathPrefixTooLong`. |
+| Only prefixed hosts on a domain | Other paths reach the catch-all 404. |
+| Disabled prefixed host | Not routed; still counted for uniqueness. |
+| Prefix + Locations (sent or stored) | `errPathPrefixWithLocations`. |
+| Undo delete of a prefixed host while the main host exists | Succeeds (route-aware). |
+| Undo delete while another host took the same domain + prefix | `ErrRestoreSuperseded`. |
+| Import overwrite on a domain with a main host and prefixed hosts | Overwrites the main host only; prefixed hosts untouched. |
+| Import onto a domain with only prefixed hosts | No conflict listed; creates a main host. |
+| DB-edited collision (Location `/x` on the main host and a prefixed host `/x`) | The newest claim is emitted, the other is skipped with a Warn, and the apply succeeds. |
+| Legacy `site.example.com/deploy` row in `domain_names` | Skipped by the merged #2221 generator guard (now inside `claimRoutes` and the TLS classification), so it never reaches Caddy. The startup Warn and the generator skip-Warn mention the Path field (Commit 5). Docs give the fix steps. |
+| Uptime on a webhook path | URL includes the prefix. A 404/405 to GET shows as down; the docs suggest unticking "Add uptime monitor". |
 
-#### 3.6.7 Bundle
+### 3.8 Security considerations
 
-`HostIconCropper` is loaded with `const HostIconCropper = lazy(() => import('./HostIconCropper'))` in
-`HostIconUploadPanel.tsx`, so `react-easy-crop` and its CSS live in a lazy chunk. Gate: `npm run build` (its
-`postbuild` runs `check:chunks`) passes, and in CI the initial-JS growth stays under 10 KiB against the baseline.
-The commit body records the lazy chunk's size.
+- **A path host is a routing tool, not a security boundary.** Caddy matches the cleaned, unescaped, case-folded path,
+  while the upstream gets the raw URI (matrix `;` parameters intact). When a prefixed host and the main host point at
+  the **same backend app**, a request such as `/Deploy/..;/admin` can be matched by one route but read differently by
+  the app. Protections must therefore be set on every host that reaches a sensitive app. The docs say this plainly
+  (Phase 5), and the form's passive note and prefill (Section 3.5.3) cover the common case.
+- **Expectation gap (Supervisor item 7):** a prefixed host does not inherit the main host's gateway, access list, WAF
+  or header profile. This is not privilege escalation, since anyone able to create it can already edit the main host.
+  The gap is closed through UX: create-time prefill, the passive note, and a docs warning.
+- Placeholders and reserved text are refused, and `proxyLiteral` stays as defense in depth.
+- Recovery routes keep their exact paths, always sort first, and cannot be overlapped by a prefix (R10).
+- No new endpoint or privilege. No `(security)` commit scope: this is a feature, and #2226's fix is a routing bug fix.
 
-### 3.7 i18n keys
+---
 
-Added under `proxyHosts.icon` in **all 28** `frontend/src/locales/*/translation.json`, translated, following PR #2220
-(`d10c6a4dd`). In the 23 locales without a full `proxyHosts.icon` block, add the keys next to the existing `link*`
-keys.
+## 4. Implementation Plan
 
-| Key | English |
+### Phase 1: Playwright tests (`test.fixme`)
+
+New file `tests/core/proxy-host-path-prefix.spec.ts` (`--project=firefox`). `TestDataManager.createProxyHost` gets an
+optional `pathPrefix` field. It uses `fetchFromContainer` / `execInContainer` as `proxy-host-upstream-names.spec.ts`
+does.
+
+| Test | Asserts |
 | --- | --- |
-| `cropTitle` | `Frame your icon` |
-| `cropInstructions` | `Drag the image or use the arrow keys to move it, and use Zoom to fit the part you want inside the square.` |
-| `cropAreaLabel` | `Icon framing area` |
-| `cropZoom` | `Zoom` |
-| `cropLoading` | `Getting the image from that link…` |
-| `cropRetry` | `Try again` |
-| `cropFailed` | `The image could not be cropped. Try again or choose another image.` |
-| `uploadDecodeFailed` | `This image could not be opened. Choose another file.` |
-| `uploadDimensionsTooLarge` | `Icon images must be 2048 pixels or smaller on each side.` |
-| `linkErrors.invalid` | `That link can't be used. It must be a public https:// address.` |
-| `linkErrors.downloadFailed` | `Charon couldn't download an image from that link. Check the link and try again.` |
-| `linkErrors.tooLarge` | `The image at that link is larger than 512 KB.` |
-| `linkErrors.typeUnsupported` | `The link doesn't point to a PNG, JPEG or WebP image.` |
-| `linkErrors.imageInvalid` | `The image at that link could not be read.` |
-| `linkErrors.dimensionsTooLarge` | `The image at that link is larger than 2048 pixels on a side.` |
-| `linkErrors.generic` | `The image could not be loaded from that link. Try again.` |
+| routes a path prefix to its own upstream | The main host goes to an unreachable port (502), and `/deploy` goes to `upstream-echo:8080`. `D/deploy/hook` returns 200 with the echo body; `D/` and `D/deployment` return 502. |
+| orders the path route first | In `caddy-admin get /config/`, the `/deploy` route index is lower than D's host-only route. |
+| form saves and shows the path | The list shows `D/deploy`, and reopening the host shows `/deploy`. |
+| form refuses an invalid path | `deploy` shows the inline error, and no request is sent. |
+| duplicate domain + path is refused | The server message is shown. |
+| prefill and passive note | The main host has the gateway on. A new prefixed host on D shows the gateway prefilled on; turning it off shows the passive note text. |
+| empty path keeps today's route | No `path` key. |
 
-**Changed value** (all 28): `linkHint` → `Charon fetches the image so you can frame it. Only https links work.` (the old
-text, "fetches the image once and stores it", described the save-time fetch).
+### Phase 2: Backend unit tests (TDD, in the commit that adds the code)
 
-**Reused, no new key:** `common.back` (Back), `proxyHosts.icon.useThisIcon` (confirm), `linkUse` ("Use this image",
-which now opens the crop step; the label still fits).
-
-**Locale test:** new `frontend/src/__tests__/hostIconCropLocales.test.ts`, following
-`connectionTestLocales.test.ts`: `expect(missingLocaleKeys(NEW_KEYS)).toEqual([])` over every key above. The existing
-`frontend/src/__tests__/i18n.test.ts` (key parity across the five fully maintained locales `en`, `de`, `es`, `fr`, `zh`)
-must also pass. No test hard-codes the old `linkHint` strings; reviewers check the `linkHint` diff by eye in the commit.
-
----
-
-## 4. Security Considerations
-
-| Concern | Handling |
+| File | Covers |
 | --- | --- |
-| SSRF | Same validator (`ValidateIconLink`: https only, DNS resolved, private/loopback/link-local/reserved refused), same safe client (dial-time re-validation, no redirects, 10 s timeout), same 512 KiB cap. Code is moved, not rewritten. |
-| New exposure vs. `putLink` | `putLink` stored the fetched image, and a caller could then read it back through `GET /auth/host-icons/:uuid`. The preview returns the same normalized PNG straight away. A management user can learn nothing new: only public https images, only as Charon re-encoded PNG, never the raw bytes or headers. |
-| Information leak / network probing | Every `ValidateIconLink` refusal returns one fixed message (`"Icon links must be public https:// addresses"`). The validator's text (internal hostnames, resolved IPs, block reasons) is logged on the server only. Download failures already return only `respondIconError`'s fixed text. So a management-role user cannot map the internal network through refusal messages. (`putLink` on this branch returned `err.Error()`; that path is removed and never shipped.) |
-| Abuse / load | The route is **not** exempt from the management API budget, so it is counted **when the budget is enabled**. The budget is opt-in (`cerberus.RateLimitEnabled()` is off unless `RateLimitMode == "enabled"` or the setting is on), so it is not an always-on control. On a default install the bounds are: authentication with management access (passthrough refused), the 10 s fetch timeout, the 512 KiB read cap, and the process-wide decode semaphore (`maxConcurrentDecodes = 2`). Outbound fetch concurrency itself is not capped today; §3.5 recommends a small fetch semaphore as optional hardening. |
-| Trust boundary | The browser crop is convenience only. The cropped PNG goes through the unchanged upload path: `readMultipartFile` 512 KiB cap, then `Normalize` (sniff, dimensions, re-encode). |
-| XSS | The response is JSON with a `data:image/png` URL built by the server from bytes it encoded. `Cache-Control: no-store`. The `data:` URL is only used as an `<img src>` (allowed by the CSP). |
-| CSP | No CSP change. `data:` images are already allowed. The cropper's CSS is bundled (`disableAutomaticStylesInjection`), so it does not depend on `style-src 'unsafe-inline'`. |
-| CodeQL | Barrier row kept. The Commit 3 gate shows zero `go/request-forgery` results. |
-| `(security)` scope | Not used. This is a feature, and moving the validated fetch is not a vulnerability fix. |
+| `services/path_prefix_test.go` (new) | Every rule and every input row of Section 3.7, including the recovery cases. |
+| `models/proxy_host_test.go` | `PublicURL`, `DisplayName` with a prefix, `HasPathPrefix`. |
+| `domainname/domainname_test.go` (extend #2221's) | `NormalizeDomain` (moved, including the trailing dot), `PathPrefixKey`; the Path-field hint sentence on an entry containing `/` and its absence otherwise. |
+| `services/domain_uniqueness_test.go` | `loadHostRoutes` (with and without the column), `domainsOverlap` unchanged, `routesOverlap`, `checkSameTableRouteConflict` messages, `checkLocationPathConflict` in both directions. |
+| `services/proxyhost_path_prefix_test.go` (new) | Create and update: normalization, R6-R10; update with `locations` absent but stored (R8); clearing a prefix; a disabled duplicate is refused; **a standard user (`admin=false`) can set and change `path_prefix`**. |
+| `services/host_restore_test.go` (extend) | **Delete-undo**: a prefixed host comes back while the main host exists; the main host comes back while prefixed hosts exist; superseded on the same domain + prefix; superseded on a Location path collision. |
+| `api/handlers/import_conflicts_test.go` and `import_handler` tests | **Import overwrite on a shared domain** targets the main host, not a newer prefixed host; a domain with only prefixed hosts has no conflict; JSON and NPM overwrite paths through the same helper. |
+| `api/handlers/proxy_host_handler_path_prefix_test.go` (new) | Create round-trip; update present / absent / `""` / non-string; response always has the field; notification payload has `"Path"`; a standard user's request is accepted. |
+| `services/domain_name_validation_test.go` (extend #2221's) | The `/` hint reaches the API error through `validateDomainNames`; the startup Warn text carries its hint. |
+| `caddy/legacy_domain_names_test.go`, `caddy/redirect_routes_test.go` (port) | Today they call `dedupeAndTrackDomains` directly. Ported to `claimRoutes` with the same assertions: an invalid entry is skipped with the Warn and claims no key, `isIPOnly` is unchanged, and the TLS filter is kept. New case: a legacy `example.com.` entry is now normalized and served (row 5). Generator skip-Warn hint for entries containing `/` (Commit 5). |
+| `caddy/validator_test.go` | Two Locations (#1984); `/deploy` + `/oauth` + main; **a Location and a recovery route on the same host**; exact duplicate refused; path-after-catch-all refused; recovery + main. |
+| `caddy/config_path_prefix_test.go` (new) | Match shape; bucket order for the issue scenario; longest-first; **recovery-route tie** (a prefixed host with equal key length on the same domain sorts after recovery); recovery skipped for a prefixed self-upstream; exact-before-wildcard in both buckets; R12 collisions (two prefixed hosts with the same key, a Location vs a prefix, two Locations with the same path), each emitting the newest only, with the apply's `Validate` passing; prefixed host on a redirect domain skipped; TLS: one policy per domain, **trailing-dot and mixed-case spellings classified once**, redirect > main > prefixed ownership, wildcard decision on the full list, **custom-cert conflict** (only the owner's certificate loaded), `ipSubjects` deduped. |
+| `caddy` golden and equivalence tests | **Byte-identity** only for single-host fixtures with at most one path route (one Location or one recovery route), and multi-host fixtures with no path routes at all. **Routing equivalence** for everything else (multi-host fixtures with any Location or recovery route, multi-Location hosts, hosts with both Locations and a recovery route, wildcard overlap): `caddymatchtest.SelectRoute` over a host x path matrix (each fixture domain, plus a sibling under each wildcard, x `/`, each Location path, each Location sub-path, each recovery path, `/unknown`). Before and after must reach the same upstream, except the Section 3.4.3 rows. Each of those is asserted explicitly in the commit that changes it: rows 1, 3, 4, 5, 6 and 7 in Commit 4; rows 2 and 2b in Commit 4b. The matrix fixtures include a wildcard self-upstream host (row 4), a trailing-dot legacy entry (row 5), a host with nested Locations stored as `/a` then `/a/b` (row 6), and a self-upstream host with an `/api` Location and an `/emergency` Location (row 7). **Exception:** "byte-identity" for a no-path multi-host fixture covers the generated route set, not the relative emission order of two host-only routes whose domains do not overlap. Commit 4b's exact-before-wildcard tie-break can swap such a pair's order with no routing consequence (no request matches both), so a pure order change of this kind is an accepted golden update in that commit, not a violation of the rule. |
+| `caddy/caddymatchtest` | `path` matcher model (exact, `/*` suffix, case-insensitive) and `SelectRoute(t, configJSON, host, path)`. |
+| `services/stats_service_test.go` | The main host's name wins. |
 
----
+### Phase 3: Frontend tests
 
-## 5. Implementation Plan and Commit Slicing Strategy
-
-### 5.1 Decision
-
-**One PR, ordered logical commits, added to the open PR #2220** (`feat/host-icon-import-by-link`). No new branch and
-no new PR (confirmed with the user). The new commits follow the branch's existing history: `d10c6a4dd` (link field),
-`d4afed6f7` (link E2E), `2430792e4`, `52cb1761b` (ValidateIconLink), `5e44d9fc1` (icon read budget exemption),
-`7ff08e255` (merge of development), `506d7fc5a` (E2E origin fix). The PR description is updated to say the link
-feature now goes through the crop step and that `source:"link"` was retired before release.
-
-Each subject below lands in the public changelog (feature PRs are merge commits), so subjects describe user-visible
-outcomes and avoid internals.
-
-### 5.2 Ordered commits
-
-**Commit 0, `docs: plan the icon crop step and archive the launcher spec`**
-
-- Scope: this spec, plus archiving the previous `current_spec.md` (passthrough launcher, #2201/#2202) as
-  `docs/plans/archive/2026-12-07_passthrough-launcher-2201_spec.md`. Recover it with
-  `git show 506d7fc5a:docs/plans/current_spec.md`. It was never archived.
-- Gate: `bash scripts/ci/check-no-current-spec-refs.sh --all`.
-
-**Commit 1, `test: specify the icon crop step in the link and upload E2E specs`** (Phase 1)
-
-- Files: `tests/core/proxy-host-icon-link.spec.ts` (rewritten, §6.3), `tests/core/proxy-host-icon.spec.ts` (upload test
-  updated, new crop tests added).
-- Every test that depends on the crop step is `test.fixme`. The client-side check tests (empty / non-https) stay live,
-  since that behavior does not change.
-- Depends on: none.
-- Gate: `npx playwright test tests/core/proxy-host-icon-link.spec.ts tests/core/proxy-host-icon.spec.ts
-  --project=firefox` → live tests pass, fixme tests are reported as skipped, and the run is not empty.
-
-**Commit 2, `refactor: move the icon upload panel into its own file`** (Foundation, no behavior change)
-
-- Files: new `frontend/src/components/HostIconUploadPanel.tsx` (today's `UploadPanel` plus helpers, moved verbatim),
-  `HostIconPickerPanels.tsx` (remove them, export `INPUT_CLASS`), `HostIconPicker.tsx` (import path).
-- Depends on: none.
-- Gate: `cd frontend && npx vitest run src/components/__tests__/HostIconPicker.test.tsx && npm run type-check && npm
-  run lint`.
-
-**Commit 3, `feat: add a link preview endpoint for host icons`** (Backend)
-
-- Files: `host_icon_handler.go` (`PreviewLink`, `iconLinkPreviewRequest`, `statusClientClosedRequest`,
-  `iconLinkRefusedMessage`, route, `respondIconError` default message, `linkValidate` comment, optional fetch
-  semaphore), `host_icon_handler_test.go` (§6.1.1 tests, `postPreview` helper), `routes/host_icon_routes_test.go`
-  (§6.1.2), `routes/routes_test.go` (allowlist entry), `routes/api_budget_signin_recovery_routes_test.go` (§6.1.3).
-- Includes the fixed, detail-free refusal message (§3.5 step 2). The subject and body describe the endpoint only and
-  do not call this out, per the `(security)` vagueness rule; the commit is not `(security)`-scoped.
-- `putLink` stays in this commit, so the branch works end to end between commits.
-- Depends on: none (independent of Commit 2).
-- Gate: `cd backend && go test ./internal/api/handlers/ -run 'HostIcon' && go test ./internal/api/routes/ -run
-  'HostIcon|APIBudget|ManagementGroup' && make lint-fast`. This adds new feature surface, so also run `lefthook run
-  pre-commit` (CodeQL Go): zero `go/request-forgery` and zero high/critical. No GORM scan is needed (no model or query
-  change).
-
-**Commit 4, `fix: answer oversized icon requests with a size error`** (Backend fix, finding F2)
-
-- Files: `host_icon_handler.go` (`Put` uses `bindSmallJSON`; drop the PUT route's now-redundant
-  `LimitSmallJSONBody()`), `host_icon_handler_test.go` (`TestHostIcon_PutOversizedBodyIs413`, §6.1.4).
-- Its own commit because it changes behavior (400 → 413) and is unrelated to the link removal.
-- Depends on: none.
-- Gate: `cd backend && go test ./internal/api/handlers/ -run 'HostIcon' && go test ./internal/api/routes/ -run
-  HostIcon && make lint-fast`.
-
-**Commit 5, `feat: add the icon crop helpers and link preview client`** (Frontend foundation)
-
-- Files: `utils/iconCrop.ts` + test, `api/hostIcons.ts` + test, `api/hostIconTypes.ts` (add the response type only),
-  `hooks/useHostIcon.ts` + test.
-- No new dependency here: `react-easy-crop` is added in Commit 6, where `HostIconCropper.tsx` imports it, so knip never
-  sees an unused dependency.
-- Depends on: Commit 3 (the API contract).
-- Gate: `cd frontend && npx vitest run src/utils/__tests__/iconCrop.test.ts src/api/__tests__/hostIcons.test.ts
-  src/hooks/__tests__/useHostIcon.test.tsx && npm run type-check && npm run lint` (adjust the paths to wherever the
-  existing test files for these modules live).
-
-**Commit 6, `feat: frame uploaded and linked icons in a square crop step`** (Frontend UI)
-
-- Files: `package.json` / `package-lock.json` (`react-easy-crop` `^6.2.5`); new `HostIconCropper.tsx` +
-  `__tests__/HostIconCropper.test.tsx`; `HostIconUploadPanel.tsx` (steps, `LinkCropStep`, `CropFrame`, lazy cropper,
-  dimension/decode checks); `api/errorBody.ts` (`HOST_ICON_LINK_CODE_MESSAGE_KEYS`, `hostIconLinkErrorMessage`) +
-  `api/__tests__/errorBody.test.ts` (extended); `HostIconPicker.tsx` (`PreviewRow` cleanup, `PendingIcon` doc);
-  `api/hostIconTypes.ts` (remove the `link` variant); `__tests__/HostIconPicker.test.tsx` (§6.2); all 28
-  `locales/*/translation.json`; new `src/__tests__/hostIconCropLocales.test.ts`.
-- The error mapper lands here, with the locale keys it points at.
-- Depends on: Commits 2 and 5.
-- Gate: `cd frontend && npx vitest run src/components/__tests__/HostIconPicker.test.tsx
-  src/components/__tests__/HostIconCropper.test.tsx src/api/__tests__/errorBody.test.ts
-  src/__tests__/hostIconCropLocales.test.ts src/__tests__/i18n.test.ts src/__tests__/localeKeys.test.ts && npm run
-  type-check && npm run lint && npm run lint:locales && npm run build` (the build runs the chunk gate). `npm run
-  audit:ci` stays clean for the new dependency. Run `lefthook run pre-commit` for the CodeQL JS scan.
-
-**Commit 7, `refactor: retire the link icon source now that links go through the crop step`** (Backend removal)
-
-- Files: `host_icon_handler.go` (removals table in §3.5), `host_icon_handler_test.go` (delete the `TestHostIcon_Link*`
-  suite, add the retired-source case, §6.1.4), `routes/host_icon_routes_test.go` (no `link` references; confirm).
-- Depends on: Commit 6 (the frontend no longer sends `source:"link"`).
-- Gate: `cd backend && go test ./internal/api/handlers/ -run 'HostIcon' && go test ./internal/api/routes/ -run
-  HostIcon && make lint-fast && make lint-backend`.
-
-**Commit 8, `test: enable the icon crop E2E coverage`** (Phase 4)
-
-- Files: both E2E specs (`test.fixme` → `test`).
-- Depends on: Commits 3 to 7. Rebuild the E2E container first (`.claude/skills/scripts/skill-runner.sh
-  docker-rebuild-e2e`).
-- Gate: `npx playwright test tests/core/proxy-host-icon-link.spec.ts tests/core/proxy-host-icon.spec.ts
-  --project=firefox`, all passing.
-
-**Commit 9, `docs: describe framing icons from uploads and links`** (Phase 5)
-
-- Files: `docs/api.md` (§7.1), `docs/features/app-icons.md` (§7.2), `ARCHITECTURE.md` (§7.3), `docs/features.md`
-  (§7.4).
-- Gate: `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict` (app-icons.md is in a synced
-  directory).
-
-### 5.3 Complexity
-
-| Component | Complexity | Notes |
-| --- | --- | --- |
-| Backend endpoint + tests | Low | Code moved out of `putLink`; the test fixtures already exist |
-| Backend removal | Low | Deletions plus one new test case |
-| Crop helpers (canvas, image load) | Medium | jsdom has no canvas: tests stub `HTMLCanvasElement` and `Image` |
-| Cropper component + panel steps | Medium | Step state, lazy loading, query lifecycle, accessibility |
-| i18n (28 locales) | Medium (volume) | 16 new keys plus one changed value |
-| E2E rewrite | Medium | Preview mocked for external links; real backend for refusals and uploads |
-
-### 5.4 Rollback and contingency
-
-- The PR is unmerged, so rollback before merge means dropping Commits 1 to 9 (`git reset --hard <Commit 0>` by the
-  orchestrator) and the branch is back to the reviewed link-at-save behavior.
-- After merge into `development`: revert the merge commit. There is no data impact: no schema change, and link icons
-  were always stored as `upload`.
-- If `react-easy-crop` causes a blocker (bundle gate, an accessibility gap that cannot be fixed with props), stop and
-  report back before switching libraries. The `HostIconCropper` props in §3.6.3 are the seam: a replacement only
-  touches that file.
-- If CodeQL flags `PreviewLink` despite the barrier row, do not widen the model to `ValidateExternalURL`. Report the
-  flow path back. The barrier is meant to stay scoped to the no-options wrapper.
-
----
-
-## 6. Test Plan
-
-### 6.1 Backend (Go)
-
-#### 6.1.1 `backend/internal/api/handlers/host_icon_handler_test.go`: new preview tests
-
-Reuse `trustingLinkClient`, `newLinkServer`, `useLinkServer`, `iconPNG`, `paddedPNG`, `requireIconError`. Add
-`(e *hostIconEnv) postPreview(t, payload any) *httptest.ResponseRecorder` → `POST /api/v1/host-icons/link-preview`.
-Add `allIconRowCount(t)` (counts every `ProxyHostIcon` row), plus a counting variant of `newLinkServer` that records
-hits (`atomic.Int32`), so tests can assert "no request reached the server".
-
-| Test | Proves |
+| File | Covers |
 | --- | --- |
-| `TestHostIconLinkPreview_ReturnsNormalizedPNGDataURL` | 600×300 PNG → `200`; `data_url` starts with `data:image/png;base64,`; decoded bytes are a PNG of 256×128 (normalized, aspect kept); `Cache-Control: no-store`; `allIconRowCount == 0`; `e.lib.fetched` empty |
-| `TestHostIconLinkPreview_ReencodesJPEGAndWebPAsPNG` | JPEG source → PNG in the response (WebP if a fixture is available in the handler package; otherwise JPEG only, since WebP decoding is covered in `hosticon`) |
-| `TestHostIconLinkPreview_DoesNotTouchAnExistingIcon` | Host with an uploaded icon; preview succeeds; the icon row's `SHA256`, `Source`, `UpdatedAt` are unchanged |
-| `TestHostIconLinkPreview_RejectsNonHTTPSBeforeAnyRequest` | `http`, `ftp`, `file` → `400 icon_link_invalid`; body `error` equals `iconLinkRefusedMessage` exactly (and so mentions `https`); server hit count 0 |
-| `TestHostIconLinkPreview_RejectsMalformedURLs` | empty, `https://%zz/…`, `https:///…`, control char, embedded credentials `https://u:p@cdn.example.test/i.png` → `400 icon_link_invalid` with the fixed message |
-| `TestHostIconLinkPreview_RefusalDoesNotLeakValidatorDetail` | Production validator against `https://127.0.0.1/i.png`, `https://10.0.0.5/i.png`, `https://169.254.169.254/latest/meta-data` and an unresolvable `https://nonexistent.invalid/i.png`: every answer's body is exactly `{"error": iconLinkRefusedMessage, "error_code": "icon_link_invalid"}`, and contains none of the host, the IP, `private`, `loopback`, `blocked`, `detected` or `dns` |
-| `TestHostIconLinkPreview_RejectsBadBodies` | `not json`, `{}`, `{"url":5}`, `{"url":null}` → `400 icon_link_invalid` |
-| `TestHostIconLinkPreview_OversizedJSONBodyIs413` | Body over the small-JSON limit → `413 request_too_large` |
-| `TestHostIconLinkPreview_Non200IsDownloadFailure` | 404 → `502 icon_download_failed` |
-| `TestHostIconLinkPreview_RedirectIsDownloadFailure` | 302 to another path → `502 icon_download_failed` (the safe client refuses redirects) |
-| `TestHostIconLinkPreview_TimeoutIsDownloadFailure` | Test client with a 200 ms timeout; the test server's handler does `select { case <-r.Context().Done(): case <-time.After(5 * time.Second): }`, so `server.Close()` in cleanup does not wait out the sleep → `502 icon_download_failed` |
-| `TestHostIconLinkPreview_SizeBoundary` | `paddedPNG(MaxUploadBytes)` → `200`; `paddedPNG(MaxUploadBytes+1)` → `413 icon_too_large` |
-| `TestHostIconLinkPreview_NonImageBodyIsRefused` | SVG with `<script>` → `400 icon_type_unsupported`; HTML → same |
-| `TestHostIconLinkPreview_CorruptImageIsInvalid` | PNG truncated after the header → `400 icon_image_invalid` |
-| `TestHostIconLinkPreview_OversizedDimensionsAreRefused` | 2049×1 PNG → `400 icon_dimensions_too_large` |
-| `TestHostIconLinkPreview_LoopbackRefusedByProductionValidator` | Production `linkValidate` and client (no `useLinkServer`) against a loopback TLS server → `400 icon_link_invalid`; hit count 0 |
-| `TestHostIconLinkPreview_CancelledRequestIs499` | Valid link to the test server; request context cancelled before the call → `w.Code == 499` (`statusClientClosedRequest`) and an empty body |
-| (only if the optional fetch semaphore is added) `TestHostIconLinkPreview_FetchConcurrencyIsCapped` | With the slots held, one more preview waits; cancelling it returns 499; releasing a slot lets a new one through |
+| `utils/__tests__/pathPrefix.test.ts` | `pathPrefixError` matches the server table (including recovery); `hostRouteLabel`; `findMainHost`; the recovery-path constant matches a fixture of the server list. |
+| `components/__tests__/ProxyHostForm-path-prefix.test.tsx` | Field, help, inline error blocks submit; payload; TLS-owner note; missing-protections note (each protection); prefill on create only, once, respecting touched fields; no prefill on edit; standard-user form sends `path_prefix`. |
+| `pages/__tests__/ProxyHosts-path-prefix.test.tsx` | Domain column and link; distinct aria-labels; sort. |
+| `__tests__/pathPrefixLocales.test.ts` | All keys in all locales, with the placeholders kept. |
 
-#### 6.1.2 `backend/internal/api/routes/host_icon_routes_test.go`
+### Phase 4: Integration
 
-- `TestHostIconRoutes_ResolveToTheIconHandlers`: add `{"link preview", POST, "/api/v1/host-icons/link-preview",
-  {"url":"http\://example.com/i.png"}, "application/json", 400, "icon_link_invalid"}`.
-- `TestHostIconRoutes_PassthroughIsRefusedOnManagementRoutes`: add `{POST, "/api/v1/host-icons/link-preview"}` → 403.
-- Add a role=user case: a `user`-role token gets `400 icon_link_invalid` (allowed through, refused by validation, not
-  403), matching the allowlist entry.
+Remove `test.fixme`. Run `npx playwright test tests/core/proxy-host-path-prefix.spec.ts tests/core/proxy-hosts.spec.ts
+--project=firefox` in the foreground. Run `./scripts/scan-gorm-security.sh --check`. Then hand the full DoD to
+`qa-security`.
 
-#### 6.1.3 `backend/internal/api/routes/api_budget_signin_recovery_routes_test.go`
+### Phase 5: Documentation
 
-- `TestRegister_APIBudgetIconLinkPreviewIsCounted`: budget **enabled** (as the neighbouring tests set it up), limit
-  1. The first `POST /api/v1/host-icons/link-preview`
-  (body `{"url":"http://x"}`, answered with 400) uses the one request, and the second gets the generic 429. Doc
-  comment: the opposite of `TestRegister_APIBudgetHostIconReadsNotCounted`, with a pointer to PR #2219's reasoning.
-- `TestRegister_APIBudgetExemptRoutesAreExact`: unchanged (it already proves the route is not exempt).
-- `routes_test.go`: the allowlist entry keeps `TestManagementGroup_MutationsAreAdminGuarded` green.
-
-#### 6.1.4 Removals and changes (Commits 4 and 7)
-
-- Delete: `TestHostIcon_LinkFetchStoresNormalizedImageAsUpload`, `TestHostIcon_LinkRejectsNonHTTPSURLsBeforeAnyRequest`,
-  `TestHostIcon_LinkRejectsMalformedURLs`, `TestHostIcon_LinkRejectsFieldsOfAnotherSource`,
-  `TestHostIcon_LinkNon200IsDownloadFailure`, `TestHostIcon_LinkOversizedBodyIsTooLarge`,
-  `TestHostIcon_LinkNonImageBodyIsRefused`, `TestHostIcon_LinkToLoopbackIsRefusedByProductionClient`. Each failure
-  mode is covered again by a §6.1.1 test (mapping: Fetch→ReturnsNormalized, NonHTTPS→RejectsNonHTTPS,
-  Malformed→RejectsMalformed, Non200→Non200, Oversized→SizeBoundary, NonImage→NonImage, Loopback→Loopback). The
-  field-mismatch test has no successor because the `url` field is gone.
-- Keep the helpers `trustingLinkClient`, `newLinkServer`, `useLinkServer`, `iconRowCount` (the preview tests use them).
-- (Commit 7) `TestHostIcon_PutRejectsSourcesItDoesNotAccept`: add `"retired link source":
-  {"source":"link","url":"https://cdn.example.test/i.png"}` → `400 icon_source_invalid`, no fetch.
-- (Commit 4) New `TestHostIcon_PutOversizedBodyIs413`: body over the small-JSON limit → `413 request_too_large`
-  (finding F2). Also keep a malformed-JSON PUT → `400 icon_source_invalid` case, so the `onInvalid` path is covered.
-- `backend/internal/security/url_validator_icon_link_test.go`: unchanged.
-
-### 6.2 Frontend (Vitest + Testing Library)
-
-jsdom cannot decode images or draw canvases, and `react-easy-crop` never fires `onCropComplete` there. Tests split as
-follows:
-
-- **`src/utils/__tests__/iconCrop.test.ts`**: stub `globalThis.Image` (fires `onload` with set
-  `naturalWidth/Height`, or `onerror`) and `HTMLCanvasElement.prototype.getContext`, `toBlob` and `toDataURL`.
-  Prove: `loadImage` resolves and rejects; `checkSourceDimensions` boundaries (2048×2048 ok, 2049×1 refused,
-  2048×2049 refused, 0 refused); `cropToSquarePng` sizes the canvas at `min(area.width, 256)` (area 1000 → 256, area
-  64 → 64), calls `drawImage` with the exact source rectangle, returns `File` named `icon.png` of type `image/png` and
-  a `data:image/png` preview; rejects when `toBlob` yields `null`.
-- **`src/api/__tests__/errorBody.test.ts`** (extend the existing file; no new test file): a `hostIconLinkErrorMessage`
-  block, written like the neighbouring mapper tests. Each of the six codes → its key; 429 → the interceptor's message;
-  unknown code, a non-Axios error, and a network error → `linkErrors.generic`.
-- **`src/api/__tests__/hostIcons.test.ts`** (extend the existing file if there is one): `previewIconLink` POSTs
-  `{url}` to `/host-icons/link-preview`, passes `signal`, returns `data`.
-- **`src/hooks/__tests__/useHostIcon.test.tsx`** (extend): `useIconLinkPreview` calls the API once per mount, does not
-  retry on error, `refetch` sends a second call, and unmount aborts the signal.
-- **`src/components/__tests__/HostIconCropper.test.tsx`**: `vi.mock('react-easy-crop')` with a stub that renders a
-  button calling `onCropComplete(area, {x:0,y:0,width:100,height:100})` and shows the received `zoom`, `aspect` and
-  `keyboardStep` props. `vi.mock('../../utils/iconCrop')`. Prove: confirm is disabled before a crop area exists;
-  `aspect=1` and `minZoom=1` are passed; the zoom slider is labelled "Zoom", changes the zoom, and has percent
-  `aria-valuetext`; confirm calls `cropToSquarePng(imageSrc, area)` and then `onConfirm(result)`; confirm is disabled
-  while busy; a rejected crop shows the `cropFailed` alert and stays; Back calls `onBack`; the instructions are linked
-  with `aria-describedby`.
-- **`src/components/__tests__/HostIconPicker.test.tsx`**: `vi.mock('../HostIconCropper')` with a stub showing
-  `imageSrc` and "Confirm crop" / "Back" buttons that call `onConfirm({file: croppedFile, previewUrl:
-  'data:image/png;base64,AAA'})` / `onBack()`. `vi.mock('../../utils/iconCrop', …)` so `loadImage` resolves with set
-  dimensions.
-  - Replace "stages a valid image as a pending upload and closes" with: a valid file opens the crop step with the
-    file's `data:` URL, sends **no** API call, and does not call `onPendingChange` yet. Confirming calls
-    `onPendingChange({kind:'upload', file: croppedFile, previewUrl})`, where the file is the cropped one and not the
-    original, and the dialog closes.
-  - Keep the size, type, read-error and cleared-selection tests (still refused before the crop step).
-  - New: decode failure → `uploadDecodeFailed` alert and stays on pick; 2049×10 → `uploadDimensionsTooLarge`.
-  - New: Back from the file crop returns to pick with nothing staged, and picking the same file again reopens the crop
-    step.
-  - Rewrite the `HostIconPicker import by link` block:
-    - valid link (button) → crop step shows the loading status; `api.previewIconLink` is called once with the trimmed
-      URL; `onPendingChange` is not called; no `setHostIcon` call.
-    - Enter in the link field does the same.
-    - preview resolves → the cropper stub gets `imageSrc === data_url`; confirm → `onPendingChange({kind:'upload',
-      …})`; `setHostIcon` is never called with a `link` source.
-    - works for a new host (`hostUuid` undefined).
-    - each of the six error codes shows its localized alert, plus Try again and Back. Try again calls
-      `previewIconLink` a second time and shows the cropper on success.
-    - Back while loading returns to pick with the link text kept, and a late resolution does not open the cropper
-      (stage nothing).
-    - Back from error returns to pick; then choosing a file goes to the file crop step.
-    - switching tabs during the crop step and back shows the pick step.
-    - empty / non-https hints and the `aria-invalid` / `aria-describedby` wiring are unchanged (keep those tests).
-  - Delete "previews a staged link from its own URL with no referrer" (that path no longer exists). Keep the selfh.st
-    no-referrer preview test.
-- **`src/__tests__/hostIconCropLocales.test.ts`**: §3.7. The existing `src/__tests__/i18n.test.ts` parity test is
-  part of the Commit 6 gate.
-- **`ProxyHostForm` tests**: no change is expected. `applyPendingIcon('upload')` is already covered. If any existing
-  test builds a `{source:'link'}` pending icon, update it (none found with grep).
-
-### 6.3 E2E (Playwright, `--project=firefox`)
-
-The backend cannot reach external https hosts from the test container. So the **preview endpoint is mocked with
-`page.route` only for tests that need a successful external fetch.** Refusal tests hit the real backend, and every
-Save uses the **real** multipart upload, so the stored result is checked against the real server.
-
-Fixtures: build a non-square PNG in the spec (e.g. 64×32: left half red, right half blue) as a base64 constant, and
-its `data:` URL for the mocked preview. Add a helper `pngSize(buf)` that reads the IHDR width and height (bytes
-16-23) to check that a stored icon is square.
-
-**`tests/core/proxy-host-icon-link.spec.ts`** (rewritten; header comment describes the new flow and cites PR #2220):
-
-1. *New host: link → crop → confirm → Save stores a square upload icon.* Mock the preview with the 64×32 fixture.
-   Assert: the crop step heading "Frame your icon" is shown; the preview request body is `{url: LINK_URL}` and is
-   sent exactly once; confirm → the picker closes and `host-icon-preview-image` `src` starts with `data:image/png`;
-   Save → a real `POST /proxy-hosts/:uuid/icon` multipart request (no PUT with `source:"link"`). Then
-   `GET /api/v1/proxy-hosts/:uuid/icon` gives `source: "upload"`, and the bytes from `/api/v1/auth/host-icons/:uuid`
-   are square (`pngSize` width equals height, 32×32).
-2. *Existing host, Enter key:* same flow submitted with Enter; Save POSTs a multipart upload; the stored icon is an
-   upload.
-3. *No second fetch at Save:* track requests. Across the whole flow, exactly one preview request; no browser request
-   to `LINK_ORIGIN` at any point (the browser never loads the link itself); zero preview requests after confirm.
-4. *Cancel discards:* existing emoji icon → link → crop → confirm → Cancel the host form → no icon POST or PUT; the
-   stored icon is still the emoji.
-5. *Back from the crop step:* link → crop shown → Back → pick step visible, link field still holds the URL, nothing
-   staged, dialog still open.
-6. *Preview failure shows a message, Try again recovers:* the first mocked preview gives `502 icon_download_failed`
-   and the second succeeds. Assert the alert "Charon couldn't download an image from that link…", then Try again
-   shows the cropper, then confirm stages.
-7. *Real backend refusal (no mock):* `https://127.0.0.1/icon.png` → the real endpoint answers `400 icon_link_invalid`;
-   the alert says "That link can't be used…"; nothing staged.
-8. *Client-side checks (unchanged, live since Commit 1):* empty link and `http://` link → hint shown, no preview
-   request, nothing staged.
-9. *Icon save failure after host save keeps the retry flow:* new host, link → crop → confirm; the mocked icon
-   **POST** fails once with `413 icon_too_large` and then succeeds; host created once; the second Save retries only
-   the icon.
-10. *Keyboard framing (self-contained, no cross-test state):* in one test, open the crop step and confirm without
-    moving; record the staged preview's `data:` URL. Reopen the picker, choose the same link (or file) again so the
-    crop step starts fresh, focus the crop area, press ArrowRight a few times, raise Zoom from the keyboard (focus the
-    slider, ArrowRight), and confirm. The second `data:` URL differs from the first.
-
-**`tests/core/proxy-host-icon.spec.ts`**:
-
-- Update "admin uploads a PNG icon … persists after reload": after `setInputFiles`, expect the crop step, confirm
-  with "Use this icon", then Save; stored icon `source: "upload"`.
-- New: "a non-square upload is stored square": upload the 64×32 fixture, confirm without moving, Save; the served
-  bytes are 32×32.
-- New: "Back from the file crop step stages nothing": upload → crop → Back → pick step; Save the form → no icon
-  request.
-- New: "a file over 2048 pixels on a side is refused before the crop step": build a 2049×1 PNG inline (same pattern
-  as the existing 512 KiB and SVG tests; a 1-pixel-high PNG stays tiny), `setInputFiles` → the alert "Icon images
-  must be 2048 pixels or smaller on each side." is shown, no crop step, no icon request, nothing staged.
-- SVG and over-512 KiB tests stay unchanged (refused before the crop step).
+- New `docs/features/path-routing.md`, added to the nav "Core" list in `docs-site/zensical.toml` (line 26):
+  - the issue's example;
+  - segment-boundary matching and no prefix stripping;
+  - the ordering rule ("a path route beats a host-only route; the most specific path wins; exact hosts beat
+    wildcards");
+  - HTTPS comes from the main host;
+  - uniqueness;
+  - **security warning**: a path host has its own protections, prefill on create, not a security boundary when
+    sharing a backend app;
+  - the gateway limitation;
+  - the uptime tip;
+  - **Migrating a `site.example.com/deploy` domain entry**: the steps from Section 2.2.
+- `docs/features.md` gets one paragraph. `ARCHITECTURE.md:772` documents the route buckets, order and TLS owner.
+  `docs/api.md` and `docs/features/api.md` get the field. `docs/database-schema.md` gets the column.
+- Release-note text for the routing changes in Section 3.4.3 rows 1-7 goes in the PR body for the changelog.
+- Run `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict` in the foreground.
 
 ---
 
-## 7. Documentation
+## 5. Acceptance Criteria
 
-### 7.1 `docs/api.md`, Proxy Host Icon section
-
-- PUT row: body union without the `link` variant; remove the "link: …" error list.
-- New row: `POST /host-icons/link-preview` | JSON `{"url":"https://example.com/icon.png"}` | `200`
-  `{"data_url":"data:image/png;base64,..."}`, `Cache-Control: no-store`, nothing stored | `400 icon_link_invalid`
-  (bad body, missing, malformed, not https, or a private/loopback/reserved target); `413 request_too_large`;
-  `502 icon_download_failed`; `413 icon_too_large`; `400 icon_type_unsupported`; `400 icon_image_invalid`;
-  `400 icon_dimensions_too_large`; `429` when the API rate budget is enabled and spent. A refused link always gets
-  the same message; the reason is only in the server log.
-- Rewrite **Link icons:** "To use an image from the web, the picker calls `POST /host-icons/link-preview`. `url` must
-  be an absolute `https://` address with a public host. Charon downloads it once through its SSRF-safe client (no
-  redirects, private and loopback addresses refused, 10 second timeout, body capped at 512 KiB), checks and re-encodes
-  it like an upload, and returns the PNG without storing anything. The picker crops it to a square in the browser and
-  uploads the result with `POST /proxy-hosts/:uuid/icon` when the host is saved, so a link icon is an ordinary upload
-  icon and the link is never kept or fetched again. When the API rate budget is enabled, each preview counts against
-  it."
-- **Accepted uploads:** add "The picker crops every upload to a square before sending it. The server still checks and
-  re-encodes whatever it receives."
-
-### 7.2 `docs/features/app-icons.md` (user-facing, novice tone)
-
-Update **Upload**: "Use a picture from your computer, or paste an https link to a picture on the web. Either way,
-Charon shows you the picture in a square frame. Drag it (or use the arrow keys) and use Zoom until the part you want
-fills the square, then choose **Use this icon**. …(keep the format and size sentences)… A linked picture is copied
-once. Charon does not keep the link." Check whether "The Four Ways" wording still holds (it does: link is part of
-Upload).
-
-### 7.3 `ARCHITECTURE.md`
-
-In the outbound-requests paragraph (around line 1125), after the selfh.st sentence, add: "The icon picker's link
-preview (`POST /host-icons/link-preview`) is the only icon fetch to a user-chosen address. It accepts only URLs that
-pass `security.ValidateIconLink` (https, public addresses only), downloads through `network.NewSafeHTTPClient` with a
-512 KiB cap, and returns a re-encoded PNG without storing anything."
-
-### 7.4 `docs/features.md`
-
-One-line edit to the App Icons summary (line ~36): "Choose from a library of self-hosted app icons, upload your own
-image or bring one in from a link and frame it in a square, pick a simple symbol with two colors, or use an emoji."
+1. Phase 1 E2E passes under `--project=firefox`, including live routing.
+2. Upgrade needs no manual step. Single-host fixtures with at most one path route, and multi-host fixtures with no
+   path routes at all, are byte-identical. All other fixtures (multi-host fixtures with any Location or recovery
+   route, multi-Location hosts, Locations plus a recovery route, wildcard overlap) route identically per the
+   equivalence matrix, except the documented Section 3.4.3 rows 1-7.
+3. The API carries `path_prefix`. Invalid values return the 400 texts in Section 3.2.
+4. R6 holds on create, update, delete-undo and import. Import overwrite never targets a prefixed host.
+5. The issue's scenario routes `/deploy/x`, `/oauth/cb` and `/` to the three intended upstreams (`SelectRoute`).
+6. Two Locations on one host pass the pre-flight (#1984). A wildcard host no longer shadows a specific one (#2226).
+7. Each normalized domain is in exactly one TLS policy, and only its owner's custom certificate loads.
+8. A DB-edited route collision does not fail the apply.
+9. The recovery route wins over any prefixed host on its domain.
+10. The full Definition of Done passes: targeted E2E, GORM scan, patch report, CodeQL Go/JS + Trivy (`feat`),
+    `lefthook run pre-commit`, `make lint-backend`, coverage at or above 85 % on both sides, `npm run type-check`,
+    builds, zero failing tests.
 
 ---
 
-## 8. Priorities & Ordering
+## 6. Priorities & Ordering
 
-**Context:** this is not a user-submitted issue. It is new work folded into an already-open feature PR (#2220) before
-merge, at the user's request. No open bug or finding competes with it. No critical or high finding was found during
-research, so nothing must ship first as its own PR.
-
-Findings from research, and what happens to each:
-
-| ID | Finding | Severity | Decision |
+| Order | Item | Severity | Decision |
 | --- | --- | --- | --- |
-| F1 | `docs/features/app-icons.md` and `ARCHITECTURE.md` never mention link import from PR #2220 (`app-icons.md:39-45`, `ARCHITECTURE.md:1125-1128`) | low | In scope: fixed in Commit 9, since this PR changes that feature anyway (plus the one-line `docs/features.md` summary) |
-| F2 | `HostIconHandler.Put` answers an oversized body (over `LimitSmallJSONBody`) with `400 icon_source_invalid` instead of the repo-standard `413 request_too_large` (`host_icon_handler.go:137-141`; other handlers use `bindSmallJSON`) | low | Own `fix:` commit (Commit 4): a behavior change, kept out of the `refactor:` removal |
-| F3 | `respondIconError`'s default message says "Could not save the icon." for every caller (`host_icon_handler.go:433`) | low | Folded into Commit 3 (the new non-saving caller makes it wrong) |
-| F4 | The previous spec (passthrough launcher, #2201/#2202) was never archived before being overwritten here | low | Commit 0 archives it |
-| F5 | `putLink` (branch-only, never released) returned `ValidateExternalURL`'s raw text, which names internal hosts, resolved IPs and block reasons | medium (unreleased) | Fixed in Commit 3 by the fixed refusal message in `PreviewLink`. Not described in that commit's subject. `putLink` itself is removed in Commit 7. No advisory: it never shipped. |
-| F6 | Outbound link-fetch concurrency is unbounded (decode is capped at 2, fetch is not) | low | Optional semaphore in Commit 3 (§3.5). If skipped, file a low-severity GitHub issue. |
-
-**Order:** Commit 0 → 1 → (2, 3 and 4 are independent; do them in that order for a linear history) → 5 → 6 → 7 → 8 → 9.
-Removal (7) comes after the frontend switch (6), so no commit leaves a frontend sending a request the backend refuses.
-Nothing out of scope needs a new GitHub issue, except F6 if its optional semaphore is skipped. If implementation turns up a medium or low finding outside this list,
-file it as an issue rather than widening the PR.
+| 0 | #2221 domain field validation | critical bug | **Done.** Merged into `development` as `4f841daf9` (PR #2229), generator guard included. This branch is cut from it. Not part of this PR's commits. |
+| 1 | **#2222 path-prefix routing (this plan)** | user-submitted, `critical` | Branch `feat/path-prefix-routing-2222`, one PR. |
+| 1a | #1984 two Locations fail the config check | medium | Folded in (Commit 3). The validator rewrite is required for #2222. PR body: `Fixes #1984`. |
+| 1b | #2226 wildcard host can shadow a specific host | medium | **Folded in** (Commit 4b, own `fix(caddy):` commit). The new bucket order changes wildcard/Location interplay (Section 3.4.3), so fixing ordering in one place is cleaner than shipping a half-changed order. PR body: `Fixes #2226`. If review prefers to keep it out, drop Commit 4b and keep the Section 3.4.3 rows as a documented behavior change. |
+| 2 | #2023, #2174 Locations | medium | After this PR. |
+| 3 | #2227 Location paths unvalidated | low | After #2023; reuses `NormalizePathPrefix`. The `security` label (added automatically) was removed after triage: not exploitable, since only an editor of the host sets it and the route only matches that host's own domains. A comment on the issue records this. |
+| 4 | #2228 per-path gateway permissions | low | Backlog; needs its own security review. Public is fine: it describes a fail-closed limitation, not a bypass. |
+| 5 | Prefix stripping toggle | enhancement | File if users ask after release. |
 
 ---
 
-## 9. Acceptance Criteria
+## 7. Commit Slicing Strategy
 
-1. Picking a valid file or submitting a valid https link always shows the crop step. Nothing is staged until the user
-   confirms. No "use as-is" path exists.
-2. A file goes into the cropper with no network request. A link causes exactly one `POST /host-icons/link-preview`
-   and no browser request to the link's own origin.
-3. Confirm stages `{kind:'upload', file: icon.png (image/png, square, ≤256 px), previewUrl: data:image/png…}`. Save
-   uploads it with the existing multipart POST. The stored icon is `source: "upload"` and square.
-4. Back returns to the pick step without closing the dialog, keeps the link text, cancels any in-flight preview, and
-   stages nothing. Cancel on the host form discards a confirmed crop.
-5. Every preview failure shows a localized message for its `error_code`, with Try again and Back. No new error codes
-   exist.
-6. `POST /host-icons/link-preview`: management access only (passthrough 403), not exempt from the API budget (counted
-   when it is enabled), writes nothing, `Cache-Control: no-store`, reuses `ValidateIconLink`, `GetCapped` and
-   `Normalize` unchanged, parses its body with `bindSmallJSON`, answers every validator refusal with the one fixed
-   message (no validator detail in any response), and answers a disconnected client with 499.
-6a. An oversized `PUT /proxy-hosts/:uuid/icon` body gets `413 request_too_large`.
-7. `putLink`, `iconSourceLink`, the `url` request field and the `{source:'link'}` TS variant are gone. A `source:"link"`
-   PUT gets `400 icon_source_invalid`.
-8. The cropper's pan and zoom work from the keyboard. Controls are labelled. `react-easy-crop` is in a lazy chunk, and
-   the initial-JS gate passes.
-9. All 28 locales have the new keys and the updated `linkHint`. Locale tests pass.
-10. `docs/api.md`, `docs/features/app-icons.md`, `docs/features.md` and `ARCHITECTURE.md` describe the new flow. The docs site builds with
-    `--strict`.
-11. Definition of Done (CLAUDE.md) passes: targeted Firefox E2E for both icon specs; `scripts/local-patch-report.sh`;
-    CodeQL Go/JS and Trivy (feature change) with zero high/critical; `lefthook run pre-commit`; `make lint-backend`;
-    backend and frontend coverage ≥ 85%; `npm run type-check`; `go build ./...` and `npm run build`; no stray debug
-    output.
+**Decision:** one feature, one PR (`feat/path-prefix-routing-2222` into `development`). Each commit builds and passes
+its own gate. Dev agents run scoped tests only, in the foreground. `qa-security` runs the full DoD at the end. No
+intermediate commit accepts a prefix that the generator cannot honor: the field exists from Commit 2, but the service
+refuses any non-empty prefix until Commit 5 enables it, after the generator supports it.
+
+| # | Commit subject | Scope and files | Depends on | Gate | Size |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `test(e2e): specify path-prefix routing for proxy hosts` | `tests/core/proxy-host-path-prefix.spec.ts` (`test.fixme`), `tests/utils/TestDataManager.ts` | `development` at `4f841daf9` (#2221 merged) | The spec lists as fixme with no errors | S |
+| 2 | `refactor: add the path prefix field and shared route helpers` | `models/proxy_host.go` (field, `HasPathPrefix`, `PublicURL`, `DisplayName`) + `models/proxy_host_test.go`; `domainname/domainname.go` (`NormalizeDomain` moved from `services/domain_uniqueness.go:97`, `PathPrefixKey`, package doc) + `domainname/domainname_test.go`; moved-function callers in `services/domain_uniqueness.go` (107, 122), `services/domain_name_validation.go` (70), `services/redirectionhost_service.go` (62); `services/proxyhost_service.go` (**temporary** guard: non-empty `PathPrefix` returns `path prefixes are not supported yet`), `caddy/config.go` (`pathPrefixMatch`), `caddymatchtest` path model + `SelectRoute`, golden + equivalence fixtures captured on the unchanged generator | 1 | `go test ./internal/models/ ./internal/domainname/ ./internal/services/ ./internal/caddy/...` | M |
+| 3 | `fix(caddy): allow several path routes for one host in the config check` | `validator.go`, `validator_test.go` | 2 | `go test ./internal/caddy/ -run Validat` | S |
+| 4 | `feat(caddy): route path-prefixed proxy hosts ahead of their domain's main route` | `config.go` (buckets, recovery-first sort, prefixed match, recovery skip, `claimRoutes` with Location keys keeping the merged invalid-entry skip, redirect-domain skip, TLS owner/classification with normalize-then-validate keeping the `domainname.Validate` filter, `ipSubjects`), `redirect_routes.go` (`claimRoutes` replaces `dedupeAndTrackDomains`, `isIPOnly` kept), `config_path_prefix_test.go`, **ported** `legacy_domain_names_test.go` and `redirect_routes_test.go`, position-asserting tests updated per Section 3.4.3 | 3 | `go test ./internal/caddy/...`; golden + equivalence pass with only rows 1, 3, 4, 5, 6, 7 changed | L |
+| 4b | `fix(caddy): route exact host names ahead of wildcard hosts` | `config.go` (exact-before-wildcard tie-break in the host-only bucket and the non-recovery path-route bucket — explicitly excluded between two recovery routes, which keep comparing newest-first between themselves, since recovery ordering is already settled by its own unconditional rule and this tie-break is scoped to rows 2/2b only), tests for #2226 | 4 | `go test ./internal/caddy/...`; equivalence passes with only rows 2 and 2b changed | S |
+| 5 | `feat: accept and validate a path prefix on proxy hosts` | `services/path_prefix.go` (+test), remove the temporary guard, `checkHostWrite`, `domain_uniqueness.go` (`loadHostRoutes`, `routesOverlap`, `checkSameTableRouteConflict`, `checkLocationPathConflict`), `host_restore.go` (`ReinsertDeleted`), `import_conflicts.go` (`findOverlappingHost`), **`domainname/domainname.go` + `domainname_test.go`** (Path-field hint in `Validate`), `domain_name_validation.go` + test (startup Warn hint), `caddy/redirect_routes.go` + `legacy_domain_names_test.go` (generator skip-Warn hint), `proxy_host_handler.go` (response, update key, notification `"Path"`), `stats_service.go`, all related tests | 4b | `go test ./internal/models/ ./internal/services/ ./internal/api/handlers/`; `./scripts/scan-gorm-security.sh --check` | M |
+| 6 | `feat(frontend): add a Path field to the proxy host editor` | `api/proxyHosts.ts`, `utils/pathPrefix.ts`, `ProxyHostForm.tsx` (field, notes, prefill), `ProxyHosts.tsx` (`hostLabel`), `UsersPage.tsx`, `CertificateDetailDialog.tsx`, `compareHosts.ts`, 28 locales, tests | 5 | Targeted `npx vitest run ...`, `npm run type-check`, `npm run lint` | M |
+| 7 | `test(e2e): enable the path-prefix routing tests` | Remove `test.fixme` | 6 | Targeted Playwright run (Phase 4) | S |
+| 8 | `docs: explain path-prefix routing` | Docs files of Phase 5, `zensical.toml` nav | 7 | `zensical build --strict` | S |
+
+Subjects avoid `(security)`. No `!` or BREAKING footers (v0). No session links or IDs. The PR body lists `Fixes #2222`,
+`Fixes #1984`, `Fixes #2226` and one release-note line covering Section 3.4.3 rows 1-7. Rows 4 and 7 are described as a routing
+change for hosts that forward to Charon (the reset paths now always reach the reset endpoint, which keeps its own checks). Row 6 is described as the most specific Location now winning. Row 5 is described as
+legacy trailing-dot domain entries now being served.
+
+### Rollback and contingency
+
+- **Revert the whole PR:** the column remains and is ignored by the old code. Prefixed hosts would then look host-only
+  and collide with their main hosts. The old Ghost Host check keeps the config loadable (newest wins), but routing for
+  those domains would be wrong. Revert notes must say to disable prefixed hosts first.
+- **Commit 3** is safe to keep alone (it only relaxes a wrong refusal). **Commit 4b** can be reverted on its own: it
+  restores the old wildcard order.
+- **Commit 4 is the risky one.** If any equivalence-matrix row outside Section 3.4.3 changes, stop and re-plan. Never
+  regenerate fixtures to make it pass.
 
 ---
 
-## 10. Judgment Calls Made in This Spec (for review)
+## 8. Decisions Confirmed by User (2026-12-09)
 
-| # | Decision | Alternatives considered |
-| --- | --- | --- |
-| D1 | `POST /api/v1/host-icons/link-preview`, JSON body, JSON `{data_url}` response | Raw `image/png` response (breaks the shared Axios error/429 handling and still needs browser data-URL conversion because the CSP refuses `blob:`); GET with `?url=` (the URL would end up in logs) |
-| D2 | Malformed preview body → `icon_link_invalid` | `icon_source_invalid` (there is no source field); generic `invalid_request` (a second code set for the UI to map) |
-| D3 | Client keeps the 512 KiB / 2048 px pre-crop checks on files and adds decode and dimension checks | Dropping them because the crop output is always small (would quietly loosen the upload caps the design says stay the same) |
-| D4 | `minZoom=1`, `restrictPosition`: the frame is always fully inside the image (no transparent padding). `maxZoom=4`. | Letting users zoom out to pad a wide wordmark. That brings letterboxing back, which the design set out to remove. Can be revisited if users ask. |
-| D5 | Output side `min(crop width, 256)`; never upscaled | Always 256 (upscaling small crops adds no detail and only enlarges the file) |
-| D6 | `useQuery` (cancel on unmount, refetch for Try again) for the preview, not `useMutation` | `useMutation` + a manual `AbortController` and a stale-result guard |
-| D7 | Move `UploadPanel` into `HostIconUploadPanel.tsx` | Growing `HostIconPickerPanels.tsx` past 450 lines |
-| D8 | Keep `linkUse` ("Use this image") and reuse `useThisIcon` and `common.back` | New labels such as "Next" (more translation churn for no clarity gain) |
-| D9 | CSS bundled with `disableAutomaticStylesInjection` | Default `<style>` injection (works today only because the main CSP allows `'unsafe-inline'` styles) |
-| D10 | CodeQL barrier row and the `ValidateIconLink` doc comment unchanged | Rewording: nothing in either describes a save |
-| D11 | One fixed refusal message for every validator failure; detail logged only | Returning `err.Error()` as `putLink` did (lets management users probe the internal network) |
-| D12 | Client disconnect → `c.AbortWithStatus(499)` | Returning without writing (logged as an empty 200 "success") |
-| D13 | Host-icon link error mapper in `api/errorBody.ts` | A separate `utils/hostIconErrors.ts` (would split the repo's single error-code mapping home) |
+1. Segment boundary (`["/deploy", "/deploy/*"]`), not the issue's literal `"/deploy*"` — approved.
+2. Uniqueness checked across disabled hosts too, not "enabled only" as the issue phrased it — approved.
+3. Percent-encoded paths refused in v1 — approved.
+4. Prefill of protections on create — approved. User was told explicitly this means their GitHub webhook/OAuth
+   path hosts will inherit the main host's sign-in gateway and must have it manually turned off, since GitHub
+   cannot authenticate through it.
 
-## 11. Shipped State (post-implementation note)
+No open questions remain. Spec is final pending Supervisor re-approval.
 
-Commits 0-9 plus one unplanned `fix:` commit (a decode-failure message regression caught live while enabling the
-Commit 8 E2E suite) are landed on `feat/host-icon-import-by-link`. Supervisor-reviewed against this spec; approved
-with two should-fix items, both resolved before merge:
+---
 
-- **F6** (unbounded link-fetch concurrency): the optional semaphore was not built. Filed as GitHub #2223 per this
-  spec's own instruction, rather than left unfiled.
-- **Missing abort-signal test**: `useIconLinkPreview`'s cancel-on-unmount behavior (§3.6.3, acceptance criterion 4)
-  was implemented correctly but unproven; a test was added to `useHostIcon.test.tsx` asserting the captured
-  `AbortSignal` is `aborted` after unmount.
+## 9. Rev 2 changelog (Supervisor review)
 
-Minor drift from this document, left as a record rather than corrected throughout: §3.6.3's `UploadStep` union
-shipped with a `step` discriminant (not `kind`, see §3.6.2's table above); the upload/link-import unit tests
-described against `HostIconPicker.test.tsx` in §3.6.2 and §6.2 actually live in `HostIconUploadPanel.test.tsx`, moved
-there by Commit 2's refactor; `INPUT_CLASS` (§3.6.2) lives in `frontend/src/utils/hostIconPickerClasses.ts`, not
-re-exported from `HostIconPickerPanels.tsx`, since exporting a non-component const from a component file fails this
-repo's `react-refresh/only-export-components` lint rule.
+| Item | Change |
+| --- | --- |
+| 1 Golden test | Byte-identity limited to single-host and no-path fixtures. A routing-equivalence matrix via `SelectRoute` covers the rest. Section 3.4.3 documents the order change. Position-asserting tests may be updated. #2226 folded in as Commit 4b. |
+| 2 Recovery shadowing | Recovery routes sort first unconditionally. R10 refuses prefixes equal to or under recovery paths. A tie test was added. |
+| 3 Delete-undo | `ReinsertDeleted` is route-aware and Location-aware (Section 3.3.5). The "restore unaffected" claim was corrected. Tests added. |
+| 4 Import overwrite | `findOverlappingHost` matches only hosts without a prefix (Section 3.3.6). The "no importer changes" non-goal was corrected. Tests added. |
+| 5 TLS | `NormalizeDomain` key; explicit order (redirect, main, prefixed, each newest first; the redirect-first deviation is explained as resolving the pre-existing quirk); wildcard decision on the full list; TLS-owner rule ignores a prefixed host's certificate and DNS settings on unowned domains, with passive form text; tests added. |
+| 6 Collisions | Unified `claimRoutes` with Location keys. The newer claim wins (the existing Ghost Host convention), the other is skipped with a Warn, and the apply never fails. Tests added. |
+| 7 Protection gap | Passive missing-protections note, prefill on create, docs warning, and the "not a security boundary" normalization note (Section 3.8). |
+| 8 #2221 | Section 2.2 re-verified against the branch. Path-field hints in the validation error and the startup Warn (Commit 5, backend). Migration docs for real legacy rows. Generator-guard gap flagged, with a Commit 0 fallback (superseded in Rev 3: the guard merged with #2221). |
+| Non-blocking | Field in the foundation commit behind a temporary guard; two functions plus a shared row loader instead of a boolean flag; `DisplayName` includes the prefix; R8 on update confirmed (stored Locations preloaded); firm notification decision; E2E enablement split from docs; all listed tests added; #2227 triaged (security label removed, comment posted). |
+
+## 10. Rev 3 changelog (Supervisor final pass: stale references after #2221 merged)
+
+| Item | Change |
+| --- | --- |
+| A. Stale #2221 references | Section 2.2 rewritten for the merged state. The rule is `domainname.Validate` in `backend/internal/domainname/domainname.go`; `services.validateDomainNames` loops over it. The generator guard is merged (`redirect_routes.go:36-39`, `config.go:178`, `legacy_domain_names_test.go`). Commit 0 deleted. Section 3.7 "Legacy row" now says the merged guard skips it. Priorities row 0 marked done. The Path-field hint moved into `domainname.Validate` (plus the startup Warn and the generator skip-Warn), with `domainname.go`/`domainname_test.go` in Commit 5. |
+| B. Preserve the guard | `claimRoutes` (Section 3.4.4) and the TLS classification (Section 3.4.5) state they keep the invalid-entry skip and the `domainname.Validate` filter. Order fixed to normalize then validate. `claimRoutes` returns `(claimedDomains, isIPOnly)` with unchanged meaning. `legacy_domain_names_test.go` and `redirect_routes_test.go` are ported in Commit 4. |
+| C. Recovery-first routing change | Section 3.4.3 row 4 added (wildcard self-upstream recovery route now catches the reset paths of a specific non-Charon host). It is not a security hole: the endpoint keeps its own checks. Row 5 added (legacy trailing-dot entries now served). Every row names its commit (4: rows 1, 3, 4, 5; 4b: rows 2, 2b). The path-bucket exact-before-wildcard tie-break moved to 4b, so each commit's equivalence gate asserts only its own rows. |
+| Polish | `NormalizeDomain` and `PathPrefixKey` live in `domainname` (not `models`). The moved-function callers (`domain_uniqueness.go:107, 122`, `domain_name_validation.go:70`, `redirectionhost_service.go:62`) are listed in Commit 2. Line references updated to the post-merge code (`GenerateConfig` 43, host loop 496, recovery route 733-755, `BuildRedirectRoutes` 58, `checkHostWrite` 165, `ReinsertDeleted` 193/204, Location matcher 674). Test comments cite `GitHub #2222`/`#2226`, never the spec file. |
+
+## 11. Rev 4 changelog (Supervisor Rev 3 pass: same-host reordering)
+
+| Item | Change |
+| --- | --- |
+| Premise | Section 3.4.3 now names both kinds of destination change: across hosts (wildcard overlap, rows 1-4) and within one host with no wildcard (recovery-first plus longest-key-first reorders a host's own path routes, rows 6-7). Equal-key path routes of one host keep stored order (stable sort, Location index in `seq`). |
+| New rows | Row 6: nested Locations `/a` then `/a/b` on one host now send `/a/b/x` to `/a/b`. Row 7: on a self-upstream host, an unvalidated Location at or above a recovery path (`/api`, `/emergency`) no longer captures the reset paths. The reset endpoint keeps its own token and management-network checks, so this is a documented routing change, not a hole. Both are changed by Commit 4. |
+| Enumerations | Commit 4 gate (rows 1, 3, 4, 5, 6, 7), Phase 2 equivalence row, PR-body release-note line (rows 1-7), and acceptance criterion 2 updated. |
+| Byte-identity | Narrowed in Phase 2 and acceptance criterion 2 to single-host fixtures with at most one path route, and multi-host fixtures with no path routes at all. Everything else (including any multi-host fixture with a Location or recovery route) goes through the equivalence matrix, which gains a nested-Location fixture and a self-upstream host with `/api` and `/emergency` Locations. |
+| Polish | Section 3.4.4: a Location claim passes `strings.Join(claimedDomains, ",")` to `claimRoutes`. Section numbering closed up (Frontend is now 3.5, then 3.6 gateway limitation, 3.7 edge cases, 3.8 security), with all cross-references updated. |

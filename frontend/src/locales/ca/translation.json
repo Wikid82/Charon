@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "La imatge d'aquest enllaç és més gran de 2048 píxels en un costat.",
         "generic": "No s'ha pogut carregar la imatge d'aquest enllaç. Torna-ho a provar."
       }
+    },
+    "pathPrefix": {
+      "label": "Camí (opcional)",
+      "placeholder": "/deploy",
+      "help": "Envia només aquest camí del domini a aquest host, com /deploy. Deixa-ho buit per servir tot el domini.",
+      "tlsOwner": "L'HTTPS d'aquest domini s'agafa de l'host principal, {{name}}.",
+      "missingProtections": "L'host principal fa servir {{list}}. Aquest camí no, així que les peticions que hi arribin salten aquestes comprovacions.",
+      "protection": {
+        "gateway": "la passarel·la d'inici de sessió",
+        "accessList": "una llista d'accés",
+        "blockExploits": "el bloqueig d'explotacions",
+        "waf": "el tallafoc d'aplicacions web",
+        "securityHeaders": "un perfil de capçaleres de seguretat"
+      },
+      "errorStart": "El camí ha de començar amb /.",
+      "errorChars": "El camí només pot contenir lletres, xifres i - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "El camí no pot contenir segments buits, . o ..",
+      "errorLength": "El camí ha de tenir 256 caràcters o menys.",
+      "errorRecovery": "Aquest camí està reservat per al restabliment d'emergència de Charon."
     }
   },
   "redirectionHosts": {

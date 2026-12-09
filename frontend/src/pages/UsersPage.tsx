@@ -47,6 +47,7 @@ import { Switch } from '../components/ui/Switch'
 import { useAuth } from '../hooks/useAuth'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { useSeedOnChange } from '../hooks/useSeedOnChange'
+import { hostRoutesLabel } from '../utils/pathPrefix'
 import { toast } from '../utils/toast'
 
 
@@ -88,15 +89,15 @@ function HostAccessList({ proxyHosts, selectedHostUuids, onToggle, maxHeightClas
             className="flex items-center gap-3 p-3 hover:bg-gray-800/50 cursor-pointer border-b border-gray-800 last:border-0"
           >
             <input
-              aria-label={host.name || host.domain_names}
+              aria-label={host.name || hostRoutesLabel(host.domain_names, host.path_prefix)}
               type="checkbox"
               checked={selectedHostUuids.includes(host.uuid)}
               onChange={() => onToggle(host.uuid)}
               className="rounded bg-gray-900 border-gray-700 text-blue-500 focus:ring-blue-500"
             />
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-white">{host.name || host.domain_names}</p>
-              <p className="text-xs text-gray-500">{host.domain_names}</p>
+              <p className="text-sm text-white">{host.name || hostRoutesLabel(host.domain_names, host.path_prefix)}</p>
+              <p className="text-xs text-gray-500">{hostRoutesLabel(host.domain_names, host.path_prefix)}</p>
             </div>
             <Badge variant={host.forward_auth_enabled ? 'success' : 'outline'} size="sm">
               {host.forward_auth_enabled ? t('users.grantEnforced') : t('users.grantListedOnly')}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -36,6 +37,78 @@ const crowdSecNoKeyWarning = "CrowdSec is on but no bouncer key exists yet; Crow
 var resetRecoveryPaths = []string{
 	"/api/v1/emergency/security-reset",
 	"/emergency/security-reset",
+}
+
+// ResetRecoveryPaths returns a copy of the exact paths reserved for the reset endpoint's recovery route. The services
+// layer refuses a path prefix that equals or lies under one of them.
+func ResetRecoveryPaths() []string {
+	return slices.Clone(resetRecoveryPaths)
+}
+
+// keyedRoute is one route of the path-route bucket, with the fields that order it. key is the route's path prefix in
+// comparison form; a longer key that matches a request is more specific than a shorter one. recovery marks the reset
+// endpoint's route, which sorts first. wildcard marks a route whose host matcher is wildcard-only (see
+// isWildcardMatcher), which sorts after an exact-host route of the same key length. seq is the route's position in its
+// bucket as emitted: hosts newest first, a host's Locations in stored order, then its recovery and main routes.
+type keyedRoute struct {
+	route    *Route
+	key      string
+	recovery bool
+	wildcard bool
+	seq      int
+}
+
+// isWildcardMatcher reports whether every host of a route's matcher is a wildcard (*.example.com). A matcher that
+// names any exact host, even alongside a wildcard, is not wildcard.
+func isWildcardMatcher(hosts []string) bool {
+	if len(hosts) == 0 {
+		return false
+	}
+	for _, host := range hosts {
+		if !strings.HasPrefix(host, "*.") {
+			return false
+		}
+	}
+	return true
+}
+
+// compareKeyedRoutes orders a route bucket: recovery routes first, then the longest key, then exact hosts before
+// wildcards (#2226), then emission order. The exact-before-wildcard step never applies between two recovery routes,
+// which keep newest-first order. It orders the path-route bucket and the host-only bucket, whose keys are all empty. A
+// recovery route sorts first unconditionally, so a prefixed host on the same domain cannot send the reset request (and
+// its token) to another upstream.
+func compareKeyedRoutes(a, b keyedRoute) int {
+	switch {
+	case a.recovery != b.recovery:
+		if a.recovery {
+			return -1
+		}
+		return 1
+	case len(a.key) != len(b.key):
+		return len(b.key) - len(a.key)
+	case a.wildcard != b.wildcard && !a.recovery:
+		// Recovery routes keep their newest-first order, so the exact-before-wildcard tie-break covers only the
+		// Location, prefixed main and host-only routes. Both sides share the recovery flag at this point.
+		if a.wildcard {
+			return 1
+		}
+		return -1
+	default:
+		return a.seq - b.seq
+	}
+}
+
+// emptyLocationKey is the claim key of a Location with an empty stored path. A NUL byte cannot occur in a stored path, so
+// the key never equals a real path key, and it never equals a bare domain key.
+const emptyLocationKey = "\x00"
+
+// locationClaimKey is the route key a Location claims: its stored path in comparison form. The path is not trimmed, so
+// "/api/" and "/api" stay two routes, because their Caddy matchers differ.
+func locationClaimKey(path string) string {
+	if path == "" {
+		return emptyLocationKey
+	}
+	return domainname.PathPrefixKey(path)
 }
 
 // GenerateConfig creates a Caddy JSON configuration from proxy hosts.
@@ -157,48 +230,28 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 
 	isE2E := os.Getenv("CHARON_ENV") == "e2e"
 
-	if acmeEmail != "" || isE2E {
-		// classifyACMEDomains buckets one host's domains into either the
-		// per-DNS-provider wildcard/DNS-01 map or the shared HTTP-01 list.
-		// Shared by both ProxyHost and RedirectionHost so a redirecting
-		// domain gets a TLS cert issued exactly the same way a proxied one
-		// does (docs/plans/archive/2026-09-23_redirection-hosts-1367_spec.md §4.2).
-		classifyACMEDomains := func(enabled bool, domainNames string, dnsProviderID *uint, dnsProvider *models.DNSProvider) {
-			if !enabled || domainNames == "" {
-				return
-			}
+	// Each resource's TLS ownership is decided before the policies and the custom certificates are built, so both follow
+	// the same owner. Ownership applies whether or not ACME is on, because custom certificates load either way.
+	tlsCands := newTLSCandidates(hosts, redirectHosts)
+	claimTLSDomains(tlsCands)
 
-			rawDomains := strings.Split(domainNames, ",")
-			var cleanDomains []string
-			var nonIPDomains []string
-			for _, d := range rawDomains {
-				d = strings.TrimSpace(d)
-				d = strings.ToLower(d)
-				// Entries that are not bare hostnames never reach ACME. dedupeAndTrackDomains logs them.
-				if d != "" && domainname.Validate(d) == nil {
-					cleanDomains = append(cleanDomains, d)
-					// Skip IP addresses for ACME issuers (they'll get internal issuer later)
-					if net.ParseIP(d) == nil {
-						nonIPDomains = append(nonIPDomains, d)
-					}
+	if acmeEmail != "" || isE2E {
+		// Owned domains go into the policy buckets in the order the configuration has always used (input order, then
+		// redirection hosts), so a configuration without path routes stays byte-identical.
+		for _, c := range tlsCands {
+			if len(c.owned) == 0 {
+				continue
+			}
+			if c.dns {
+				dnsProviderDomains[*c.dnsProviderID] = append(dnsProviderDomains[*c.dnsProviderID], c.owned...)
+				continue
+			}
+			// Skip IP addresses for ACME issuers (they'll get internal issuer later)
+			for _, d := range c.owned {
+				if net.ParseIP(d) == nil {
+					httpChallengeDomains = append(httpChallengeDomains, d)
 				}
 			}
-
-			// Check if this host has wildcard domains and DNS provider
-			if hasWildcard(cleanDomains) && dnsProviderID != nil && dnsProvider != nil {
-				// Use DNS challenge for this host (include all domains including IPs for routing)
-				dnsProviderDomains[*dnsProviderID] = append(dnsProviderDomains[*dnsProviderID], cleanDomains...)
-			} else if len(nonIPDomains) > 0 {
-				// Use HTTP challenge for non-IP domains only
-				httpChallengeDomains = append(httpChallengeDomains, nonIPDomains...)
-			}
-		}
-
-		for _, host := range hosts {
-			classifyACMEDomains(host.Enabled, host.DomainNames, host.DNSProviderID, host.DNSProvider)
-		}
-		for _, rh := range redirectHosts {
-			classifyACMEDomains(rh.Enabled, rh.DomainNames, rh.DNSProviderID, rh.DNSProvider)
 		}
 
 		// Create DNS challenge policies for each DNS provider
@@ -376,7 +429,13 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 	// Collect CUSTOM certificates only (not Let's Encrypt - those are managed by ACME)
 	// Only custom/uploaded certificates should be loaded via LoadPEM
 	customCerts := make(map[uint]models.SSLCertificate)
-	for _, host := range hosts {
+	// A path-prefixed host's certificate loads only when the host owns at least one of its domains for TLS. Its settings
+	// stay saved and take effect if the owning host is deleted.
+	tlsOwnsDomain := tlsOwningHosts(tlsCands)
+	for i, host := range hosts {
+		if host.HasPathPrefix() && !tlsOwnsDomain[i] {
+			continue
+		}
 		if host.CertificateID != nil && host.Certificate != nil {
 			// Only include custom certificates, not ACME-managed ones
 			if host.Certificate.Provider == "custom" {
@@ -472,6 +531,13 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 	redirectRoutes, redirectIPSubjects := BuildRedirectRoutes(redirectHosts, processedDomains)
 	routes = append(routes, redirectRoutes...)
 	ipSubjects = append(ipSubjects, redirectIPSubjects...)
+	// Only the redirection hosts have claimed domains at this point. Path routes on these domains are skipped.
+	redirectDomains := maps.Clone(processedDomains)
+
+	// Path routes (recovery, Location and prefixed main routes) and host-only main routes are collected into two buckets
+	// and emitted after the redirects: path routes first, then host routes, then the catch-all.
+	var pathRoutes []keyedRoute
+	var hostRoutes []keyedRoute
 
 	// Sort hosts by UpdatedAt desc to prefer newer configs in case of duplicates
 	// Note: This assumes the input slice is already sorted or we don't care about order beyond duplicates
@@ -505,10 +571,14 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			continue
 		}
 
-		// Parse comma-separated domains, dedupe, and track against
-		// already-claimed domains (Ghost Host detection) — shared with
-		// BuildRedirectRoutes via dedupeAndTrackDomains (redirect_routes.go).
-		uniqueDomains, isIPOnly := dedupeAndTrackDomains(host.DomainNames, processedDomains, "proxy_host", host.UUID)
+		// Claim this host's route keys (Ghost Host detection), shared with BuildRedirectRoutes through claimRoutes
+		// (redirect_routes.go). A path-prefixed host claims domain|prefix and never a domain a redirection host serves.
+		pathKey, domainNames := "", host.DomainNames
+		if host.HasPathPrefix() {
+			pathKey = domainname.PathPrefixKey(host.PathPrefix)
+			domainNames = withoutRedirectDomains(host.DomainNames, redirectDomains, "proxy_host", host.UUID)
+		}
+		uniqueDomains, isIPOnly := claimRoutes(domainNames, pathKey, processedDomains, "proxy_host", host.UUID)
 
 		if len(uniqueDomains) == 0 {
 			continue
@@ -657,8 +727,24 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// pre-handlers, then the remaining host handlers and the upstream mark and reverse proxy.
 		prefixHandlers := append(append([]Handler{stageLogHandler()}, headerHandlers...), securityHandlers...)
 
-		// Handle custom locations first (more specific routes)
+		// Custom locations are path routes. Only a database edit can store one on a path-prefixed host, so those are skipped.
+		// An empty-path Location matches every path of the host and is terminal, so a Location stored after it can never
+		// answer. Such Locations are dropped, which keeps the catch-all's position identical to the stored order.
+		catchAllSeen := false
 		for _, loc := range host.Locations {
+			if host.HasPathPrefix() {
+				logger.Log().WithField("host", host.UUID).WithField("path", loc.Path).Warn("Skipping a custom location on a path-prefixed host; the host serves only its path prefix")
+				continue
+			}
+			if catchAllSeen {
+				continue
+			}
+			catchAllSeen = loc.Path == ""
+			// A location claims its route key on the domains its host claimed; the newest claim wins.
+			locDomains, _ := claimRoutes(strings.Join(uniqueDomains, ","), locationClaimKey(loc.Path), processedDomains, "location", host.UUID)
+			if len(locDomains) == 0 {
+				continue
+			}
 			dial := forwardDial(loc.ForwardHost, loc.ForwardPort)
 			// For each location, we want the same security pre-handlers before proxy
 			locHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
@@ -666,18 +752,17 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			enableStdHeaders := host.EnableStandardHeaders == nil || *host.EnableStandardHeaders
 			resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, loc.ForwardScheme)
 			locHandlers = append(locHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, loc.ForwardScheme, host.Application, enableStdHeaders))
-			locPath := proxyLiteral(loc.Path)
 			locRoute := &Route{
 				Match: []Match{
 					{
-						Host: matchHosts,
-						Path: []string{locPath, locPath + "/*"},
+						Host: proxyLiterals(locDomains),
+						Path: pathPrefixMatch(proxyLiteral(loc.Path)),
 					},
 				},
 				Handle:   locHandlers,
 				Terminal: true,
 			}
-			routes = append(routes, locRoute)
+			pathRoutes = append(pathRoutes, keyedRoute{route: locRoute, key: domainname.PathPrefixKey(loc.Path), wildcard: isWildcardMatcher(locDomains), seq: len(pathRoutes)})
 		}
 
 		// Main proxy handler
@@ -729,8 +814,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// Recovery route for the reset endpoint. It skips the security pre-handlers,
 		// so it is emitted only for a host whose upstream is Charon itself, and it
 		// matches the exact reset paths only. The reset endpoint performs its own
-		// token and management-network checks.
-		if resolvedOpts.selfHop.isSelfUpstream(dial) {
+		// token and management-network checks. A path-prefixed host gets none: its route is limited to its prefix.
+		if !host.HasPathPrefix() && resolvedOpts.selfHop.isSelfUpstream(dial) {
 			// The recovery route has no security pre-handlers, so it carries the log field, the header pair,
 			// the advanced configuration marks and the upstream mark only.
 			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
@@ -751,7 +836,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 				"has_paths":      true,
 				"path_count":     len(resetRecoveryPaths),
 			}).Debug("[CONFIG DEBUG] Creating recovery route for the reset endpoint")
-			routes = append(routes, recoveryRoute)
+			// Recovery routes sort ahead of every other path route and carry no key, so among themselves they keep emission order.
+			pathRoutes = append(pathRoutes, keyedRoute{route: recoveryRoute, recovery: true, wildcard: isWildcardMatcher(uniqueDomains), seq: len(pathRoutes)})
 		}
 
 		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, host.ForwardScheme)
@@ -766,15 +852,33 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			Terminal: true,
 		}
 
+		if host.HasPathPrefix() {
+			// A prefixed host's main route matches its prefix and the paths under it, so it is a path route.
+			route.Match[0].Path = pathPrefixMatch(proxyLiteral(host.PathPrefix))
+			pathRoutes = append(pathRoutes, keyedRoute{route: route, key: domainname.PathPrefixKey(host.PathPrefix), wildcard: isWildcardMatcher(uniqueDomains), seq: len(pathRoutes)})
+		} else {
+			hostRoutes = append(hostRoutes, keyedRoute{route: route, wildcard: isWildcardMatcher(uniqueDomains), seq: len(hostRoutes)})
+		}
+
 		logger.Log().WithFields(map[string]any{
 			"host_id":        host.ID,
 			"host_uuid":      host.UUID,
 			"unique_domains": uniqueDomains,
-			"has_paths":      false,
+			"has_paths":      host.HasPathPrefix(),
 			"route_type":     "main",
-		}).Debug("[CONFIG DEBUG] Creating MAIN route (no path matchers)")
+		}).Debug("[CONFIG DEBUG] Creating MAIN route")
+	}
 
-		routes = append(routes, route)
+	// Path routes sort ahead of host routes. Each bucket is ordered by compareKeyedRoutes: recovery first, then the longest
+	// key, then exact hosts before wildcards, then the newest host. Host-only routes have no key, so the same comparator
+	// orders them by exact-before-wildcard and then newest first.
+	slices.SortFunc(pathRoutes, compareKeyedRoutes)
+	for _, r := range pathRoutes {
+		routes = append(routes, r.route)
+	}
+	slices.SortFunc(hostRoutes, compareKeyedRoutes)
+	for _, r := range hostRoutes {
+		routes = append(routes, r.route)
 	}
 
 	// WAF is enabled but some hosts got no handler: no ruleset could be resolved (or its
@@ -818,6 +922,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		routes = append(routes, catchAllRoute)
 	}
 
+	// An IP literal can be claimed by a host-only host and by a path-prefixed host; it is one subject.
+	ipSubjects = dedupeDomains(ipSubjects)
 	autoHTTPS := &AutoHTTPSConfig{Disable: false, DisableRedir: false}
 	if len(ipSubjects) > 0 {
 		// Skip AutoHTTPS/ACME for IP literals to avoid ERR_SSL_PROTOCOL_ERROR
@@ -1888,6 +1994,110 @@ func hasWildcard(domains []string) bool {
 	return false
 }
 
+// TLS ownership groups. A domain belongs to the first resource that classifies it: a redirection host, then a host-only
+// proxy host, then a path-prefixed proxy host. The redirect-first order matches routing, where a redirect already
+// serves its domain, so the resource that serves a domain also owns its certificate.
+const (
+	tlsRankRedirect = iota
+	tlsRankHostOnly
+	tlsRankPrefixed
+)
+
+// tlsCandidate is one enabled redirection or proxy host whose domains may be classified for TLS.
+type tlsCandidate struct {
+	domainNames   string
+	dnsProviderID *uint
+	dnsProvider   *models.DNSProvider
+	rank          int
+	// index is the candidate's position in input order (hosts, then redirection hosts). Newer hosts have larger indexes.
+	index int
+	// hostIndex is the position in the hosts slice, or -1 for a redirection host.
+	hostIndex int
+	// owned lists the domains this resource owns, in their normalized form.
+	owned []string
+	// dns is true when the resource's wildcard decision selects the DNS-01 policy for its domains.
+	dns bool
+}
+
+// newTLSCandidates lists the enabled resources in input order: proxy hosts, then redirection hosts.
+func newTLSCandidates(hosts []models.ProxyHost, redirectHosts []models.RedirectionHost) []*tlsCandidate {
+	var cands []*tlsCandidate
+	for i, h := range hosts {
+		if !h.Enabled || h.DomainNames == "" {
+			continue
+		}
+		rank := tlsRankHostOnly
+		if h.HasPathPrefix() {
+			rank = tlsRankPrefixed
+		}
+		cands = append(cands, &tlsCandidate{
+			domainNames: h.DomainNames, dnsProviderID: h.DNSProviderID, dnsProvider: h.DNSProvider,
+			rank: rank, index: len(cands), hostIndex: i,
+		})
+	}
+	for _, rh := range redirectHosts {
+		if !rh.Enabled || rh.DomainNames == "" {
+			continue
+		}
+		cands = append(cands, &tlsCandidate{
+			domainNames: rh.DomainNames, dnsProviderID: rh.DNSProviderID, dnsProvider: rh.DNSProvider,
+			rank: tlsRankRedirect, index: len(cands), hostIndex: -1,
+		})
+	}
+	return cands
+}
+
+// claimTLSDomains decides each candidate's owned domains in owner order: redirects, then host-only hosts, then
+// prefixed hosts, newest first within each group. A candidate's wildcard decision uses its full list of valid domains,
+// and only then are the domains another resource already classified dropped.
+func claimTLSDomains(cands []*tlsCandidate) {
+	owners := slices.Clone(cands)
+	slices.SortStableFunc(owners, func(a, b *tlsCandidate) int {
+		if a.rank != b.rank {
+			return a.rank - b.rank
+		}
+		return b.index - a.index
+	})
+
+	classified := make(map[string]bool)
+	for _, c := range owners {
+		domains := tlsDomains(c.domainNames)
+		c.dns = hasWildcard(domains) && c.dnsProviderID != nil && c.dnsProvider != nil
+		for _, d := range domains {
+			if classified[d] {
+				continue
+			}
+			classified[d] = true
+			c.owned = append(c.owned, d)
+		}
+	}
+}
+
+// tlsDomains returns the normalized, valid entries of a domain list, in order. Normalization comes first, so a legacy
+// "example.com." entry is classified under its plain name.
+func tlsDomains(domainNames string) []string {
+	var domains []string
+	for _, raw := range strings.Split(domainNames, ",") {
+		d := domainname.NormalizeDomain(raw)
+		if d == "" || domainname.Validate(d) != nil {
+			continue
+		}
+		domains = append(domains, d)
+	}
+	return domains
+}
+
+// tlsOwningHosts reports, by hosts index, which proxy hosts own at least one domain for TLS.
+func tlsOwningHosts(cands []*tlsCandidate) map[int]bool {
+	owning := make(map[int]bool)
+	for _, c := range cands {
+		if c.hostIndex >= 0 && len(c.owned) > 0 {
+			owning[c.hostIndex] = true
+		}
+	}
+	return owning
+}
+
 // dedupeDomains removes duplicate domains from a list while preserving order
 func dedupeDomains(domains []string) []string {
 	seen := make(map[string]bool)
@@ -1910,4 +2120,10 @@ func trustedProxiesFor(configured []string) *TrustedProxies {
 		configured = security.AlwaysTrustedProxies()
 	}
 	return &TrustedProxies{Source: "static", Ranges: configured}
+}
+
+// pathPrefixMatch returns the Caddy path matcher for a normalized path prefix: the prefix itself and everything below
+// it at a segment boundary. "/deploy" yields ["/deploy", "/deploy/*"], so "/deployment" is not matched.
+func pathPrefixMatch(prefix string) []string {
+	return []string{prefix, prefix + "/*"}
 }

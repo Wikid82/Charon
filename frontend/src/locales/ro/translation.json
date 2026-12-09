@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Imaginea de la acest link depășește 2048 de pixeli pe o latură.",
         "generic": "Imaginea nu a putut fi încărcată de la acest link. Încearcă din nou."
       }
+    },
+    "pathPrefix": {
+      "label": "Cale (opțional)",
+      "placeholder": "/deploy",
+      "help": "Trimite către acest host doar această cale a domeniului, de exemplu /deploy. Lăsați gol pentru a servi întregul domeniu.",
+      "tlsOwner": "HTTPS pentru acest domeniu este preluat de la gazda principală, {{name}}.",
+      "missingProtections": "Gazda principală folosește {{list}}. Această cale nu, deci cererile către ea ocolesc aceste verificări.",
+      "protection": {
+        "gateway": "poarta de autentificare",
+        "accessList": "o listă de acces",
+        "blockExploits": "blocarea exploatărilor",
+        "waf": "paravanul de protecție pentru aplicații web",
+        "securityHeaders": "un profil de anteturi de securitate"
+      },
+      "errorStart": "Calea trebuie să înceapă cu /.",
+      "errorChars": "Calea poate conține doar litere, cifre și caracterele - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Calea nu poate conține segmente goale, . sau ..",
+      "errorLength": "Calea poate avea cel mult 256 de caractere.",
+      "errorRecovery": "Această cale este rezervată pentru resetarea de urgență a Charon."
     }
   },
   "redirectionHosts": {

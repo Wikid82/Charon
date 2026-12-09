@@ -9,45 +9,63 @@ import (
 	"github.com/Wikid82/charon/backend/internal/models"
 )
 
-// dedupeAndTrackDomains parses a comma-separated domain list, trims and
-// lowercases each entry, and skips any domain already claimed by a
-// previously-processed host or redirection host (Ghost Host detection),
-// recording newly-claimed domains into processedDomains as a side effect.
-// resourceType/resourceID are used only to make the collision warning log
-// identify which resource lost the domain race.
+// routeKey is the claim key of one domain's route. A host-only route (pathKey "") claims the bare domain, which is how
+// Ghost Host detection has always worked. A path route claims domain|pathKey, so routes on different paths of one domain
+// can coexist. Domain names cannot contain "|" (domainname.Validate), so the two forms never collide.
+func routeKey(domain, pathKey string) string {
+	if pathKey == "" {
+		return domain
+	}
+	return domain + "|" + pathKey
+}
+
+// claimRoutes parses a comma-separated domain list and returns the entries that the route identified by pathKey may
+// serve, registering each route key in claimed (Ghost Host detection). pathKey is "" for a host-only or redirect route,
+// and the comparison form of the path for a path route (domainname.PathPrefixKey).
 //
-// Extracted from the domain-parse/dedupe/processedDomains-check block that
-// used to be inlined in GenerateConfig's per-ProxyHost loop, so both that
-// loop and BuildRedirectRoutes share identical dedup semantics instead of
-// maintaining two copies.
+// Each entry is normalized and then validated, in that order: a legacy "example.com." entry is served under its plain
+// name. An entry that fails validation is skipped with a warning and never claims a route key, and the stored row is not
+// changed. An entry whose route key is already claimed is skipped with a Ghost Host warning, so the newest claim wins.
+// resourceType and resourceID identify the resource in the warnings.
 //
-// An entry that is not a bare hostname or IP (for example a scheme or path
-// saved before validation existed) is skipped with a warning before it can
-// claim a domain. The stored row is not changed.
-func dedupeAndTrackDomains(domainNames string, processedDomains map[string]bool, resourceType, resourceID string) (uniqueDomains []string, isIPOnly bool) {
+// isIPOnly is true when no claimed entry is a DNS name. Callers check len(claimedDomains) == 0 before using it.
+func claimRoutes(domainNames, pathKey string, claimed map[string]bool, resourceType, resourceID string) (claimedDomains []string, isIPOnly bool) {
 	isIPOnly = true
-	rawDomains := strings.Split(domainNames, ",")
-	for _, d := range rawDomains {
-		d = strings.TrimSpace(d)
-		d = strings.ToLower(d)
+	for _, raw := range strings.Split(domainNames, ",") {
+		d := domainname.NormalizeDomain(raw)
 		if d == "" {
 			continue
 		}
 		if err := domainname.Validate(d); err != nil {
-			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping stored domain name that is not a bare hostname; the host's other domains are still served. Edit the domain to remove the scheme, port or path.")
+			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping stored domain name that is not a bare hostname; the host's other domains are still served. Edit the domain to remove the scheme, port or path." + domainname.PathWarnHint(d))
 			continue
 		}
-		if processedDomains[d] {
-			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping duplicate domain (Ghost Host detection)")
+		key := routeKey(d, pathKey)
+		if claimed[key] {
+			logger.Log().WithField("domain", d).WithField("path", pathKey).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping duplicate domain (Ghost Host detection)")
 			continue
 		}
-		processedDomains[d] = true
-		uniqueDomains = append(uniqueDomains, d)
+		claimed[key] = true
+		claimedDomains = append(claimedDomains, d)
 		if net.ParseIP(d) == nil {
 			isIPOnly = false
 		}
 	}
-	return uniqueDomains, isIPOnly
+	return claimedDomains, isIPOnly
+}
+
+// withoutRedirectDomains drops the entries of domainNames that a redirection host serves. A path route on such a domain
+// would sort ahead of the redirect's catch-all, so each dropped entry is skipped with a warning.
+func withoutRedirectDomains(domainNames string, redirectDomains map[string]bool, resourceType, resourceID string) string {
+	kept := make([]string, 0)
+	for _, raw := range strings.Split(domainNames, ",") {
+		if d := domainname.NormalizeDomain(raw); d != "" && redirectDomains[d] {
+			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping path route on a domain served by a redirection host")
+			continue
+		}
+		kept = append(kept, raw)
+	}
+	return strings.Join(kept, ",")
 }
 
 // BuildRedirectRoutes converts enabled RedirectionHosts into Caddy routes.
@@ -65,7 +83,7 @@ func BuildRedirectRoutes(redirectHosts []models.RedirectionHost, processedDomain
 			continue
 		}
 
-		uniqueDomains, isIPOnly := dedupeAndTrackDomains(rh.DomainNames, processedDomains, "redirection_host", rh.UUID)
+		uniqueDomains, isIPOnly := claimRoutes(rh.DomainNames, "", processedDomains, "redirection_host", rh.UUID)
 		if len(uniqueDomains) == 0 {
 			continue
 		}

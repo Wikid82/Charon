@@ -1,6 +1,9 @@
-// Package domainname validates the entries of a host's domain_names list. It
-// has no internal dependencies so the services layer and the Caddy config
-// generator can share one definition of an acceptable domain.
+// Package domainname holds the rules for a host's route identity, shared by the services layer (uniqueness, input
+// validation) and the Caddy config generator (route keys, TLS subjects). The services and caddy packages must agree on
+// these rules without importing each other, so the rules live here. The package has no internal dependencies.
+//
+// It covers three things: Validate refuses a domain_names entry that is not a bare hostname or IP; NormalizeDomain
+// gives the one comparison form of a domain; PathPrefixKey gives the comparison form of a path_prefix.
 package domainname
 
 import (
@@ -37,7 +40,11 @@ func Validate(domain string) error {
 
 	name := strings.TrimPrefix(domain, wildcardPrefix)
 	if len(domain) > maxNameLength || !validLabels(name) {
-		return fmt.Errorf("invalid domain name %q: use a bare hostname or IP address without a scheme, port or path", domain)
+		hint := ""
+		if strings.Contains(domain, "/") {
+			hint = " " + pathFieldHint
+		}
+		return fmt.Errorf("invalid domain name %q: use a bare hostname or IP address without a scheme, port or path%s", domain, hint)
 	}
 	return nil
 }
@@ -71,4 +78,32 @@ func validLabel(label string) bool {
 		}
 	}
 	return true
+}
+
+// NormalizeDomain trims whitespace, lowercases and strips a single trailing dot so that "example.com." and
+// "example.com" compare as the same host. An empty result means the entry carries no domain and should be dropped.
+func NormalizeDomain(d string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+}
+
+// PathPrefixKey returns the comparison form of a stored path prefix. Caddy's path matcher is case-insensitive, so two
+// prefixes that differ only in case route the same requests and must count as the same route.
+func PathPrefixKey(prefix string) string {
+	return strings.ToLower(prefix)
+}
+
+// pathFieldHint is appended to the Validate error for an entry that carries a path, so the user learns where the path
+// belongs.
+const pathFieldHint = "To send only part of a site to this host, put the domain here and the path (such as /deploy) in the Path field."
+
+// pathWarnHint is the short form of pathFieldHint for log lines.
+const pathWarnHint = "Move the path into the host's Path field."
+
+// PathWarnHint returns the log-line hint for a stored domain entry: a leading space and the Path field pointer when
+// the entry contains "/", and "" otherwise.
+func PathWarnHint(domain string) string {
+	if strings.Contains(domain, "/") {
+		return " " + pathWarnHint
+	}
+	return ""
 }

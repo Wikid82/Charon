@@ -71,3 +71,24 @@ func TestProxyHostDisplayName(t *testing.T) {
 	empty := &ProxyHost{Name: "", DomainNames: ""}
 	assert.Equal(t, "", empty.DisplayName(empty.FirstDomain()))
 }
+
+func TestProxyHostHasPathPrefix(t *testing.T) {
+	assert.False(t, (&ProxyHost{}).HasPathPrefix(), "empty prefix means every path")
+	assert.True(t, (&ProxyHost{PathPrefix: "/deploy"}).HasPathPrefix())
+}
+
+func TestProxyHostPublicURLWithPathPrefix(t *testing.T) {
+	plain := &ProxyHost{PathPrefix: "/deploy"}
+	assert.Equal(t, "http://app.example.com/deploy", plain.PublicURL("app.example.com"))
+
+	forced := &ProxyHost{SSLForced: true, PathPrefix: "/deploy"}
+	assert.Equal(t, "https://app.example.com/deploy", forced.PublicURL("app.example.com"))
+}
+
+func TestProxyHostDisplayNameWithPathPrefix(t *testing.T) {
+	unnamed := &ProxyHost{DomainNames: "app.example.com", PathPrefix: "/deploy"}
+	assert.Equal(t, "app.example.com/deploy", unnamed.DisplayName(unnamed.FirstDomain()), "uptime tells two hosts on one domain apart")
+
+	named := &ProxyHost{Name: "Deploy hook", DomainNames: "app.example.com", PathPrefix: "/deploy"}
+	assert.Equal(t, "Deploy hook", named.DisplayName(named.FirstDomain()), "an explicit name wins over the prefix")
+}

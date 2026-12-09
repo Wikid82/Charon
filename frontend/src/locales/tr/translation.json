@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Bu bağlantıdaki görselin bir kenarı 2048 pikselden büyük.",
         "generic": "Görsel bu bağlantıdan yüklenemedi. Yeniden deneyin."
       }
+    },
+    "pathPrefix": {
+      "label": "Yol (isteğe bağlı)",
+      "placeholder": "/deploy",
+      "help": "Alan adının yalnızca bu yolunu bu ana gönderir, ör. /deploy. Tüm alan adına hizmet vermek için boş bırakın.",
+      "tlsOwner": "Bu alan adının HTTPS ayarı ana host {{name}} üzerinden alınır.",
+      "missingProtections": "Ana host {{list}} kullanıyor. Bu yol kullanmıyor, bu yola gelen istekler bu denetimleri atlar.",
+      "protection": {
+        "gateway": "oturum açma ağ geçidi",
+        "accessList": "erişim listesi",
+        "blockExploits": "istismar engelleme",
+        "waf": "web uygulama güvenlik duvarı",
+        "securityHeaders": "güvenlik başlığı profili"
+      },
+      "errorStart": "Yol / ile başlamalıdır.",
+      "errorChars": "Yol yalnızca harf, rakam ve - . _ ~ ! $ & ' ( ) + , ; = : @ / karakterlerini içerebilir.",
+      "errorSegments": "Yol boş bölüm, . veya .. içeremez.",
+      "errorLength": "Yol en fazla 256 karakter olabilir.",
+      "errorRecovery": "Bu yol, Charon'un acil durum sıfırlaması için ayrılmıştır."
     }
   },
   "redirectionHosts": {

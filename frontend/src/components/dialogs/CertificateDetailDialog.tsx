@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useCertificateDetail } from '../../hooks/useCertificates'
+import { hostRoutesLabel } from '../../utils/pathPrefix'
 import CertificateChainViewer from '../CertificateChainViewer'
 import {
   Dialog,
@@ -119,7 +120,7 @@ export default function CertificateDetailDialog({
                       className="flex items-center justify-between rounded-md border border-gray-700 bg-surface-muted/30 px-3 py-2 text-sm"
                     >
                       <span className="text-content-primary font-medium">{host.name}</span>
-                      <span className="text-content-muted text-xs">{host.domain_names}</span>
+                      <span className="text-content-muted text-xs">{hostRoutesLabel(host.domain_names, host.path_prefix)}</span>
                     </li>
                   ))}
                 </ul>

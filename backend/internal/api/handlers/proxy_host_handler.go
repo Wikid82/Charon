@@ -37,6 +37,7 @@ type ProxyHostResponse struct {
 	UUID                    string                        `json:"uuid"`
 	Name                    string                        `json:"name"`
 	DomainNames             string                        `json:"domain_names"`
+	PathPrefix              string                        `json:"path_prefix"`
 	ForwardScheme           string                        `json:"forward_scheme"`
 	ForwardHost             string                        `json:"forward_host"`
 	ForwardPort             int                           `json:"forward_port"`
@@ -111,6 +112,7 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		UUID:                    host.UUID,
 		Name:                    host.Name,
 		DomainNames:             host.DomainNames,
+		PathPrefix:              host.PathPrefix,
 		ForwardScheme:           host.ForwardScheme,
 		ForwardHost:             host.ForwardHost,
 		ForwardPort:             host.ForwardPort,
@@ -514,6 +516,18 @@ func proxyHostListFlagsWith(base func(models.ProxyHost) map[string]any, icons ma
 	}
 }
 
+// proxyHostCreatedEventData is the template data of the "proxy_host" created notification. The keys are template
+// variables. "Path" is always present, empty when the host has no path prefix, and templates that do not use it ignore
+// it.
+func proxyHostCreatedEventData(host *models.ProxyHost) map[string]any {
+	return map[string]any{
+		"Name":    util.SanitizeForLog(host.Name),
+		"Domains": util.SanitizeForLog(host.DomainNames),
+		"Path":    util.SanitizeForLog(host.PathPrefix),
+		"Action":  "created",
+	}
+}
+
 // Create creates a new proxy host.
 func (h *ProxyHostHandler) Create(c *gin.Context) {
 	var payload map[string]any
@@ -636,11 +650,7 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 			"proxy_host",
 			"Proxy Host Created",
 			"A new proxy host was successfully created.",
-			map[string]any{
-				"Name":    util.SanitizeForLog(host.Name),
-				"Domains": util.SanitizeForLog(host.DomainNames),
-				"Action":  "created",
-			},
+			proxyHostCreatedEventData(&host),
 		)
 	}
 
@@ -696,6 +706,14 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	}
 	if v, ok := payload["domain_names"].(string); ok {
 		host.DomainNames = strings.TrimSpace(v)
+	}
+	if raw, ok := payload["path_prefix"]; ok {
+		prefix, isString := raw.(string)
+		if !isString {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "path_prefix must be a string"})
+			return
+		}
+		host.PathPrefix = prefix
 	}
 	if v, ok := payload["forward_scheme"].(string); ok {
 		host.ForwardScheme = v

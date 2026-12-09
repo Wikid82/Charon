@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "L'immagine a questo link supera i 2048 pixel su un lato.",
         "generic": "Impossibile caricare l'immagine da questo link. Riprova."
       }
+    },
+    "pathPrefix": {
+      "label": "Percorso (facoltativo)",
+      "placeholder": "/deploy",
+      "help": "Invia a questo host solo questo percorso del dominio, ad esempio /deploy. Lascia vuoto per servire l'intero dominio.",
+      "tlsOwner": "L'HTTPS per questo dominio viene preso dall'host principale, {{name}}.",
+      "missingProtections": "L'host principale usa {{list}}. Questo percorso no, quindi le richieste verso di esso saltano questi controlli.",
+      "protection": {
+        "gateway": "il gateway di accesso",
+        "accessList": "una lista di accesso",
+        "blockExploits": "il blocco degli exploit",
+        "waf": "il firewall per applicazioni web",
+        "securityHeaders": "un profilo di intestazioni di sicurezza"
+      },
+      "errorStart": "Il percorso deve iniziare con /.",
+      "errorChars": "Il percorso può contenere solo lettere, cifre e i caratteri - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Il percorso non può contenere segmenti vuoti, . o ..",
+      "errorLength": "Il percorso deve avere al massimo 256 caratteri.",
+      "errorRecovery": "Questo percorso è riservato al ripristino di emergenza di Charon."
     }
   },
   "redirectionHosts": {

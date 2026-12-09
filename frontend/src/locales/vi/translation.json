@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Ảnh ở liên kết này có một cạnh lớn hơn 2048 pixel.",
         "generic": "Không thể tải ảnh từ liên kết này. Hãy thử lại."
       }
+    },
+    "pathPrefix": {
+      "label": "Đường dẫn (tùy chọn)",
+      "placeholder": "/deploy",
+      "help": "Chỉ chuyển đường dẫn này của tên miền tới máy chủ này, ví dụ /deploy. Để trống để phục vụ toàn bộ tên miền.",
+      "tlsOwner": "HTTPS cho tên miền này được lấy từ máy chủ chính {{name}}.",
+      "missingProtections": "Máy chủ chính đang dùng {{list}}. Đường dẫn này thì không, nên các yêu cầu tới đây sẽ bỏ qua những kiểm tra đó.",
+      "protection": {
+        "gateway": "cổng đăng nhập",
+        "accessList": "danh sách truy cập",
+        "blockExploits": "chặn khai thác lỗ hổng",
+        "waf": "tường lửa ứng dụng web",
+        "securityHeaders": "hồ sơ tiêu đề bảo mật"
+      },
+      "errorStart": "Đường dẫn phải bắt đầu bằng /.",
+      "errorChars": "Đường dẫn chỉ được chứa chữ cái, chữ số và các ký tự - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Đường dẫn không được chứa phần rỗng, . hoặc ..",
+      "errorLength": "Đường dẫn tối đa 256 ký tự.",
+      "errorRecovery": "Đường dẫn này được dành riêng cho việc đặt lại khẩn cấp của Charon."
     }
   },
   "redirectionHosts": {

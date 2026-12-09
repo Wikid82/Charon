@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Bilden på länken är större än 2048 pixlar på en sida.",
         "generic": "Bilden kunde inte läsas in från länken. Försök igen."
       }
+    },
+    "pathPrefix": {
+      "label": "Sökväg (valfri)",
+      "placeholder": "/deploy",
+      "help": "Skickar bara den här sökvägen för domänen till den här värden, t.ex. /deploy. Lämna tomt för att servera hela domänen.",
+      "tlsOwner": "HTTPS för den här domänen hämtas från huvudvärden {{name}}.",
+      "missingProtections": "Huvudvärden använder {{list}}. Den här sökvägen gör inte det, så förfrågningar dit hoppar över dessa kontroller.",
+      "protection": {
+        "gateway": "inloggningsgatewayen",
+        "accessList": "en åtkomstlista",
+        "blockExploits": "blockering av exploater",
+        "waf": "brandväggen för webbappar",
+        "securityHeaders": "en profil för säkerhetshuvuden"
+      },
+      "errorStart": "Sökvägen måste börja med /.",
+      "errorChars": "Sökvägen får bara innehålla bokstäver, siffror och tecknen - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Sökvägen får inte innehålla tomma delar, . eller ..",
+      "errorLength": "Sökvägen får vara högst 256 tecken.",
+      "errorRecovery": "Den här sökvägen är reserverad för Charons nödåterställning."
     }
   },
   "redirectionHosts": {

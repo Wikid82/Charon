@@ -259,6 +259,25 @@
         "dimensionsTooLarge": "The image at that link is larger than 2048 pixels on a side.",
         "generic": "The image could not be loaded from that link. Try again."
       }
+    },
+    "pathPrefix": {
+      "label": "Path (optional)",
+      "placeholder": "/deploy",
+      "help": "Sends only this path of the domain to this host, such as /deploy. Leave empty to serve the whole domain.",
+      "tlsOwner": "HTTPS for this domain is taken from the main host, {{name}}.",
+      "missingProtections": "The main host uses {{list}}. This path does not, so requests to it skip those checks.",
+      "protection": {
+        "gateway": "the sign-in gateway",
+        "accessList": "an access list",
+        "blockExploits": "exploit blocking",
+        "waf": "the web application firewall",
+        "securityHeaders": "a security headers profile"
+      },
+      "errorStart": "Path must start with /.",
+      "errorChars": "Path can only contain letters, digits, and - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Path cannot contain empty, ., or .. segments.",
+      "errorLength": "Path must be 256 characters or fewer.",
+      "errorRecovery": "This path is reserved for Charon's emergency reset."
     }
   },
   "redirectionHosts": {

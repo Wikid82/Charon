@@ -52,6 +52,7 @@ import { useDeleteProxyGroup, useProxyGroups } from '../hooks/useProxyGroups'
 import { useProxyHosts } from '../hooks/useProxyHosts'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import compareHosts from '../utils/compareHosts'
+import { hostRouteLabel, hostRoutesLabel } from '../utils/pathPrefix'
 import { formatSettingLabel, settingHelpText, applyBulkSettingsToHosts } from '../utils/proxyHostsHelpers'
 import { settingString } from '../utils/settingsMap'
 
@@ -59,6 +60,10 @@ import type { AccessList } from '../api/accessLists'
 import type { ProxyGroup } from '../api/proxyGroups'
 import type { ProxyHost } from '../api/proxyHosts'
 
+/** The name a host is listed and labelled by: its name, or its domain followed by the path it serves. */
+function hostLabel(host: ProxyHost): string {
+  return host.name || hostRoutesLabel(host.domain_names, host.path_prefix)
+}
 
 export default function ProxyHosts() {
   const { t } = useTranslation()
@@ -237,7 +242,7 @@ export default function ProxyHosts() {
     if (orphanedCerts.length > 0) {
       setCertCleanupData({
         hostUUIDs: [host.uuid],
-        hostNames: [host.name || host.domain_names],
+        hostNames: [hostLabel(host)],
         certificates: orphanedCerts,
         isBulk: false
       })
@@ -427,7 +432,7 @@ export default function ProxyHosts() {
       if (certsToConsider.size > 0) {
         const hostNames = hostUUIDs.map(uuid => {
           const host = hosts.find(h => h.uuid === uuid)
-          return host?.name || host?.domain_names || 'Unnamed'
+          return (host && hostLabel(host)) || 'Unnamed'
         })
 
         setCertCleanupData({
@@ -527,8 +532,8 @@ export default function ProxyHosts() {
       cell: (host) => (
         <div className="text-sm font-medium text-content-primary">
           {host.domain_names.split(',').map((domain, i) => {
-            const d = domain.trim()
-            const url = `${host.ssl_forced ? 'https' : 'http'}://${d}`
+            const label = hostRouteLabel(domain.trim(), host.path_prefix)
+            const url = `${host.ssl_forced ? 'https' : 'http'}://${label}`
             return (
               <div key={i} className="flex items-center gap-1">
                 <a
@@ -540,7 +545,7 @@ export default function ProxyHosts() {
                   className="hover:text-brand-400 hover:underline flex items-center gap-1 truncate"
                   style={{ maxWidth: '100%' }}
                 >
-                  <span className="truncate max-w-[30ch]">{d}</span>
+                  <span className="truncate max-w-[30ch]">{label}</span>
                   <ExternalLink size={12} className="opacity-50 shrink-0" />
                 </a>
               </div>
@@ -620,7 +625,7 @@ export default function ProxyHosts() {
       cell: (host) => (
         <Switch
           checked={host.enabled}
-          aria-label={`${host.enabled ? 'Disable' : 'Enable'} proxy host ${host.name || host.domain_names}`}
+          aria-label={`${host.enabled ? 'Disable' : 'Enable'} proxy host ${hostLabel(host)}`}
           onCheckedChange={(checked) => updateHost(host.uuid, { enabled: checked })}
         />
       ),
@@ -635,7 +640,7 @@ export default function ProxyHosts() {
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Edit proxy host ${host.name || host.domain_names}`}
+            aria-label={`Edit proxy host ${hostLabel(host)}`}
             onClick={(e) => {
               e.stopPropagation()
               handleEdit(host)
@@ -647,7 +652,7 @@ export default function ProxyHosts() {
             variant="ghost"
             size="sm"
             className="text-error hover:text-error hover:bg-error/10"
-            aria-label={`Delete proxy host ${host.name || host.domain_names}`}
+            aria-label={`Delete proxy host ${hostLabel(host)}`}
             onClick={(e) => {
               e.stopPropagation()
               handleDelete(host.uuid)
@@ -938,7 +943,7 @@ export default function ProxyHosts() {
             <DialogHeader>
               <DialogTitle>{t('proxyHosts.deleteConfirmTitle')}</DialogTitle>
               <DialogDescription>
-                {t('proxyHosts.deleteConfirmMessage', { name: hostToDelete?.name || hostToDelete?.domain_names }).split('<strong>').map((part, i) => {
+                {t('proxyHosts.deleteConfirmMessage', { name: hostToDelete ? hostLabel(hostToDelete) : undefined }).split('<strong>').map((part, i) => {
                   if (i === 0) return part
                   const [strongText, rest] = part.split('</strong>')
                   return (
@@ -1420,7 +1425,7 @@ export default function ProxyHosts() {
                     <li key={uuid} className="text-sm text-content-primary flex items-center gap-2">
                       <span className="text-error">•</span>
                       <span className="font-medium">{host?.name || t('proxyHosts.unnamed')}</span>
-                      <span className="text-content-muted">({host?.domain_names})</span>
+                      <span className="text-content-muted">({host ? hostRoutesLabel(host.domain_names, host.path_prefix) : ''})</span>
                     </li>
                   )
                 })}

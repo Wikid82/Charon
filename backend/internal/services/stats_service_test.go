@@ -409,3 +409,34 @@ func TestStatsService_GetCertExpiry_Invalid366(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "withinDays must be between 1 and 365")
 }
+
+// TestStatsService_DomainNameLookup_HostOnlyNameWins checks that a domain shared by a host-only host and a path-prefixed
+// host shows the host-only name, whichever row was created first. A domain only the prefixed host serves shows its
+// display name (the name, or domain plus prefix when unnamed).
+func TestStatsService_DomainNameLookup_HostOnlyNameWins(t *testing.T) {
+	t.Parallel()
+
+	for _, prefixedFirst := range []bool{true, false} {
+		db := setupStatsServiceDB(t)
+		prefixed := &models.ProxyHost{
+			UUID: "deploy", DomainNames: "shared.example.com,hooks.example.com", PathPrefix: "/deploy",
+			ForwardHost: "127.0.0.1", ForwardPort: 8081,
+		}
+		mainHost := &models.ProxyHost{
+			UUID: "main", Name: "Main App", DomainNames: "shared.example.com",
+			ForwardHost: "127.0.0.1", ForwardPort: 8080,
+		}
+		if prefixedFirst {
+			require.NoError(t, db.Create(prefixed).Error)
+			require.NoError(t, db.Create(mainHost).Error)
+		} else {
+			require.NoError(t, db.Create(mainHost).Error)
+			require.NoError(t, db.Create(prefixed).Error)
+		}
+
+		lookup, err := NewStatsService(db).domainNameLookup(context.Background())
+		require.NoError(t, err)
+		assert.Equal(t, "Main App", lookup["shared.example.com"], "prefixedFirst=%t", prefixedFirst)
+		assert.Equal(t, "hooks.example.com/deploy", lookup["hooks.example.com"], "prefixedFirst=%t", prefixedFirst)
+	}
+}

@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "De afbeelding op deze link is aan een kant groter dan 2048 pixels.",
         "generic": "De afbeelding kon niet van deze link worden geladen. Probeer het opnieuw."
       }
+    },
+    "pathPrefix": {
+      "label": "Pad (optioneel)",
+      "placeholder": "/deploy",
+      "help": "Stuurt alleen dit pad van het domein naar deze host, bijvoorbeeld /deploy. Laat leeg om het hele domein te bedienen.",
+      "tlsOwner": "HTTPS voor dit domein wordt overgenomen van de hoofdhost {{name}}.",
+      "missingProtections": "De hoofdhost gebruikt {{list}}. Dit pad niet, dus verzoeken daarnaartoe slaan deze controles over.",
+      "protection": {
+        "gateway": "de inlogpoort",
+        "accessList": "een toegangslijst",
+        "blockExploits": "het blokkeren van exploits",
+        "waf": "de webapplicatiefirewall",
+        "securityHeaders": "een profiel met beveiligingsheaders"
+      },
+      "errorStart": "Het pad moet beginnen met /.",
+      "errorChars": "Het pad mag alleen letters, cijfers en de tekens - . _ ~ ! $ & ' ( ) + , ; = : @ / bevatten.",
+      "errorSegments": "Het pad mag geen lege segmenten, . of .. bevatten.",
+      "errorLength": "Het pad mag maximaal 256 tekens bevatten.",
+      "errorRecovery": "Dit pad is gereserveerd voor het noodherstel van Charon."
     }
   },
   "redirectionHosts": {

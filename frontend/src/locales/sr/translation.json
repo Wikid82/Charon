@@ -206,6 +206,25 @@
         "dimensionsTooLarge": "Слика на тој вези већа је од 2048 пиксела са једне стране.",
         "generic": "Слика не може да се учита са те везе. Пробајте поново."
       }
+    },
+    "pathPrefix": {
+      "label": "Putanja (opciono)",
+      "placeholder": "/deploy",
+      "help": "Šalje ovom hostu samo ovu putanju domena, na primer /deploy. Ostavite prazno da biste služili ceo domen.",
+      "tlsOwner": "HTTPS za ovaj domen preuzima se sa glavnog hosta {{name}}.",
+      "missingProtections": "Glavni host koristi: {{list}}. Ova putanja ne koristi, pa zahtevi ka njoj preskaču ove provere.",
+      "protection": {
+        "gateway": "prijavni gateway",
+        "accessList": "lista pristupa",
+        "blockExploits": "blokiranje eksploata",
+        "waf": "vatrozid za veb aplikacije",
+        "securityHeaders": "profil bezbednosnih zaglavlja"
+      },
+      "errorStart": "Putanja mora početi znakom /.",
+      "errorChars": "Putanja može sadržati samo slova, cifre i znakove - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Putanja ne sme sadržati prazne delove, . ili ..",
+      "errorLength": "Putanja sme imati najviše 256 znakova.",
+      "errorRecovery": "Ova putanja je rezervisana za hitno vraćanje Charon-a."
     }
   },
   "redirectionHosts": {
