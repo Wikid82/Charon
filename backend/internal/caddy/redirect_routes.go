@@ -37,7 +37,7 @@ func claimRoutes(domainNames, pathKey string, claimed map[string]bool, resourceT
 			continue
 		}
 		if err := domainname.Validate(d); err != nil {
-			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping stored domain name that is not a bare hostname; the host's other domains are still served. Edit the domain to remove the scheme, port or path.")
+			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping stored domain name that is not a bare hostname; the host's other domains are still served. Edit the domain to remove the scheme, port or path." + domainname.PathWarnHint(d))
 			continue
 		}
 		key := routeKey(d, pathKey)

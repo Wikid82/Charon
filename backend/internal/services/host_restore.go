@@ -189,7 +189,8 @@ func (s *ProxyHostService) RemoveCreated(written ProxyHostSnapshot) error {
 }
 
 // ReinsertDeleted puts a deleted host back with its original ids and locations. It is skipped, with
-// ErrRestoreSuperseded, when a host with the same UUID exists or a domain of the host is now claimed.
+// ErrRestoreSuperseded, when a host with the same UUID exists or a route of the host (a domain with its path prefix, or
+// a location path) is now claimed by another proxy host.
 func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
 		var taken int64
@@ -201,7 +202,10 @@ func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 		if taken > 0 {
 			return fmt.Errorf("%w: the host exists again", ErrRestoreSuperseded)
 		}
-		if err := checkSameTableDomainConflict(tx, snap.Host.DomainNames, &models.ProxyHost{}, 0); err != nil {
+		if err := checkSameTableRouteConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, 0); err != nil {
+			return fmt.Errorf("%w: %w", ErrRestoreSuperseded, err)
+		}
+		if err := checkLocationPathConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, snap.Locations, 0); err != nil {
 			return fmt.Errorf("%w: %w", ErrRestoreSuperseded, err)
 		}
 		if err := checkCrossTableDomainConflict(tx, snap.Host.DomainNames, &models.RedirectionHost{}); err != nil {

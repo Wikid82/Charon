@@ -157,24 +157,32 @@ func normalizeAdvancedJSON(raw string) (string, error) {
 	return string(norm), nil
 }
 
-// errPathPrefixNotSupported is the temporary refusal for a non-empty PathPrefix (see checkHostWrite).
-var errPathPrefixNotSupported = errors.New("path prefixes are not supported yet")
+// errPathPrefixWithLocations refuses a host that has both a path prefix and custom locations. The prefix already
+// scopes the host to one path, so its locations would sit under a route the generator does not build for them.
+var errPathPrefixWithLocations = errors.New("a proxy host with a path cannot also have custom locations")
 
 // checkHostWrite runs the uniqueness and validation checks shared by Create
 // and Update. It must run inside the write-locked transaction so the checks
 // and the subsequent write are atomic. A non-nil certificate_id must reference
 // an existing certificate. When admin is false, the write must not change the
-// admin-only fields relative to the stored row.
+// admin-only fields relative to the stored row. The path prefix is normalized in
+// place (see NormalizePathPrefix) before any comparison or write.
 func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, excludeID uint, admin bool, v forwardVerdicts) error {
-	// TEMPORARY (removed when the generator routes path prefixes): refuse any prefix so no stored row carries one the
-	// generator does not yet honor.
-	if host.HasPathPrefix() {
-		return errPathPrefixNotSupported
+	prefix, prefixErr := NormalizePathPrefix(host.PathPrefix)
+	if prefixErr != nil {
+		return prefixErr
 	}
-	if err := checkSameTableDomainConflict(tx, host.DomainNames, &models.ProxyHost{}, excludeID); err != nil {
+	host.PathPrefix = prefix
+	if host.HasPathPrefix() && len(host.Locations) > 0 {
+		return errPathPrefixWithLocations
+	}
+	if err := checkSameTableRouteConflict(tx, host.DomainNames, host.PathPrefix, excludeID); err != nil {
 		return err
 	}
 	if err := checkCrossTableDomainConflict(tx, host.DomainNames, &models.RedirectionHost{}); err != nil {
+		return err
+	}
+	if err := checkLocationPathConflict(tx, host.DomainNames, host.PathPrefix, host.Locations, excludeID); err != nil {
 		return err
 	}
 	if err := s.validateProxyHost(host); err != nil {

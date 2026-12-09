@@ -78,7 +78,7 @@ func warnInvalidDomainNamesIn(db *gorm.DB, resource string, model any) (int, err
 					WithField("id", row.ID).
 					WithField("uuid", row.UUID).
 					WithField("domain", domain).
-					Warn("Stored domain name is not a bare hostname and is no longer accepted by validation. The host keeps its stored value; edit the domain to remove the scheme, port or path.")
+					Warn("Stored domain name is not a bare hostname and is no longer accepted by validation. The host keeps its stored value; edit the domain to remove the scheme, port or path." + domainname.PathWarnHint(domain))
 			}
 		}
 	}

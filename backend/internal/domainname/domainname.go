@@ -40,7 +40,11 @@ func Validate(domain string) error {
 
 	name := strings.TrimPrefix(domain, wildcardPrefix)
 	if len(domain) > maxNameLength || !validLabels(name) {
-		return fmt.Errorf("invalid domain name %q: use a bare hostname or IP address without a scheme, port or path", domain)
+		hint := ""
+		if strings.Contains(domain, "/") {
+			hint = " " + pathFieldHint
+		}
+		return fmt.Errorf("invalid domain name %q: use a bare hostname or IP address without a scheme, port or path%s", domain, hint)
 	}
 	return nil
 }
@@ -86,4 +90,20 @@ func NormalizeDomain(d string) string {
 // prefixes that differ only in case route the same requests and must count as the same route.
 func PathPrefixKey(prefix string) string {
 	return strings.ToLower(prefix)
+}
+
+// pathFieldHint is appended to the Validate error for an entry that carries a path, so the user learns where the path
+// belongs.
+const pathFieldHint = "To send only part of a site to this host, put the domain here and the path (such as /deploy) in the Path field."
+
+// pathWarnHint is the short form of pathFieldHint for log lines.
+const pathWarnHint = "Move the path into the host's Path field."
+
+// PathWarnHint returns the log-line hint for a stored domain entry: a leading space and the Path field pointer when
+// the entry contains "/", and "" otherwise.
+func PathWarnHint(domain string) string {
+	if strings.Contains(domain, "/") {
+		return " " + pathWarnHint
+	}
+	return ""
 }

@@ -39,6 +39,12 @@ var resetRecoveryPaths = []string{
 	"/emergency/security-reset",
 }
 
+// ResetRecoveryPaths returns a copy of the exact paths reserved for the reset endpoint's recovery route. The services
+// layer refuses a path prefix that equals or lies under one of them.
+func ResetRecoveryPaths() []string {
+	return slices.Clone(resetRecoveryPaths)
+}
+
 // keyedRoute is one route of the path-route bucket, with the fields that order it. key is the route's path prefix in
 // comparison form; a longer key that matches a request is more specific than a shorter one. recovery marks the reset
 // endpoint's route, which sorts first. wildcard marks a route whose host matcher is wildcard-only (see
