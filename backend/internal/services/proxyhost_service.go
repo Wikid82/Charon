@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -73,50 +72,6 @@ func (s *ProxyHostService) invalidateCertCache() {
 	}
 }
 
-// ValidateHostname checks if the provided string is a valid hostname or IP address.
-func (s *ProxyHostService) ValidateHostname(host string) error {
-	// Parse as URL to extract hostname if scheme is present
-	if strings.HasPrefix(host, "http://") || strings.HasPrefix(host, "https://") {
-		if u, err := url.Parse(host); err == nil {
-			host = u.Hostname()
-		} else {
-			// Fallback to simple prefix stripping
-			if len(host) > 8 && host[:8] == "https://" {
-				host = host[8:]
-			} else if len(host) > 7 && host[:7] == "http://" {
-				host = host[7:]
-			}
-		}
-	}
-
-	// Remove port if present
-	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
-		host = parsedHost
-	}
-
-	// Remove any path components
-	if idx := strings.Index(host, "/"); idx != -1 {
-		host = host[:idx]
-	}
-
-	// Basic check: is it an IP?
-	if net.ParseIP(host) != nil {
-		return nil
-	}
-
-	// Is it a valid hostname/domain?
-	// Regex for hostname validation (RFC 1123 mostly)
-	// Simple version: alphanumeric, dots, dashes.
-	// Allow underscores? Technically usually not in hostnames, but internal docker ones yes.
-	for _, r := range host {
-		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_' {
-			// Allow ":" for IPv6 literals if not parsed by ParseIP? ParseIP handles IPv6.
-			return errors.New("invalid hostname format")
-		}
-	}
-	return nil
-}
-
 func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 	host.DomainNames = CanonicalDomainNames(host.DomainNames)
 	host.ForwardHost = strings.TrimSpace(host.ForwardHost)
@@ -129,6 +84,9 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 
 	if host.DomainNames == "" {
 		return errors.New("domain names is required")
+	}
+	if err := validateDomainNames(host.DomainNames); err != nil {
+		return err
 	}
 
 	if host.ForwardHost == "" {

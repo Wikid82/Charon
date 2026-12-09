@@ -200,40 +200,6 @@ func TestProxyHostService_DNSChallengeValidation(t *testing.T) {
 	})
 }
 
-func TestProxyHostService_ValidateHostname(t *testing.T) {
-	db := setupProxyHostTestDB(t)
-	service := NewProxyHostService(db)
-
-	tests := []struct {
-		name    string
-		host    string
-		wantErr bool
-	}{
-		{name: "plain hostname", host: "example.com", wantErr: false},
-		{name: "hostname with scheme", host: "https://example.com", wantErr: false},
-		{name: "hostname with http scheme", host: "https://discord.com/api/webhooks/123/abc", wantErr: false},
-		{name: "hostname with port", host: "example.com:8080", wantErr: false},
-		{name: "ipv4 address", host: "127.0.0.1", wantErr: false},
-		{name: "bracketed ipv6 with port", host: "[::1]:443", wantErr: false},
-		{name: "docker style underscore", host: "my_service", wantErr: false},
-		{name: "invalid character", host: "invalid$host", wantErr: true},
-		// Malformed URLs should fail strict hostname validation
-		{name: "malformed https URL", host: "https://::invalid::", wantErr: true},
-		{name: "malformed http URL", host: "http://::malformed::", wantErr: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := service.ValidateHostname(tt.host)
-			if tt.wantErr {
-				assert.Error(t, err)
-				return
-			}
-			assert.NoError(t, err)
-		})
-	}
-}
-
 // TestProxyHostService_ValidateProxyHost_FallbackParsing covers lines 74-75
 func TestProxyHostService_ValidateProxyHost_FallbackParsing(t *testing.T) {
 	db := setupProxyHostTestDB(t)
@@ -341,14 +307,6 @@ func TestProxyHostService_ValidateProxyHost_DNSChallenge(t *testing.T) {
 	err := service.Create(host)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "dns provider is required")
-}
-
-func TestProxyHostService_ValidateHostname_StripsPath(t *testing.T) {
-	db := setupProxyHostTestDB(t)
-	service := NewProxyHostService(db)
-
-	err := service.ValidateHostname("backend.internal/api/v1")
-	assert.NoError(t, err)
 }
 
 func TestProxyHostService_ValidateProxyHost_ParseFallbackAndPathTrim(t *testing.T) {

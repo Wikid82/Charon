@@ -12,6 +12,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/Wikid82/charon/backend/internal/domainname"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/network"
@@ -173,7 +174,8 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			for _, d := range rawDomains {
 				d = strings.TrimSpace(d)
 				d = strings.ToLower(d)
-				if d != "" {
+				// Entries that are not bare hostnames never reach ACME. dedupeAndTrackDomains logs them.
+				if d != "" && domainname.Validate(d) == nil {
 					cleanDomains = append(cleanDomains, d)
 					// Skip IP addresses for ACME issuers (they'll get internal issuer later)
 					if net.ParseIP(d) == nil {

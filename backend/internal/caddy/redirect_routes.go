@@ -4,6 +4,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/Wikid82/charon/backend/internal/domainname"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 )
@@ -19,6 +20,10 @@ import (
 // used to be inlined in GenerateConfig's per-ProxyHost loop, so both that
 // loop and BuildRedirectRoutes share identical dedup semantics instead of
 // maintaining two copies.
+//
+// An entry that is not a bare hostname or IP (for example a scheme or path
+// saved before validation existed) is skipped with a warning before it can
+// claim a domain. The stored row is not changed.
 func dedupeAndTrackDomains(domainNames string, processedDomains map[string]bool, resourceType, resourceID string) (uniqueDomains []string, isIPOnly bool) {
 	isIPOnly = true
 	rawDomains := strings.Split(domainNames, ",")
@@ -26,6 +31,10 @@ func dedupeAndTrackDomains(domainNames string, processedDomains map[string]bool,
 		d = strings.TrimSpace(d)
 		d = strings.ToLower(d)
 		if d == "" {
+			continue
+		}
+		if err := domainname.Validate(d); err != nil {
+			logger.Log().WithField("domain", d).WithField("resource_type", resourceType).WithField("resource_id", resourceID).Warn("Skipping stored domain name that is not a bare hostname; the host's other domains are still served. Edit the domain to remove the scheme, port or path.")
 			continue
 		}
 		if processedDomains[d] {
