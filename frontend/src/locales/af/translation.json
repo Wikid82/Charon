@@ -225,6 +225,15 @@
       "errorSegments": "Pad mag nie leë, . of .. dele bevat nie.",
       "errorLength": "Pad mag hoogstens 256 karakters bevat.",
       "errorRecovery": "Hierdie pad is gereserveer vir Charon se noodherstel."
+    },
+    "duplicate": {
+      "action": "Dupliseer",
+      "ariaLabel": "Dupliseer proxy-gasheer {{name}}",
+      "copyName": "{{name}} (kopie)",
+      "created": "Kopie geskep. Dit is af totdat jy dit aanskakel.",
+      "failed": "Kon nie die proxy-gasheer dupliseer nie.",
+      "notice": "Dit is 'n kopie van {{name}}. Dit is af, en die domeinname begin met \"copy\". Tik die domeinname wat dit moet gebruik, stoor, en skakel dit dan aan vanaf die lys.",
+      "certificateNotice": "Hierdie kopie gebruik dieselfde pasgemaakte sertifikaat. Kontroleer dat die sertifikaat die domeinname wat jy invoer, dek."
     }
   },
   "redirectionHosts": {

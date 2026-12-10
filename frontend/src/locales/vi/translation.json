@@ -225,6 +225,15 @@
       "errorSegments": "Đường dẫn không được chứa phần rỗng, . hoặc ..",
       "errorLength": "Đường dẫn tối đa 256 ký tự.",
       "errorRecovery": "Đường dẫn này được dành riêng cho việc đặt lại khẩn cấp của Charon."
+    },
+    "duplicate": {
+      "action": "Nhân bản",
+      "ariaLabel": "Nhân bản máy chủ proxy {{name}}",
+      "copyName": "{{name}} (bản sao)",
+      "created": "Đã tạo bản sao. Bản sao tắt cho đến khi bạn bật nó.",
+      "failed": "Không thể nhân bản máy chủ proxy.",
+      "notice": "Đây là bản sao của {{name}}. Bản sao đang tắt và tên miền của nó bắt đầu bằng \"copy\". Nhập tên miền bản sao sẽ dùng, lưu, rồi bật lại từ danh sách.",
+      "certificateNotice": "Bản sao này dùng cùng chứng chỉ tùy chỉnh. Hãy kiểm tra chứng chỉ có bao phủ các tên miền bạn nhập không."
     }
   },
   "redirectionHosts": {

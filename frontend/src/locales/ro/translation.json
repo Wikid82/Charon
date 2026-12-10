@@ -225,6 +225,15 @@
       "errorSegments": "Calea nu poate conține segmente goale, . sau ..",
       "errorLength": "Calea poate avea cel mult 256 de caractere.",
       "errorRecovery": "Această cale este rezervată pentru resetarea de urgență a Charon."
+    },
+    "duplicate": {
+      "action": "Duplică",
+      "ariaLabel": "Duplică gazda proxy {{name}}",
+      "copyName": "{{name}} (copie)",
+      "created": "Copia a fost creată. Este dezactivată până o activezi.",
+      "failed": "Gazda proxy nu a putut fi duplicată.",
+      "notice": "Aceasta este o copie a {{name}}. Este dezactivată, iar numele ei de domeniu încep cu \"copy\". Introdu numele de domeniu pe care trebuie să le folosească, salvează, apoi activeaz-o din listă.",
+      "certificateNotice": "Această copie folosește același certificat personalizat. Verifică dacă certificatul acoperă numele de domeniu pe care le introduci."
     }
   },
   "redirectionHosts": {

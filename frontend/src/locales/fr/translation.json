@@ -278,6 +278,15 @@
       "errorSegments": "Le chemin ne peut pas contenir de segments vides, . ou ..",
       "errorLength": "Le chemin doit comporter 256 caractères maximum.",
       "errorRecovery": "Ce chemin est réservé à la réinitialisation d'urgence de Charon."
+    },
+    "duplicate": {
+      "action": "Dupliquer",
+      "ariaLabel": "Dupliquer l'hôte proxy {{name}}",
+      "copyName": "{{name}} (copie)",
+      "created": "Copie créée. Elle est désactivée tant que vous ne l'activez pas.",
+      "failed": "Impossible de dupliquer l'hôte proxy.",
+      "notice": "Ceci est une copie de {{name}}. Elle est désactivée et ses noms de domaine commencent par \"copy\". Saisissez les noms de domaine qu'elle doit utiliser, enregistrez, puis activez-la depuis la liste.",
+      "certificateNotice": "Cette copie utilise le même certificat personnalisé. Vérifiez que le certificat couvre les noms de domaine que vous saisissez."
     }
   },
   "redirectionHosts": {

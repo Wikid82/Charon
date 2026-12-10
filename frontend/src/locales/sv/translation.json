@@ -225,6 +225,15 @@
       "errorSegments": "Sökvägen får inte innehålla tomma delar, . eller ..",
       "errorLength": "Sökvägen får vara högst 256 tecken.",
       "errorRecovery": "Den här sökvägen är reserverad för Charons nödåterställning."
+    },
+    "duplicate": {
+      "action": "Duplicera",
+      "ariaLabel": "Duplicera proxyvärden {{name}}",
+      "copyName": "{{name}} (kopia)",
+      "created": "Kopian skapades. Den är avstängd tills du slår på den.",
+      "failed": "Proxyvärden kunde inte dupliceras.",
+      "notice": "Detta är en kopia av {{name}}. Den är avstängd och dess domännamn börjar med \"copy\". Ange de domännamn den ska använda, spara och slå sedan på den från listan.",
+      "certificateNotice": "Den här kopian använder samma anpassade certifikat. Kontrollera att certifikatet täcker de domännamn du anger."
     }
   },
   "redirectionHosts": {

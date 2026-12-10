@@ -225,6 +225,15 @@
       "errorSegments": "Il percorso non può contenere segmenti vuoti, . o ..",
       "errorLength": "Il percorso deve avere al massimo 256 caratteri.",
       "errorRecovery": "Questo percorso è riservato al ripristino di emergenza di Charon."
+    },
+    "duplicate": {
+      "action": "Duplica",
+      "ariaLabel": "Duplica l'host proxy {{name}}",
+      "copyName": "{{name}} (copia)",
+      "created": "Copia creata. È disattivata finché non la attivi.",
+      "failed": "Impossibile duplicare l'host proxy.",
+      "notice": "Questa è una copia di {{name}}. È disattivata e i suoi nomi di dominio iniziano con \"copy\". Inserisci i nomi di dominio che deve usare, salva, poi attivala dalla lista.",
+      "certificateNotice": "Questa copia usa lo stesso certificato personalizzato. Verifica che il certificato copra i nomi di dominio che inserisci."
     }
   },
   "redirectionHosts": {

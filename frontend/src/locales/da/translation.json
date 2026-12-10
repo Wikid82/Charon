@@ -225,6 +225,15 @@
       "errorSegments": "Stien må ikke indeholde tomme dele, . eller ..",
       "errorLength": "Stien må højst være 256 tegn.",
       "errorRecovery": "Denne sti er reserveret til Charons nødnulstilling."
+    },
+    "duplicate": {
+      "action": "Dupliker",
+      "ariaLabel": "Dupliker proxyvært {{name}}",
+      "copyName": "{{name}} (kopi)",
+      "created": "Kopien er oprettet. Den er slukket, indtil du tænder den.",
+      "failed": "Proxyværten kunne ikke duplikeres.",
+      "notice": "Dette er en kopi af {{name}}. Den er slukket, og dens domænenavne starter med \"copy\". Indtast de domænenavne, den skal bruge, gem, og tænd den derefter fra listen.",
+      "certificateNotice": "Denne kopi bruger det samme brugerdefinerede certifikat. Kontroller, at certifikatet dækker de domænenavne, du indtaster."
     }
   },
   "redirectionHosts": {

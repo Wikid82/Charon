@@ -225,6 +225,15 @@
       "errorSegments": "Cesta nesmí obsahovat prázdné části, . nebo ..",
       "errorLength": "Cesta smí mít nejvýše 256 znaků.",
       "errorRecovery": "Tato cesta je vyhrazena pro nouzové obnovení Charonu."
+    },
+    "duplicate": {
+      "action": "Duplikovat",
+      "ariaLabel": "Duplikovat proxy hostitele {{name}}",
+      "copyName": "{{name}} (kopie)",
+      "created": "Kopie byla vytvořena. Je vypnutá, dokud ji nezapnete.",
+      "failed": "Proxy hostitele se nepodařilo duplikovat.",
+      "notice": "Toto je kopie hostitele {{name}}. Je vypnutá a názvy její domény začínají na \"copy\". Zadejte názvy domén, které má používat, uložte a pak ji zapněte v seznamu.",
+      "certificateNotice": "Tato kopie používá stejný vlastní certifikát. Zkontrolujte, zda certifikát pokrývá názvy domén, které zadáte."
     }
   },
   "redirectionHosts": {

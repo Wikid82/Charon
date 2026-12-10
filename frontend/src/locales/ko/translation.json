@@ -225,6 +225,15 @@
       "errorSegments": "경로에 빈 구간, . 또는 ..을 포함할 수 없습니다.",
       "errorLength": "경로는 256자 이하여야 합니다.",
       "errorRecovery": "이 경로는 Charon의 긴급 재설정 용도로 예약되어 있습니다."
+    },
+    "duplicate": {
+      "action": "복제",
+      "ariaLabel": "프록시 호스트 {{name}} 복제",
+      "copyName": "{{name}} (사본)",
+      "created": "사본을 만들었습니다. 켜기 전까지는 꺼져 있습니다.",
+      "failed": "프록시 호스트를 복제하지 못했습니다.",
+      "notice": "{{name}}의 사본입니다. 꺼져 있으며 도메인 이름은 \"copy\"로 시작합니다. 사용할 도메인 이름을 입력하고 저장한 다음 목록에서 켜세요.",
+      "certificateNotice": "이 사본은 같은 사용자 지정 인증서를 사용합니다. 입력하는 도메인 이름을 인증서가 포함하는지 확인하세요."
     }
   },
   "redirectionHosts": {

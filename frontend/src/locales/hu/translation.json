@@ -225,6 +225,15 @@
       "errorSegments": "Az útvonal nem tartalmazhat üres, . vagy .. szakaszt.",
       "errorLength": "Az útvonal legfeljebb 256 karakter lehet.",
       "errorRecovery": "Ez az útvonal a Charon vészhelyzeti visszaállításához van fenntartva."
+    },
+    "duplicate": {
+      "action": "Duplikálás",
+      "ariaLabel": "{{name}} proxy gazdagép duplikálása",
+      "copyName": "{{name}} (másolat)",
+      "created": "A másolat elkészült. Ki van kapcsolva, amíg be nem kapcsolja.",
+      "failed": "A proxy gazdagépet nem sikerült duplikálni.",
+      "notice": "Ez a(z) {{name}} másolata. Ki van kapcsolva, a tartománynevei pedig \"copy\"-val kezdődnek. Adja meg a használandó tartományneveket, mentse, majd kapcsolja be a listából.",
+      "certificateNotice": "Ez a másolat ugyanazt az egyéni tanúsítványt használja. Ellenőrizze, hogy a tanúsítvány lefedi-e a megadott tartományneveket."
     }
   },
   "redirectionHosts": {

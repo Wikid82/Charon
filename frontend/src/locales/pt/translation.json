@@ -225,6 +225,15 @@
       "errorSegments": "O caminho não pode conter segmentos vazios, . ou ..",
       "errorLength": "O caminho deve ter 256 caracteres ou menos.",
       "errorRecovery": "Este caminho é reservado para a redefinição de emergência do Charon."
+    },
+    "duplicate": {
+      "action": "Duplicar",
+      "ariaLabel": "Duplicar host proxy {{name}}",
+      "copyName": "{{name}} (cópia)",
+      "created": "Cópia criada. Ela fica desativada até você ativá-la.",
+      "failed": "Não foi possível duplicar o host proxy.",
+      "notice": "Esta é uma cópia de {{name}}. Ela está desativada e os nomes de domínio começam com \"copy\". Informe os nomes de domínio que ela deve usar, salve e depois ative-a na lista.",
+      "certificateNotice": "Esta cópia usa o mesmo certificado personalizado. Verifique se o certificado cobre os nomes de domínio que você informar."
     }
   },
   "redirectionHosts": {

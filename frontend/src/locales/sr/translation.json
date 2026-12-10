@@ -225,6 +225,15 @@
       "errorSegments": "Putanja ne sme sadržati prazne delove, . ili ..",
       "errorLength": "Putanja sme imati najviše 256 znakova.",
       "errorRecovery": "Ova putanja je rezervisana za hitno vraćanje Charon-a."
+    },
+    "duplicate": {
+      "action": "Dupliraj",
+      "ariaLabel": "Dupliraj proxy host {{name}}",
+      "copyName": "{{name}} (kopija)",
+      "created": "Kopija je napravljena. Isključena je dok je ne uključite.",
+      "failed": "Proxy host nije moguće duplirati.",
+      "notice": "Ovo je kopija hosta {{name}}. Isključena je, a nazivi njenih domena počinju sa \"copy\". Unesite nazive domena koje treba da koristi, sačuvajte, zatim je uključite sa liste.",
+      "certificateNotice": "Ova kopija koristi isti prilagođeni sertifikat. Proverite da sertifikat pokriva nazive domena koje unesete."
     }
   },
   "redirectionHosts": {

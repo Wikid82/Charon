@@ -278,6 +278,15 @@
       "errorSegments": "Der Pfad darf keine leeren Segmente, . oder .. enthalten.",
       "errorLength": "Der Pfad darf höchstens 256 Zeichen lang sein.",
       "errorRecovery": "Dieser Pfad ist für die Notfall-Zurücksetzung von Charon reserviert."
+    },
+    "duplicate": {
+      "action": "Duplizieren",
+      "ariaLabel": "Proxy-Host {{name}} duplizieren",
+      "copyName": "{{name}} (Kopie)",
+      "created": "Kopie erstellt. Sie ist ausgeschaltet, bis Sie sie einschalten.",
+      "failed": "Der Proxy-Host konnte nicht dupliziert werden.",
+      "notice": "Dies ist eine Kopie von {{name}}. Sie ist ausgeschaltet, und ihre Domainnamen beginnen mit \"copy\". Geben Sie die gewünschten Domainnamen ein, speichern Sie und schalten Sie sie dann in der Liste ein.",
+      "certificateNotice": "Diese Kopie verwendet dasselbe benutzerdefinierte Zertifikat. Prüfen Sie, ob das Zertifikat die Domainnamen abdeckt, die Sie eingeben."
     }
   },
   "redirectionHosts": {

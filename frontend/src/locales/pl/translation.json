@@ -225,6 +225,15 @@
       "errorSegments": "Ścieżka nie może zawierać pustych segmentów, . ani ..",
       "errorLength": "Ścieżka może mieć najwyżej 256 znaków.",
       "errorRecovery": "Ta ścieżka jest zarezerwowana dla awaryjnego resetu Charon."
+    },
+    "duplicate": {
+      "action": "Duplikuj",
+      "ariaLabel": "Duplikuj host proxy {{name}}",
+      "copyName": "{{name}} (kopia)",
+      "created": "Utworzono kopię. Jest wyłączona, dopóki jej nie włączysz.",
+      "failed": "Nie udało się zduplikować hosta proxy.",
+      "notice": "To kopia hosta {{name}}. Jest wyłączona, a jej nazwy domen zaczynają się od \"copy\". Wpisz nazwy domen, których ma używać, zapisz, a następnie włącz ją na liście.",
+      "certificateNotice": "Ta kopia używa tego samego certyfikatu niestandardowego. Sprawdź, czy certyfikat obejmuje nazwy domen, które wpisujesz."
     }
   },
   "redirectionHosts": {

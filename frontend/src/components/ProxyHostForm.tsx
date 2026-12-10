@@ -161,8 +161,10 @@ function missingProtectionKeys(main: ProxyHost, form: ProtectionValues): string[
   return missing
 }
 
-interface ProxyHostFormProps {
+export interface ProxyHostFormProps {
   host?: ProxyHost
+  /** Name of the host this one was duplicated from. Set only while the editor opens on a fresh copy. */
+  duplicatedFrom?: string
   /** Saves the host. Resolves with the saved host, whose UUID the icon call needs on create. */
   onSubmit: (data: Partial<ProxyHost>) => Promise<Pick<ProxyHost, 'uuid'> | void>
   onCancel: () => void
@@ -334,7 +336,7 @@ function readDontAskDomainPreference(): boolean {
   return stored === 'true'
 }
 
-export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFormProps) {
+export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel }: ProxyHostFormProps) {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   // Standard users can edit the rest of a host but not its DNS provider or advanced Caddy config.
@@ -918,6 +920,13 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {duplicatedFrom && (
+            <Alert variant="info" role="status">
+              <p>{t('proxyHosts.duplicate.notice', { name: duplicatedFrom })}</p>
+              {host?.certificate_id != null && <p className="mt-2">{t('proxyHosts.duplicate.certificateNotice')}</p>}
+            </Alert>
+          )}
+
           {error && (
             <div role="alert" className="bg-red-900/20 border border-red-500 text-red-400 px-4 py-3 rounded">
               {error}

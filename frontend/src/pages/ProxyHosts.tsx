@@ -67,12 +67,14 @@ function hostLabel(host: ProxyHost): string {
 
 export default function ProxyHosts() {
   const { t } = useTranslation()
-  const { hosts, loading, isFetching, error, createHost, updateHost, deleteHost, bulkUpdateACL, bulkUpdateSecurityHeaders, bulkUpdateGroup, isBulkUpdating, isCreating, isUpdating, isDeleting } = useProxyHosts()
+  const { hosts, loading, isFetching, error, createHost, updateHost, deleteHost, bulkUpdateACL, bulkUpdateSecurityHeaders, bulkUpdateGroup, duplicateHost, isDuplicating, isBulkUpdating, isCreating, isUpdating, isDeleting } = useProxyHosts()
   const { certificates } = useCertificates()
   const { data: accessLists } = useAccessLists()
   const { data: securityProfiles } = useSecurityHeaderProfiles()
   const [showForm, setShowForm] = useState(false)
   const [editingHost, setEditingHost] = useState<ProxyHost | undefined>()
+  // Label of the host the open editor was duplicated from; set only for a fresh copy, so the editor shows its notice.
+  const [duplicatedFrom, setDuplicatedFrom] = useState<string | undefined>()
   const [selectedHosts, setSelectedHosts] = useState<Set<string>>(new Set())
   const [showBulkACLModal, setShowBulkACLModal] = useState(false)
   const [showBulkApplyModal, setShowBulkApplyModal] = useState(false)
@@ -197,12 +199,28 @@ export default function ProxyHosts() {
 
   const handleAdd = () => {
     setEditingHost(undefined)
+    setDuplicatedFrom(undefined)
     setShowForm(true)
   }
 
   const handleEdit = (host: ProxyHost) => {
     setEditingHost(host)
+    setDuplicatedFrom(undefined)
     setShowForm(true)
+  }
+
+  // The server saves the copy disabled, so the editor opens on it with a notice and the user changes its domain next.
+  const handleDuplicate = async (host: ProxyHost) => {
+    const name = host.name ? t('proxyHosts.duplicate.copyName', { name: host.name }) : undefined
+    try {
+      const copy = await duplicateHost(host.uuid, name)
+      toast.success(t('proxyHosts.duplicate.created'))
+      setDuplicatedFrom(hostLabel(host))
+      setEditingHost(copy)
+      setShowForm(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('proxyHosts.duplicate.failed'))
+    }
   }
 
   // The form closes itself once its icon step has run, so it is not unmounted before a staged icon is saved.
@@ -634,7 +652,7 @@ export default function ProxyHosts() {
       key: 'actions',
       header: t('proxyHosts.columnActions'),
       width: '9%',
-      minWidth: '140px',
+      minWidth: '200px',
       cell: (host) => (
         <div className="flex items-center gap-2">
           <Button
@@ -647,6 +665,18 @@ export default function ProxyHosts() {
             }}
           >
             {t('common.edit')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t('proxyHosts.duplicate.ariaLabel', { name: hostLabel(host) })}
+            disabled={isDuplicating}
+            onClick={(e) => {
+              e.stopPropagation()
+              void handleDuplicate(host)
+            }}
+          >
+            {t('proxyHosts.duplicate.action')}
           </Button>
           <Button
             variant="ghost"
@@ -672,7 +702,7 @@ export default function ProxyHosts() {
     .filter((col) => col.key !== 'group')
     .map((col) => {
       if (col.key === 'domain') return { ...col, width: '20%' }
-      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '140px' }
+      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '200px' }
       return col
     })
 
@@ -929,10 +959,12 @@ export default function ProxyHosts() {
         {showForm && (
           <ProxyHostForm
             host={editingHost}
+            duplicatedFrom={duplicatedFrom}
             onSubmit={handleSubmit}
             onCancel={() => {
               setShowForm(false)
               setEditingHost(undefined)
+              setDuplicatedFrom(undefined)
             }}
           />
         )}

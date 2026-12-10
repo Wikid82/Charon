@@ -278,6 +278,15 @@
       "errorSegments": "Path cannot contain empty, ., or .. segments.",
       "errorLength": "Path must be 256 characters or fewer.",
       "errorRecovery": "This path is reserved for Charon's emergency reset."
+    },
+    "duplicate": {
+      "action": "Duplicate",
+      "ariaLabel": "Duplicate proxy host {{name}}",
+      "copyName": "{{name}} (copy)",
+      "created": "Copy created. It is turned off until you turn it on.",
+      "failed": "Could not duplicate the proxy host.",
+      "notice": "This is a copy of {{name}}. It is turned off, and its domain names start with \"copy\". Enter the domain names it should use, save, then turn it on from the list.",
+      "certificateNotice": "This copy uses the same custom certificate. Check that the certificate covers the domain names you enter."
     }
   },
   "redirectionHosts": {
