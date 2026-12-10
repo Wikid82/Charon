@@ -5,10 +5,9 @@
  * domain (`copy.<source domain>`, then `copy-2.<source domain>` and so on), and the editor opens on it so the user can
  * set its real domain before turning it on. The source row is never changed.
  *
- * STATUS: Commit 1 of the feature PR. Every test is `test.fixme`: the backend endpoint and the list action do not exist
- * yet, so these cases only fix the behavior the feature must have. Commit 5 removes the `fixme` markers and adjusts
- * the locators to the final UI (the Duplicate button name, the notice text and the Status switch are provisional
- * until then). The aria snapshot assertions for the editor are also generated in commit 5, against the real UI.
+ * The Duplicate button's accessible name is `Duplicate proxy host <name>`; the editor's notice is an info Alert with
+ * role="status" that is the first element of the form; the copy name is `<name> (copy)`. The list's Status checkbox is
+ * labelled `Enable|Disable proxy host <name>`, so the rows are scoped by their domain link instead.
  *
  * Traffic checks send requests to the Caddy proxy origin with an explicit Host header and redirects disabled, as
  * tests/core/proxy-host-path-prefix.spec.ts does. The upstream-main compose service answers every path with its marker.
@@ -39,7 +38,7 @@ function hostRow(page: Page, domain: string): Locator {
 
 /** The Duplicate action on a list row. */
 function duplicateButton(row: Locator): Locator {
-  return row.getByRole('button', { name: /duplicate/i });
+  return row.getByRole('button', { name: /^Duplicate proxy host/ });
 }
 
 /** Sends a request through the proxy with the given Host header and never follows redirects. */
@@ -75,17 +74,44 @@ async function deleteHostsForSource(request: APIRequestContext, token: string, s
   }
 }
 
+/**
+ * Opens the proxy host list. The list is fetched once on load and is not refetched when a host is created through the
+ * API, so each test calls this after creating its source host.
+ */
+async function openProxyHostList(page: Page): Promise<void> {
+  await page.goto('/proxy-hosts');
+  await waitForLoadingComplete(page);
+}
+
 /** Opens the editor for a list row's host and returns the dialog. */
 async function openEditorFor(page: Page, domain: string): Promise<Locator> {
-  await hostRow(page, domain).getByRole('button', { name: /edit/i }).click();
+  await hostRow(page, domain).getByRole('button', { name: /^Edit proxy host/ }).click();
   return waitForDialog(page);
 }
 
-/** Changes the Domain Names field of an open editor and saves it. Dismisses the new base domain prompt if it appears. */
+/**
+ * Changes the Domain Names field of an open editor and saves it. Blurring the field opens the "New Base Domain
+ * Detected" prompt for an unseen base domain, and its backdrop blocks Save, so the prompt is dismissed before Save.
+ */
 async function saveDomainChange(page: Page, dialog: Locator, domain: string): Promise<void> {
-  await dialog.getByLabel(/domain names/i).fill(domain);
+  const domainField = dialog.getByLabel(/domain names/i);
+  await domainField.fill(domain);
+  await domainField.blur();
   await dismissNewDomainPromptIfPresent(page);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+}
+
+/** The list's Status control for a row. It is a checkbox labelled `Enable|Disable proxy host <name>`. */
+function statusToggle(row: Locator): Locator {
+  return row.getByRole('checkbox', { name: /^(Enable|Disable) proxy host/ });
+}
+
+/**
+ * The Switch component hides its checkbox (sr-only) behind a visible track inside a `<label>`, and the clipped input
+ * cannot be hit. Clicking the wrapping label toggles it, as a user does (same pattern as tests/redirection-hosts.spec.ts).
+ */
+function statusToggleLabel(row: Locator): Locator {
+  return statusToggle(row).locator('xpath=..');
 }
 
 test.describe('Duplicate proxy host from the list', () => {
@@ -95,8 +121,6 @@ test.describe('Duplicate proxy host from the list', () => {
   test.beforeEach(async ({ page, adminUser }) => {
     sourceDomain = '';
     await loginUser(page, adminUser);
-    await page.goto('/proxy-hosts');
-    await waitForLoadingComplete(page);
   });
 
   test.afterEach(async ({ page, request }) => {
@@ -106,7 +130,7 @@ test.describe('Duplicate proxy host from the list', () => {
     await deleteHostsForSource(request, await getAuthTokenFromPage(page), sourceDomain);
   });
 
-  test.fixme('E-1: duplicating a host opens the editor on the copy and the list shows it turned off', async ({
+  test('E-1: duplicating a host opens the editor on the copy and the list shows it turned off', async ({
     page,
     request,
     testData,
@@ -118,6 +142,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
     const copyDomain = `copy.${source.domain}`;
 
     await test.step('Duplicate the source from its list row', async () => {
@@ -126,16 +151,16 @@ test.describe('Duplicate proxy host from the list', () => {
 
     await test.step('The editor opens on the copy with the notice, the copy name and the placeholder domain', async () => {
       const dialog = await waitForDialog(page);
-      await expect(dialog.getByRole('status')).toBeVisible();
+      await expect(dialog.getByRole('status').filter({ hasText: /^This is a copy of/ })).toBeVisible();
       await expect(dialog.getByLabel(/^Name/)).toHaveValue(`${SOURCE_NAME} (copy)`);
       await expect(dialog.getByLabel(/domain names/i)).toHaveValue(copyDomain);
-      await expect(dialog.getByRole('textbox', { name: 'Host', exact: true })).toHaveValue(UPSTREAM.host);
+      await expect(dialog.getByRole('textbox', { name: /^Host/ })).toHaveValue(UPSTREAM.host);
       await expect(dialog.getByRole('spinbutton', { name: 'Port', exact: true })).toHaveValue(String(UPSTREAM.port));
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 
     await test.step('The list shows the copy with Status off', async () => {
-      await expect(hostRow(page, copyDomain).getByRole('switch')).not.toBeChecked();
+      await expect(statusToggle(hostRow(page, copyDomain))).not.toBeChecked();
     });
 
     await test.step('The API stores the copy disabled, on the placeholder domain', async () => {
@@ -147,7 +172,7 @@ test.describe('Duplicate proxy host from the list', () => {
     });
   });
 
-  test.fixme('E-2: the source row keeps its domain, enabled state and path after a duplicate', async ({
+  test('E-2: the source row keeps its domain, enabled state and path after a duplicate', async ({
     page,
     testData,
   }) => {
@@ -158,20 +183,21 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
 
     await test.step('Duplicate the source and close the editor', async () => {
       await duplicateButton(hostRow(page, source.domain)).click();
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 
-    await test.step('The source row still shows its domain and its Status switch is on', async () => {
+    await test.step('The source row still shows its domain and its Status checkbox is on', async () => {
       const row = hostRow(page, source.domain);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('switch')).toBeChecked();
+      await expect(statusToggle(row)).toBeChecked();
     });
   });
 
-  test.fixme('E-3: saving the copy with the source domain and path shows the uniqueness error and keeps the dialog open', async ({
+  test('E-3: saving the copy with the source domain and path shows the uniqueness error and keeps the dialog open', async ({
     page,
     testData,
   }) => {
@@ -182,6 +208,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
 
     await test.step('Duplicate the source', async () => {
       await duplicateButton(hostRow(page, source.domain)).click();
@@ -191,7 +218,7 @@ test.describe('Duplicate proxy host from the list', () => {
     await test.step('Set the copy domain to the source domain and save', async () => {
       const dialog = page.getByRole('dialog');
       await saveDomainChange(page, dialog, source.domain);
-      await expect(page.getByRole('alert')).toContainText(/already (used|exists)/i);
+      await expect(dialog.getByRole('alert')).toContainText(/already (used|exists)/i);
     });
 
     await test.step('The dialog stays open', async () => {
@@ -199,7 +226,7 @@ test.describe('Duplicate proxy host from the list', () => {
     });
   });
 
-  test.fixme('E-4: a disabled copy does not serve its placeholder Host, and serves the new domain once turned on', async ({
+  test('E-4: a disabled copy does not serve its placeholder Host, and serves the new domain once turned on', async ({
     page,
     request,
     testData,
@@ -211,6 +238,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
     const copyDomain = `copy.${source.domain}`;
     const renamedDomain = `renamed.${source.domain}`;
     const origin = caddyProxyOrigin(page);
@@ -233,8 +261,8 @@ test.describe('Duplicate proxy host from the list', () => {
 
     await test.step('Turn the copy on from the list', async () => {
       const row = hostRow(page, renamedDomain);
-      await row.getByRole('switch').click();
-      await expect(row.getByRole('switch')).toBeChecked();
+      await statusToggleLabel(row).click();
+      await expect(statusToggle(row)).toBeChecked();
     });
 
     await test.step('A request with the new Host header reaches the upstream', async () => {
@@ -242,7 +270,7 @@ test.describe('Duplicate proxy host from the list', () => {
     });
   });
 
-  test.fixme('E-5: duplicating the same source twice gives the second copy the copy-2 label', async ({
+  test('E-5: duplicating the same source twice gives the second copy the copy-2 label', async ({
     page,
     testData,
   }) => {
@@ -253,6 +281,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
 
     await test.step('Duplicate the source twice, closing the editor each time', async () => {
       await duplicateButton(hostRow(page, source.domain)).click();
@@ -267,7 +296,7 @@ test.describe('Duplicate proxy host from the list', () => {
     });
   });
 
-  test.fixme('E-6: a copy of a host with a Path keeps the Path field value', async ({ page, testData }) => {
+  test('E-6: a copy of a host with a Path keeps the Path field value', async ({ page, testData }) => {
     const source = await testData.createProxyHost({
       domain: 'dup-path.example.test',
       forwardHost: OTHER_UPSTREAM.host,
@@ -276,6 +305,7 @@ test.describe('Duplicate proxy host from the list', () => {
       pathPrefix: '/deploy',
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
 
     await test.step('Duplicate the path host', async () => {
       await duplicateButton(hostRow(page, `${source.domain}/deploy`)).click();
@@ -289,7 +319,7 @@ test.describe('Duplicate proxy host from the list', () => {
     });
   });
 
-  test.fixme('E-7: cancelling the editor leaves the disabled copy in the list', async ({ page, testData }) => {
+  test('E-7: cancelling the editor leaves the disabled copy in the list', async ({ page, testData }) => {
     const source = await testData.createProxyHost({
       domain: 'dup-cancel.example.test',
       forwardHost: UPSTREAM.host,
@@ -297,6 +327,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
     const copyDomain = `copy.${source.domain}`;
 
     await test.step('Duplicate the source and cancel the editor', async () => {
@@ -308,11 +339,11 @@ test.describe('Duplicate proxy host from the list', () => {
     await test.step('The disabled copy remains in the list', async () => {
       const row = hostRow(page, copyDomain);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('switch')).not.toBeChecked();
+      await expect(statusToggle(row)).not.toBeChecked();
     });
   });
 
-  test.fixme('E-8: with a copy present, the source domain can be edited and saved', async ({ page, testData }) => {
+  test('E-8: with a copy present, the source domain can be edited and saved', async ({ page, testData }) => {
     const source = await testData.createProxyHost({
       domain: 'dup-edit-source.example.test',
       forwardHost: UPSTREAM.host,
@@ -320,6 +351,7 @@ test.describe('Duplicate proxy host from the list', () => {
       name: SOURCE_NAME,
     });
     sourceDomain = source.domain;
+    await openProxyHostList(page);
     const editedDomain = `edited.${source.domain}`;
 
     await test.step('Create the copy and close the editor', async () => {
