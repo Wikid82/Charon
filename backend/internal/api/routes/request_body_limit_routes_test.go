@@ -25,6 +25,7 @@ var bodyLimitedRoutes = []string{
 	"PUT /api/v1/proxy-hosts/bulk-update-acl",
 	"PUT /api/v1/proxy-hosts/bulk-update-group",
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers",
+	"POST /api/v1/proxy-hosts/:uuid/duplicate",
 	"POST /api/v1/redirection-hosts",
 	"PUT /api/v1/redirection-hosts/:uuid",
 	"POST /api/v1/settings/validate-url",

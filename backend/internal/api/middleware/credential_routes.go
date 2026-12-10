@@ -117,6 +117,8 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            CredentialAPIKeyOK,
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": CredentialSessionOnly, // judged: changes security headers on many hosts
 
+	"POST /api/v1/proxy-hosts/:uuid/duplicate": CredentialSessionOnly, // judged: copies a host's full configuration, including raw config and per-user gateway permissions
+
 	"GET /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
 	"PUT /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
 	"DELETE /api/v1/proxy-hosts/:uuid":       CredentialAPIKeyOK,

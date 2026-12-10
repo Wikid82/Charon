@@ -1752,6 +1752,7 @@ var userOKMutationAllowlist = map[string]string{
 	"PUT /api/v1/proxy-hosts/bulk-update-acl":              "core role=user capability (per-host authz)",
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            "core role=user capability (per-host authz)",
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": "core role=user capability (per-host authz)",
+	"POST /api/v1/proxy-hosts/:uuid/duplicate":             "core role=user capability (per-host authz): copies a host the caller may already create",
 	"POST /api/v1/proxy-groups":                            "core role=user capability",
 	"PUT /api/v1/proxy-groups/:uuid":                       "core role=user capability",
 	"DELETE /api/v1/proxy-groups/:uuid":                    "core role=user capability",

@@ -75,6 +75,38 @@ func bindWith(c *gin.Context, obj any, bind func(any) error) bool {
 	return false
 }
 
+// bindOptionalJSON decodes an optional JSON body into obj. An absent or whitespace-only body leaves obj unchanged and
+// returns true. Unknown keys and trailing data after the first value are refused. On failure it answers exactly as
+// bindJSON does (413 over the body limit, otherwise 400 invalid_request) and returns false.
+//
+// Emptiness is detected only by the first Decode returning io.EOF. Content-Length is never consulted, because a chunked
+// request reports -1. bindJSON is not used because ShouldBindJSON turns an empty body into a 400.
+func bindOptionalJSON(c *gin.Context, obj any) bool {
+	dec := json.NewDecoder(c.Request.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(obj)
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	if err == nil {
+		// A second value, of any kind, is trailing data. Only a clean end of input is accepted.
+		var trailing json.RawMessage
+		trailErr := dec.Decode(&trailing)
+		if errors.Is(trailErr, io.EOF) {
+			return true
+		}
+		if trailErr == nil {
+			trailErr = errors.New("unexpected data after the JSON body")
+		}
+		err = trailErr // a body over its limit while reading the tail is still answered 413
+	}
+	if respondIfBodyTooLarge(c, err) {
+		return false
+	}
+	respondInvalidRequest(c, err, obj)
+	return false
+}
+
 // respondInvalidRequest answers 400 with the fixed text, the code and the public names of the fields that failed
 // It logs the error class and the field names at debug level and never the error itself or the request content.
 // obj is the bound value (or the decode target) whose tag set limits the reported names.

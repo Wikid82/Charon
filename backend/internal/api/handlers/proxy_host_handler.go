@@ -470,6 +470,7 @@ func (h *ProxyHostHandler) RegisterRoutes(router *gin.RouterGroup) {
 	router.PUT("/proxy-hosts/bulk-update-acl", body, h.BulkUpdateACL)
 	router.PUT("/proxy-hosts/bulk-update-group", body, h.BulkUpdateGroup)
 	router.PUT("/proxy-hosts/bulk-update-security-headers", body, h.BulkUpdateSecurityHeaders)
+	router.POST("/proxy-hosts/:uuid/duplicate", body, h.Duplicate)
 }
 
 // leftOutHosts returns the host UUIDs the last apply left out, or nil when no manager is wired.

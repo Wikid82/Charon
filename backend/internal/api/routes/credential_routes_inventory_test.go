@@ -142,6 +142,7 @@ func TestCredentialRouteInventory_SessionOnlyDecisions(t *testing.T) {
 		"POST /api/v1/admin/crowdsec/hub-items/restore",
 		"PUT /api/v1/proxy-hosts/bulk-update-acl",
 		"PUT /api/v1/proxy-hosts/bulk-update-security-headers",
+		"POST /api/v1/proxy-hosts/:uuid/duplicate",
 		"DELETE /api/v1/dns-providers/:id",
 		"POST /api/v1/dns-providers/:id/enable-multi-credentials",
 		"DELETE /api/v1/dns-providers/:id/credentials/:cred_id",
