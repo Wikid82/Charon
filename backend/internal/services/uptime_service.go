@@ -898,11 +898,7 @@ func (s *UptimeService) sendHostDownNotification(host *models.UptimeHost, downMo
 	logger.Log().WithField("host_name", host.Name).WithField("service_count", len(downMonitors)).Info("Sent consolidated DOWN notification")
 }
 
-// CheckMonitor runs one monitor check. When a live worker pool is wired
-// (production, C5 onward) the check is enqueued onto the bounded pool; otherwise
-// it runs inline via checkMonitor. Callers use it as a fire-and-forget trigger.
-// GoCheckMonitor runs CheckMonitor in a background goroutine that Close waits for. Use it instead of a bare
-// `go` statement so the check cannot outlive the service's database.
+// GoCheckMonitor runs CheckMonitor in a background goroutine that Close waits for.
 func (s *UptimeService) GoCheckMonitor(monitor models.UptimeMonitor) {
 	s.Go(func() { s.CheckMonitor(monitor) })
 }
@@ -935,6 +931,9 @@ func (s *UptimeService) Go(fn func()) {
 	}()
 }
 
+// CheckMonitor runs one monitor check. When a live worker pool is wired
+// (production, C5 onward) the check is enqueued onto the bounded pool; otherwise
+// it runs inline via checkMonitor. Callers use it as a fire-and-forget trigger.
 func (s *UptimeService) CheckMonitor(monitor models.UptimeMonitor) {
 	if s.Pool != nil {
 		s.Pool.TryEnqueue(UptimeJob{Kind: JobMonitorCheck, Monitor: monitor, Manual: true})
@@ -1452,8 +1451,8 @@ func (s *UptimeService) purgeLinkedMonitors(whereClause string, arg any) error {
 // doesn't already exist) and immediately triggers a health check in a
 // background goroutine. It is safe to call from any goroutine.
 //
-// Designed to be called as `go svc.SyncAndCheckForHost(hostID)` so it
-// does not block the API response.
+// Callers run it through GoSyncAndCheckForHost so it does not block the API
+// response and Close waits for it.
 func (s *UptimeService) SyncAndCheckForHost(hostID uint) {
 	// Check feature flag — bail if uptime is disabled
 	if !s.uptimeFeatureEnabled() {
@@ -1531,7 +1530,8 @@ func (s *UptimeService) checkOrEnqueue(monitor models.UptimeMonitor) {
 // SyncAndCheckForRemoteServer ensures an uptime monitor exists for the given
 // remote server (creating it with the admin-configured default interval if
 // missing) and triggers an immediate check. Mirrors SyncAndCheckForHost.
-// Designed to be called as `go svc.SyncAndCheckForRemoteServer(id)`.
+// Callers run it through uptimeService.Go so it does not block the API response
+// and Close waits for it.
 //
 // Orthrus remote servers whose agent UUID has not yet bound return silently
 // with no monitor row (mirrors SyncMonitors' existing `continue`); the

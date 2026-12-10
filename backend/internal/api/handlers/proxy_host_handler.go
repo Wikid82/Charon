@@ -924,7 +924,7 @@ func (h *ProxyHostHandler) Delete(c *gin.Context) {
 	//      proxy_hosts.id (ON DELETE NO ACTION), so the monitor rows MUST be
 	//      gone before the parent row is deleted or SQLite raises FOREIGN KEY
 	//      constraint failed.
-	//   2. Race safety — Create fires `go SyncAndCheckForHost(id)`; the lock
+	//   2. Race safety — Create fires `GoSyncAndCheckForHost(id)`; the lock
 	//      waits out any in-flight sync (the purge then removes the monitor it
 	//      created), and a sync that takes the lock after the row is gone hits
 	//      its "proxy host not found" guard and creates nothing.

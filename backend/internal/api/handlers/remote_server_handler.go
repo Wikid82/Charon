@@ -167,7 +167,7 @@ func (h *RemoteServerHandler) Delete(c *gin.Context) {
 
 	// Purge linked uptime monitors, THEN delete the RemoteServer row, both under
 	// the per-server "remote-<id>" lock RemoveForRemoteServer holds internally.
-	// Create fires `go SyncAndCheckForRemoteServer(id)`, so a monitor sync may
+	// Create fires `Go(func() { SyncAndCheckForRemoteServer(id) })`, so a monitor sync may
 	// be in flight: the lock waits out any sync already running (the purge then
 	// removes the monitor it created), and a sync that takes the lock after the
 	// row is gone hits its "remote server not found" guard and creates nothing.

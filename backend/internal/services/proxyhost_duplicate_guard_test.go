@@ -41,12 +41,14 @@ var timeType = reflect.TypeOf(time.Time{})
 // structs (associations) are set to a zero struct, and a slice gets one zero element.
 func fillWithDistinctValues(p any) {
 	v := reflect.ValueOf(p).Elem()
+	var n uint8
 	for i := range v.NumField() {
-		setDistinct(v.Field(i), i+1)
+		n++
+		setDistinct(v.Field(i), n)
 	}
 }
 
-func setDistinct(f reflect.Value, n int) {
+func setDistinct(f reflect.Value, n uint8) {
 	switch f.Kind() {
 	case reflect.String:
 		f.SetString(fmt.Sprintf("value-%d", n))
@@ -58,7 +60,7 @@ func setDistinct(f reflect.Value, n int) {
 		f.SetUint(uint64(n))
 	case reflect.Slice:
 		if f.Type().Elem().Kind() == reflect.Uint8 {
-			f.SetBytes([]byte{byte(n)})
+			f.SetBytes([]byte{n})
 			return
 		}
 		f.Set(reflect.MakeSlice(f.Type(), 1, 1))
@@ -72,7 +74,7 @@ func setDistinct(f reflect.Value, n int) {
 		if f.Type() != timeType {
 			panic(fmt.Sprintf("fillWithDistinctValues: no rule for struct %s", f.Type()))
 		}
-		f.Set(reflect.ValueOf(time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC)))
+		f.Set(reflect.ValueOf(time.Date(2026, 1, int(n), 0, 0, 0, 0, time.UTC)))
 	default:
 		panic(fmt.Sprintf("fillWithDistinctValues: no rule for %s", f.Type()))
 	}
