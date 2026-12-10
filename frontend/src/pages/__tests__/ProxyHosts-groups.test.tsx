@@ -76,6 +76,8 @@ const createProxyHostsHookValue = (overrides: Partial<ProxyHostsHookValue> = {})
   isBulkUpdating: false,
   bulkUpdateGroup: vi.fn() as unknown as ProxyHostsHookValue['bulkUpdateGroup'],
   isBulkUpdatingGroup: false,
+  duplicateHost: vi.fn() as unknown as ProxyHostsHookValue['duplicateHost'],
+  isDuplicating: false,
   ...overrides,
 })
 

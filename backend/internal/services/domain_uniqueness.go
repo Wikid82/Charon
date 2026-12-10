@@ -21,6 +21,10 @@ var errRouteExists = errors.New("this domain and path are already used by anothe
 // name the same path. Both would route the same requests.
 var errLocationPathTaken = errors.New("this path is already used by a custom location on the same domain")
 
+// errCrossTableDomainTaken is returned when a domain is already claimed by a row of the other host table (a redirection
+// host, when checking a proxy host). Its text is part of the API response and must not change.
+var errCrossTableDomainTaken = errors.New("domain already in use by another host")
+
 // hostRouteRow is one stored row's claim: its domains and its path prefix ("" for tables without the column).
 type hostRouteRow struct {
 	ID          uint
@@ -69,9 +73,31 @@ func checkCrossTableDomainConflict(db *gorm.DB, domainNames string, otherTable a
 		return fmt.Errorf("checking cross-table domain conflict: %w", err)
 	}
 	if conflict {
-		return errors.New("domain already in use by another host")
+		return errCrossTableDomainTaken
 	}
 	return nil
+}
+
+// routeClaimFree reports whether domains+prefix+locations collide with no stored proxy or redirection host. Conflict
+// sentinels (errDomainExists, errRouteExists, errLocationPathTaken, errCrossTableDomainTaken) mean "not free"; any other
+// error is returned.
+func routeClaimFree(tx *gorm.DB, domainNames, pathPrefix string, locations []models.Location) (bool, error) {
+	err := checkSameTableRouteConflict(tx, domainNames, pathPrefix, 0)
+	if err == nil {
+		err = checkLocationPathConflict(tx, domainNames, pathPrefix, locations, 0)
+	}
+	if err == nil {
+		err = checkCrossTableDomainConflict(tx, domainNames, &models.RedirectionHost{})
+	}
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, errDomainExists), errors.Is(err, errRouteExists),
+		errors.Is(err, errLocationPathTaken), errors.Is(err, errCrossTableDomainTaken):
+		return false, nil
+	default:
+		return false, fmt.Errorf("check route claim: %w", err)
+	}
 }
 
 // checkSameTableDomainConflict returns errDomainExists if any individual

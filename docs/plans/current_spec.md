@@ -1,29 +1,32 @@
-# Path-Prefix Routing for Proxy Hosts: Implementation Plan
+# Duplicate Proxy Host: Implementation Plan
 
-GitHub #2222 (user-submitted, labelled `critical`). Date: 2026-12-09. Status: **Rev 4**. Rev 2 addressed the
-Supervisor's "approve with changes" review (items 1-8 plus the non-blocking suggestions). Rev 3 fixes stale references
-after #2221 merged (commit `4f841daf9` on `development`, PR #2229). Rev 4 adds the same-host reordering rows (Section
-3.4.3 rows 6 and 7). Every line reference and function name below was
-re-checked against `feat/path-prefix-routing-2222`, which is branched from that commit. Changelogs are in Sections 9-11.
-Previous spec (icon crop/pan, PR #2220, merged) archived at
-`docs/plans/archive/2026-12-08_icon-crop-pan_spec.md`.
+Date: 2026-12-09. Status: **Rev 3** (approved; revised after Supervisor review of Rev 1 and a final Supervisor
+re-review of Rev 2, see "Revision history" at the end). Our own feature work, not a user-submitted issue.
+Branch: `feat/duplicate-proxy-host`, cut from `origin/development` (which already contains path-prefix routing,
+PR #2231). PR target: `development`.
+Previous spec (path-prefix routing, GitHub #2222 / PR #2231, merged) archived at
+`docs/plans/archive/2026-12-09_path-prefix-routing-2222_spec.md`.
 
-**Goal:** A proxy host can match a domain **and** an optional path prefix. Several proxy hosts can share one domain
-with different prefixes, each going to its own upstream, while a host without a prefix (the domain's "main host")
-serves everything else. Example from the issue: `site.example.com/deploy` goes to a webhook container,
-`site.example.com/oauth` to an OAuth helper, and everything else on `site.example.com` to the main site.
+**Goal:** One click on the Proxy Hosts list makes a copy of an existing host: the same upstream, TLS, access rules,
+headers, path prefix, locations, group, icon and per-user gateway permissions. The server creates the copy as a new row
+with its own UUID, gives it domain names that cannot collide with any existing route, and stores it **turned off**. The
+UI then opens the editor on the copy so the user can set its real domain right away.
 
-**Approach (summary):** a new `path_prefix` column on `ProxyHost`, kept fully separate from `domain_names`. The
-service normalizes and validates it, and route uniqueness becomes "(domain, path prefix)". The generator emits it as a
-sibling `path` matcher next to `host` and puts every path-matched route ahead of the host-only routes:
+**Approach (summary):**
 
-- Recovery routes come first, unconditionally.
-- Then the remaining path routes, longest first.
-- Host-only routes follow, exact hosts before wildcards (this fixes #2226).
-
-Each domain has exactly one TLS owner. The pre-flight validator accepts several path routes per host (this fixes
-GitHub #1984). The generator drops colliding routes one at a time instead of failing the whole apply. The frontend adds an
-optional "Path" field with passive notes about HTTPS ownership and missing protections.
+- New endpoint `POST /api/v1/proxy-hosts/:uuid/duplicate`, next to the existing `/proxy-hosts/:uuid/icon`
+  sub-resource. The body is optional and can carry only `name`.
+- New service method `ProxyHostService.DuplicateAsSnapshot`. It runs in one write-locked transaction and through the
+  same `checkHostWrite` gate as `Create`, so every existing rule (route uniqueness, location conflicts, forward-target
+  policy, sign-in gateway eligibility, admin-only fields, advanced-config limits) applies unchanged.
+- Everything attached to the host is copied **by value, wholesale**: the host row, each location row, the icon row and
+  the `user_permitted_hosts` rows. Only identity, ownership and state fields are reset. Reflection guards on all three
+  models, plus an inventory test over the AutoMigrate list, force an explicit decision for any field or related table
+  added later.
+- To avoid collisions, the copy gets a **placeholder domain**: a `copy` label goes in front of every domain entry
+  (`app.example.com` becomes `copy.app.example.com`, `*.example.com` becomes `*.copy.example.com`). If that is taken,
+  the server tries `copy-2`, `copy-3` and so on, up to `copy-50`. The path prefix is copied unchanged.
+- The copy is stored with `enabled = false`. Section 3.5 gives the reasons.
 
 ---
 
@@ -31,136 +34,188 @@ optional "Path" field with passive notes about HTTPS ownership and missing prote
 
 ### 1.1 Objectives
 
-1. `ProxyHost.PathPrefix` (`json:"path_prefix"`), empty by default. Empty means today's route shape for that host: a
-   host-only match with no `path` key.
-2. A non-empty prefix produces `"match": [{"host": [...], "path": ["/deploy", "/deploy/*"]}]`.
-3. Path-matched routes precede host-only routes. The recovery route is always first, and a longer prefix beats a
-   shorter one.
-4. The server validates the prefix and returns plain `{"error": "..."}` responses, the same way domain errors are
-   returned. The form mirrors the main rules for fast feedback.
-5. Same domain with different prefixes is allowed. Same domain with the same prefix (case-insensitive) is refused. Every
-   path that checks route uniqueness uses the same rule: create, update, delete-undo, and import overwrite.
-6. TLS issuance, wildcard and IP-literal domains keep working. A prefix never changes a certificate subject, and each
-   domain gets exactly one TLS policy from exactly one owner.
-7. One bad row (a collision written by a direct DB edit) never blocks the whole apply.
+1. Let a user set up a similar host (for example a second app behind the same access list, certificate, headers and
+   options) without copying every field by hand.
+2. Do it with a **server-side** endpoint. A frontend-only pre-fill cannot copy what the browser does not see:
+   `advanced_config` is hidden from non-admins, `proxy_group_id` is `json:"-"`, icons live in their own table, and
+   per-user gateway permissions live in the `user_permitted_hosts` join table.
+3. Never create a live route by accident, and never fail because the copy collides with the original's route.
+4. Keep the copy's protective settings (sign-in gateway, per-user gateway blocks, access list, WAF, security headers,
+   block exploits). Never drop them silently, including settings stored outside the `proxy_hosts` row.
 
-### 1.2 Non-goals (explicit)
+### 1.2 Non-goals
 
-- **`RedirectionHost` gets no path prefix.** A redirection host redirects a whole domain. A path-scoped redirect is a
-  different feature (should the rest of the path be appended, and so on), and the repro does not need it. The
-  cross-table rule is unchanged: a redirection host owns its whole domain, so no proxy host may share it, with or
-  without a prefix.
-- **No prefix stripping.** The upstream receives the full original path (`/deploy/hook`), as Locations do today.
-- **Locations are not reworked.** This PR adds only the shared matcher helper, one validation rule (a prefixed host
-  cannot have Locations), collision checks between Locations and prefixes (service and generator), and the validator
-  fix for #1984. #2023, #2174 and #2227 stay separate.
-- **Importers do not learn to read paths.** The Caddyfile, NPM and JSON importers keep creating hosts with an empty
-  prefix. They **do** change in one way: an overwrite only targets a host without a prefix (Section 3.3.6).
-- **No per-path gateway permissions** (Section 3.6, #2228).
+- Bulk duplication of several hosts at once.
+- Duplicating redirection hosts. They are a separate resource; a follow-up can reuse the same placeholder helper.
+- An "enabled" toggle inside the editor. Hosts are still turned on with the list's Status switch.
+- Overrides in the request body other than `name`, such as domains or a path. The user changes those in the editor,
+  which already validates them. Unknown body keys are refused (Section 3.4.4), so a caller never believes an override
+  took effect.
+- API-key access. The route is `session_only` (Section 3.6).
+- Copying uptime history or request statistics (Section 3.4.1, related-table inventory).
 
 ---
 
 ## 2. Research Findings
 
-### 2.1 Current data flow (Context First map)
+All references were checked against `feat/path-prefix-routing-2222` at `9df550342`, which is the content merged into
+`development` as PR #2231 (`15200b5b1`). Rev 2 corrects several Rev 1 line references (`checkHostWrite` is at `:170`,
+`createChecked` at `:456`).
 
-| Stage | Where | Notes |
+### 2.1 Resource naming and routes
+
+| Item | Actual name | Location |
 | --- | --- | --- |
-| Entry | `POST /api/v1/proxy-hosts` binds the body into `models.ProxyHost` (`proxy_host_handler.go`, around 560-620). `PUT /:uuid` loads the stored host with `GetByUUID` (which preloads `Locations`), then copies only the payload keys it knows (lines 680-830). | A new model field binds on create automatically. On update it must be added to the key copy. Because `GetByUUID` preloads Locations, `host.Locations` holds the stored set when `locations` is absent from the payload, so the R8 check also covers updates. |
-| Transformation | `ProxyHostService.checkHostWrite` (`proxyhost_service.go:165`) runs the uniqueness checks **before** `validateProxyHost`. | A path must be normalized before uniqueness (Section 3.3.2). |
-| Uniqueness | `services/domain_uniqueness.go` `domainsOverlap` reads every row (enabled or not). Callers: create and update (`checkHostWrite`), delete-undo (`ReinsertDeleted`, `host_restore.go:204`), redirection-host writes and restore (cross-table). | Every proxy-host same-table caller becomes route-aware. |
-| Import overwrite | `findOverlappingHost` (`api/handlers/import_conflicts.go:36`). Overwrite callers: `import_handler.go:883`, `json_import_handler.go:298, 367`, `npm_import_handler.go:220`. Conflict detection: `import_conflicts.go:51`. | Returns the first host sharing any domain, which could be a prefixed host (Section 3.3.6). |
-| Persistence | `models.ProxyHost`, migrated by `migrateModels` (`api/routes/migrate.go:34`). | Adding the field to the struct is enough. The `AutoMigrate` list already has `&models.ProxyHost{}` and needs **no** edit. |
-| Config generation | `caddy.GenerateConfig` (`caddy/config.go:43`). Redirect routes first (`BuildRedirectRoutes`, `redirect_routes.go:58`, called at `config.go:472`), then proxy hosts newest-first (`config.go:496`). Per host: Location routes (`config.go:661-681`), an optional recovery route (`config.go:733-755`, emitted only when `isSelfUpstream(dial)`), then the main route (`config.go:761-767`). Ghost Host: `dedupeAndTrackDomains` (`redirect_routes.go:27-51`, called at `config.go:511` and `redirect_routes.go:68`), keyed by domain only. Since #2221 it also skips, with a Warn, any entry failing `domainname.Validate` (`redirect_routes.go:36-39`). It returns `isIPOnly`, used at `config.go:517` and `redirect_routes.go:72`. | No specificity ordering. A second host on a domain is dropped today. |
-| Pre-flight | `caddy.Validate` (`validator.go:87-130`), called from `Manager.ApplyConfig` (`manager.go:588`). | Refuses a second path route on the same host. This is the root cause of #1984, and it would also refuse the issue's `/deploy` + `/oauth` scenario. |
-| TLS | `classifyACMEDomains` (`config.go:166-196`) is called once per host, in input order. It applies lower-case + trim only, then the merged #2221 filter `domainname.Validate(d) == nil` (`config.go:178`). | Not deduplicated across hosts. No trailing-dot strip **before** validation, so a legacy `example.com.` entry is dropped today (Section 3.4.3 row 5). |
-| Exit | `ProxyHostResponse` / `NewProxyHostResponse` (`proxy_host_handler.go:36-147`) list fields explicitly. | The new field must be added. |
+| Model | `models.ProxyHost` (table `proxy_hosts`, `id INTEGER PRIMARY KEY AUTOINCREMENT`) | `backend/internal/models/proxy_host.go` |
+| Locations | `models.Location`, `ProxyHostID` FK, `OnDelete:CASCADE` (declared on `ProxyHost.Locations`) | `backend/internal/models/location.go` |
+| Icon | `models.ProxyHostIcon`, one per host (`proxy_host_id` unique), fields include `Emoji` | `backend/internal/models/proxy_host_icon.go:29-45` |
+| Gateway permissions | `User.PermittedHosts []ProxyHost` `many2many:user_permitted_hosts`; join model `models.UserPermittedHost{UserID, ProxyHostID}` (composite PK, **no FK constraint** in the created table) | `backend/internal/models/user.go:83`, `:215-219` |
+| Uptime monitor | `models.UptimeMonitor.ProxyHostID *uint` | `backend/internal/models/uptime.go:12-13` |
+| AutoMigrate list | inline in `migrateModels` | `backend/internal/api/routes/migrate.go:33-82` |
+| Routes | `/api/v1/proxy-hosts`, `/proxy-hosts/:uuid`, `/proxy-hosts/:uuid/icon` | `backend/internal/api/handlers/proxy_host_handler.go:462-473` (`RegisterRoutes`, body cap `limitRequestBody(maxHostRequestBodyBytes)` at `:463`) |
+| Credential classes | Map `credentialRouteClasses`; inventory test `backend/internal/api/routes/credential_routes_inventory_test.go` | `backend/internal/api/middleware/credential_routes.go:112-126` |
+| Service | `services.ProxyHostService` | `backend/internal/services/proxyhost_service.go` |
+| Frontend API | `frontend/src/api/proxyHosts.ts` | `createProxyHost`, `updateProxyHost`, ... |
+| Frontend hook | `frontend/src/hooks/useProxyHosts.ts` (`QUERY_KEY = ['proxy-hosts']`) | |
+| List page | `frontend/src/pages/ProxyHosts.tsx` (actions column at lines 633-665, `handleEdit` at 203) | |
+| Editor | `frontend/src/components/ProxyHostForm.tsx` (`ProxyHostFormProps` at 164) | |
 
-### 2.2 The #2221 dependency (merged)
+Resources are addressed by UUID (`:uuid`), never by numeric ID. Gin already serves static and parameter segments side
+by side under `/proxy-hosts/` (for example `PUT /proxy-hosts/bulk-update-acl` next to `PUT /proxy-hosts/:uuid`), so
+`/proxy-hosts/:uuid/duplicate` does not conflict with `POST /proxy-hosts/test`.
 
-GitHub #2221 merged into `development` as `4f841daf9` (PR #2229). This branch starts from it. What exists now:
+### 2.2 What is unique and what is descriptive
 
-- **`backend/internal/domainname/domainname.go`** is a dependency-free package with `domainname.Validate(domain string)
-  error`. It refuses a scheme, port, path, query, fragment, userinfo, whitespace and Unicode labels, and allows one
-  leading `*.` and IP literals. The error is `invalid domain name %q: use a bare hostname or IP address without a
-  scheme, port or path`. Tests are in `domainname_test.go`.
-- **`backend/internal/services/domain_name_validation.go`:**
-  - `validateDomainNames` (line 18) loops `domainname.Validate` over `CanonicalDomainNames(...)`, so it normalizes
-    first, then validates.
-  - `WarnInvalidStoredDomainNames` (line 40) runs at startup and logs one Warn per bad stored entry (text at line 81).
-    It uses `normalizeDomain` (line 70). Rows are never rewritten.
-- `ValidateHostname` is removed. `validateProxyHost` (`proxyhost_service.go:75`) calls `validateDomainNames` at
-  line 88. `validateRedirectionHost` does the same.
-- **The generator guard is merged:**
-  - `dedupeAndTrackDomains` (`redirect_routes.go:36-39`) skips, with a Warn, any entry failing `domainname.Validate`
-    before it can claim a domain.
-  - `classifyACMEDomains` (`config.go:178`) keeps such entries out of every TLS policy.
-  - Tests: `backend/internal/caddy/legacy_domain_names_test.go`.
-  - So a stored `https://site.example.com/deploy` row no longer reaches Caddy as a TLS subject or host matcher. This
-    plan's premise (the workaround is gone and harmless) holds.
-
-What this plan takes from it, and must preserve:
-
-- `site.example.com/deploy` in `domain_names` is refused. `path_prefix` is the only way to route by path. The two
-  fields share no parsing and no storage.
-- `NormalizePathPrefix` follows `domainname.Validate`'s shape: a pure function with fixed messages, surfaced through
-  `respondHostWriteError` as a 400.
-- **The generator rewrites in Sections 3.4.4 and 3.4.5 keep the merged guard.** Invalid entries are still skipped with
-  the Warn, never claim a route key, and never reach a TLS policy. **Order:** normalize first
-  (`domainname.NormalizeDomain`: trim, lower-case, strip one trailing dot), **then** validate (`domainname.Validate`).
-  That matches the service path (`CanonicalDomainNames` then `Validate`). The current generator validates before
-  stripping the trailing dot, which drops a legacy `example.com.` entry the service would accept. The behavior change
-  is recorded as Section 3.4.3 row 5.
-
-**Path-field hints added by this PR (Commit 5, backend):**
-
-1. `domainname.Validate`: when the refused entry contains `/`, the error carries one more fixed sentence: `To send
-   only part of a site to this host, put the domain here and the path (such as /deploy) in the Path field.`
-   `domainname_test.go` asserts it. Because the hint is in `Validate` itself, `services.validateDomainNames` (API 400s)
-   inherits it with no wrapper.
-2. `warnInvalidDomainNamesIn` (`domain_name_validation.go:81`): the Warn text adds `Move the path into the host's Path
-   field.` when the entry contains `/`.
-3. The generator's skip-Warn (today `redirect_routes.go:37`, after Commit 4 inside `claimRoutes`) gets the same sentence
-   when the entry contains `/`.
-
-**Real migration scenario (not hypothetical):** the reporter's live instance had `domain_names =
-https://smftestsite.hatfieldhosted.com/oath` and `.../deploy` rows. One was already removed from his database by hand
-as an emergency unblock. Upgraded users with such rows need a documented path (Phase 5): edit the row, put the bare
-domain in Domain Names and `/deploy` in Path, and save. If a host-only host for the domain already exists, no domain
-conflict occurs, because the prefixes differ. No automatic rewrite: #2221 decided against silently changing user data,
-and this plan keeps that decision.
-
-### 2.3 Existing path machinery (why not reuse Locations)
-
-| | Locations (rejected) | `path_prefix` on ProxyHost (chosen) |
+| Field | Unique? | Notes |
 | --- | --- | --- |
-| Matches the issue's request ("a separate Path field") | No, a nested list editor | Yes |
-| Per-path security settings | Inherits the parent's settings. A GitHub webhook behind the parent's sign-in gateway cannot work. | Own settings per route |
-| Uptime monitor, launcher entry, icon, name | No | Yes |
-| Current health | #1984, #2023, #2174, #2227; no UI | New code, fully validated |
+| `uuid` | Yes, `uniqueIndex` | Generated by the server |
+| `name` | **No** (plain `index`) | Free text, shown in the list and uptime (`DisplayName`) |
+| `domain_names` | **Route-unique together with `path_prefix`** (`checkSameTableRouteConflict`, `domain_uniqueness.go:96`) | Comma-separated, stored canonical (`CanonicalDomainNames`). Each entry is validated by `domainname.Validate` (`domainname.go:33`). Required. |
+| `path_prefix` | Part of the route key, compared with `domainname.PathPrefixKey` (case-insensitive) | Cannot be combined with `locations` (`errPathPrefixWithLocations`, `proxyhost_service.go:162`) |
+| Domains vs redirection hosts | A proxy host domain must not appear on any redirection host (`checkCrossTableDomainConflict`, `domain_uniqueness.go:62`; today returns an anonymous `errors.New("domain already in use by another host")` at `:72`) | |
+| Location paths | A prefix must not equal another host's location path on a shared domain, in either direction (`checkLocationPathConflict`, `:114`) | |
 
-### 2.4 Other consumers of `domain_names`
+**Key finding: disabled rows count.** `loadHostRoutes` (`domain_uniqueness.go:33`) and `checkLocationPathConflict`
+read enabled and disabled rows alike. So turning the copy off is **not** enough to avoid a collision: a copy with the
+original's exact domains and path is refused by `checkHostWrite` whatever its `enabled` value. The copy must get a
+different route key.
 
-| Consumer | File | Impact |
-| --- | --- | --- |
-| Uptime URL and name | `services/uptime_service.go:229-240, 1166-1168, 1441-1442` via `PublicURL` / `DisplayName` | Both include the prefix (Section 3.2). |
-| Launcher URL and name | `services/launcher.go:42-60` | Same. |
-| Delete-undo | `services/host_restore.go:204` `ReinsertDeleted` | **Must change.** Today it calls domain-only `checkSameTableDomainConflict`, so undoing the delete of a prefixed host (or of a main host on a domain that still has prefixed hosts) would always fail as "superseded". It becomes route-aware (Section 3.3.5). |
-| Restore of update/create snapshots | `host_restore.go` (row-level restore, `RemoveCreated`) | The column travels with the row; no uniqueness check is involved. Unaffected. |
-| Import overwrite and conflict listing | `import_conflicts.go`, `import_handler.go:883`, `json_import_handler.go:298, 367`, `npm_import_handler.go:220` | **Must change** (Section 3.3.6). |
-| Gateway authorization | `api/handlers/auth_forward_auth.go:183` | Domain-level, fails closed (Section 3.6, #2228). |
-| Stats name lookup | `services/stats_service.go:155-170` | Main host's name wins (Section 3.4.8). |
-| Certificate "in use" | `services/certificate_service.go:352` | Unaffected. |
+**Legacy domain values.** `domainname.Validate` refuses names over 253 characters, non-punycode Unicode labels, an
+embedded `/`, and bracketed IPv6 (`[::1]` does not parse as an IP and fails the label rule). Rows stored before the
+validation existed may still hold such entries. They are a problem of the **source**, and no copy label can fix them
+(Section 3.3, S1 fix).
 
-### 2.5 Caddy semantics relied on
+### 2.3 The write path the duplicate must reuse
 
-- Routes run in array order, and the first matching terminal route ends the request. Matchers in one set are AND-ed.
-- The `path` matcher matches the **cleaned, unescaped, case-folded** request path, and a trailing `*` is a prefix
-  wildcard. The upstream still receives the raw request URI. Matrix parameters (`;x=y`) are not stripped. Section 3.8
-  explains why this means a path host is not a security boundary.
-- `["/deploy", "/deploy/*"]` matches `/deploy`, `/deploy/` and `/deploy/a/b`, **not** `/deployment`. The issue's literal
-  `"/deploy*"` would also match `/deployment`. This plan uses the segment-boundary form, like Locations do
-  (`config.go:674`). This is open question 1.
+`ProxyHostService.createChecked` (`proxyhost_service.go:456-475`):
+
+1. `WithWriteLock(s.db, &models.ProxyHost{}, ...)` (`database/write_lock.go:24`): a transaction that takes SQLite's
+   database-wide write lock with a no-op `UPDATE` before running `fn`. Concurrent callers block on the lock (bounded by
+   `busy_timeout(5000)`, `database.go:31`) and then see the winner's committed rows. The app pool is
+   `SetMaxOpenConns(1)` (`database.go:222`).
+2. `checkHostWrite(tx, host, 0, admin, verdicts)` (`proxyhost_service.go:170`): normalizes the prefix, then runs the
+   route, cross-table and location conflict checks, `validateProxyHost`, location target checks, listener and
+   forward-target refusal (using `verdicts` from `preflightHostNames`, `forward_preflight.go:120`, which does DNS
+   lookups **outside** the lock), `gateway().CheckHostWrite` (`forward_auth_service.go:245`), `ensureCertificateExists`
+   (existence only, `certificate_service.go:69`; it never checks that the certificate covers the domains),
+   advanced-config normalization, reserved-text and size checks, and `ensureAdminOnlyFieldsUnchanged`.
+3. `CreateKeepingSent(tx, host, sentColumns)` (`create_sent.go:53`). GORM replaces a zero value with the column's
+   `default:` tag on insert, so a cloned `enabled=false`, `http2_support=false`, `block_exploits=false` or
+   `security_headers_enabled=false` would come back as `true` unless the column is listed as "sent". It reads each
+   sent value **before** `tx.Create`, then writes them back with a map `Updates` and sets them on the struct.
+   `SentDefaultColumns` (`create_sent.go:17`) builds that list from JSON keys; `createChecked` passes `reflect.Bool`.
+4. `readProxyHostSnapshot` (`host_restore.go:64`) returns the written host and locations for `RemoveCreated`
+   (`host_restore.go:155-188`). `RemoveCreated` today deletes **locations, monitors and the icon** before the host. It
+   does **not** delete `user_permitted_hosts` rows.
+
+**Verified pitfall (Rev 1 B1).** GORM marks an untagged integer primary key `HasDefaultValue = true` and
+`AutoIncrement = true` (`gorm@v1.31.2/schema/schema.go:338-348`). A "every defaulted column" list built from
+`HasDefaultValue` therefore includes `id`. `CreateKeepingSent` would read `ID = 0` before the insert and write it back
+afterwards (`UPDATE proxy_hosts SET id = 0 WHERE id = <new>`), and set `dup.ID = 0` on the struct. A local probe on this
+branch confirmed it: after the call, `h.ID == 0` and one row with `id = 0` exists. Every later step keyed on the new ID
+(locations, icon, permissions, `readProxyHostSnapshot`) would then hit the wrong row. Rev 2 excludes primary-key,
+auto-increment and auto-timestamp fields (Section 3.4.2).
+
+**Not reusable: `insertKeepingValues`** (`host_restore.go:105-113`). It inserts and then runs
+`Model(row).Select("*").Updates(want)` with `want` copied before the insert. It is built for restores that keep the
+**original** IDs. For a fresh row, `want.ID` is 0 and `Select("*")` with a separate destination includes the primary
+key, which gives the same `id = 0` rewrite. The duplicate does not use it.
+
+The handler side (`ProxyHostHandler.Create`, `proxy_host_handler.go:532-672`) then calls `applyOrRestore` with
+`RemoveCreated`, sends the `proxy_host` "created" notification (`proxyHostCreatedEventData`), starts
+`go h.uptime.SyncAndCheckForHost(host.ID)`, and answers with `NewProxyHostResponse(&host, warnings)` when
+`generateForwardHostWarnings` returns warnings (`:663-667`), otherwise with the bare model and `proxyHostFlags`.
+`Get` (`:675-685`) answers through `jsonForRoleWithFlags(..., proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)))`.
+
+### 2.4 Admin-only fields and API keys
+
+- `ensureAdminOnlyFieldsUnchanged` (`host_admin_policy.go:42`) compares `dns_provider_id`, `use_dns_challenge`,
+  `advanced_config` and `advanced_config_backup` against the stored row. A new row stores none of them, so a
+  **non-admin** create that carries any of them is refused with `ErrAdminOnlyHostField`.
+- `Create` refuses an API key when `advanced_config` is set (`middleware.RefuseAPIKeyCaller`). `Update` refuses key
+  changes to the access list, security header profile and raw config (`keyChangesProtectedHostFields`).
+- Assigning per-user host permissions is an admin action (`user_handler.go` `assignPermittedHosts`, `:546-560`).
+
+### 2.5 Sign-in gateway
+
+`ForwardAuthService.CheckHostWrite` (`forward_auth_service.go:245-283`) refuses `forward_auth_enabled` on a new row
+when the gateway is not ready. When a cookie domain is set, it refuses any domain outside that cookie domain, using
+`forwardauth.HostWithinCookieDomain` (`backend/internal/security/forwardauth/forwardauth.go:27-37`): a name matches
+when it **equals** the cookie domain or **ends with** `.<cookie domain>` (any depth; a leading `*.` is ignored). So
+`copy.app.example.com` and `*.copy.example.com` both stay inside a cookie domain of `example.com`. A placeholder under a
+different name, such as `.invalid`, would be refused.
+
+### 2.6 Per-user gateway permissions (Rev 1 B2)
+
+`User.CanAccessHost` (`models/user.go:168-193`): admins always pass. Otherwise the user's `PermittedHosts` (rows of
+`user_permitted_hosts`) are:
+
+- `allow_all` (and the default branch): a **blocklist**. A host in the list is denied; every other host is allowed.
+- `deny_all` (the default for pass-through accounts, GitHub #2201): an **allowlist**. Only hosts in the list are allowed.
+
+A copy without permission rows would therefore be **open** to every `allow_all` user who was explicitly blocked from
+the source, once the copy is enabled. The field reflection guard over `models.ProxyHost` cannot see this, because the
+rows live in another table. Rev 2 copies the rows (Section 3.4.1).
+
+Gateway decision cache: `forwardAuthWriteTables` (`backend/internal/api/handlers/forward_auth_decision_cache.go:20-28`)
+lists `settings`, `users`, `user_permitted_hosts` and `proxy_hosts`. `watch` (`:76-95`) registers GORM `create`,
+`update` and `delete` callbacks that invalidate every cached allow when `tx.Statement.Table` is one of them. Writes made
+through the model (`tx.Create(&[]models.UserPermittedHost{...})`, `tx.Where(...).Delete(&models.UserPermittedHost{})`)
+resolve `Statement.Table` to `user_permitted_hosts` and trigger it. Raw `tx.Exec` would not (it goes through the raw
+callback chain), so the duplicate must not use raw SQL for these rows.
+
+Observed while verifying (not in scope, filed): `DeleteSnapshot` (`proxyhost_service.go:547-574`) leaves a deleted
+host's `user_permitted_hosts` rows behind, and the join table has no FK. Because `proxy_hosts.id` is `AUTOINCREMENT`,
+IDs are never reused, so the stale rows grant or block nothing. Filed as **#2236** (low). See Section 6.
+
+### 2.7 Caddy generation
+
+`caddy.GenerateConfig` (`caddy/config.go:116`) skips disabled hosts (`config.go:565`, `if !host.Enabled { continue }`),
+and the DNS-provider collection in `manager.go:314` skips them too. The manager loads hosts with
+`Preload("Locations").Preload("Certificate").Preload("AccessList").Preload("SecurityHeaderProfile").Preload("DNSProvider").Find(&hosts)`
+(`manager.go:205`). A disabled copy therefore adds no route, no TLS subject and no ACME order.
+
+### 2.8 Uptime (finding, filed as GitHub #2235)
+
+`UptimeService.SyncMonitors` (`uptime_service.go:219`) and `SyncAndCheckForHost` (`:1417`) create proxy host monitors
+with `Enabled: true` whatever `host.Enabled` is, and never sync the flag. A disabled host's monitor checks its public
+URL and shows as down. The change from pending to down does not notify (`oldStatus != "pending"`, `:735`). Every copy
+this feature makes is disabled, so the problem will show up more often. Filed as **#2235** (medium, open). See
+Section 6.
+
+### 2.9 Frontend
+
+- `useProxyHosts` exposes `mutateAsync` wrappers and invalidates `QUERY_KEY` on success. The new mutation follows the
+  same pattern.
+- `ProxyHosts.tsx` keeps `showForm` and `editingHost` state. `handleEdit(host)` opens `ProxyHostForm` with
+  `host={editingHost}`, and `handleSubmit` calls `updateHost(editingHost.uuid, data)`. After a duplicate, the page sets
+  `editingHost` to the returned copy, and saving then goes through the normal update path.
+- `ProxyHostForm` copies `enabled: host?.enabled ?? true` into its form data (`:195`) and sends it back on save, so a
+  saved copy stays disabled until the user turns it on in the list.
+- `ProxyHost.certificate_id?: number | string | null` (`frontend/src/api/proxyHosts.ts:53`).
+- Locale parity is enforced by tests like `frontend/src/__tests__/pathPrefixLocales.test.ts`, which uses
+  `__tests__/utils/localeKeys` across all 28 bundled locales.
+- `frontend/src/components/ui/Alert.tsx` exists for an inline notice.
 
 ---
 
@@ -170,671 +225,837 @@ and this plan keeps that decision.
 
 | ID | Type | Requirement |
 | --- | --- | --- |
-| R1 | Ubiquitous | Each proxy host shall have a `path_prefix` string, empty by default. |
-| R2 | Event | When a proxy host is written with a non-empty `path_prefix`, the service shall normalize it (Section 3.3.1) and refuse an invalid value with a 400. |
-| R3 | State | While `path_prefix` is empty, the host's own route shall have no `path` key. |
-| R4 | State | While `path_prefix` is `P`, the host's route shall match its domains AND `path = [P, P + "/*"]`. |
-| R5 | Ubiquitous | Server route order shall be: redirect routes; recovery routes; other path routes by descending key (ties: exact host before wildcard, then newest first); host-only routes (exact before wildcard, then newest first); catch-all. |
-| R6 | Unwanted | If another proxy host shares a domain and has the same prefix key, then any create, update, delete-undo or import write shall be refused. |
-| R7 | Unwanted | If a redirection host shares a domain, then the proxy host write shall be refused (unchanged). |
-| R8 | Unwanted | If a host has a non-empty prefix and any Locations (sent or stored), then the write shall be refused. |
-| R9 | Unwanted | If a prefix key equals a Location path key of another proxy host on a shared domain (either direction), then the write shall be refused. |
-| R10 | Unwanted | If a prefix is equal to, or lies under, a reserved recovery path, then the write shall be refused. |
-| R11 | Ubiquitous | Each normalized domain shall be in at most one TLS policy, decided by its TLS owner (Section 3.4.5). |
-| R12 | Unwanted | If two generated routes would claim the same host and path key, then the generator shall keep the newer one, skip the other with a Warn, and complete the apply. |
-| R13 | Ubiquitous | The pre-flight shall accept routes for one host with different path sets, and refuse identical matcher sets and path routes placed after the host's catch-all. |
-| R14 | Ubiquitous | The form shall show an optional "Path" field. Every host label shall include the prefix. The form shall show passive text for HTTPS ownership and for protections the main host has that this host lacks. |
+| R1 | Event | **When** an authorized session user sends `POST /api/v1/proxy-hosts/:uuid/duplicate` for an existing host, the system **shall** create a new proxy host with a new server-generated UUID and a new, non-zero row ID. Its configuration is copied from the source as Section 3.4.1 says, and the system answers `201` with the new host. |
+| R2 | Ubiquitous | The duplicated host **shall** be stored with `enabled = false`. |
+| R3 | Ubiquitous | The duplicated host's `domain_names` **shall** be the source's entries with the label `copy` (attempt 1) or `copy-N` (attempt N, 2 to 50) put in front, as Section 3.3 says, using the lowest attempt whose route claim is free. |
+| R4 | Ubiquitous | The duplicated host's `path_prefix`, upstream, TLS, protection, header, group and location settings **shall** equal the source's. Each location row **shall** be a full value copy with only identity, owner and timestamps reset. |
+| R5 | Unwanted | **If** every attempt whose placeholder is valid is already taken (or the remaining attempts are too long), **then** the system **shall** answer `409` with `error_code` `duplicate_name_unavailable` and create nothing. |
+| R5a | Unwanted | **If** a source domain entry fails `domainname.Validate`, or the attempt-1 placeholder of a valid entry is too long, **then** the system **shall** answer `409` with `error_code` `duplicate_source_domain_invalid` and create nothing. |
+| R6 | Unwanted | **If** the copy fails any check that `Create` applies (admin-only fields for a non-admin, gateway not ready, forward target refused, advanced config too large, ...), **then** the system **shall** answer with exactly the status and body `Create` gives for that refusal and create nothing. Protective settings are never dropped to make the copy pass. |
+| R7 | Unwanted | **If** the source UUID does not exist, **then** the system **shall** answer `404` `{"error":"proxy host not found"}`. |
+| R8 | Unwanted | **If** applying the proxy configuration fails after the insert, **then** the system **shall** remove the copy with its locations, icon, monitors and permission rows (`RemoveCreated`) and answer as `Create` does (`respondProxyApplyFailed`). |
+| R9 | Optional | **Where** the body has a non-empty `name`, the copy **shall** use it, trimmed. Otherwise the copy's name is `<source name> (copy)`, or empty when the source name is empty. |
+| R10 | Unwanted | **If** the caller authenticates with an API key, **then** the system **shall** answer `403` `session_required` (route class `session_only`). |
+| R11 | Event | **When** the user picks **Duplicate** on a row of the Proxy Hosts list, the UI **shall** call the endpoint and, on success, refresh the list and open the editor on the returned copy, with a notice that the copy is off and needs its domain names changed (plus a certificate note when the copy has a custom certificate). |
+| R12 | Unwanted | **If** the duplicate request fails, **then** the UI **shall** show the server's `error` text in an error toast and leave the editor closed. |
+| R13 | Ubiquitous | Duplicating **shall not** change the source host, its locations, its icon, its permission rows or its monitor. |
+| R14 | Ubiquitous | The duplicated host **shall** have exactly the source's `user_permitted_hosts` rows (same user IDs), so `CanAccessHost` gives every non-admin user the same answer for the copy as for the source, in both `allow_all` and `deny_all` modes. |
+| R15 | Ubiquitous | The source host **shall** stay editable (domains, path) while copies of it exist, because the copies claim only `copy[-n].` names. |
+| R16 | Ubiquitous | The generated Caddy configuration **shall** be identical before and after a duplicate. |
 
-### 3.2 Data model and API contract
-
-`backend/internal/models/proxy_host.go`, after `DomainNames`:
-
-```go
-// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
-// "/deploy/..."). Empty means every path. Stored as normalized by the service.
-PathPrefix string `json:"path_prefix" gorm:"not null;default:''"`
-```
-
-- **Migration:** GORM adds `path_prefix TEXT NOT NULL DEFAULT ''`. Existing rows read `''`. No backfill, no
-  `migrate.go` change, no index.
-- `HasPathPrefix() bool`.
-- `PublicURL(domain)` appends `PathPrefix`.
-- `DisplayName(domain)` returns `Name`, or `domain + PathPrefix` when `Name` is empty, so uptime monitor and launcher
-  names tell two hosts on one domain apart. Doc comments are updated.
-- **Shared route-identity helpers go in `backend/internal/domainname`.** That package was created by #2221 so that
-  `services` and `caddy` share one definition. Its package doc is extended to cover route identity.
-  - `domainname.NormalizeDomain(d string) string` **moves** there from `services/domain_uniqueness.go:97`
-    (`normalizeDomain`: trim, lower-case, strip one trailing dot). Callers to update:
-    - `services/domain_uniqueness.go:107, 122` (`splitDomains`, `CanonicalDomainNames`);
-    - `services/domain_name_validation.go:70` (`warnInvalidDomainNamesIn`);
-    - `services/redirectionhost_service.go:62` (self-redirect guard).
-  - `domainname.PathPrefixKey(p string) string` lower-cases a stored prefix. Caddy's path matcher is case-insensitive.
-  - Result: one normalization for uniqueness, Ghost Host and route keys, and TLS classification.
-
-API (existing endpoints, one new field, snake_case):
-
-| Endpoint | Change |
-| --- | --- |
-| `POST /api/v1/proxy-hosts` | Optional `"path_prefix"`. Omitted or `""` means none. |
-| `PUT /api/v1/proxy-hosts/:uuid` | Optional `"path_prefix"`. Present (even `""`) replaces the value; absent keeps it. Copied right after `domain_names` (`proxy_host_handler.go:697`). A non-string value returns `400 {"error": "path_prefix must be a string"}`. |
-| All read and write responses | `ProxyHostResponse.PathPrefix string \`json:"path_prefix"\`` (never `omitempty`). |
-| Permissions | Open to standard users like `domain_names`. Not admin-only, not API-key-protected, not redacted. |
-| Create notification | **Decision:** add a `"Path"` key holding `util.SanitizeForLog(host.PathPrefix)` (empty string when none) to the `proxy_host` "created" payload at `proxy_host_handler.go:641`. Templates that do not use it ignore it, because the payload is a `map[string]any` rendered by name. `"Domains"` is unchanged, so existing templates keep working. Test: the payload carries the key. |
-
-Generated route for the issue's example:
-
-```json
-{ "match": [ { "host": ["site.example.com"], "path": ["/deploy", "/deploy/*"] } ],
-  "handle": [ "...same pipeline as any proxy host..." ], "terminal": true }
-```
-
-Errors (`400 {"error": msg}` via the existing `respondHostWriteError` fallthrough; fixed texts, never echo input):
-
-| Sentinel (`services`) | Message |
-| --- | --- |
-| `ErrPathPrefixForm` | `path must start with / and contain only letters, digits and - . _ ~ ! $ & ' ( ) + , ; = : @ /` |
-| `ErrPathPrefixSegments` | `path cannot contain empty, "." or ".." segments` |
-| `ErrPathPrefixTooLong` | `path must be 256 characters or fewer` |
-| `ErrPathPrefixReserved` | `path contains reserved text` |
-| `ErrPathPrefixRecovery` | `this path is reserved for Charon's emergency reset` |
-| `errPathPrefixWithLocations` | `a proxy host with a path cannot also have custom locations` |
-| `errRouteExists` | `this domain and path are already used by another proxy host` |
-| `errLocationPathTaken` | `this path is already used by a custom location on the same domain` |
-| `errDomainExists` (unchanged) | `domain already exists` (still used when both prefixes are empty) |
-
-### 3.3 Backend service design
-
-#### 3.3.1 `backend/internal/services/path_prefix.go` (new)
-
-```go
-const MaxPathPrefixLen = 256
-
-// NormalizePathPrefix trims a path prefix and returns its stored form. "" and "/" return "" (every path).
-func NormalizePathPrefix(raw string) (string, error)
-```
-
-Comparisons use `domainname.PathPrefixKey` (Section 3.2), so the service and the generator share one key.
-`NormalizePathPrefix` stays in `services` because it depends on `selfhop` and `caddy.ResetRecoveryPaths()`. The rules,
-in order:
-
-1. Apply `TrimSpace`. An empty result returns `""`.
-2. More than 256 bytes returns `ErrPathPrefixTooLong`.
-3. A first byte other than `/` returns `ErrPathPrefixForm`. This refuses `https://...`, `site.example.com/deploy` and
-   `deploy`.
-4. Any byte outside `A-Z a-z 0-9 - . _ ~ ! $ & ' ( ) + , ; = : @ /` returns `ErrPathPrefixForm`. This refuses `?`, `#`,
-   `*`, `%` (percent-encoding is out of scope in v1), `{`, `}`, `\`, whitespace, control characters and non-ASCII.
-5. Strip trailing `/`. An empty result returns `""`.
-6. An empty, `.` or `..` segment returns `ErrPathPrefixSegments`.
-7. `selfhop.ContainsReservedText` returns `ErrPathPrefixReserved`.
-8. **R10:** for each recovery path `r` (exported from `caddy` as `caddy.ResetRecoveryPaths()`, a copy of
-   `resetRecoveryPaths`), if `PathPrefixKey(p) == key(r)` or `key(p)` starts with `key(r) + "/"`, return
-   `ErrPathPrefixRecovery`. Prefixes *above* a recovery path (`/api`, `/emergency`) stay allowed, because the recovery
-   route always sorts first (Section 3.4.2).
-
-The stored value keeps the user's letter case.
-
-#### 3.3.2 `checkHostWrite` (`proxyhost_service.go`, about line 165 after #2221)
+### 3.2 API contract
 
 ```text
-1. host.PathPrefix, err = NormalizePathPrefix(host.PathPrefix)
-2. if host.PathPrefix != "" && len(host.Locations) > 0 -> errPathPrefixWithLocations        // R8, create + update (stored set preloaded)
-3. checkSameTableRouteConflict(tx, host.DomainNames, host.PathPrefix, excludeID)            // R6
-4. checkCrossTableDomainConflict(tx, host.DomainNames, &models.RedirectionHost{})             // R7, unchanged
-5. checkLocationPathConflict(tx, host.DomainNames, host.PathPrefix, host.Locations, excludeID) // R9
-6. s.validateProxyHost(host) ... unchanged
+POST /api/v1/proxy-hosts/:uuid/duplicate
+Auth: session cookie or session bearer token (management group); API keys refused (session_only)
+Body (optional): absent/empty/whitespace-only, `null`, `{}` or `{"name": "<string>"}`. Unknown keys are refused.
+      Content-Type is not checked (same as bindJSON). Cap: maxHostRequestBodyBytes (1 MiB) via the existing
+      limitRequestBody middleware on the route.
 ```
 
-Trusted internal entry points (`Create`, `Update`, and `UpdateImported` used by importers) all pass through here.
-
-#### 3.3.3 Uniqueness (`domain_uniqueness.go`): two functions, one row loader
-
-There is no boolean-flag function:
-
-```go
-// hostRouteRow is one stored row's claim: its domains and its path prefix ("" for tables without the column).
-type hostRouteRow struct { ID uint; DomainNames string; PathPrefix string }
-
-// loadHostRoutes reads the claims of every row of table except excludeID (when > 0). A table without a path_prefix
-// column (RedirectionHost) is read with every PathPrefix "".
-func loadHostRoutes(db *gorm.DB, table any, excludeID uint) ([]hostRouteRow, error)
-
-// domainsOverlap (existing name, now built on loadHostRoutes): any shared domain, whatever the prefixes.
-func domainsOverlap(db *gorm.DB, domainNames string, table any, excludeID uint) (bool, error)
-
-// routesOverlap: a shared domain AND the same PathPrefixKey.
-func routesOverlap(db *gorm.DB, domainNames, pathPrefix string, table any, excludeID uint) (bool, error)
-
-// checkSameTableRouteConflict wraps routesOverlap for the ProxyHost table: errDomainExists for an empty prefix
-// (today's message), errRouteExists otherwise.
-func checkSameTableRouteConflict(db *gorm.DB, domainNames, pathPrefix string, excludeID uint) error
-
-// checkLocationPathConflict implements R9 in both directions (Section 3.1).
-func checkLocationPathConflict(db *gorm.DB, domainNames, pathPrefix string, locations []models.Location, excludeID uint) error
-```
-
-- The cross-table checks keep calling `domainsOverlap` (redirects own the whole domain, in both directions).
-- `checkSameTableDomainConflict` stays only for `RedirectionHostService`.
-- All rows count, enabled or not (unchanged behavior, open question 2).
-- Overlapping but different prefixes are allowed. Wildcard-vs-specific overlap stays a non-goal, as before.
-
-#### 3.3.4 Handler (`proxy_host_handler.go`)
-
-- Add the response field, the update key copy and the notification `"Path"` key (Section 3.2).
-- No other handler logic changes. The standard-user path is covered by a test (Section 4).
-
-#### 3.3.5 Delete-undo (`host_restore.go:204`, `ReinsertDeleted`)
-
-Replace
-
-```go
-checkSameTableDomainConflict(tx, snap.Host.DomainNames, &models.ProxyHost{}, 0)
-```
-
-with
-
-```go
-checkSameTableRouteConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, 0)
-checkLocationPathConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, snap.Locations, 0)
-```
-
-Both are wrapped in `ErrRestoreSuperseded` exactly as today. The cross-table check is unchanged. Section 2.4's earlier
-"restore unaffected" claim is corrected: only row-level update and create restores are unaffected.
-
-#### 3.3.6 Import overwrite (`import_conflicts.go`)
-
-- `findOverlappingHost` gains the rule "only hosts with `PathPrefix == ""`". The doc comment says so. Imported hosts
-  never carry a prefix, so an overwrite must target the domain's main host, never a prefixed one. Overwriting a prefixed
-  host would reset its prefix to `""` and collide with the real main host.
-- `detectImportConflicts` uses the same function, so the review screen compares against the main host. A domain served
-  only by prefixed hosts is **not** listed as a conflict. The import then creates a host-only main host alongside them,
-  which is valid.
-- The four overwrite callers need no change, because they call the function.
-
-### 3.4 Caddy config generation (`caddy/config.go`, `redirect_routes.go`)
-
-#### 3.4.1 Shared matcher helper
-
-```go
-// pathPrefixMatch returns [prefix, prefix + "/*"]: the prefix and everything below it, at a segment boundary.
-func pathPrefixMatch(prefix string) []string
-```
-
-Locations switch to it. The output is byte-identical.
-
-#### 3.4.2 Route order
-
-The proxy-host loop fills two buckets of `keyedRoute{route, key, kind, wildcard, seq}` (`seq` is the newest-first
-position):
-
-| Bucket | Contents | Sort |
+| Status | Body | When |
 | --- | --- | --- |
-| `pathRoutes` | Recovery routes (`kind = recovery`), Location routes, main routes of prefixed hosts | Commit 4: 1. `kind == recovery` first, **always**. 2. `key` (longest `Path` entry with trailing `/*` removed) descending. 3. `seq`. Commit 4b inserts "exact host before wildcard" between 2 and 3. |
-| `hostRoutes` | Main routes of host-only hosts | Commit 4: `seq` (newest first, exactly as today). Commit 4b: exact host before wildcard (a route is "wildcard" when every host in its matcher starts with `*.`), then `seq`. |
+| `201` | Proxy host JSON with the **same shape, flags and role-based redaction as `GET /proxy-hosts/:uuid`** (associations preloaded: `certificate`, `access_list`, `security_header_profile`, `proxy_group`, `locations`). Non-admins get `has_advanced_config` instead of `advanced_config`/`advanced_config_backup`. No `warnings` key (Section 3.4.4 step 6). | Success |
+| `400` | `respondInvalidRequest` body (`{"error":..., "error_code":"invalid_request", "fields":[...]}`), identical to a `bindJSON` failure | Malformed JSON, `name` not a string, an unknown key, or trailing data after the JSON value |
+| `413` | `respondIfBodyTooLarge` body | Body over the cap |
+| `403` | Existing coded admin-only body (`respondAdminOnlyHostError`) | Non-admin, and the source has a DNS provider, DNS challenge or advanced config |
+| `403` | `{"error_code":"session_required"}` | API key caller (middleware) |
+| `404` | `{"error":"proxy host not found"}` | Unknown UUID |
+| `409` | `{"error":"Could not find a free name for the copy. Rename or delete earlier copies (hosts whose domain names start with \"copy\") and try again.","error_code":"duplicate_name_unavailable"}` | R5 |
+| `409` | `{"error":"This host's domain names cannot be copied: one is not a valid domain name, or is too long to add a \"copy\" label to. Fix the host's domain names, then try again.","error_code":"duplicate_source_domain_invalid"}` | R5a |
+| `409` | `{"error":"The proxy host changed while it was being copied. Try again.","error_code":"duplicate_source_changed"}` | Section 3.4.3 step 3b |
+| `4xx` | Same as `Create` via `respondHostWriteError` (forward-target refused, forward-auth refused codes, `advanced_config_too_large`, `reference_missing`, generic 400) | R6 |
+| `5xx` | `respondProxyApplyFailed` body | R8 |
 
-Final order: `redirectRoutes`, `pathRoutes`, `hostRoutes`, then the catch-all.
+Example: the source is `{"name":"Plex","domain_names":"plex.example.com","path_prefix":"/web","enabled":true,...}`, and
+the frontend sends the body `{"name":"Plex (copy)"}`. The response is
+`201 {"uuid":"<new>","name":"Plex (copy)","domain_names":"copy.plex.example.com","path_prefix":"/web","enabled":false,...}`.
 
-Recovery routes go first unconditionally because a prefixed host such as `/emergency` sits above a recovery path.
-Without this rule, the same key length or a newer host could send the reset request (and its token) to the wrong
-upstream. R10 also refuses prefixes equal to or under a recovery path. Test: a prefixed host whose key ties the
-recovery path's key length on the same domain still sorts after the recovery route. The cost of this rule is row 4 in
-Section 3.4.3.
+No database schema change. No migration.
 
-**Exact-before-wildcard (#2226, folded in as Commit 4b):** the bucket split changes how a wildcard host's routes sit
-relative to another host's routes (Section 3.4.3). That makes #2226 hard to separate from this design, so this PR fixes
-it in its own commit. Commit 4 alone keeps newest-first ties in both buckets, so each commit's equivalence gate
-asserts only its own rows. Without 4b, a newer `*.example.com` main route still shadows the specific
-`app.example.com` main route.
+### 3.3 Collision avoidance: placeholder domains
 
-#### 3.4.3 Behavior change for existing installs (documented, with a migration-safety argument)
+**Decision:** keep `name` descriptive (only a suffix), and make the **routable key** unique with a placeholder label put
+in front of each domain entry. The path prefix is copied unchanged.
 
-Old order: per host, newest first: `[N loc, N recovery, N main, N-1 loc, N-1 main, ...]`. New order: `[all recovery,
-all loc and prefix routes sorted, all main routes sorted]`. Within one host, today's emission order is `[Locations in
-stored order, recovery route, main route]`. A request's destination changes in exactly two kinds of case:
+New pure helpers in `backend/internal/services/proxyhost_duplicate.go`:
 
-- **Across hosts:** a route of one host can match a request meant for another host. Domains are unique across
-  host-only hosts (service rule), so this needs wildcard overlap. That gives rows 1-4.
-- **Within one host, no wildcard needed:** the new sort puts recovery first, then the remaining path routes longest key
-  first. So a host's own routes change order when two of its path routes can both match one request. Today that
-  happens only through nested Locations (row 6) or a Location at or above a recovery path on a self-upstream host
-  (row 7). Path routes of one host with equal keys keep their stored order: `seq` includes the Location index, and the
-  sort is stable.
+```go
+// maxDuplicateAttempts bounds the copy-label search (copy, copy-2, ... copy-50).
+const maxDuplicateAttempts = 50
 
-Row 5 is a normalization change, not an ordering change.
+// duplicateLabel returns "copy" for attempt 1 and "copy-<n>" for attempt n >= 2.
+func duplicateLabel(attempt int) string
 
-| # | Situation (existing install) | Old result | New result | Changed by |
-| --- | --- | --- | --- | --- |
-| 1 | Newer `*.example.com` (host-only), older `app.example.com` with Location `/api` | `app.example.com/api` reaches the wildcard upstream (#2226) | reaches `app`'s Location upstream | Commit 4 |
-| 2 | Newer `*.example.com`, older `app.example.com` | `app.example.com/` reaches the wildcard (#2226) | reaches `app` | Commit 4b |
-| 2b | Newer `*.example.com` with Location `/x`, older `app.example.com` with Location `/x` | `app.example.com/x` reaches the wildcard's Location | reaches `app`'s Location | Commit 4b |
-| 3 | Older `*.example.com` with Location `/x`, newer `app.example.com` | `app.example.com/x` reaches `app` | reaches the **wildcard's Location** `/x` | Commit 4 |
-| 4 | Older `*.example.com` whose upstream is Charon itself (so it has a recovery route), newer non-Charon `app.example.com` | `app.example.com/emergency/security-reset` (and `/api/v1/emergency/security-reset`) reaches `app`'s upstream | reaches Charon's reset endpoint through the wildcard's recovery route | Commit 4 |
-| 5 | Legacy stored entry with a trailing dot (`example.com.`) | skipped by the generator (validated before the dot is stripped) and not served | normalized to `example.com`, validated, served and classified like the service would store it | Commit 4 |
-| 6 | One host with Locations stored as `/a` then `/a/b` (nested), no wildcard | `/a/b/x` reaches `/a`'s upstream (`/a/*` is emitted first, in stored order) | reaches `/a/b`'s upstream (longest key first) | Commit 4 |
-| 7 | One host whose own upstream is Charon (so it has a recovery route) and an unvalidated Location (#2227) at or above a recovery path, such as `/api`, `/emergency` or `/emergency/security-reset` | `/api/v1/emergency/security-reset` (or `/emergency/security-reset`) reaches that Location's upstream | reaches Charon's reset endpoint through the host's recovery route | Commit 4 |
-| - | No wildcard overlap, no nested Locations, no Location at or above a recovery path on a self-upstream host, no trailing-dot entries | unchanged | unchanged | - |
+// validateDuplicateSource returns ErrDuplicateSourceDomainInvalid (wrapped, naming no domain) when any stored entry of
+// domainNames fails domainname.Validate. It runs once, before the attempt loop.
+func validateDuplicateSource(domainNames string) error
+
+// placeholderDomains returns the canonical domain list of a copy for the given attempt. It returns
+// errPlaceholderTooLong when a labelled entry fails domainname.Validate (the only possible cause once the source
+// passed validateDuplicateSource: the name grew past 253 characters).
+func placeholderDomains(domainNames string, attempt int) (string, error)
+```
+
+Per-entry rule (input is the stored canonical list, split on `,`):
+
+| Entry kind | Example in | Attempt 1 out | Attempt 3 out |
+| --- | --- | --- | --- |
+| Hostname | `app.example.com` | `copy.app.example.com` | `copy-3.app.example.com` |
+| Apex / single label | `example.com`, `nas` | `copy.example.com`, `copy.nas` | `copy-3.example.com` |
+| Wildcard | `*.example.com` | `*.copy.example.com` | `*.copy-3.example.com` |
+| IPv4 / IPv6 literal (`net.ParseIP != nil`) | `10.0.0.5`, `::1` | `copy.invalid` | `copy-3.invalid` |
+| Multiple | `a.example.com,b.example.com` | `copy.a.example.com,copy.b.example.com` | same label on every entry |
+| Mixed IP + name | `10.0.0.5,app.example.com` | `copy.invalid,copy.app.example.com` | |
+
+The result goes through `CanonicalDomainNames`, so several IP entries fold into one `copy[-n].invalid`.
+
+**Error classification (S1).** The attempt loop distinguishes three causes, so the user gets advice that fits:
+
+| Cause | Detected | Error | Advice |
+| --- | --- | --- | --- |
+| A source entry fails `domainname.Validate` (over 253 chars, Unicode not in punycode, embedded `/`, `[::1]`, ...) | `validateDuplicateSource`, before the loop | `ErrDuplicateSourceDomainInvalid` -> `409 duplicate_source_domain_invalid` | Fix the source host's domains |
+| Valid source, but `copy.<entry>` is over 253 chars | `placeholderDomains` returns `errPlaceholderTooLong` at **attempt 1** | `ErrDuplicateSourceDomainInvalid` | Fix (shorten) the source host's domains; no label can fit |
+| `copy` .. `copy-(n-1)` taken and `copy-n.<entry>` is too long (n >= 2) | `errPlaceholderTooLong` at attempt n >= 2 | `ErrDuplicateNameUnavailable` -> `409 duplicate_name_unavailable` | Rename or delete earlier copies (shorter labels free up) |
+| All 50 attempts valid but taken | loop end | `ErrDuplicateNameUnavailable` | Same |
+
+Neither message names the offending domain value (no echo of stored data into an error string); the user sees the host's
+domains in the editor.
+
+**Why a label in front, not a different TLD or a blank domain:**
+
+| Option | Verdict | Reason |
+| --- | --- | --- |
+| Blank `domain_names` on a disabled draft | Rejected | `validateProxyHost` requires domains. `FirstDomain`, `PublicURL`, uptime, the launcher, the import conflict checks and the Caddy guard all assume a domain. Making drafts domain-less would weaken invariants that #2231 just settled. |
+| Relax uniqueness for disabled rows | Rejected | #2231 deliberately counts disabled rows ("Disabled rows count"). The copy would block the **original's** own edits (the original's update would collide with the copy's claim), and every enable path would need a separate re-check. |
+| Change the path prefix (`/copy`) | Rejected | Refused for hosts with locations (`errPathPrefixWithLocations`), changes routing meaning, and still sits on the real domain. |
+| Suffix to `.invalid` for every entry | Rejected | `ForwardAuthService.CheckHostWrite` refuses domains outside the cookie domain, so gateway-protected hosts could not be copied at all. |
+| **Label in front (`copy.<entry>`)** | **Chosen** | `HostWithinCookieDomain` is a suffix match of any depth (Section 2.5), so every labelled name stays inside the cookie domain the source was inside, and gateway-protected hosts copy without a refusal. The name is valid under `domainname.Validate`, is clearly a placeholder, and the same rule covers hosts with a path prefix, with locations, and with several domains. IP entries, which cannot take a label, fall back to the reserved `.invalid` TLD (RFC 2606). The gateway refuses IP domains anyway. |
+
+**Certificates (corrected from Rev 1, S2).** A front label does **not** generally keep wildcard certificate coverage.
+A wildcard covers exactly one label: `*.example.com` covers `copy.example.com` (copy of the apex `example.com`) but
+**not** `copy.app.example.com` (copy of `app.example.com`) and **not** `*.copy.example.com` (copy of `*.example.com`).
+There is no security gap: the copy is disabled, so Caddy serves no TLS for it (Section 2.7), and the certificate choice
+only matters once the user sets the real domain. `checkHostWrite` only checks that the certificate exists, never that it
+covers the domains (`ensureCertificateExists`), which is existing behavior for every edit and is unchanged here. The
+editor notice gains a line for copies that carry a `certificate_id` (Section 3.7) telling the user to check that the
+certificate covers the domain names they enter. The cookie-domain reasoning above is unaffected.
+
+**Free-claim check per attempt** (inside the write lock): the candidate is free when all three existing checks pass:
+`checkSameTableRouteConflict(tx, candidate, src.PathPrefix, 0)`,
+`checkCrossTableDomainConflict(tx, candidate, &models.RedirectionHost{})` and
+`checkLocationPathConflict(tx, candidate, src.PathPrefix, src.Locations, 0)`. A conflict sentinel moves on to the next
+attempt. Any other error, such as a DB failure, aborts and rolls back. That needs the cross-table check to return a
+sentinel instead of an anonymous `errors.New` (Commit 2). Helper in `domain_uniqueness.go`:
+
+```go
+// routeClaimFree reports whether domains+prefix+locations collide with no stored proxy or redirection host.
+// Conflict sentinels (errDomainExists, errRouteExists, errLocationPathTaken, errCrossTableDomainTaken) mean "not free";
+// any other error is returned.
+func routeClaimFree(tx *gorm.DB, domainNames, pathPrefix string, locations []models.Location) (bool, error)
+```
+
+**Retry-cap semantics (S3).**
+
+- **Serialization, no naming race.** The whole search, the insert and the related-row copies run inside one
+  `WithWriteLock` transaction. SQLite's write lock is database-wide (Section 2.3), so two duplicates of the same source
+  run one after the other: the second sees the first's committed `copy.` row and takes `copy-2.`. Neither fails, and
+  neither can pick the same label. The second waits at most `busy_timeout` (5 s) for the lock; the first holds it for
+  at most 50 × 3 indexed reads plus a handful of inserts.
+- **Cap exhausted.** When no attempt is free, `DuplicateAsSnapshot` returns `ErrDuplicateNameUnavailable` from inside
+  the transaction callback, so `WithWriteLock` rolls back. Nothing was written yet at that point (the loop runs before
+  any insert), and the response is `409`.
+- **Global pool for IP-only hosts.** Every IP-only source maps to the same names (`copy.invalid`, `copy-2.invalid`, ...),
+  so for a given path prefix, all IP-only copies across the install share one pool of 50. The 51st IP-only copy with
+  the same prefix gets `409 duplicate_name_unavailable` until earlier copies are renamed or deleted. This is accepted:
+  IP-only proxy hosts are rare, and the message says which hosts to clean up.
+- **Freed labels are reused.** The search always starts at attempt 1. After `copy.app.example.com` is renamed or
+  deleted, the next duplicate of that source takes `copy.` again, even if `copy-2.` still exists. Labels carry no
+  meaning beyond "a free placeholder".
+
+Cost: at most 50 attempts × 3 reads of the host tables, all inside one SQLite transaction. That is negligible at the
+expected scale (hundreds of hosts). The common case is one attempt.
+
+Interaction with wildcard hosts: `copy.app.example.com` may fall under another host's `*.app.example.com`. Route
+uniqueness matches exact names only (wildcard vs specific is a documented non-goal, `domain_uniqueness.go:170-174`), and
+the generator puts exact names ahead of wildcards (`10e931f09`, on `development`; GitHub #2226 is still **open**, see
+Section 6). The copy is disabled, so nothing changes until the user enables it. Enabling it without editing would take
+that one name away from the wildcard host. The user does that on purpose, and the editor notice tells them to change the
+domain first.
+
+### 3.4 Component design: backend
+
+#### 3.4.1 What is copied (field and table disposition)
+
+Every piece of state attached to a host is copied **by Go value copy, wholesale**, and then only identity, ownership
+and state fields are reset. A field added to any of these models later is therefore **copied by default**, and a
+reflection guard (Section 4, B-T3a/b/c) forces an explicit decision for it. Rev 1 copied locations and the icon through
+explicit field lists, and its icon list already missed `ProxyHostIcon.Emoji`; Rev 2 removes every explicit copy list.
+
+**A. `models.ProxyHost` (`cloneForDuplicate`)**: `dup := *src`, then:
+
+| Field(s) | Disposition |
+| --- | --- |
+| `ID` | `0` (new row; GORM assigns it on insert) |
+| `UUID` | `uuid.NewString()` |
+| `CreatedAt`, `UpdatedAt` | zero (GORM sets them) |
+| `Name` | Section 3.1 R9 |
+| `DomainNames` | the chosen placeholder (Section 3.3) |
+| `Enabled` | `false` |
+| `AdvancedConfigBackup` | `""`. It is the source's edit history, not configuration. Clearing it also stops a non-admin from being refused only because of a stale backup. Documented in `docs/api.md`. |
+| `Locations` | `cloneLocationsForDuplicate(src.Locations)` (part B) |
+| `Certificate`, `AccessList`, `SecurityHeaderProfile`, `DNSProvider`, `ProxyGroup` (association pointers) | `nil`, so GORM never upserts the referenced rows. The FK IDs are kept. |
+| Every other field: `PathPrefix`, `ForwardScheme`, `ForwardHost`, `ForwardPort`, `SSLForced`, `HTTP2Support`, `HSTSEnabled`, `HSTSSubdomains`, `BlockExploits`, `WebsocketSupport`, `Application`, `CertificateID`, `AccessListID`, `AdvancedConfig`, `ForwardAuthEnabled`, `WAFDisabled`, `SecurityHeaderProfileID`, `SecurityHeadersEnabled`, `SecurityHeadersCustom`, `EnableStandardHeaders` (including `nil`), `DNSProviderID`, `UseDNSChallenge`, `ProxyGroupID` | Copied as stored (by the value copy; no code names them) |
+
+`CertificateID` is copied on purpose: the copy should keep the source's TLS choice, and the user changes it in the
+editor if the new domain needs another certificate (Section 3.3, Certificates). Let's Encrypt certificates are never
+assigned through `certificate_id` (start-up clears them, `routes.go:181`). `ensureCertificateExists` still runs.
+
+**B. `models.Location` (`cloneLocationsForDuplicate`)**: for each `i`, `l := src[i]` (value copy), then reset `ID = 0`,
+`UUID = uuid.NewString()`, `ProxyHostID = 0` (set to the new host's ID at insert), `CreatedAt`/`UpdatedAt` zero. Every
+other field (today `Path`, `ForwardScheme`, `ForwardHost`, `ForwardPort`) is copied by the value copy. Order is kept.
+
+**C. `models.ProxyHostIcon` (`cloneIconForDuplicate`)**: `icon := *src`, then reset `ID = 0`,
+`UUID = uuid.NewString()`, `ProxyHostID = <new host ID>`, `ProxyHost = nil`, `CreatedAt`/`UpdatedAt` zero. Every other
+field (today `Source`, `Data`, `SHA256`, `SourceRef`, `LucideName`, `FgColor`, `BgColor`, `Emoji`) is copied. `Data`
+is a `[]byte`; the copy may share the backing array because it is only read and then written by the insert. Skipped
+when the source has no icon or the table is absent (`readHostIcon` handles both).
+
+**D. `user_permitted_hosts` (`copyHostPermissions`)** (B2): every row with `proxy_host_id = src.ID` is copied with
+`ProxyHostID = <new host ID>` and the same `UserID`. This keeps `CanAccessHost` identical for every user in **both**
+modes:
+
+- `allow_all` (blocklist): a user blocked from the source is blocked from the copy. Without this, the copy would be open
+  to them once enabled. This is the protective case the Rev 1 design dropped.
+- `deny_all` (allowlist): a user granted the source is granted the copy. This is parity, not new privilege. Pass-through
+  and `deny_all` users can already reach whatever upstream the source points at, and anyone able to edit the copy's
+  upstream could already edit the source's upstream with the same rights.
+
+Who may cause this copy: any caller allowed to duplicate (management group, session only). Permission rows are normally
+written by admins only. A non-admin duplicate creates rows only as an exact mirror of rows an admin already set for the
+source, on a host the caller could create anyway; it cannot add, widen or name any other user or host. Rows are written
+through the model (`tx.Create(&rows)`), never raw SQL, so the gateway decision cache hook sees the `user_permitted_hosts`
+table and invalidates (Section 2.6). The insert of the `proxy_hosts` row invalidates it as well.
+
+**E. Related-table inventory.** Every table that references `proxy_hosts`, with its decision. The inventory test
+(B-T12) fails when the AutoMigrate list gains a table that references `proxy_hosts` and is not in this table:
+
+| Table | How it references `proxy_hosts` | Disposition | Reason |
+| --- | --- | --- | --- |
+| `locations` | `ProxyHost.Locations` has-many, `proxy_host_id` | **Copied** (B) | Configuration |
+| `proxy_host_icons` | `ProxyHostIcon.ProxyHost` belongs-to, `proxy_host_id` | **Copied** (C) | Presentation the user set; a copy should look like its source |
+| `user_permitted_hosts` | `User.PermittedHosts` many2many join, `UserPermittedHost.ProxyHostID` | **Copied** (D) | Access control; dropping it opens the copy to blocked users |
+| `uptime_monitors` | `UptimeMonitor.ProxyHost` belongs-to, `proxy_host_id` | **Not copied** | Runtime state and history, tied to the source's real URL. The periodic sync creates one for the copy (#2235). |
+
+Out of the inventory's scope, noted for completeness: `request_logs.host_id` is a request **host name** string written by
+the stats ingester (`stats_ingester.go:142`), not a reference to `proxy_hosts`; it is history and is not copied.
+
+#### 3.4.2 Foundation helper (`backend/internal/services/create_sent.go`, Commit 2)
+
+```go
+// AllDefaultColumns returns the DB names of the columns of model that carry a default value GORM would substitute for
+// a zero value on insert, so a value copy can be inserted with CreateKeepingSent and keep its zero values
+// (false, "", nil) instead of the defaults. It never returns a primary-key, auto-increment, autoCreateTime or
+// autoUpdateTime column: those are assigned by the database or GORM on insert and must not be written back.
+func AllDefaultColumns(tx *gorm.DB, model any) ([]string, error)
+```
+
+Rule: iterate `stmt.Schema.Fields` directly (not JSON keys, so `json:"-"` fields are covered) and keep a field when
+`field.HasDefaultValue && field.DBName != ""` **and not** `field.PrimaryKey || field.AutoIncrement ||
+field.AutoCreateTime != 0 || field.AutoUpdateTime != 0`. `SentDefaultColumns` keeps its current contract. Extract the
+shared "is this a restorable default column" predicate into one unexported function used by both, so the PK exclusion
+also hardens `SentDefaultColumns` (today safe only because `id` is `json:"-"` and never in `sentJSONKeys`).
+
+Results today: `ProxyHost` gives `path_prefix`, `forward_scheme`, `ssl_forced`, `http2_support`, `hsts_enabled`,
+`hsts_subdomains`, `block_exploits`, `websocket_support`, `application`, `enabled`, `forward_auth_enabled`,
+`waf_disabled`, `security_headers_enabled`, `enable_standard_headers`, `use_dns_challenge`. `Location` gives
+`forward_scheme`. `ProxyHostIcon` and `UserPermittedHost` give none. (A local schema probe on this branch listed exactly
+these plus `id` for the first three models, which confirms B1.) The tests (B-T8) assert `id` is absent for every model.
+
+#### 3.4.3 New service API (`backend/internal/services/proxyhost_duplicate.go`)
+
+```go
+// ErrDuplicateNameUnavailable is returned when no copy label gives a free, valid route claim.
+var ErrDuplicateNameUnavailable = errors.New("no free name for the copy")
+
+// ErrDuplicateSourceDomainInvalid is returned when a source domain entry is not valid, or is too long to take a copy
+// label. Renaming earlier copies cannot help; the source must be fixed.
+var ErrDuplicateSourceDomainInvalid = errors.New("source domain names cannot be copied")
+
+// ErrDuplicateSourceChanged is returned when the source's forward names changed between the
+// pre-lock DNS preflight and the locked read.
+var ErrDuplicateSourceChanged = errors.New("proxy host changed while it was being copied")
+
+// errPlaceholderTooLong is placeholderDomains' signal that a labelled entry exceeds the name length limit.
+var errPlaceholderTooLong = errors.New("placeholder domain too long")
+
+// DuplicateOptions are the caller's optional overrides.
+type DuplicateOptions struct {
+	// Name replaces the default "<source name> (copy)" when non-nil and non-blank after trimming.
+	Name *string
+}
+
+// DuplicateAsSnapshot copies the proxy host with sourceUUID into a new, disabled host on behalf of a caller and
+// returns the stored state it wrote (for RemoveCreated). admin has the same meaning as in CreateAs.
+// Returns gorm.ErrRecordNotFound (wrapped) for an unknown source.
+func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, opts DuplicateOptions) (ProxyHostSnapshot, error)
+
+// cloneForDuplicate applies the host disposition of Section 3.4.1 A (pure; no DB).
+func cloneForDuplicate(src *models.ProxyHost, name, domainNames string) models.ProxyHost
+
+// cloneLocationsForDuplicate applies Section 3.4.1 B (pure).
+func cloneLocationsForDuplicate(src []models.Location) []models.Location
+
+// cloneIconForDuplicate applies Section 3.4.1 C (pure).
+func cloneIconForDuplicate(src *models.ProxyHostIcon, hostID uint) models.ProxyHostIcon
+
+// copyHostPermissions copies every user_permitted_hosts row of host from to host to, through the model so the
+// gateway decision cache hook fires. No-op (does not call tx.Create) when the source has no rows: GORM's Create
+// returns gorm.ErrEmptySlice for an empty slice, and the common case is a source with no permission rows at all.
+func copyHostPermissions(tx *gorm.DB, from, to uint) error
+
+// deleteHostPermissions removes every user_permitted_hosts row of a host, through the model. Used by RemoveCreated.
+func deleteHostPermissions(tx *gorm.DB, hostID uint) error
+
+// duplicateName returns the copy's name from the source name and the optional override.
+func duplicateName(sourceName string, override *string) string
+
+// forwardNamesOf already exists at backend/internal/services/forward_preflight.go:90 (used by preflightHostNames
+// and import_name_budget.go) and is reused as-is, NOT redeclared here. It returns forward_host followed by each
+// location's forward_host AND advancedDialHosts(host.AdvancedConfig); step 3b below relies on that advanced-config
+// coverage so an edit to advanced config between the preflight read and the locked read is also caught, rather
+// than failing open in refuseForwardTarget (forward_target_policy.go:311).
+
+// duplicatePreflightHook runs between the preflight and the locked read. nil in production; tests set it (B-T7).
+var duplicatePreflightHook func()
+```
+
+`deleteHostPermissions` lives in `host_restore.go` next to `deleteHostIcon` and `deleteHostMonitors`.
+
+#### 3.4.4 `DuplicateAsSnapshot` algorithm
+
+```text
+1. src0 := read source by uuid with Preload("Locations") (outside the lock; for DNS preflight only).
+   Not found -> return wrapped gorm.ErrRecordNotFound.
+2. probe := cloneForDuplicate(src0, "", src0.DomainNames); verdicts := preflightHostNames(&probe)
+   // DNS outside the lock, as Create. Then, if duplicatePreflightHook != nil, call it.
+3. WithWriteLock(s.db, &models.ProxyHost{}, func(tx) {
+     a. src := re-read source by uuid with Preload("Locations") inside tx. Not found -> ErrRecordNotFound.
+     b. If !slices.Equal(forwardNamesOf(src), forwardNamesOf(src0)) -> ErrDuplicateSourceChanged
+        (the verdicts only cover src0's names; this avoids the read-outside-the-lock problem tracked in #2024).
+     c. validateDuplicateSource(src.DomainNames)                         -> ErrDuplicateSourceDomainInvalid
+     d. for attempt := 1..maxDuplicateAttempts:
+           domains, err := placeholderDomains(src.DomainNames, attempt)
+           errPlaceholderTooLong: attempt == 1 -> ErrDuplicateSourceDomainInvalid; else -> ErrDuplicateNameUnavailable
+           free, err := routeClaimFree(tx, domains, src.PathPrefix, src.Locations); err -> return err
+           if free { chosen = domains; break }
+        none chosen -> ErrDuplicateNameUnavailable        // returned from fn, so the transaction rolls back
+     e. dup := cloneForDuplicate(src, duplicateName(src.Name, opts.Name), chosen)
+     f. s.checkHostWrite(tx, &dup, 0, admin, verdicts)   // full Create gate (uses dup.Locations); refusals returned unchanged
+     g. locs := dup.Locations; dup.Locations = nil       // insert the host alone, then each location explicitly
+        hostCols := AllDefaultColumns(tx, &models.ProxyHost{}); CreateKeepingSent(tx, &dup, hostCols)
+        // dup.ID is now the new, non-zero ID (B1 fix: id is never in hostCols)
+     h. locCols := AllDefaultColumns(tx, &models.Location{})
+        for i := range locs { locs[i].ProxyHostID = dup.ID; CreateKeepingSent(tx, &locs[i], locCols) }
+     i. if icon := readHostIcon(tx, src.ID); icon != nil {
+          c := cloneIconForDuplicate(icon, dup.ID); CreateKeepingSent(tx, &c, AllDefaultColumns(tx, &models.ProxyHostIcon{}))
+        }
+     j. copyHostPermissions(tx, src.ID, dup.ID)
+     k. written = readProxyHostSnapshot(tx, dup.ID)
+   })
+4. s.invalidateCertCache(); return written
+```
 
 Notes:
 
-- Row 3 is the least intuitive case. A path route on a wildcard beats a specific host's catch-all. It follows the single
-  rule "a path route is more specific than a host-only route".
-- Row 4 is not a security hole. The reset endpoint does its own token and management-network checks, and the request
-  only reaches it when the wildcard host already forwards to Charon. It is still a routing change, so it is documented.
-- Row 6 is arguably a fix (the most specific Location now wins), but it changes where requests go, so it is listed.
-- Row 7 is not a security hole either, and it is an intentional, documented routing change. The reset endpoint does
-  its own token and management-network checks, and the host already forwards to Charon. It extends the existing intent
-  (`ARCHITECTURE.md:786`: "the recovery route (when present) is evaluated before the main route") to the host's
-  Locations too. A Location such as `/api` can no longer capture the reset paths.
-- The user docs state the ordering rule. The release-note line in the PR body lists rows 1-7.
-- Existing Caddy tests that assert absolute route positions **may be updated** to the new order. The test comment
-  cites `GitHub #2222` (or `#2226` for rows 2 and 2b), never the spec file.
-- Tests that assert where a request ends up must keep their expectations, except for these rows. Each commit's
-  equivalence gate asserts only the rows in its own "Changed by" column.
+- Step 3f re-runs the route checks that 3d already passed. That repeat is intended: one gate, no special case.
+- Step 3g/h: locations are inserted one by one with their own defaulted-column list instead of through GORM's
+  association save, so a location field that has a `default:` tag (today `forward_scheme`, later maybe more) keeps a
+  copied zero value. `dup.Locations` is detached only after `checkHostWrite`, which needs them.
+- Any error at any step returns from `fn`, so `WithWriteLock` rolls back the whole copy (host, locations, icon,
+  permissions). A refusal at step 3f, for example `ErrAdminOnlyHostField` or a `ForwardAuthRefusedError`, therefore
+  writes nothing.
 
-#### 3.4.4 Prefixed host route, recovery, and route-key collisions (R12)
+#### 3.4.5 `RemoveCreated` change (`host_restore.go:155-188`)
 
-- Main route: `Match{Host: matchHosts}`, plus `Path: pathPrefixMatch(host.PathPrefix)` when prefixed. Same handler
-  pipeline for both.
-- Recovery route: only for host-only hosts.
-- Locations of a prefixed host (only possible through a DB edit) are skipped with a Warn.
-- **Unified route-key tracking.** `dedupeAndTrackDomains` (`redirect_routes.go:27`) is replaced by
+Add `deleteHostPermissions(tx, written.Host.ID)` next to the existing `deleteHostMonitors` / `deleteHostIcon` calls,
+before the host row is deleted, and update the doc comment ("deletes the host, its locations, monitors, icon and
+permission rows"). For `Create` this is a no-op in practice (a fresh host has no rows unless an admin added some in the
+window before a refused apply, and those rows must go with the host anyway). For `Duplicate` it removes the copied rows
+on a refused apply (R8). The delete goes through the model, so the decision cache invalidates.
 
-  ```go
-  // claimRoutes returns the entries of domainNames this route may serve and registers their route keys in claimed.
-  // isIPOnly keeps dedupeAndTrackDomains' meaning: true when no claimed entry is a DNS name (callers check
-  // len(claimedDomains) == 0 first, as today at config.go:513 and redirect_routes.go:69).
-  func claimRoutes(domainNames, pathKey string, claimed map[string]bool, resourceType, resourceID string) (claimedDomains []string, isIPOnly bool)
+`ProxyHostSnapshot` and `sameStoredState` are **not** extended with permission rows: permission rows are edited through
+the user API, and an admin edit of them between the duplicate and a refused apply must not stop the removal of a host
+that is going away anyway.
+
+#### 3.4.6 Handler (`backend/internal/api/handlers/proxy_host_duplicate.go`, new file)
+
+```go
+// duplicateProxyHostRequest is the optional body of POST /proxy-hosts/:uuid/duplicate.
+type duplicateProxyHostRequest struct {
+	Name *string `json:"name"`
+}
+
+// Duplicate copies a proxy host into a new, disabled host and returns the copy.
+func (h *ProxyHostHandler) Duplicate(c *gin.Context)
+```
+
+New shared helper in `request_errors.go`, next to `bindJSON`:
+
+```go
+// bindOptionalJSON decodes an optional JSON body into obj. An absent or whitespace-only body leaves obj unchanged and
+// returns true. Unknown keys and trailing data after the first value are refused. On failure it answers exactly as
+// bindJSON does (413 over the body limit, otherwise 400 invalid_request) and returns false.
+func bindOptionalJSON(c *gin.Context, obj any) bool
+```
+
+Implementation contract (S6): a plain `json.NewDecoder(c.Request.Body)` with `DisallowUnknownFields()`. Emptiness is
+detected **only** by the first `Decode` returning `io.EOF` (`errors.Is`). `Content-Length` is never consulted: a chunked
+request reports `-1`. After a successful first `Decode`, a second `Decode(&json.RawMessage{})` must return `io.EOF`,
+otherwise the body has trailing data and is refused. Errors go through `respondIfBodyTooLarge` then
+`respondInvalidRequest(c, err, obj)`, the same pair `bindWith` uses. `bindJSON` (`ShouldBindJSON`) is **not** used
+because it turns an empty body into a 400.
+
+Steps:
+
+1. `var req duplicateProxyHostRequest; if !bindOptionalJSON(c, &req) { return }`.
+2. `written, err := h.service.DuplicateAsSnapshot(c.Param("uuid"), isAdmin(c), services.DuplicateOptions{Name: req.Name})`.
+   - `errors.Is(err, gorm.ErrRecordNotFound)` -> `404 {"error":"proxy host not found"}`
+   - `ErrDuplicateNameUnavailable` -> `respondCoded(c, 409, codeDuplicateNameUnavailable, msgDuplicateNameUnavailable, nil)`
+   - `ErrDuplicateSourceDomainInvalid` -> `respondCoded(c, 409, codeDuplicateSourceDomainInvalid, msgDuplicateSourceDomainInvalid, nil)`
+   - `ErrDuplicateSourceChanged` -> `respondCoded(c, 409, codeDuplicateSourceChanged, msgDuplicateSourceChanged, nil)`
+   - otherwise -> `respondHostWriteError(c, err)` (same mapping as Create; R6)
+3. `applyOrRestore(ctx, h.caddyManager, func() error { return h.service.RemoveCreated(written) })`, and on failure
+   `respondProxyApplyFailed`. The copy is disabled, so the apply adds no route. The apply still runs to keep the rule
+   that every host write is followed by an apply, and its rollback matches `Create`.
+4. Send the notification exactly as `Create` does: `"proxy_host"`, `"Proxy Host Created"`, using
+   `proxyHostCreatedEventData(&written.Host)`. No new template variables.
+5. **Do not** call `h.uptime.SyncAndCheckForHost`. The host is disabled, and an immediate check of a placeholder name
+   is pointless. The periodic `SyncMonitors` still creates a monitor until #2235 is fixed. Section 6 covers that.
+6. Reload with `h.service.GetByUUID(written.Host.UUID)` (preloads) and answer like **`Get`**:
+   `jsonForRoleWithFlags(c, http.StatusCreated, *host, proxyHostRedactedFields, proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)))`.
+   **Decision: no `generateForwardHostWarnings` / `NewProxyHostResponse`.** The forward host is the source's, unchanged,
+   so the warning is not new; the editor opens next, and saving goes through `Update`, which already returns the
+   warnings (`proxy_host_handler.go:898-902`). Using the `Get` shape also gives the client the preloaded associations
+   and `leftOutHosts` flags that `Create`'s in-memory response lacks.
+
+New constants next to the existing ones in `permission_helpers.go` (`const (` block at `:82`):
+`codeDuplicateNameUnavailable = "duplicate_name_unavailable"`,
+`codeDuplicateSourceDomainInvalid = "duplicate_source_domain_invalid"`,
+`codeDuplicateSourceChanged = "duplicate_source_changed"`, and their `msg...` texts from Section 3.2.
+
+Route registration in `RegisterRoutes`: `router.POST("/proxy-hosts/:uuid/duplicate", body, h.Duplicate)`.
+
+#### 3.4.7 Credential class
+
+Add `"POST /api/v1/proxy-hosts/:uuid/duplicate": CredentialSessionOnly, // judged: copies a host's full configuration,
+including raw config and per-user gateway permissions` to `credentialRouteClasses`. Direct precedent:
+`PUT /api/v1/proxy-hosts/bulk-update-acl` and `.../bulk-update-security-headers` are `CredentialSessionOnly`
+(`credential_routes.go:115`, `:118`). The inventory test then passes.
+
+### 3.5 Disabled by default: decision and rationale
+
+The copy is stored with `enabled = false` because:
+
+1. **The placeholder is not a name anyone chose.** Enabling it would publish the upstream at `copy.<domain>`, a public
+   name the user never decided to expose. For a host behind an access list that is harmless. For a host without one,
+   it is an unplanned new entry point to the same service.
+2. **No accidental ACME traffic.** Caddy would at once try to get a certificate for `copy.<domain>`, which usually has
+   no DNS record and is usually not covered by the source's custom certificate (Section 3.3). Failed validations count
+   against Let's Encrypt's failed-validation limit, and they fill the logs. Disabled hosts are left out of TLS subjects
+   (`config.go:565`, `manager.go:314`).
+3. **Zero blast radius.** The generated Caddy config is the same before and after a duplicate (R16, tested by B-T15).
+   Only an explicit edit plus the Status switch makes the copy live, and that path runs the full `checkHostWrite` again.
+4. **It matches the mental model of a draft.** The editor opens straight away, and the notice says the copy is off.
+
+Turning the copy off does **not** by itself prevent collisions (Section 2.2: disabled rows count). The placeholder
+domain is what prevents them. The two together mean a copy can neither break the original nor go live by accident.
+
+### 3.6 Security considerations
+
+- **Authorization:** same `management` route group as `Create`. A non-admin gets exactly the refusals `Create` would
+  give for the same values (admin-only DNS and advanced config), so a duplicate can never copy something the caller
+  could not create.
+- **API keys:** `session_only` (precedent: `bulk-update-acl`). A key-holder could otherwise use a duplicate to make a
+  host that carries raw Caddy config, another host's access list and headers, and its permission rows, which
+  `Create`/`Update` limit for keys. Being stricter wins (CLAUDE Governance). It can become `api_key_ok` later, with the
+  same `RefuseAPIKeyCaller` checks.
+- **Per-user gateway permissions (B2):** copied with the host (Section 3.4.1 D), so a user blocked from the source in
+  `allow_all` mode stays blocked from the copy. Without this, the copy would be a bypass of an explicit block as soon as
+  it is enabled. Copying is parity, not escalation (D gives the argument for `deny_all` and for non-admin callers).
+  Writes go through the model so the gateway decision cache invalidates; the 5 s TTL bounds anything the hook misses.
+  On a refused apply, `RemoveCreated` deletes the copied rows. Tests: B-T13 (both modes via `CanAccessHost`), B-T14
+  (cache hook sees the table), B-T16 (rollback).
+- **No silent drops:** reflection guards over `ProxyHost`, `Location` and `ProxyHostIcon` (B-T3a/b/c) plus the
+  related-table inventory (B-T12) fail the build when a new field or a new table referencing `proxy_hosts` has no
+  recorded decision.
+- **Forward-target policy and the gateway:** re-checked through `checkHostWrite`. Nothing that a stored legacy row
+  carries is exempt on the copy. For example, `checkAdvancedConfigSize` always checks a new row, so an over-limit
+  legacy config cannot be copied. Legacy invalid domains give `duplicate_source_domain_invalid`.
+- **Cookie domain:** front labels stay inside the source's cookie domain (`HostWithinCookieDomain` suffix match), so a
+  copy is never moved outside the gateway's cookie scope.
+- **Certificates:** no gap. A disabled copy has no TLS; certificate coverage is the user's choice when they set the real
+  domain, exactly as for any edit (Section 3.3).
+- **Error texts** name no stored domain values.
+- **`advanced_config_backup`:** cleared on the copy (Section 3.4.1 A); documented in `docs/api.md`.
+- **Redaction:** the response goes through `jsonForRoleWithFlags`, the same as `Get`.
+- **GORM:** every query is parameterized. The source is read by `uuid = ?`; related rows by `proxy_host_id = ?`.
+  `scripts/scan-gorm-security.sh --check` is required (DoD 1.5).
+
+### 3.7 Component design: frontend
+
+**API** (`frontend/src/api/proxyHosts.ts`):
+
+```ts
+/**
+ * Copies a proxy host into a new, disabled host with a placeholder domain.
+ * @param uuid - The host to copy
+ * @param name - Optional name for the copy (the UI sends a localized "<name> (copy)")
+ */
+export const duplicateProxyHost = async (uuid: string, name?: string): Promise<ProxyHost>
+// POST `/proxy-hosts/${uuid}/duplicate` with `name !== undefined ? { name } : {}`
+```
+
+**Hook** (`frontend/src/hooks/useProxyHosts.ts`): `duplicateMutation` (`mutationFn: ({ uuid, name }) => duplicateProxyHost(uuid, name)`,
+`onSuccess: invalidateQueries(QUERY_KEY)`). Return `duplicateHost: (uuid: string, name?: string) => duplicateMutation.mutateAsync({ uuid, name })`
+and `isDuplicating: duplicateMutation.isPending`.
+
+**List page** (`frontend/src/pages/ProxyHosts.tsx`):
+
+- In the `actions` column, put a ghost `Button` labelled `t('proxyHosts.duplicate.action')` between Edit and Delete.
+  Its `aria-label` is `t('proxyHosts.duplicate.ariaLabel', { name: hostLabel(host) })`, it uses
+  `e.stopPropagation()` like its siblings, and it is `disabled={isDuplicating}`. Widen the column's `minWidth` from
+  `140px` to fit three buttons in both `flatColumns` and `groupedColumns` (`:637`, `:675`). Check the width at the
+  narrowest supported breakpoint.
+- `handleDuplicate(host)`:
+
+  ```ts
+  const name = host.name ? t('proxyHosts.duplicate.copyName', { name: host.name }) : undefined
+  try {
+    const copy = await duplicateHost(host.uuid, name)
+    toast.success(t('proxyHosts.duplicate.created'))
+    setDuplicatedFrom(hostLabel(host))
+    setEditingHost(copy)
+    setShowForm(true)
+  } catch (err) {
+    toast.error(errorMessage(err, t('proxyHosts.duplicate.failed')))   // server `error` text when present
+  }
   ```
 
-  For each comma-separated entry, in this order:
-  1. `d := domainname.NormalizeDomain(raw)`; skip it if empty.
-  2. If `domainname.Validate(d)` fails, Warn (the merged #2221 skip message) and skip it. **It never claims a route
-     key.** This preserves the guard from `redirect_routes.go:36-39`.
-  3. If `routeKey(d, pathKey)` is already in `claimed`, Warn ("Ghost Host") and skip it.
-  4. Otherwise register the key and keep `d`.
+  Use the project's existing Axios error-text helper. Look for the one the page or form already uses for server
+  errors, and do not add a second one (DRY). Clear `duplicatedFrom` wherever `setEditingHost(undefined)` runs:
+  `handleAdd`, `handleEdit`, and the form's `onClose`.
 
-  The `isIPOnly` callers (`config.go:517`, `redirect_routes.go:72`) are unchanged. `routeKey(d, "")` is just `d`, so
-  redirect and host-only claims keep today's map contents. It is used for:
-  - redirect hosts (`pathKey ""`);
-  - host-only main routes (`""`);
-  - prefixed main routes (`domainname.PathPrefixKey(prefix)`);
-  - **each Location route** (`domainname.PathPrefixKey(loc.Path)`, no trailing-slash trim — `/api/` and `/api` are
-    distinct keys, since they already emit distinct matcher arrays and HEAD routes them to separate Locations),
-    registered for the domains its host claimed (passed as `strings.Join(claimedDomains, ",")`, since `claimRoutes`
-    takes a `domainNames string`).
+**Editor** (`frontend/src/components/ProxyHostForm.tsx`): new optional prop `duplicatedFrom?: string`. When set, render
+an info `Alert` at the top of the form with `t('proxyHosts.duplicate.notice', { name: duplicatedFrom })`, and, **only
+when `host?.certificate_id` is not null/undefined**, a second line `t('proxyHosts.duplicate.certificateNotice')` (S2).
+It is passive guidance about the copy's state, not a nudge (memory: passive UI). No other form behavior changes. Saving
+goes through `updateHost` and keeps `enabled: false`.
 
-  Iteration across resources/hosts is newest-first, so the **newest host's claim wins over an older host's, and the
-  older one is skipped with a Warn**. That is the existing Ghost Host convention (`config.go:476-494`), applied to
-  path keys. Within one host, a host's own Locations are processed in stored order, so a same-host collision (two
-  Locations whose keys coincide, e.g. matching case-folded paths) resolves **first-stored-wins** — this is not a
-  contradiction of "newest wins," which only governs cross-host/cross-resource claims; it is simply the order a
-  single host's Locations are walked in. A Location whose domains are all claimed is not emitted. A prefixed host
-  whose domains are all claimed is not emitted, and it shows in `leftOut` as today. Result: the generator never emits
-  two routes with identical matcher sets, so the R13 duplicate check cannot refuse a whole apply because of one bad
-  row.
-  - **Empty-path Location:** an empty `loc.Path` claims a route key too (the implementation uses a distinct sentinel
-    since `""` could collide with `routeKey(d, "")`'s host-only form) and keeps its historical behavior as a bare
-    catch-all for its host (matcher `["", "/*"]`), sorting last among that host's path routes but still ahead of the
-    main route — unchanged from HEAD. Any Location stored after an empty-path Location on the same host is already
-    unreachable on HEAD (the catch-all is terminal), so it is dropped; this changes no live route.
-- After `BuildRedirectRoutes`, `redirectDomains := maps.Clone(claimed)`. Any prefixed host or Location route on a
-  domain in `redirectDomains` is skipped with a Warn (path routes would otherwise sort in front of the redirect's
-  catch-all).
-- Processing order inside the loop is unchanged (newest first). The buckets only change emission order.
+**i18n** (all 28 locales under `frontend/src/locales/*/translation.json`, translated as in the #2231 Path-field commit):
 
-#### 3.4.5 TLS ownership and classification (R11)
+| Key | English |
+| --- | --- |
+| `proxyHosts.duplicate.action` | `Duplicate` |
+| `proxyHosts.duplicate.ariaLabel` | `Duplicate proxy host {{name}}` |
+| `proxyHosts.duplicate.copyName` | `{{name}} (copy)` |
+| `proxyHosts.duplicate.created` | `Copy created. It is turned off until you turn it on.` |
+| `proxyHosts.duplicate.failed` | `Could not duplicate the proxy host.` |
+| `proxyHosts.duplicate.notice` | `This is a copy of {{name}}. It is turned off, and its domain names start with "copy". Enter the domain names it should use, save, then turn it on from the list.` |
+| `proxyHosts.duplicate.certificateNotice` | `This copy uses the same custom certificate. Check that the certificate covers the domain names you enter.` |
 
-`classifyACMEDomains` changes:
+### 3.8 Data flow
 
-1. **Normalize, then validate, then key.** Each entry is `d := domainname.NormalizeDomain(raw)` (trim, lower-case,
-   strip trailing dot). It is dropped if empty or if `domainname.Validate(d)` fails. **This keeps the merged #2221
-   filter** from `config.go:178`, now applied after normalization, as the service path does. `classified
-   map[string]bool` is keyed by `d`, and subjects are emitted in that form, so `Example.com.` and `example.com` cannot
-   land in two policies (row 5 of Section 3.4.3).
-2. **Order** (explicit and deterministic, not input order):
-   1. Redirection hosts, newest first.
-   2. Host-only proxy hosts, newest first.
-   3. Prefixed proxy hosts, newest first.
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant L as ProxyHosts.tsx
+    participant A as api/proxyHosts.ts
+    participant H as ProxyHostHandler.Duplicate
+    participant S as ProxyHostService
+    participant DB as SQLite
+    participant C as Caddy Manager
 
-   Redirects go first because the Ghost Host check already gives a redirect the routing for its domain (its routes are
-   built first). So the resource that serves the domain also owns its certificate. This **resolves** the existing quirk
-   where, for a legacy or DB-edited proxy host + redirect pair on one domain, the proxy host decided TLS while the
-   redirect's route won. The service forbids such pairs, so only legacy rows are affected. Prefixed hosts go last, so
-   the main host (or the redirect) owns the domain whenever one exists.
-3. **Wildcard decision first:** `hasWildcard` and the DNS-provider check run on the host's **full** list of valid
-   normalized entries (step 1) **before** already-classified domains are dropped. The host's remaining domains then go into the bucket that
-   decision picked. A host's leftover domains can no longer move from DNS-01 to HTTP-01 just because a sibling domain
-   was owned elsewhere.
-4. `ipSubjects` is passed through `dedupeDomains`.
+    U->>L: Click "Duplicate" on a row
+    L->>A: duplicateProxyHost(uuid, "Plex (copy)")
+    A->>H: POST /api/v1/proxy-hosts/:uuid/duplicate
+    H->>S: DuplicateAsSnapshot(uuid, admin, opts)
+    S->>DB: read source (preflight names, outside lock)
+    S->>DB: WithWriteLock: re-read source, validate source domains, pick copy label, checkHostWrite
+    S->>DB: insert host, then locations, icon, user_permitted_hosts rows (same tx)
+    S-->>H: written snapshot
+    H->>C: applyOrRestore (no new route: copy is disabled; RemoveCreated on failure)
+    H->>DB: GetByUUID(new uuid) with preloads
+    H-->>A: 201 copy (enabled=false, domain copy.<orig>), Get shape
+    A-->>L: ProxyHost
+    L->>L: invalidate list, open ProxyHostForm(host=copy, duplicatedFrom)
+    U->>L: Edit domain, Save (PUT /proxy-hosts/:newUuid)
+    U->>L: Turn on with the Status switch (PUT enabled=true)
+```
 
-**TLS owner rule for certificates and DNS settings.** For each domain, the TLS owner is the first resource that
-classifies it. A prefixed host's `certificate_id`, `dns_provider_id` and `use_dns_challenge` are **ignored** for every
-domain it does not own:
-
-- Its custom certificate goes into `customCerts` only when it owns at least one of its domains. So two different custom
-  certificates never load for one name because of a prefixed host.
-- No server-side refusal: the settings stay valid and take effect if the main host is later deleted (the prefixed host
-  then becomes owner).
-- The form shows this passively (Section 3.5.3).
-- Test: a main host and a prefixed host on one domain with different custom certificates load only the main host's
-  certificate.
-
-#### 3.4.6 Wildcards and IP literals
-
-A prefix on `*.example.com` or on an IP literal is allowed. Ordering follows Section 3.4.2.
-
-#### 3.4.7 Validator (`validator.go`), fixes #1984
-
-`matcherKey(host, paths)` is the host plus its sorted, case-folded path list (`""` when none).
-
-- Identical key on one host: `duplicate route for host %s`.
-- Different path sets on one host: allowed. This covers two Locations, `/deploy` + `/oauth` + main, recovery + main,
-  and a Location next to a recovery route on the same host.
-- A path route for host H after H's catch-all: `path route for host %s follows its catch-all route`.
-
-Thanks to R12 the generator never triggers either error. They guard against generator regressions, and they fail
-before any `/load` call, so nothing stalls.
-
-#### 3.4.8 Small consumers
-
-`StatsService` selects `path_prefix`. A host-only host's name wins for its domains.
-
-### 3.5 Frontend design
-
-#### 3.5.1 API type
-
-`path_prefix?: string` on `ProxyHost` in `frontend/src/api/proxyHosts.ts` (optional, so existing fixtures need no
-change).
-
-#### 3.5.2 `frontend/src/utils/pathPrefix.ts` (new)
-
-- `pathPrefixError(value): PathPrefixErrorKey | null` mirrors server rules 3-8. The recovery paths are a constant
-  that a test keeps in sync with the server list.
-- `hostRouteLabel(domain, pathPrefix?)`.
-- `findMainHost(hosts, domainNames, excludeUuid?)` returns the host-only host sharing a domain (the newest by
-  `updated_at` when several match through legacy data), or null.
-
-#### 3.5.3 Form (`ProxyHostForm.tsx`)
-
-- `buildInitialFormData`: `path_prefix: host?.path_prefix || ''`.
-- The field goes right after Domain Names (line 996): label "Path (optional)", `id="path-prefix"`, placeholder
-  `/deploy`, help text, inline error (`role="alert"`) on blur and submit. An invalid value blocks submit and focuses
-  the field.
-- **Passive notes** (plain muted text, no banners, badges, toasts or buttons, per the passive-UI convention), shown
-  only when a prefix is set and `findMainHost` finds a main host (the form already has the host list via
-  `useProxyHosts`):
-  - HTTPS ownership: "HTTPS for this domain is taken from the main host, {name}." It replaces the earlier generic note.
-    The certificate and DNS fields stay editable. Their values take effect only if this host owns the domain.
-  - Missing protections: "The main host uses {list}. This path does not, so requests to it skip those checks." Shown
-    only when the main host has one of the following that this form state lacks:
-    - sign-in gateway (`forward_auth_enabled`);
-    - access list (`access_list_id`);
-    - exploit blocking (`block_exploits`);
-    - WAF not disabled (`!waf_disabled`);
-    - a security header profile.
-
-    CrowdSec and rate limiting are global and apply to every host, so they are not listed.
-- **Prefill on create (decision: yes):** on a **new** host, the first time a prefix is entered and a main host is
-  found, copy those five protection fields from the main host into the form once, unless the user already changed them
-  (tracked by a `touchedProtection` set). Nothing is prompted. The passive note then lists nothing, or explains any the
-  user later turns off. This keeps the "secure with zero effort" default. The GitHub-webhook case means turning the
-  gateway off for that host, which the docs show. Edits of existing hosts never prefill.
-- Not admin-only. `withoutAdminOnlyFields` is unchanged.
-
-#### 3.5.4 Labels
-
-`hostRouteLabel` is used in:
-
-- `ProxyHosts.tsx:529-545`: the domain column and its link;
-- the seven `host.name || host.domain_names` uses (`ProxyHosts.tsx:240, 430, 623, 638, 650, 941, 1423`), folded into
-  one local `hostLabel(host)` (DRY);
-- `UsersPage.tsx:91-99`;
-- `CertificateDetailDialog.tsx:122`.
-
-`compareHosts.ts` tie-breaks on `path_prefix` (main host first).
-
-#### 3.5.5 i18n
-
-New keys under `proxyHosts.pathPrefix`:
-
-- `label`, `placeholder`, `help`;
-- `tlsOwner` (with `{{name}}`), `missingProtections` (with `{{list}}`);
-- `protection.gateway`, `protection.accessList`, `protection.blockExploits`, `protection.waf`,
-  `protection.securityHeaders`;
-- `errorStart`, `errorChars`, `errorSegments`, `errorLength`, `errorRecovery`.
-
-They go into all 28 locales, with a parity test modelled on `src/__tests__/connectionTestLocales.test.ts`.
-
-### 3.6 Known limitation: gateway permissions are per domain
-
-`authorizeHost` requires permission on every gateway-enabled host matching the domain. This fails closed. A request
-only reaches the verify endpoint when its own route has the gateway on. Documented; #2228 tracks per-path permissions.
-
-### 3.7 Edge cases
+### 3.9 Edge cases
 
 | Case | Behavior |
 | --- | --- |
-| Existing rows after upgrade | `path_prefix = ''`. Routing is unchanged, except Section 3.4.3 rows 1-7. |
-| `"/"`, `"   "` | Stored `""`. |
-| `"/deploy/"` | Stored `/deploy`. |
-| `"/Deploy"` vs stored `"/deploy"` on the same domain | `errRouteExists`. |
-| `deploy`, `https://x/deploy`, `/deploy?x`, `/deploy#a`, `/deploy*`, `/a%20b`, `/a b`, `/a//b`, `/a/../b`, `/{x}` | 400. |
-| `/emergency/security-reset`, `/emergency/security-reset/x`, `/API/v1/emergency/security-reset` | `ErrPathPrefixRecovery`. |
-| `/api`, `/emergency` | Allowed; the recovery route still sorts first. |
-| 257 bytes | `ErrPathPrefixTooLong`. |
-| Only prefixed hosts on a domain | Other paths reach the catch-all 404. |
-| Disabled prefixed host | Not routed; still counted for uniqueness. |
-| Prefix + Locations (sent or stored) | `errPathPrefixWithLocations`. |
-| Undo delete of a prefixed host while the main host exists | Succeeds (route-aware). |
-| Undo delete while another host took the same domain + prefix | `ErrRestoreSuperseded`. |
-| Import overwrite on a domain with a main host and prefixed hosts | Overwrites the main host only; prefixed hosts untouched. |
-| Import onto a domain with only prefixed hosts | No conflict listed; creates a main host. |
-| DB-edited collision (Location `/x` on the main host and a prefixed host `/x`) | The newest claim is emitted, the other is skipped with a Warn, and the apply succeeds. |
-| Legacy `site.example.com/deploy` row in `domain_names` | Skipped by the merged #2221 generator guard (now inside `claimRoutes` and the TLS classification), so it never reaches Caddy. The startup Warn and the generator skip-Warn mention the Path field (Commit 5). Docs give the fix steps. |
-| Uptime on a webhook path | URL includes the prefix. A 404/405 to GET shows as down; the docs suggest unticking "Add uptime monitor". |
-
-### 3.8 Security considerations
-
-- **A path host is a routing tool, not a security boundary.** Caddy matches the cleaned, unescaped, case-folded path,
-  while the upstream gets the raw URI (matrix `;` parameters intact). When a prefixed host and the main host point at
-  the **same backend app**, a request such as `/Deploy/..;/admin` can be matched by one route but read differently by
-  the app. Protections must therefore be set on every host that reaches a sensitive app. The docs say this plainly
-  (Phase 5), and the form's passive note and prefill (Section 3.5.3) cover the common case.
-- **Expectation gap (Supervisor item 7):** a prefixed host does not inherit the main host's gateway, access list, WAF
-  or header profile. This is not privilege escalation, since anyone able to create it can already edit the main host.
-  The gap is closed through UX: create-time prefill, the passive note, and a docs warning.
-- Placeholders and reserved text are refused, and `proxyLiteral` stays as defense in depth.
-- Recovery routes keep their exact paths, always sort first, and cannot be overlapped by a prefix (R10).
-- No new endpoint or privilege. No `(security)` commit scope: this is a feature, and #2226's fix is a routing bug fix.
+| Source has a path prefix | Copy keeps it. The placeholder domain makes the (domain, prefix) key unique. |
+| Source has locations | Value-copied with new UUIDs and the new owner ID. `checkLocationPathConflict` runs against the placeholder domains (no shared domain unless an earlier copy holds them, and then the next attempt is used). |
+| Duplicate a copy | `copy.copy.app.example.com`. Predictable, and still valid. |
+| Duplicate the same source twice (sequentially or concurrently) | Second gets `copy-2.`; both succeed (write lock serializes). |
+| A copy is deleted, then the source is duplicated again | The freed `copy.` label is reused. |
+| A redirection host already owns `copy.app.example.com` | Cross-table conflict, so the next attempt is used. |
+| Source domain entry invalid (legacy) or `copy.<entry>` over 253 chars | `409 duplicate_source_domain_invalid`. |
+| `copy-n.<entry>` over 253 chars after earlier labels were taken | `409 duplicate_name_unavailable`. |
+| IP-only host | `copy.invalid` (several IPs fold into one); IP-only copies share one global pool per path prefix. |
+| Source has `forward_auth_enabled` and the gateway is not ready | Refused with the existing forward-auth code (R6). The setting is not dropped. |
+| Source has per-user blocks (`allow_all`) or grants (`deny_all`) | Copied; `CanAccessHost` gives the same answer for the copy. |
+| Non-admin, source has advanced config / DNS provider | `403` admin-only (R6). |
+| Non-admin, source has only `advanced_config_backup` | Allowed (backup cleared on the copy). |
+| Legacy advanced config over 256 KiB | `400 advanced_config_too_large` (R6). |
+| Source deleted or its forward names edited during the request | `404` / `409 duplicate_source_changed`. |
+| Source edited (domain, path) while copies exist | Allowed; copies claim only `copy[-n].` names (R15). |
+| Source has a custom certificate | Copied; the editor shows the certificate notice. |
+| User cancels the editor | The disabled copy stays in the list. The user can delete it like any host. This is intended: the server already created it. |
+| User saves the copy with the original's domain and path | Refused by the existing update path (`domain already exists` / `already used by another proxy host`). |
+| Caddy apply fails | Copy removed: `RemoveCreated` deletes its locations, monitors, icon and permission rows, then the host; the response is `respondProxyApplyFailed`. |
+| Request body is chunked (no Content-Length) | Decoded normally; empty chunked body means no options. |
+| Uptime feature on | No immediate check. The periodic sync creates a monitor (shown down) until #2235 lands. |
 
 ---
 
 ## 4. Implementation Plan
 
-### Phase 1: Playwright tests (`test.fixme`)
+### Phase 1: Playwright tests (spec behavior first, `test.fixme`)
 
-New file `tests/core/proxy-host-path-prefix.spec.ts` (`--project=firefox`). `TestDataManager.createProxyHost` gets an
-optional `pathPrefix` field. It uses `fetchFromContainer` / `execInContainer` as `proxy-host-upstream-names.spec.ts`
-does.
+New file `tests/core/proxy-host-duplicate.spec.ts`. Header comment cites this PR's number once it exists. Do not cite
+`docs/plans/current_spec.md` (`scripts/ci/check-no-current-spec-refs.sh`). Reuse `tests/fixtures/auth-fixtures`,
+`tests/utils/api-helpers` (`caddyProxyOrigin`, `getAuthTokenFromPage`), `tests/utils/wait-helpers`
+(`waitForDialog`, `waitForLoadingComplete`, `dismissNewDomainPromptIfPresent`). Set up hosts through the API and clean
+them up in `afterEach`.
 
-| Test | Asserts |
+| ID | Test |
 | --- | --- |
-| routes a path prefix to its own upstream | The main host goes to an unreachable port (502), and `/deploy` goes to `upstream-echo:8080`. `D/deploy/hook` returns 200 with the echo body; `D/` and `D/deployment` return 502. |
-| orders the path route first | In `caddy-admin get /config/`, the `/deploy` route index is lower than D's host-only route. |
-| form saves and shows the path | The list shows `D/deploy`, and reopening the host shows `/deploy`. |
-| form refuses an invalid path | `deploy` shows the inline error, and no request is sent. |
-| duplicate domain + path is refused | The server message is shown. |
-| prefill and passive note | The main host has the gateway on. A new prefixed host on D shows the gateway prefilled on; turning it off shows the passive note text. |
-| empty path keeps today's route | No `path` key. |
+| E-1 | Duplicate from the list opens the editor on the copy: notice visible, name `<orig> (copy)`, domain `copy.<orig>`, same forward host/port and Path. The list shows the copy with Status off. |
+| E-2 | The source row is unchanged (domain, enabled, path). |
+| E-3 | Saving the copy with the source's exact domain and path shows the existing uniqueness error, and the dialog stays open. |
+| E-4 | Before it is turned on, a request with `Host: copy.<orig>` does **not** reach the upstream (the generated config did not change). Change the domain, save, turn it on from the list: a request with the new Host header reaches the upstream. |
+| E-5 | Duplicating the same source twice gives `copy-2.<orig>`. |
+| E-6 | Copy of a host with a Path (`/deploy`) keeps the Path field value. |
+| E-7 | Cancel the editor, and the disabled copy remains in the list. |
+| E-8 | With a copy present, edit the source's domain and save: success (R15). |
 
-### Phase 2: Backend unit tests (TDD, in the commit that adds the code)
+Project: `--project=firefox` (the spec is under `tests/core/`).
 
-| File | Covers |
+### Phase 2: Backend
+
+Files:
+
+| File | Change |
 | --- | --- |
-| `services/path_prefix_test.go` (new) | Every rule and every input row of Section 3.7, including the recovery cases. |
-| `models/proxy_host_test.go` | `PublicURL`, `DisplayName` with a prefix, `HasPathPrefix`. |
-| `domainname/domainname_test.go` (extend #2221's) | `NormalizeDomain` (moved, including the trailing dot), `PathPrefixKey`; the Path-field hint sentence on an entry containing `/` and its absence otherwise. |
-| `services/domain_uniqueness_test.go` | `loadHostRoutes` (with and without the column), `domainsOverlap` unchanged, `routesOverlap`, `checkSameTableRouteConflict` messages, `checkLocationPathConflict` in both directions. |
-| `services/proxyhost_path_prefix_test.go` (new) | Create and update: normalization, R6-R10; update with `locations` absent but stored (R8); clearing a prefix; a disabled duplicate is refused; **a standard user (`admin=false`) can set and change `path_prefix`**. |
-| `services/host_restore_test.go` (extend) | **Delete-undo**: a prefixed host comes back while the main host exists; the main host comes back while prefixed hosts exist; superseded on the same domain + prefix; superseded on a Location path collision. |
-| `api/handlers/import_conflicts_test.go` and `import_handler` tests | **Import overwrite on a shared domain** targets the main host, not a newer prefixed host; a domain with only prefixed hosts has no conflict; JSON and NPM overwrite paths through the same helper. |
-| `api/handlers/proxy_host_handler_path_prefix_test.go` (new) | Create round-trip; update present / absent / `""` / non-string; response always has the field; notification payload has `"Path"`; a standard user's request is accepted. |
-| `services/domain_name_validation_test.go` (extend #2221's) | The `/` hint reaches the API error through `validateDomainNames`; the startup Warn text carries its hint. |
-| `caddy/legacy_domain_names_test.go`, `caddy/redirect_routes_test.go` (port) | Today they call `dedupeAndTrackDomains` directly. Ported to `claimRoutes` with the same assertions: an invalid entry is skipped with the Warn and claims no key, `isIPOnly` is unchanged, and the TLS filter is kept. New case: a legacy `example.com.` entry is now normalized and served (row 5). Generator skip-Warn hint for entries containing `/` (Commit 5). |
-| `caddy/validator_test.go` | Two Locations (#1984); `/deploy` + `/oauth` + main; **a Location and a recovery route on the same host**; exact duplicate refused; path-after-catch-all refused; recovery + main. |
-| `caddy/config_path_prefix_test.go` (new) | Match shape; bucket order for the issue scenario; longest-first; **recovery-route tie** (a prefixed host with equal key length on the same domain sorts after recovery); recovery skipped for a prefixed self-upstream; exact-before-wildcard in both buckets; R12 collisions (two prefixed hosts with the same key, a Location vs a prefix, two Locations with the same path), each emitting the newest only, with the apply's `Validate` passing; prefixed host on a redirect domain skipped; TLS: one policy per domain, **trailing-dot and mixed-case spellings classified once**, redirect > main > prefixed ownership, wildcard decision on the full list, **custom-cert conflict** (only the owner's certificate loaded), `ipSubjects` deduped. |
-| `caddy` golden and equivalence tests | **Byte-identity** only for single-host fixtures with at most one path route (one Location or one recovery route), and multi-host fixtures with no path routes at all. **Routing equivalence** for everything else (multi-host fixtures with any Location or recovery route, multi-Location hosts, hosts with both Locations and a recovery route, wildcard overlap): `caddymatchtest.SelectRoute` over a host x path matrix (each fixture domain, plus a sibling under each wildcard, x `/`, each Location path, each Location sub-path, each recovery path, `/unknown`). Before and after must reach the same upstream, except the Section 3.4.3 rows. Each of those is asserted explicitly in the commit that changes it: rows 1, 3, 4, 5, 6 and 7 in Commit 4; rows 2 and 2b in Commit 4b. The matrix fixtures include a wildcard self-upstream host (row 4), a trailing-dot legacy entry (row 5), a host with nested Locations stored as `/a` then `/a/b` (row 6), and a self-upstream host with an `/api` Location and an `/emergency` Location (row 7). **Exception:** "byte-identity" for a no-path multi-host fixture covers the generated route set, not the relative emission order of two host-only routes whose domains do not overlap. Commit 4b's exact-before-wildcard tie-break can swap such a pair's order with no routing consequence (no request matches both), so a pure order change of this kind is an accepted golden update in that commit, not a violation of the rule. |
-| `caddy/caddymatchtest` | `path` matcher model (exact, `/*` suffix, case-insensitive) and `SelectRoute(t, configJSON, host, path)`. |
-| `services/stats_service_test.go` | The main host's name wins. |
+| `backend/internal/services/domain_uniqueness.go` | Add `errCrossTableDomainTaken` sentinel (same text `"domain already in use by another host"`) returned by `checkCrossTableDomainConflict`; add `routeClaimFree`. |
+| `backend/internal/services/create_sent.go` | Add `AllDefaultColumns`; extract the shared default-column predicate (PK / auto-increment / auto-timestamp excluded) used by it and `SentDefaultColumns`. |
+| `backend/internal/api/routes/migrate.go` | Refactor: move the inline model list into `func schemaModels() []any`; `migrateModels` calls `conn.AutoMigrate(schemaModels()...)`. No behavior change. |
+| `backend/internal/services/proxyhost_duplicate.go` (new) | Sentinels, `DuplicateOptions`, `duplicateLabel`, `validateDuplicateSource`, `placeholderDomains`, `duplicateName`, `cloneForDuplicate`, `cloneLocationsForDuplicate`, `cloneIconForDuplicate`, `copyHostPermissions`, `duplicatePreflightHook`, `DuplicateAsSnapshot`. Reuses the existing `forwardNamesOf` from `forward_preflight.go` — not redeclared. |
+| `backend/internal/services/host_restore.go` | `deleteHostPermissions`; call it from `RemoveCreated`; doc comment. |
+| `backend/internal/api/handlers/request_errors.go` | `bindOptionalJSON`. |
+| `backend/internal/api/handlers/proxy_host_duplicate.go` (new) | `duplicateProxyHostRequest`, `Duplicate` handler and its error mapping. |
+| `backend/internal/api/handlers/proxy_host_handler.go` | Register the route. |
+| `backend/internal/api/handlers/permission_helpers.go` | Three code/message constants. |
+| `backend/internal/api/middleware/credential_routes.go` | `session_only` entry. |
 
-### Phase 3: Frontend tests
+Unit tests (table-driven, `testify`, in-memory SQLite as existing service tests do, except where a real file DB is
+stated):
 
-| File | Covers |
+| ID | File | Covers |
+| --- | --- | --- |
+| B-T1 | `services/proxyhost_duplicate_test.go` | `placeholderDomains`: hostname, apex, single label, wildcard, IPv4, IPv6, mixed IP+name, multi-entry, attempt 1 vs N; every output passes `domainname.Validate`; a 250-char valid entry gives `errPlaceholderTooLong`. `validateDuplicateSource`: valid list OK; >253-char entry, Unicode label, `a.example.com/x`, `[::1]` each give `ErrDuplicateSourceDomainInvalid`. `duplicateLabel`. `duplicateName` (nil, blank, trimmed override, empty source name). |
+| B-T2 | same | `DuplicateAsSnapshot` happy path on a source with two locations, an icon (each icon source kind incl. `emoji`), and permission rows: **`dup.Host.ID != 0` and `!= src.ID`**; the stored row with that ID has the new UUID; new UUIDs on host and locations; **every copied location's `proxy_host_id == dup.Host.ID`**; the copied icon row has `proxy_host_id == dup.Host.ID`, a new UUID, and equal content columns; `enabled=false`; placeholder domain; prefix kept; `advanced_config_backup` cleared; `ProxyGroupID` kept. **Source untouched:** re-read the source row, its locations, icon and permission rows and compare them with `reflect.DeepEqual` to the pre-call reads (timestamps included). No row with `id = 0` exists in `proxy_hosts`, `locations` or `proxy_host_icons`. |
+| B-T3a | `services/proxyhost_duplicate_guard_test.go` | **Behavioral** field guard for `ProxyHost`. A reflection helper fills every field of a source with a distinct non-zero value (strings, bools, ints, `*uint`, `*bool`, `[]byte`, `time.Time`, association pointers to zero structs, one-element `Locations`). The test declares `copied`, `reset` (with the expected value: zero, nil, `false`, "", or "new and different") and `cloned` (`Locations`, checked via B-T3b). It asserts (1) `copied ∪ reset ∪ cloned` equals the struct's field set, no overlap; (2) for **every** field in `copied`, `reflect.DeepEqual(src.F, dup.F)` by reflection, so a field listed as copied but reset by the code fails; (3) every field in `reset` has its expected value. No hand-written per-field asserts. |
+| B-T3b | same | Same helper and checks for `cloneLocationsForDuplicate` over `models.Location` (`reset`: `ID`, `UUID`, `ProxyHostID`, `CreatedAt`, `UpdatedAt`). |
+| B-T3c | same | Same helper and checks for `cloneIconForDuplicate` over `models.ProxyHostIcon` (`reset`: `ID`, `UUID`, `ProxyHostID` = given ID, `ProxyHost` = nil, `CreatedAt`, `UpdatedAt`). The shared helper is generic (`assertCloneDisposition[T any]`), written once (DRY). |
+| B-T4 | `services/proxyhost_duplicate_test.go` | Zero-value preservation through the real insert: source with `http2_support=false`, `block_exploits=false`, `security_headers_enabled=false`, `forward_scheme="https"`, `application="none"`, `enable_standard_headers` = nil / false / true, and a location with a non-default `forward_scheme`. Read back with a raw `SELECT enabled, http2_support, enable_standard_headers ... WHERE id = ?` into `sql.NullBool`: `enabled` is `false` (the post-insert `Updates` restored it over the `default:true`), and a nil `EnableStandardHeaders` is stored as **SQL NULL** (`Valid == false`), not `true`. |
+| B-T5 | same | Collision walk: an existing `copy.` host (same prefix) gives `copy-2`; a `copy.` host with a **different** prefix does not collide, so `copy.` is used; a redirection host on `copy.` gives `copy-2`; a location-path conflict on `copy.` gives `copy-2`; 50 taken gives `ErrDuplicateNameUnavailable` and nothing is written (row counts of all four related tables unchanged); a source whose `copy.` placeholder is too long gives `ErrDuplicateSourceDomainInvalid`; a source whose `copy.` is taken and whose `copy-2.` is too long gives `ErrDuplicateNameUnavailable`; a source row with a legacy invalid domain inserted with raw SQL gives `ErrDuplicateSourceDomainInvalid`. Freed label: delete the `copy.` host, duplicate again, `copy.` is reused. Two IP-only sources share the pool (`copy.invalid`, then `copy-2.invalid`). |
+| B-T6 | same | Refusals pass through unchanged and write nothing: non-admin + advanced config gives `ErrAdminOnlyHostField`; non-admin + only backup is OK; forward-auth source with the gateway not ready gives `*ForwardAuthRefusedError`; over-size advanced config gives `ErrAdvancedConfigTooLarge`; unknown UUID gives `gorm.ErrRecordNotFound`. |
+| B-T7 | same | `ErrDuplicateSourceChanged` when the forward names differ between the preflight read and the locked read, using `duplicatePreflightHook` (package-level `var`, set only in tests, restored with `t.Cleanup`). |
+| B-T8 | `services/create_sent_test.go` | `AllDefaultColumns`: for `ProxyHost` the exact list of Section 3.4.2 and **`id` absent**; for `Location` exactly `[forward_scheme]` and **`id` absent**; for `ProxyHostIcon` empty. A test-local model with an untagged `uint` PK, a `default:` column and `autoCreateTime`/`autoUpdateTime` fields returns only the `default:` column. A `CreateKeepingSent` round trip with the `Location` list keeps `ID != 0` and a zero-valued defaulted column. `SentDefaultColumns` never returns a PK even when its JSON name is passed. |
+| B-T9 | `services/domain_uniqueness_route_test.go` | `checkCrossTableDomainConflict` returns `errCrossTableDomainTaken` (`errors.Is`). Error text unchanged. `routeClaimFree` true / false per sentinel / error passthrough (closed DB). |
+| B-T10 | `api/handlers/proxy_host_duplicate_handler_test.go` | `201` in the `Get` shape with preloaded associations and no `warnings` key (even for a Docker-bridge forward host); bodies: absent, empty with `Transfer-Encoding: chunked` (ContentLength `-1`), whitespace, `null`, `{}`, `{"name":"X"}`; `400` for bad JSON, non-string name, unknown key (`{"domain_names":"x"}`), trailing data (`{} {}`); `413` over the cap; `404`; `409` for all three codes; non-admin redaction (`has_advanced_config`); apply failure removes the copy (fake `hostConfigApplier` returning an error); notification sent once; uptime fake **not** called. |
+| B-T11 | `api/routes/credential_routes_inventory_test.go` (existing) and `api/routes/api_key_auth_routes_test.go` | Inventory passes with the new entry; an API key on the route gets `403 session_required`. |
+| B-T12 | `api/routes/proxy_host_related_tables_test.go` (new) | **Related-table inventory.** Parses every model in `schemaModels()` with GORM's schema parser and collects tables that reference `proxy_hosts`: (a) relationships whose `FieldSchema.Table == "proxy_hosts"` (belongs-to/has-one/has-many into hosts), (b) `has_many`/`has_one` relationships declared **on** `ProxyHost` (into their `FieldSchema.Table`), (c) `JoinTable.Table` of any many2many touching `proxy_hosts`, (d) any model with a `proxy_host_id` column. `ProxyHost`'s own belongs-to references (certificate, access list, ...) are outgoing and excluded. The collected set must equal the test's declared disposition map `{locations: copied, proxy_host_icons: copied, user_permitted_hosts: copied, uptime_monitors: not copied}`; the failure message tells the author to decide the new table's disposition in `services/proxyhost_duplicate.go` and add it to Section 3.4.1 E's successor docs. |
+| B-T13 | `services/proxyhost_duplicate_test.go` | Permissions, both modes, through `models.User.CanAccessHost` with `Preload("PermittedHosts")`: an `allow_all` user blocked from the source is **blocked** from the copy; an `allow_all` user not blocked can reach both; a `deny_all` user granted the source is **granted** the copy; a `deny_all` user not granted is denied both; an admin passes both. Source rows unchanged. |
+| B-T14 | same | Cache contract: register a test GORM callback after `gorm:create` and `gorm:delete` that records `Statement.Table`; `copyHostPermissions` and `deleteHostPermissions` each record `user_permitted_hosts`. Plus one handler-level test in `forward_auth_decision_cache_test.go`: a duplicate bumps the cache generation. A separate `copyHostPermissions` test on a source with **zero** permission rows must succeed and insert nothing (GORM's `Create` returns `gorm.ErrEmptySlice` for an empty slice, so the common case — a source with no permission rows — must be a no-op, not a `tx.Create` call). |
+| B-T15 | `api/handlers/proxy_host_duplicate_handler_test.go` | **R16 / AC5:** load hosts with the manager's preload chain (`manager.go:205`), call `caddy.GenerateConfig` with fixed arguments, `json.Marshal`; run `DuplicateAsSnapshot`; repeat; the two JSON documents are byte-identical. |
+| B-T16 | `services/host_restore_test.go` (extend) | `RemoveCreated` on a duplicate's `written` snapshot where the copy has locations, an icon, permission rows and a monitor: all of them and the host are gone; the source's icon and permission rows are intact. `RemoveCreated` after the copy was edited still returns `ErrRestoreSuperseded` and deletes nothing. |
+| B-T17 | `services/proxyhost_duplicate_test.go` | **Concurrency (S3)**, on a real file DB from `database.Connect(filepath.Join(t.TempDir(), "dup.db"))` (busy_timeout, one connection): two goroutines duplicate the same source at once (started together with a `sync.WaitGroup` barrier); both return no error; their domains are `{copy.<src>, copy-2.<src>}` (distinct); the host count grew by 2. Run with `-race` in the gate. |
+| B-T18 | same | **Source stays editable (R15):** after a duplicate, `Update` the source's domain and path prefix: success; update the source back to the original: success; the copy is unchanged. Deleting the source leaves the copy, its locations, icon and permission rows intact. |
+
+### Phase 3: Frontend
+
+| File | Change |
 | --- | --- |
-| `utils/__tests__/pathPrefix.test.ts` | `pathPrefixError` matches the server table (including recovery); `hostRouteLabel`; `findMainHost`; the recovery-path constant matches a fixture of the server list. |
-| `components/__tests__/ProxyHostForm-path-prefix.test.tsx` | Field, help, inline error blocks submit; payload; TLS-owner note; missing-protections note (each protection); prefill on create only, once, respecting touched fields; no prefill on edit; standard-user form sends `path_prefix`. |
-| `pages/__tests__/ProxyHosts-path-prefix.test.tsx` | Domain column and link; distinct aria-labels; sort. |
-| `__tests__/pathPrefixLocales.test.ts` | All keys in all locales, with the placeholders kept. |
+| `frontend/src/api/proxyHosts.ts` | `duplicateProxyHost` |
+| `frontend/src/hooks/useProxyHosts.ts` | `duplicateHost`, `isDuplicating` |
+| `frontend/src/pages/ProxyHosts.tsx` | Duplicate button, `handleDuplicate`, `duplicatedFrom` state, column widths |
+| `frontend/src/components/ProxyHostForm.tsx` | `duplicatedFrom` prop, notice, certificate line |
+| `frontend/src/locales/*/translation.json` (28) | 7 keys |
 
-### Phase 4: Integration
+Unit tests (Vitest + Testing Library):
 
-Remove `test.fixme`. Run `npx playwright test tests/core/proxy-host-path-prefix.spec.ts tests/core/proxy-hosts.spec.ts
---project=firefox` in the foreground. Run `./scripts/scan-gorm-security.sh --check`. Then hand the full DoD to
-`qa-security`.
+| ID | File | Covers |
+| --- | --- | --- |
+| F-T1 | `src/api/__tests__/proxyHosts.test.ts` (extend) | POST URL; body `{}` without name, `{name}` with name; returns data. |
+| F-T2 | `src/hooks/__tests__/useProxyHosts.test.tsx` (extend) | `duplicateHost` calls the API and invalidates `['proxy-hosts']`; `isDuplicating` toggles. |
+| F-T3 | `src/pages/__tests__/ProxyHosts-duplicate.test.tsx` (new) | Button per row with aria-label; click sends the localized copy name (or none for an unnamed host); on success the form opens with the returned host and the notice; on failure an error toast with the server text (incl. `duplicate_source_domain_invalid` text) and no form; the button is disabled while pending; the click does not open the row editor (stopPropagation). |
+| F-T4 | `src/components/__tests__/ProxyHostForm-duplicate.test.tsx` (new) | Notice shown only with `duplicatedFrom`; certificate line shown only when `certificate_id` is set; submit sends `enabled: false` for a disabled host. |
+| F-T5 | `src/__tests__/duplicateHostLocales.test.ts` (new, same pattern as `pathPrefixLocales.test.ts`) | All 7 keys are non-empty in every locale; `{{name}}` kept in `ariaLabel`, `copyName`, `notice`. |
+
+### Phase 4: Integration and testing (orchestrator / QA, per DoD)
+
+1. `npx playwright test tests/core/proxy-host-duplicate.spec.ts --project=firefox` (also re-run
+   `tests/core/proxy-hosts.spec.ts` and `tests/core/proxy-host-path-prefix.spec.ts`, which cover the same list and form).
+2. `./scripts/scan-gorm-security.sh --check` (GORM queries added).
+3. `bash scripts/local-patch-report.sh`.
+4. This is a `feat`, so run CodeQL Go/JS (`lefthook run pre-commit`) and Trivy locally.
+5. `make lint-fast`, then `make lint-backend` last.
+6. `scripts/go-test-coverage.sh` and `scripts/frontend-test-coverage.sh`: at least 85%, patch coverage included.
+7. `cd frontend && npm run type-check && npm run build`; `cd backend && go build ./...`.
+
+All commands run in the foreground, blocking (CLAUDE "Execution Discipline").
 
 ### Phase 5: Documentation
 
-- New `docs/features/path-routing.md`, added to the nav "Core" list in `docs-site/zensical.toml` (line 26):
-  - the issue's example;
-  - segment-boundary matching and no prefix stripping;
-  - the ordering rule ("a path route beats a host-only route; the most specific path wins; exact hosts beat
-    wildcards");
-  - HTTPS comes from the main host;
-  - uniqueness;
-  - **security warning**: a path host has its own protections, prefill on create, not a security boundary when
-    sharing a backend app;
-  - the gateway limitation;
-  - the uptime tip;
-  - **Migrating a `site.example.com/deploy` domain entry**: the steps from Section 2.2.
-- `docs/features.md` gets one paragraph. `ARCHITECTURE.md:772` documents the route buckets, order and TLS owner.
-  `docs/api.md` and `docs/features/api.md` get the field. `docs/database-schema.md` gets the column.
-- Release-note text for the routing changes in Section 3.4.3 rows 1-7 goes in the PR body for the changelog.
-- Run `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict` in the foreground.
+| File | Change |
+| --- | --- |
+| `docs/api.md` | New `POST /proxy-hosts/:uuid/duplicate` section after `DELETE /proxy-hosts/:uuid` (`~:1462`): optional body (`name` only, unknown keys refused), responses, the three `409` codes, session-only note, what is copied (incl. per-user gateway permissions and icon), what is not (uptime monitor, `advanced_config_backup` cleared), placeholder naming and the 50-label cap. |
+| `ARCHITECTURE.md` | Add the endpoint to the proxy host endpoint list (`:376-379`); one line under ProxyService on duplication (placeholder domain, disabled by default, related rows copied in one transaction); credential-class table: new session-only route. |
+| `docs/features.md` | One short sentence in the proxy host section: duplicate a host, and the copy starts turned off. |
+| `docs/features/path-routing.md` | One line: a duplicate keeps the Path and changes only the domain. |
+| `docs-site/zensical.toml` | No change (no new file). |
 
 ---
 
 ## 5. Acceptance Criteria
 
-1. Phase 1 E2E passes under `--project=firefox`, including live routing.
-2. Upgrade needs no manual step. Single-host fixtures with at most one path route, and multi-host fixtures with no
-   path routes at all, are byte-identical. All other fixtures (multi-host fixtures with any Location or recovery
-   route, multi-Location hosts, Locations plus a recovery route, wildcard overlap) route identically per the
-   equivalence matrix, except the documented Section 3.4.3 rows 1-7.
-3. The API carries `path_prefix`. Invalid values return the 400 texts in Section 3.2.
-4. R6 holds on create, update, delete-undo and import. Import overwrite never targets a prefixed host.
-5. The issue's scenario routes `/deploy/x`, `/oauth/cb` and `/` to the three intended upstreams (`SelectRoute`).
-6. Two Locations on one host pass the pre-flight (#1984). A wildcard host no longer shadows a specific one (#2226).
-7. Each normalized domain is in exactly one TLS policy, and only its owner's custom certificate loads.
-8. A DB-edited route collision does not fail the apply.
-9. The recovery route wins over any prefixed host on its domain.
-10. The full Definition of Done passes: targeted E2E, GORM scan, patch report, CodeQL Go/JS + Trivy (`feat`),
-    `lefthook run pre-commit`, `make lint-backend`, coverage at or above 85 % on both sides, `npm run type-check`,
-    builds, zero failing tests.
+1. All R1-R16 hold, each proven by at least one test listed in Section 4.
+2. E2E E-1 to E-8 pass under `--project=firefox`, with no `test.fixme` left.
+3. Backend and frontend coverage are at least 85%, and the patch coverage report shows no uncovered new lines in the
+   files listed in Phases 2-3.
+4. Zero CRITICAL/HIGH from the GORM scan, CodeQL and Trivy. `make lint-backend`, `npm run type-check` and both builds
+   are clean.
+5. **The generated Caddy configuration is unchanged by a duplicate:** `caddy.GenerateConfig` over the DB state (loaded
+   with the manager's preload chain) produces byte-identical JSON before and after `DuplicateAsSnapshot` (B-T15). E2E
+   E-4 confirms the same end to end: a request with `Host: copy.<orig>` does not reach the upstream.
+6. No row with `id = 0` is ever written; every copied location, icon and permission row points at the copy's ID (B-T2,
+   B-T8).
+7. Per-user gateway access to the copy equals access to the source for every user, in both permission modes (B-T13),
+   and a refused apply leaves no copied permission rows (B-T16).
+8. The three reflection guards and the related-table inventory pass, and each fails when a field or table is added
+   without a recorded disposition (verified once by hand during review by adding a dummy field/model locally).
+9. Docs updated per Phase 5. Nothing cites `docs/plans/current_spec.md`.
 
 ---
 
 ## 6. Priorities & Ordering
 
-| Order | Item | Severity | Decision |
+This is our own new feature work, not a user-submitted issue. Open findings reviewed for impact:
+
+| Finding | Severity | Effect on this feature | Decision |
 | --- | --- | --- | --- |
-| 0 | #2221 domain field validation | critical bug | **Done.** Merged into `development` as `4f841daf9` (PR #2229), generator guard included. This branch is cut from it. Not part of this PR's commits. |
-| 1 | **#2222 path-prefix routing (this plan)** | user-submitted, `critical` | Branch `feat/path-prefix-routing-2222`, one PR. |
-| 1a | #1984 two Locations fail the config check | medium | Folded in (Commit 3). The validator rewrite is required for #2222. PR body: `Fixes #1984`. |
-| 1b | #2226 wildcard host can shadow a specific host | medium | **Folded in** (Commit 4b, own `fix(caddy):` commit). The new bucket order changes wildcard/Location interplay (Section 3.4.3), so fixing ordering in one place is cleaner than shipping a half-changed order. PR body: `Fixes #2226`. If review prefers to keep it out, drop Commit 4b and keep the Section 3.4.3 rows as a documented behavior change. |
-| 2 | #2023, #2174 Locations | medium | After this PR. |
-| 3 | #2227 Location paths unvalidated | low | After #2023; reuses `NormalizePathPrefix`. The `security` label (added automatically) was removed after triage: not exploitable, since only an editor of the host sets it and the route only matches that host's own domains. A comment on the issue records this. |
-| 4 | #2228 per-path gateway permissions | low | Backlog; needs its own security review. Public is fine: it describes a fail-closed limitation, not a bypass. |
-| 5 | Prefix stripping toggle | enhancement | File if users ask after release. |
+| Rev 1 design gap: per-user permission rows not copied (Supervisor B2) | High (would open blocked hosts) | Part of this feature's own design | **Fixed in this PR's design** (Section 3.4.1 D). Not a separate issue: the gap only exists in the unshipped Rev 1 design. |
+| **#2235** (filed by Rev 1): disabled proxy hosts get enabled uptime monitors | Medium | Every copy is disabled, so the periodic sync gives it a monitor that shows as down. It does not notify, so it is cosmetic. | **Not blocking.** Medium, so per CLAUDE it is scheduled after this work. The handler already avoids the immediate check (3.4.6 step 5). Recommended as the **next** PR after this one (own `fix(uptime):` PR into `development`). If the user prefers, it may instead land first as its own PR, since it is small and independent. Not folded in, so the feature PR stays focused. |
+| **#2236** (new, filed by Rev 2): deleting a proxy host leaves its `user_permitted_hosts` rows | Low | None on the copy (the copy reads only the live source's rows; IDs are `AUTOINCREMENT`, never reused). | Not blocking. Scheduled after #2235. |
+| #2024 Proxy host update merges onto a copy read outside the write lock | Bug (pre-existing, tracked) | The design avoids the same pattern (re-read inside the lock, 3.4.4 step 3b). Post-duplicate edits use the existing update path and are as exposed as any edit. | Not blocking. No change here. |
+| #2023 Editing a proxy host does not save changed, added or removed locations | Bug (pre-existing, tracked) | Users who copy a host and then try to edit its **locations** in the editor hit this existing bug. Server-side cloning of locations is unaffected. | Not blocking. Mention in the PR description as a known limitation. Stays scheduled on its own. |
+| #1945 Proxy host form leaves an unhandled promise rejection when a save is refused | Bug (pre-existing, tracked) | Path E-3 (saving the copy with a colliding domain) goes through it. The user still sees the error. | Not blocking. E-3 asserts the visible error only. If the unhandled rejection fails the E2E console check, fix #1945 in this PR as its own `fix(frontend):` commit, per DoD item 9. |
+| #1984 Hosts with two or more locations fail the config check (500) | Medium (pre-existing, tracked) | A disabled copy is not generated, so duplicating does not trigger it. Enabling such a copy hits it exactly as the original does. | Not blocking. |
+| #2226 Wildcard route can shadow a specific host by save order | Medium (pre-existing, tracked) | The code fix `10e931f09` ("route exact host names ahead of wildcard hosts") is on `development`, but **#2226 is still OPEN** (re-verified 2026-12-09): the commit has no closing reference, and issues do not auto-close from `development` anyway. Do not cite it as resolved. See 3.3 for the wildcard interaction. | Not blocking. The orchestrator should close #2226 by hand with a link to `10e931f09` once it confirms the fix, or leave it for the promotion to `main`; this PR does not touch it. |
+
+There are no critical or high **open** findings (the one high item is this feature's own design gap, fixed in the
+design), so nothing has to ship before this feature. Order: this PR first, then #2235, then #2236. The other bugs keep
+their existing schedule.
 
 ---
 
 ## 7. Commit Slicing Strategy
 
-**Decision:** one feature, one PR (`feat/path-prefix-routing-2222` into `development`). Each commit builds and passes
-its own gate. Dev agents run scoped tests only, in the foreground. `qa-security` runs the full DoD at the end. No
-intermediate commit accepts a prefix that the generator cannot honor: the field exists from Commit 2, but the service
-refuses any non-empty prefix until Commit 5 enables it, after the generator supports it.
+**Decision:** one feature, one PR. Branch `feat/duplicate-proxy-host` from `origin/development` and open a PR into
+`development`. The commits are small, ordered and logical. Each one builds and passes its own gate, and the PR as a
+whole must pass the full DoD before merge. No commit subject uses `(security)` (this is a feature, and the permission
+copy is part of its own design, not a fix of shipped behavior). Every subject appears in the public changelog, so
+subjects are written for users.
 
-| # | Commit subject | Scope and files | Depends on | Gate | Size |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `test(e2e): specify path-prefix routing for proxy hosts` | `tests/core/proxy-host-path-prefix.spec.ts` (`test.fixme`), `tests/utils/TestDataManager.ts` | `development` at `4f841daf9` (#2221 merged) | The spec lists as fixme with no errors | S |
-| 2 | `refactor: add the path prefix field and shared route helpers` | `models/proxy_host.go` (field, `HasPathPrefix`, `PublicURL`, `DisplayName`) + `models/proxy_host_test.go`; `domainname/domainname.go` (`NormalizeDomain` moved from `services/domain_uniqueness.go:97`, `PathPrefixKey`, package doc) + `domainname/domainname_test.go`; moved-function callers in `services/domain_uniqueness.go` (107, 122), `services/domain_name_validation.go` (70), `services/redirectionhost_service.go` (62); `services/proxyhost_service.go` (**temporary** guard: non-empty `PathPrefix` returns `path prefixes are not supported yet`), `caddy/config.go` (`pathPrefixMatch`), `caddymatchtest` path model + `SelectRoute`, golden + equivalence fixtures captured on the unchanged generator | 1 | `go test ./internal/models/ ./internal/domainname/ ./internal/services/ ./internal/caddy/...` | M |
-| 3 | `fix(caddy): allow several path routes for one host in the config check` | `validator.go`, `validator_test.go` | 2 | `go test ./internal/caddy/ -run Validat` | S |
-| 4 | `feat(caddy): route path-prefixed proxy hosts ahead of their domain's main route` | `config.go` (buckets, recovery-first sort, prefixed match, recovery skip, `claimRoutes` with Location keys keeping the merged invalid-entry skip, redirect-domain skip, TLS owner/classification with normalize-then-validate keeping the `domainname.Validate` filter, `ipSubjects`), `redirect_routes.go` (`claimRoutes` replaces `dedupeAndTrackDomains`, `isIPOnly` kept), `config_path_prefix_test.go`, **ported** `legacy_domain_names_test.go` and `redirect_routes_test.go`, position-asserting tests updated per Section 3.4.3 | 3 | `go test ./internal/caddy/...`; golden + equivalence pass with only rows 1, 3, 4, 5, 6, 7 changed | L |
-| 4b | `fix(caddy): route exact host names ahead of wildcard hosts` | `config.go` (exact-before-wildcard tie-break in the host-only bucket and the non-recovery path-route bucket — explicitly excluded between two recovery routes, which keep comparing newest-first between themselves, since recovery ordering is already settled by its own unconditional rule and this tie-break is scoped to rows 2/2b only), tests for #2226 | 4 | `go test ./internal/caddy/...`; equivalence passes with only rows 2 and 2b changed | S |
-| 5 | `feat: accept and validate a path prefix on proxy hosts` | `services/path_prefix.go` (+test), remove the temporary guard, `checkHostWrite`, `domain_uniqueness.go` (`loadHostRoutes`, `routesOverlap`, `checkSameTableRouteConflict`, `checkLocationPathConflict`), `host_restore.go` (`ReinsertDeleted`), `import_conflicts.go` (`findOverlappingHost`), **`domainname/domainname.go` + `domainname_test.go`** (Path-field hint in `Validate`), `domain_name_validation.go` + test (startup Warn hint), `caddy/redirect_routes.go` + `legacy_domain_names_test.go` (generator skip-Warn hint), `proxy_host_handler.go` (response, update key, notification `"Path"`), `stats_service.go`, all related tests | 4b | `go test ./internal/models/ ./internal/services/ ./internal/api/handlers/`; `./scripts/scan-gorm-security.sh --check` | M |
-| 6 | `feat(frontend): add a Path field to the proxy host editor` | `api/proxyHosts.ts`, `utils/pathPrefix.ts`, `ProxyHostForm.tsx` (field, notes, prefill), `ProxyHosts.tsx` (`hostLabel`), `UsersPage.tsx`, `CertificateDetailDialog.tsx`, `compareHosts.ts`, 28 locales, tests | 5 | Targeted `npx vitest run ...`, `npm run type-check`, `npm run lint` | M |
-| 7 | `test(e2e): enable the path-prefix routing tests` | Remove `test.fixme` | 6 | Targeted Playwright run (Phase 4) | S |
-| 8 | `docs: explain path-prefix routing` | Docs files of Phase 5, `zensical.toml` nav | 7 | `zensical build --strict` | S |
+| # | Commit subject | Scope / files | Depends on | Validation gate |
+| --- | --- | --- | --- | --- |
+| 1 | `test(e2e): add duplicate proxy host specs` | `tests/core/proxy-host-duplicate.spec.ts`, all tests `test.fixme` | none | `npx playwright test tests/core/proxy-host-duplicate.spec.ts --project=firefox` reports them as skipped (not 0 found); lint/type-check of the spec |
+| 2 | `refactor(services): name the cross-table domain conflict and list restorable default columns` | `domain_uniqueness.go` (`errCrossTableDomainTaken`, `routeClaimFree`), `create_sent.go` (`AllDefaultColumns`, shared predicate excluding PK/auto-increment/auto-timestamps), `routes/migrate.go` (`schemaModels()`); tests B-T8, B-T9. No behavior change: same error text, same migrated models. | 1 | `go test ./internal/services/... ./internal/api/routes/...`; `make lint-fast` |
+| 3 | `feat: duplicate a proxy host through the API` | `proxyhost_duplicate.go`, `host_restore.go` (`deleteHostPermissions`, `RemoveCreated`), `request_errors.go` (`bindOptionalJSON`), `proxy_host_duplicate.go` handler, route registration, code constants, credential class; tests B-T1 to B-T7, B-T10 to B-T18 | 2 | `go test -race ./internal/services/... ./internal/api/...`; `go build ./...`; `./scripts/scan-gorm-security.sh --check`; `make lint-fast` |
+| 4 | `feat(frontend): add a Duplicate action to the proxy host list` | API, hook, page, form notice + certificate line, 28 locale files; tests F-T1 to F-T5 | 3 | `npx vitest run` on the touched test files; `npm run type-check`; `npm run build` |
+| 5 | `test(e2e): enable the duplicate proxy host tests` | Remove `test.fixme`; adjust selectors to the final UI | 4 | `npx playwright test tests/core/proxy-host-duplicate.spec.ts --project=firefox` green; also `proxy-hosts.spec.ts` and `proxy-host-path-prefix.spec.ts` green |
+| 6 | `docs: explain duplicating a proxy host` | `docs/api.md`, `ARCHITECTURE.md`, `docs/features.md`, `docs/features/path-routing.md`; also the archive move of the previous spec and this spec | 5 | `bash docs-site/scripts/sync-docs.sh && cd docs-site && zensical build --strict` |
 
-Subjects avoid `(security)`. No `!` or BREAKING footers (v0). No session links or IDs. The PR body lists `Fixes #2222`,
-`Fixes #1984`, `Fixes #2226` and one release-note line covering Section 3.4.3 rows 1-7. Rows 4 and 7 are described as a routing
-change for hosts that forward to Charon (the reset paths now always reach the reset endpoint, which keeps its own checks). Row 6 is described as the most specific Location now winning. Row 5 is described as
-legacy trailing-dot domain entries now being served.
+Full DoD (Phase 4) runs once on the finished branch by `qa-security`, after commit 6.
 
-### Rollback and contingency
+**Rollback and contingency (PR as a whole):**
 
-- **Revert the whole PR:** the column remains and is ignored by the old code. Prefixed hosts would then look host-only
-  and collide with their main hosts. The old Ghost Host check keeps the config loadable (newest wins), but routing for
-  those domains would be wrong. Revert notes must say to disable prefixed hosts first.
-- **Commit 3** is safe to keep alone (it only relaxes a wrong refusal). **Commit 4b** can be reverted on its own: it
-  restores the old wildcard order.
-- **Commit 4 is the risky one.** If any equivalence-matrix row outside Section 3.4.3 changes, stop and re-plan. Never
-  regenerate fixtures to make it pass.
-
----
-
-## 8. Decisions Confirmed by User (2026-12-09)
-
-1. Segment boundary (`["/deploy", "/deploy/*"]`), not the issue's literal `"/deploy*"` — approved.
-2. Uniqueness checked across disabled hosts too, not "enabled only" as the issue phrased it — approved.
-3. Percent-encoded paths refused in v1 — approved.
-4. Prefill of protections on create — approved. User was told explicitly this means their GitHub webhook/OAuth
-   path hosts will inherit the main host's sign-in gateway and must have it manually turned off, since GitHub
-   cannot authenticate through it.
-
-No open questions remain. Spec is final pending Supervisor re-approval.
+- No schema change and no migration, so reverting the merge commit removes the feature cleanly. Copies already
+  created are ordinary proxy host rows (with ordinary locations, icon and permission rows) and stay valid after a
+  revert. The `RemoveCreated` permission cleanup and the `AllDefaultColumns` PK exclusion are safe to keep or revert.
+- If the review rejects the placeholder approach late, only `placeholderDomains`/`validateDuplicateSource` and their
+  tests change. The endpoint, UI, related-row copying and disabled default stay the same.
+- If the gin router refuses the route (unexpected), fall back to `POST /proxy-hosts/:uuid/copy`. That is the same
+  shape, and only the route string and credential key change.
+- If `CreateKeepingSent` with `AllDefaultColumns` misbehaves for `*bool` (`enable_standard_headers` NULL), fall back to
+  an explicit post-insert `tx.Model(&dup).Select(cols).Updates(map)` inside the same transaction, still with the PK
+  excluded. B-T4 decides.
+- If the B-T12 schema walk proves brittle for a GORM relationship kind, keep rule (d) (`proxy_host_id` column) and the
+  many2many join rule, which together cover all four tables today, and document the narrowing in the test.
 
 ---
 
-## 9. Rev 2 changelog (Supervisor review)
+## 8. Complexity Estimates
 
-| Item | Change |
+| Component | Complexity | Notes |
+| --- | --- | --- |
+| Placeholder helper + source validation + collision walk | Low-Medium | Pure functions plus 3 existing checks |
+| `AllDefaultColumns` + PK exclusion | Low | Pure schema walk; B-T8 pins it |
+| `DuplicateAsSnapshot` (lock, re-read, clone, explicit related-row inserts) | Medium | Risk is in zero-value defaults (B-T4) and ID wiring (B-T2) |
+| Permission copy + `RemoveCreated` cleanup | Low | Two small model-based helpers; B-T13/14/16 |
+| Reflection guards (3 models) + related-table inventory | Medium | One generic guard helper; GORM schema walk |
+| Handler + optional-body helper + route + credential class | Low | Mirrors `Create`/`Get` |
+| Frontend action + editor notice | Low | Existing state and dialog reused |
+| i18n (28 locales, 7 keys) | Low (volume) | Parity test enforces it |
+| E2E spec | Medium | Traffic assertions reuse the path-prefix spec's Caddy origin helpers |
+
+---
+
+## Revision history
+
+**Rev 2 (2026-12-09), Supervisor findings on Rev 1:**
+
+| Item | Resolution (section) |
 | --- | --- |
-| 1 Golden test | Byte-identity limited to single-host and no-path fixtures. A routing-equivalence matrix via `SelectRoute` covers the rest. Section 3.4.3 documents the order change. Position-asserting tests may be updated. #2226 folded in as Commit 4b. |
-| 2 Recovery shadowing | Recovery routes sort first unconditionally. R10 refuses prefixes equal to or under recovery paths. A tie test was added. |
-| 3 Delete-undo | `ReinsertDeleted` is route-aware and Location-aware (Section 3.3.5). The "restore unaffected" claim was corrected. Tests added. |
-| 4 Import overwrite | `findOverlappingHost` matches only hosts without a prefix (Section 3.3.6). The "no importer changes" non-goal was corrected. Tests added. |
-| 5 TLS | `NormalizeDomain` key; explicit order (redirect, main, prefixed, each newest first; the redirect-first deviation is explained as resolving the pre-existing quirk); wildcard decision on the full list; TLS-owner rule ignores a prefixed host's certificate and DNS settings on unowned domains, with passive form text; tests added. |
-| 6 Collisions | Unified `claimRoutes` with Location keys. The newer claim wins (the existing Ghost Host convention), the other is skipped with a Warn, and the apply never fails. Tests added. |
-| 7 Protection gap | Passive missing-protections note, prefill on create, docs warning, and the "not a security boundary" normalization note (Section 3.8). |
-| 8 #2221 | Section 2.2 re-verified against the branch. Path-field hints in the validation error and the startup Warn (Commit 5, backend). Migration docs for real legacy rows. Generator-guard gap flagged, with a Commit 0 fallback (superseded in Rev 3: the guard merged with #2221). |
-| Non-blocking | Field in the foundation commit behind a temporary guard; two functions plus a shared row loader instead of a boolean flag; `DisplayName` includes the prefix; R8 on update confirmed (stored Locations preloaded); firm notification decision; E2E enablement split from docs; all listed tests added; #2227 triaged (security label removed, comment posted). |
+| B1 `AllDefaultColumns` included `id` | Verified in GORM source and by a local probe (row stored with `id = 0`). Helper now excludes PK, auto-increment, autoCreateTime and autoUpdateTime fields, shared with `SentDefaultColumns` (3.4.2). Tests: `id` absent for `ProxyHost` and `Location`, test-local model, `dup.ID != 0`, location/icon owner IDs, source untouched (B-T2, B-T8). `insertKeepingValues` explicitly not reused (2.3). |
+| B2 `user_permitted_hosts` not copied | Verified `CanAccessHost` blocklist semantics and the cache hook. Rows copied in the same transaction (3.4.1 D); `RemoveCreated` deletes them (3.4.5); both modes tested (B-T13), cache hook tested (B-T14), rollback tested (B-T16); security section updated (3.6). |
+| B3 explicit copy lists | Locations and icon are value-copied wholesale (3.4.1 B/C; Rev 1's icon list had already dropped `Emoji`). Three behavioral reflection guards comparing source vs copy by reflection (B-T3a/b/c). Related-table inventory over `schemaModels()` (B-T12, 3.4.1 E). |
+| S1 wrong advice for invalid source domains | New `duplicate_source_domain_invalid` code and classification table (3.3, 3.2, R5a); tests in B-T1/B-T5/B-T10. |
+| S2 wildcard certificate claim | Corrected (3.3 Certificates); editor certificate line (3.7). |
+| S3 retry-cap semantics | Documented (3.3 Retry-cap semantics); concurrency test B-T17. |
+| S4 missing tests | B-T18 (source editable), B-T4 (enabled restore, NULL), B-T16 (rollback with icon and permissions). |
+| S5 AC5 untestable | Restated as a `caddy.GenerateConfig` comparison (AC5, B-T15, R16). |
+| S6 handler details | `bindOptionalJSON` decoder contract (io.EOF only, no ContentLength); response decided as the `Get` shape without warnings (3.4.6). |
 
-## 10. Rev 3 changelog (Supervisor final pass: stale references after #2221 merged)
+Confirmed by Supervisor without change and carried forward: `session_only` (precedent `bulk-update-acl`); clearing
+`advanced_config_backup` (now documented in `docs/api.md`); branching, commit slicing and findings triage (#2235 filed
+and scheduled after; #2023/#1945/#2024/#1984/#2226 pre-existing and tracked; #2226 re-verified still open).
 
-| Item | Change |
+**Rev 3 (2026-12-09), Supervisor re-review of Rev 2 — approved with two small corrections:**
+
+| Item | Resolution (section) |
 | --- | --- |
-| A. Stale #2221 references | Section 2.2 rewritten for the merged state. The rule is `domainname.Validate` in `backend/internal/domainname/domainname.go`; `services.validateDomainNames` loops over it. The generator guard is merged (`redirect_routes.go:36-39`, `config.go:178`, `legacy_domain_names_test.go`). Commit 0 deleted. Section 3.7 "Legacy row" now says the merged guard skips it. Priorities row 0 marked done. The Path-field hint moved into `domainname.Validate` (plus the startup Warn and the generator skip-Warn), with `domainname.go`/`domainname_test.go` in Commit 5. |
-| B. Preserve the guard | `claimRoutes` (Section 3.4.4) and the TLS classification (Section 3.4.5) state they keep the invalid-entry skip and the `domainname.Validate` filter. Order fixed to normalize then validate. `claimRoutes` returns `(claimedDomains, isIPOnly)` with unchanged meaning. `legacy_domain_names_test.go` and `redirect_routes_test.go` are ported in Commit 4. |
-| C. Recovery-first routing change | Section 3.4.3 row 4 added (wildcard self-upstream recovery route now catches the reset paths of a specific non-Charon host). It is not a security hole: the endpoint keeps its own checks. Row 5 added (legacy trailing-dot entries now served). Every row names its commit (4: rows 1, 3, 4, 5; 4b: rows 2, 2b). The path-bucket exact-before-wildcard tie-break moved to 4b, so each commit's equivalence gate asserts only its own rows. |
-| Polish | `NormalizeDomain` and `PathPrefixKey` live in `domainname` (not `models`). The moved-function callers (`domain_uniqueness.go:107, 122`, `domain_name_validation.go:70`, `redirectionhost_service.go:62`) are listed in Commit 2. Line references updated to the post-merge code (`GenerateConfig` 43, host loop 496, recovery route 733-755, `BuildRedirectRoutes` 58, `checkHostWrite` 165, `ReinsertDeleted` 193/204, Location matcher 674). Test comments cite `GitHub #2222`/`#2226`, never the spec file. |
+| C1 `forwardNamesOf` was redeclared in 3.4.3, colliding with the existing function at `forward_preflight.go:90` (which also covers `advancedDialHosts`) | Declaration dropped from 3.4.3 and from the Phase 2 file list; the spec now says explicitly to reuse the existing `forwardNamesOf`, and that 3b's comparison therefore also catches an advanced-config dial change made between the preflight read and the locked read (avoiding a fail-open in `refuseForwardTarget`). |
+| C2 `copyHostPermissions` would call `tx.Create` on an empty slice for the common case of a source with no permission rows, and GORM's `Create` returns `gorm.ErrEmptySlice` for that, rolling back every such duplicate | `copyHostPermissions` is now specified as a no-op (no `tx.Create` call) when the source has zero permission rows; B-T14 gains a corresponding test case. |
 
-## 11. Rev 4 changelog (Supervisor Rev 3 pass: same-host reordering)
-
-| Item | Change |
-| --- | --- |
-| Premise | Section 3.4.3 now names both kinds of destination change: across hosts (wildcard overlap, rows 1-4) and within one host with no wildcard (recovery-first plus longest-key-first reorders a host's own path routes, rows 6-7). Equal-key path routes of one host keep stored order (stable sort, Location index in `seq`). |
-| New rows | Row 6: nested Locations `/a` then `/a/b` on one host now send `/a/b/x` to `/a/b`. Row 7: on a self-upstream host, an unvalidated Location at or above a recovery path (`/api`, `/emergency`) no longer captures the reset paths. The reset endpoint keeps its own token and management-network checks, so this is a documented routing change, not a hole. Both are changed by Commit 4. |
-| Enumerations | Commit 4 gate (rows 1, 3, 4, 5, 6, 7), Phase 2 equivalence row, PR-body release-note line (rows 1-7), and acceptance criterion 2 updated. |
-| Byte-identity | Narrowed in Phase 2 and acceptance criterion 2 to single-host fixtures with at most one path route, and multi-host fixtures with no path routes at all. Everything else (including any multi-host fixture with a Location or recovery route) goes through the equivalence matrix, which gains a nested-Location fixture and a self-upstream host with `/api` and `/emergency` Locations. |
-| Polish | Section 3.4.4: a Location claim passes `strings.Join(claimedDomains, ",")` to `claimRoutes`. Section numbering closed up (Frontend is now 3.5, then 3.6 gateway limitation, 3.7 edge cases, 3.8 security), with all cross-references updated. |
+Rev 2's B1-B3 and S1-S6 resolutions were independently re-verified against the code on this pass and confirmed to hold
+(GORM schema field flags for `AllDefaultColumns`; `CanAccessHost` blocklist semantics and `forwardAuthWriteTables` hook
+wiring for the permission copy; reflection-guard behavior for the three models; the related-table inventory against
+today's `AutoMigrate` list; the `bindOptionalJSON` decoder contract; `#2226` still open; `#2236` filed consistently
+with the Findings Triage rules). No further review cycle is required; the plan is approved for implementation.

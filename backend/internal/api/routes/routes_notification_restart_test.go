@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"testing"
 
 	"github.com/Wikid82/charon/backend/internal/config"
@@ -26,10 +25,7 @@ func TestRegister_ProvidersCreatedAtRuntimeStayEnabledAfterRestart(t *testing.T)
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	require.NoError(t, Register(ctx, gin.New(), db, cfg))
+	RegisterForTest(t, gin.New(), db, cfg)
 
 	provider := &models.NotificationProvider{
 		Name:    "Runtime Gotify",
@@ -39,7 +35,7 @@ func TestRegister_ProvidersCreatedAtRuntimeStayEnabledAfterRestart(t *testing.T)
 	}
 	require.NoError(t, services.NewNotificationService(db, nil).CreateProvider(provider))
 
-	require.NoError(t, Register(ctx, gin.New(), db, cfg))
+	RegisterForTest(t, gin.New(), db, cfg)
 
 	var stored models.NotificationProvider
 	require.NoError(t, db.First(&stored, "id = ?", provider.ID).Error)

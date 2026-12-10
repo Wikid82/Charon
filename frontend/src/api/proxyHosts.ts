@@ -1,4 +1,7 @@
+import { isAxiosError } from 'axios';
+
 import client from './client';
+import { getApiErrorCode } from './errorBody';
 
 import type { IconView } from './hostIconTypes';
 
@@ -136,8 +139,47 @@ export const updateProxyHost = async (uuid: string, host: Partial<ProxyHost>): P
  * @throws {AxiosError} If the request fails or host not found
  */
 export const deleteProxyHost = async (uuid: string, deleteUptime?: boolean): Promise<void> => {
-  const url = `/proxy-hosts/${uuid}${deleteUptime ? '?delete_uptime=true' : ''}`
+  const url = `/proxy-hosts/${uuid}${deleteUptime ? '?delete_uptime=true' : ''}`;
   await client.delete(url);
+};
+
+/**
+ * Error codes the duplicate endpoint attaches to a 409 refusal. A 404 (unknown host) carries no code.
+ */
+export const PROXY_HOST_DUPLICATE_ERROR_CODES = [
+  'duplicate_name_unavailable',
+  'duplicate_source_domain_invalid',
+  'duplicate_source_changed',
+] as const;
+
+export type ProxyHostDuplicateErrorCode = (typeof PROXY_HOST_DUPLICATE_ERROR_CODES)[number];
+
+/** What a failed duplicate request refused: a 409 error code, or 'not_found' for a 404. */
+export type ProxyHostDuplicateFailure = ProxyHostDuplicateErrorCode | 'not_found';
+
+/**
+ * Reads why a duplicate request was refused.
+ * @param err - The value thrown by duplicateProxyHost
+ * @returns The 409 error code, 'not_found' for a 404, or undefined for any other failure
+ */
+export function getProxyHostDuplicateFailure(err: unknown): ProxyHostDuplicateFailure | undefined {
+  const code = getApiErrorCode(err, PROXY_HOST_DUPLICATE_ERROR_CODES);
+  if (code) return code;
+  if (isAxiosError(err) && err.response?.status === 404) return 'not_found';
+  return undefined;
+}
+
+/**
+ * Copies a proxy host into a new, disabled host on a placeholder domain (`copy.<domain>`).
+ * @param uuid - The unique identifier of the host to copy
+ * @param name - Optional name for the copy. Omitted, the server keeps the source name.
+ * @returns Promise resolving to the new host, in the same shape as getProxyHost
+ * @throws {AxiosError} 404 for an unknown host, 409 with an error code in PROXY_HOST_DUPLICATE_ERROR_CODES
+ */
+export const duplicateProxyHost = async (uuid: string, name?: string): Promise<ProxyHost> => {
+  const body = name !== undefined ? { name } : {};
+  const { data } = await client.post<ProxyHost>(`/proxy-hosts/${uuid}/duplicate`, body);
+  return data;
 };
 
 /**
@@ -226,6 +268,6 @@ export const bulkUpdateGroup = async (
   const { data } = await client.put<BulkUpdateGroupResponse>(
     '/proxy-hosts/bulk-update-group',
     { host_uuids: hostUUIDs, proxy_group_id: proxyGroupId },
-  )
-  return data
-}
+  );
+  return data;
+};

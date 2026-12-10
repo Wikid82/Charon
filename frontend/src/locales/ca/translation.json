@@ -225,6 +225,15 @@
       "errorSegments": "El camí no pot contenir segments buits, . o ..",
       "errorLength": "El camí ha de tenir 256 caràcters o menys.",
       "errorRecovery": "Aquest camí està reservat per al restabliment d'emergència de Charon."
+    },
+    "duplicate": {
+      "action": "Duplica",
+      "ariaLabel": "Duplica l'amfitrió intermediari {{name}}",
+      "copyName": "{{name}} (còpia)",
+      "created": "La còpia s'ha creat. Està desactivada fins que l'activis.",
+      "failed": "No s'ha pogut duplicar l'amfitrió intermediari.",
+      "notice": "Aquesta és una còpia de {{name}}. Està desactivada i els noms de domini comencen per \"copy\". Introdueix els noms de domini que ha d'usar, desa i després activa-la des de la llista.",
+      "certificateNotice": "Aquesta còpia usa el mateix certificat personalitzat. Comprova que el certificat cobreix els noms de domini que introdueixis."
     }
   },
   "redirectionHosts": {

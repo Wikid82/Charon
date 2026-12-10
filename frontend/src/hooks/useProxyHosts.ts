@@ -8,6 +8,8 @@ import {
   bulkUpdateACL,
   bulkUpdateSecurityHeaders,
   bulkUpdateGroup,
+  duplicateProxyHost,
+  getProxyHostDuplicateFailure,
   type ProxyHost
 } from '../api/proxyHosts';
 
@@ -70,6 +72,20 @@ export function useProxyHosts() {
     }) => bulkUpdateGroup(hostUUIDs, proxyGroupId),
   });
 
+  const duplicateMutation = useMutation({
+    mutationFn: ({ uuid, name }: { uuid: string; name?: string }) => duplicateProxyHost(uuid, name),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    },
+    onError: (err) => {
+      // The source is gone or changed under the copy, so the list on screen is stale and needs a refresh.
+      const failure = getProxyHostDuplicateFailure(err);
+      if (failure === 'not_found' || failure === 'duplicate_source_changed') {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      }
+    },
+  });
+
   return {
     hosts: query.data || [],
     loading: query.isLoading,
@@ -84,11 +100,13 @@ export function useProxyHosts() {
       bulkUpdateSecurityHeadersMutation.mutateAsync({ hostUUIDs, securityHeaderProfileUuid }),
     bulkUpdateGroup: (hostUUIDs: string[], proxyGroupId: string | null) =>
       bulkGroupMutation.mutateAsync({ hostUUIDs, proxyGroupId }),
+    duplicateHost: (uuid: string, name?: string) => duplicateMutation.mutateAsync({ uuid, name }),
     isCreating: createMutation.isPending,
     isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,
     isBulkUpdating: bulkUpdateACLMutation.isPending || bulkUpdateSecurityHeadersMutation.isPending,
     isBulkUpdatingGroup: bulkGroupMutation.isPending,
+    isDuplicating: duplicateMutation.isPending,
   };
 }
 

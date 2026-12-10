@@ -25,6 +25,7 @@ func setupUptimeHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB) {
 
 	ns := services.NewNotificationService(db, nil)
 	service := services.NewUptimeService(db, ns)
+	t.Cleanup(service.Close)
 	handler := handlers.NewUptimeHandler(service)
 
 	r := gin.Default()
@@ -747,6 +748,7 @@ func TestUptimeHandler_Health_WithLivePool(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&models.UptimeMonitor{}, &models.UptimeHeartbeat{}, &models.UptimeHost{}, &models.RemoteServer{}, &models.NotificationProvider{}, &models.Notification{}))
 
 	svc := services.NewUptimeService(db, services.NewNotificationService(db, nil))
+	t.Cleanup(svc.Close)
 	svc.Pool = services.NewUptimeWorkerPool(svc)
 	h := handlers.NewUptimeHandler(svc)
 

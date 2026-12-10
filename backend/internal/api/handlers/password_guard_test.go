@@ -171,7 +171,7 @@ func TestPasswordGuardedHandlers_UnwiredGuardRefusesBeforeVerifying(t *testing.T
 	t.Run("invite accept", func(t *testing.T) {
 		db := openInviteHTTPDB(t)
 		gin.SetMode(gin.TestMode)
-		h := NewUserHandler(db, nil)
+		h := newUserHandlerForTest(t, db, nil)
 		r := gin.New()
 		r.POST("/accept", h.AcceptInvite)
 		w := postJSON(r, "/accept", map[string]string{"token": "unused-token", "name": "Invitee", "password": "password-1234"})

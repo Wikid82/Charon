@@ -83,7 +83,7 @@ func createTestAdminUser(t *testing.T, db *gorm.DB) uint {
 }
 
 // setupRouterWithAuth creates a gin router with auth middleware mocked
-func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
+func setupRouterWithAuth(t testing.TB, db *gorm.DB, userID uint, role string) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 
@@ -95,6 +95,7 @@ func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
 	})
 
 	userHandler := handlers.NewUserHandler(db, nil)
+	t.Cleanup(userHandler.Close)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	settingsHandler := handlers.NewSettingsHandler(db)
 
@@ -115,7 +116,7 @@ func setupRouterWithAuth(db *gorm.DB, userID uint, role string) *gin.Engine {
 func TestInviteToken_MustBeUnguessable(t *testing.T) {
 	db := setupAuditTestDB(t)
 	adminID := createTestAdminUser(t, db)
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Invite a user
 	body := `{"email":"user@test.com","role":"user"}`
@@ -169,7 +170,7 @@ func TestInviteToken_ExpiredCannotBeUsed(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&user).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Try to validate expired token
 	req := httptest.NewRequest("GET", "/api/invite/validate?token=expired-token-12345678901234567890123456789012", http.NoBody)
@@ -198,7 +199,7 @@ func TestInviteToken_CannotBeReused(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&user).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Try to accept again
 	body := `{"token":"accepted-token-1234567890123456789012345678901","name":"Hacker","password":"newpassword123"}`
@@ -215,7 +216,7 @@ func TestInviteToken_CannotBeReused(t *testing.T) {
 func TestInviteUser_EmailValidation(t *testing.T) {
 	db := setupAuditTestDB(t)
 	adminID := createTestAdminUser(t, db)
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	testCases := []struct {
 		name     string
@@ -262,7 +263,7 @@ func TestAcceptInvite_PasswordValidation(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&user).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	testCases := []struct {
 		name     string
@@ -323,7 +324,7 @@ func TestUserEndpoints_RequireAdmin(t *testing.T) {
 	require.NoError(t, db.Create(&otherUser).Error)
 
 	// Router with regular user role
-	r := setupRouterWithAuth(db, user.ID, "user")
+	r := setupRouterWithAuth(t, db, user.ID, "user")
 
 	otherID := fmt.Sprintf("%d", otherUser.ID)
 	endpoints := []struct {
@@ -370,7 +371,7 @@ func TestSMTPEndpoints_RequireAdmin(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&user).Error)
 
-	r := setupRouterWithAuth(db, user.ID, "user")
+	r := setupRouterWithAuth(t, db, user.ID, "user")
 
 	// POST endpoints should require admin
 	postEndpoints := []struct {
@@ -412,7 +413,7 @@ func TestSMTPConfig_PasswordMasked(t *testing.T) {
 		require.NoError(t, db.Create(&s).Error)
 	}
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	req := httptest.NewRequest("GET", "/api/settings/smtp", http.NoBody)
 	w := httptest.NewRecorder()
@@ -431,7 +432,7 @@ func TestSMTPConfig_PasswordMasked(t *testing.T) {
 func TestSMTPConfig_PortValidation(t *testing.T) {
 	db := setupAuditTestDB(t)
 	adminID := createTestAdminUser(t, db)
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	testCases := []struct {
 		name     string
@@ -467,7 +468,7 @@ func TestSMTPConfig_PortValidation(t *testing.T) {
 func TestSMTPConfig_EncryptionValidation(t *testing.T) {
 	db := setupAuditTestDB(t)
 	adminID := createTestAdminUser(t, db)
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	testCases := []struct {
 		name       string
@@ -515,7 +516,7 @@ func TestInviteUser_DuplicateEmailBlocked(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Try to invite same email
 	body := `{"email":"existing@test.com","role":"user"}`
@@ -541,7 +542,7 @@ func TestInviteUser_EmailCaseInsensitive(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&existing).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Try to invite with different case
 	body := `{"email":"TEST@EXAMPLE.COM","role":"user"}`
@@ -558,7 +559,7 @@ func TestInviteUser_EmailCaseInsensitive(t *testing.T) {
 func TestDeleteUser_CannotDeleteSelf(t *testing.T) {
 	db := setupAuditTestDB(t)
 	adminID := createTestAdminUser(t, db)
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	// Try to delete self
 	req := httptest.NewRequest("DELETE", "/api/users/"+strconv.FormatUint(uint64(adminID), 10), http.NoBody)
@@ -585,7 +586,7 @@ func TestUpdatePermissions_ValidModes(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&user).Error)
 
-	r := setupRouterWithAuth(db, adminID, "admin")
+	r := setupRouterWithAuth(t, db, adminID, "admin")
 
 	testCases := []struct {
 		name     string
@@ -623,6 +624,7 @@ func TestPublicEndpoints_NoAuthRequired(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	userHandler := handlers.NewUserHandler(db, nil)
+	t.Cleanup(userHandler.Close)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	api := r.Group("/api")
 	registerUserRoutesForTest(api, userHandler)

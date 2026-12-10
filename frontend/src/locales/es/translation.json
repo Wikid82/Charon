@@ -278,6 +278,15 @@
       "errorSegments": "La ruta no puede contener segmentos vacíos, . ni ..",
       "errorLength": "La ruta debe tener 256 caracteres o menos.",
       "errorRecovery": "Esta ruta está reservada para el restablecimiento de emergencia de Charon."
+    },
+    "duplicate": {
+      "action": "Duplicar",
+      "ariaLabel": "Duplicar host proxy {{name}}",
+      "copyName": "{{name}} (copia)",
+      "created": "Copia creada. Está desactivada hasta que la actives.",
+      "failed": "No se pudo duplicar el host proxy.",
+      "notice": "Esta es una copia de {{name}}. Está desactivada y sus nombres de dominio empiezan por \"copy\". Introduce los nombres de dominio que debe usar, guarda y después actívala desde la lista.",
+      "certificateNotice": "Esta copia usa el mismo certificado personalizado. Comprueba que el certificado cubre los nombres de dominio que introduzcas."
     }
   },
   "redirectionHosts": {

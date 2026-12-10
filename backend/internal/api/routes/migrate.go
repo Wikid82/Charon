@@ -31,7 +31,31 @@ func migrateModels(conn *gorm.DB) error {
 	addingLocalNetworkColumn := conn.Migrator().HasTable(&models.AccessList{}) &&
 		!conn.Migrator().HasColumn(&models.AccessList{}, "exclude_local_network")
 
-	if err := conn.AutoMigrate(
+	if err := conn.AutoMigrate(schemaModels()...); err != nil {
+		return fmt.Errorf("auto migrate: %w", err)
+	}
+
+	if addingLocalNetworkColumn {
+		if err := keepManagementCountryListsExcludingLocal(conn); err != nil {
+			return err
+		}
+	}
+
+	// Enforce the Web Push provider singleton invariant at the database level — a service-layer COUNT-then-INSERT
+	// check alone is not atomic under concurrent requests.
+	// IF NOT EXISTS makes this idempotent across restarts.
+	if err := conn.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_webpush_singleton
+		ON notification_providers(type) WHERE type = 'webpush'`).Error; err != nil {
+		return fmt.Errorf("create webpush singleton index: %w", err)
+	}
+
+	return nil
+}
+
+// schemaModels returns every model GORM auto-migrates, in migration order. The order matters: a model must come after
+// the models it references (for example ProxyGroup before ProxyHost).
+func schemaModels() []any {
+	return []any{
 		&models.ProxyGroup{}, // must precede ProxyHost (FK dependency)
 		&models.ProxyHost{},
 		&models.ProxyHostIcon{}, // Proxy host launcher icon, one row per host (FK to ProxyHost)
@@ -78,25 +102,7 @@ func migrateModels(conn *gorm.DB) error {
 		&models.BackupRemoteCopy{},      // Issue #32: per-target remote upload status
 		&models.BackupJob{},             // Async Backup/Restore Jobs: tracks in-flight create/restore jobs
 		&models.EncryptionKeyVersion{},  // Encryption key registry: stable version per configured key
-	); err != nil {
-		return fmt.Errorf("auto migrate: %w", err)
 	}
-
-	if addingLocalNetworkColumn {
-		if err := keepManagementCountryListsExcludingLocal(conn); err != nil {
-			return err
-		}
-	}
-
-	// Enforce the Web Push provider singleton invariant at the database level — a service-layer COUNT-then-INSERT
-	// check alone is not atomic under concurrent requests.
-	// IF NOT EXISTS makes this idempotent across restarts.
-	if err := conn.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_webpush_singleton
-		ON notification_providers(type) WHERE type = 'webpush'`).Error; err != nil {
-		return fmt.Errorf("create webpush singleton index: %w", err)
-	}
-
-	return nil
 }
 
 // keepManagementCountryListsExcludingLocal runs the one-time upgrade step for country allow-lists that protect Charon's

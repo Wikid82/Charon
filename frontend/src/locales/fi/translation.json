@@ -225,6 +225,15 @@
       "errorSegments": "Polku ei saa sisältää tyhjiä osia, . tai ..",
       "errorLength": "Polun enimmäispituus on 256 merkkiä.",
       "errorRecovery": "Tämä polku on varattu Charonin hätäpalautukseen."
+    },
+    "duplicate": {
+      "action": "Kopioi",
+      "ariaLabel": "Kopioi välityspalvelimen isäntä {{name}}",
+      "copyName": "{{name}} (kopio)",
+      "created": "Kopio luotiin. Se on pois päältä, kunnes kytket sen päälle.",
+      "failed": "Välityspalvelimen isännän kopiointi epäonnistui.",
+      "notice": "Tämä on kopio kohteesta {{name}}. Se on pois päältä, ja sen verkkotunnukset alkavat sanalla \"copy\". Anna verkkotunnukset, joita sen tulee käyttää, tallenna ja kytke se sitten päälle listasta.",
+      "certificateNotice": "Tämä kopio käyttää samaa mukautettua varmennetta. Tarkista, että varmenne kattaa syöttämäsi verkkotunnukset."
     }
   },
   "redirectionHosts": {

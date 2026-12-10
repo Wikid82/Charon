@@ -84,6 +84,14 @@ const (
 	msgAdvancedConfigTooLarge  = "The advanced configuration is too large (limit 256 KiB)."
 	codeReferenceMissing       = "reference_missing"
 	msgReferenceMissing        = "An item selected for this host was deleted. Reload the page and try again."
+
+	// Duplicate refusals (409). The texts name no stored domain value.
+	codeDuplicateNameUnavailable     = "duplicate_name_unavailable"
+	msgDuplicateNameUnavailable      = "Could not find a free name for the copy. Rename or delete earlier copies (hosts whose domain names start with \"copy\") and try again."
+	codeDuplicateSourceDomainInvalid = "duplicate_source_domain_invalid"
+	msgDuplicateSourceDomainInvalid  = "This host's domain names cannot be copied: one is not a valid domain name, or is too long to add a \"copy\" label to. Fix the host's domain names, then try again."
+	codeDuplicateSourceChanged       = "duplicate_source_changed"
+	msgDuplicateSourceChanged        = "The proxy host changed while it was being copied. Try again."
 )
 
 // respondHostWriteError writes the response for a rejected proxy or redirection

@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -45,8 +44,7 @@ func TestRegister(t *testing.T) {
 		JWTSecret: "test-secret",
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	assert.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	// Verify some routes are registered
 	routes := router.Routes()
@@ -74,8 +72,7 @@ func TestRegister_WithDevelopmentEnvironment(t *testing.T) {
 		Environment: "development",
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	assert.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 }
 
 func TestRegister_WithProductionEnvironment(t *testing.T) {
@@ -90,8 +87,7 @@ func TestRegister_WithProductionEnvironment(t *testing.T) {
 		Environment: "production",
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	assert.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 }
 
 func TestRegister_AutoMigrateFailure(t *testing.T) {
@@ -112,7 +108,7 @@ func TestRegister_AutoMigrateFailure(t *testing.T) {
 	}
 
 	// The closed pool now fails when the migration pins its connection, before AutoMigrate runs.
-	err = Register(t.Context(), router, db, cfg)
+	_, err = Register(t.Context(), router, db, cfg)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "database is closed")
 }
@@ -138,7 +134,7 @@ func TestRegister_WebPushSingletonIndexFailure(t *testing.T) {
 
 	cfg := config.Config{JWTSecret: "test-secret"}
 
-	err = Register(t.Context(), router, db, cfg)
+	_, err = Register(t.Context(), router, db, cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "create webpush singleton index")
 }
@@ -153,7 +149,7 @@ func TestRegisterImportHandler(t *testing.T) {
 	require.NoError(t, err)
 
 	// RegisterImportHandler should not panic
-	RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil))
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
 
 	// Verify import routes exist
 	routes := router.Routes()
@@ -179,8 +175,7 @@ func TestRegister_RoutesRegistration(t *testing.T) {
 		JWTSecret: "test-secret",
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	require.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 
@@ -211,7 +206,7 @@ func TestRegister_ProxyHostsRequireAuth(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/proxy-hosts", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -230,7 +225,7 @@ func TestRegister_StateChangingRoutesDenyByDefaultWithExplicitAllowlist(t *testi
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	mutatingMethods := map[string]bool{
 		http.MethodPost:   true,
@@ -292,7 +287,7 @@ func TestRegister_DNSProviders_NotRegisteredWhenEncryptionKeyMissing(t *testing.
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: ""}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	for _, r := range router.Routes() {
 		assert.NotContains(t, r.Path, "/api/v1/dns-providers")
@@ -307,7 +302,7 @@ func TestRegister_DNSProviders_NotRegisteredWhenEncryptionKeyInvalid(t *testing.
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: "not-base64"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	for _, r := range router.Routes() {
 		assert.NotContains(t, r.Path, "/api/v1/dns-providers")
@@ -323,7 +318,7 @@ func TestRegister_DNSProviders_RegisteredWhenEncryptionKeyValid(t *testing.T) {
 
 	// 32-byte all-zero key in base64
 	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	paths := make(map[string]bool)
 	for _, r := range router.Routes() {
@@ -345,7 +340,7 @@ func TestRegister_AllRoutesRegistered(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string][]string) // path -> methods
@@ -426,7 +421,7 @@ func TestRegister_PublicRegistrationEndpointRemoved(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 
 	cfg := config.Config{JWTSecret: "test-secret", SetupToken: routesTestSetupCode}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	call := func(method, path string, body string, token string) *httptest.ResponseRecorder {
 		var r io.Reader = http.NoBody
@@ -552,7 +547,7 @@ func TestRegister_MiddlewareApplied(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Test that security headers middleware is applied
 	w := httptest.NewRecorder()
@@ -581,7 +576,7 @@ func TestRegister_AuthenticatedRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Test that protected routes require authentication
 	protectedPaths := []struct {
@@ -617,7 +612,7 @@ func TestRegister_StateChangingRoutesRequireAuthentication(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	stateChangingPaths := []struct {
 		method string
@@ -656,7 +651,7 @@ func TestRegister_AdminRoutes(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Admin routes should exist and require auth
 	adminPaths := []string{
@@ -681,7 +676,7 @@ func TestRegister_PublicRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Public routes should be accessible without auth (route exists, not 404)
 	publicPaths := []struct {
@@ -713,7 +708,7 @@ func TestRegister_HealthEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", http.NoBody)
@@ -731,7 +726,7 @@ func TestRegister_MetricsEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/metrics", http.NoBody)
@@ -750,7 +745,7 @@ func TestRegister_DBHealthEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health/db", http.NoBody)
@@ -768,7 +763,7 @@ func TestRegister_LoginEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Test login endpoint exists and accepts POST
 	body := `{"username": "test", "password": "test"}`
@@ -789,7 +784,7 @@ func TestRegister_SetupEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// GET /setup should return setup status
 	w := httptest.NewRecorder()
@@ -814,7 +809,7 @@ func TestRegister_WithEncryptionRoutes(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Check if encryption routes are registered (may depend on env)
 	routes := router.Routes()
@@ -836,7 +831,7 @@ func TestRegister_UptimeCheckEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Uptime check route should exist and require auth
 	w := httptest.NewRecorder()
@@ -855,7 +850,7 @@ func TestRegister_CrowdSecRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// CrowdSec routes should exist
 	routes := router.Routes()
@@ -881,7 +876,7 @@ func TestRegister_SecurityRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -908,7 +903,7 @@ func TestRegister_AccessListRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -931,7 +926,7 @@ func TestRegister_CertificateRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -960,8 +955,7 @@ func TestRegister_NilHandlers(t *testing.T) {
 		EncryptionKey: "", // No encryption key - DNS providers won't be registered
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	assert.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	// Verify that routes still work without DNS provider features
 	routes := router.Routes()
@@ -991,8 +985,7 @@ func TestRegister_MiddlewareOrder(t *testing.T) {
 		Environment: "development",
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	require.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	// Test that security headers are applied (they should come first)
 	w := httptest.NewRecorder()
@@ -1016,7 +1009,7 @@ func TestRegister_GzipCompression(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Request with Accept-Encoding: gzip
 	w := httptest.NewRecorder()
@@ -1043,8 +1036,7 @@ func TestRegister_CerberusMiddleware(t *testing.T) {
 		},
 	}
 
-	err = Register(t.Context(), router, db, cfg)
-	require.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	// API routes should have Cerberus middleware applied
 	w := httptest.NewRecorder()
@@ -1064,7 +1056,7 @@ func TestRegister_FeatureFlagsEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Feature flags should require auth
 	w := httptest.NewRecorder()
@@ -1083,7 +1075,7 @@ func TestRegister_WebSocketRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1107,7 +1099,7 @@ func TestRegister_NotificationRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1135,7 +1127,7 @@ func TestRegister_DomainRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1157,7 +1149,7 @@ func TestRegister_VerifyAuthEndpoint(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Verify endpoint is public (for Caddy forward auth)
 	w := httptest.NewRecorder()
@@ -1177,7 +1169,7 @@ func TestRegister_SMTPRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1203,7 +1195,7 @@ func TestRegisterImportHandler_RoutesExist(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
-	RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil))
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1232,7 +1224,7 @@ func TestRegister_EncryptionRoutesWithValidKey(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1259,7 +1251,7 @@ func TestRegister_WAFExclusionRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1281,7 +1273,7 @@ func TestRegister_BreakGlassRoute(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1302,7 +1294,7 @@ func TestRegister_RateLimitPresetsRoute(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)
@@ -1334,7 +1326,7 @@ func TestEmergencyEndpoint_BypassACL(t *testing.T) {
 			CerberusEnabled: true,
 		},
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Note: We don't need to create ACL settings here because the emergency endpoint
 	// bypass happens at middleware level before Cerberus checks
@@ -1378,7 +1370,7 @@ func TestEmergencyBypass_MiddlewareOrder(t *testing.T) {
 			ManagementCIDRs: []string{"127.0.0.0/8"},
 		},
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Request with emergency token should set bypass flag
 	w := httptest.NewRecorder()
@@ -1407,7 +1399,7 @@ func TestEmergencyBypass_InvalidToken(t *testing.T) {
 			CerberusEnabled: true,
 		},
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Request with WRONG emergency token
 	w := httptest.NewRecorder()
@@ -1439,7 +1431,7 @@ func TestEmergencyBypass_UnauthorizedIP(t *testing.T) {
 			ManagementCIDRs: []string{"192.168.1.0/24"},
 		},
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	// Request from public IP (not in management network)
 	w := httptest.NewRecorder()
@@ -1463,7 +1455,7 @@ func TestRegister_CreatesAccessLogFileForLogWatcher(t *testing.T) {
 	t.Setenv("CHARON_CADDY_ACCESS_LOG", logFilePath)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	_, statErr := os.Stat(logFilePath)
 	assert.NoError(t, statErr)
@@ -1508,8 +1500,7 @@ func TestRegister_CleansLetsEncryptCertAssignments(t *testing.T) {
 	require.NoError(t, db.Create(&host).Error)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	err = Register(t.Context(), router, db, cfg)
-	require.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	var reloaded models.ProxyHost
 	require.NoError(t, db.First(&reloaded, host.ID).Error)
@@ -1546,8 +1537,7 @@ func TestRegister_CleansLetsEncryptCertAssignments_RedirectionHost(t *testing.T)
 	require.NoError(t, db.Create(&redirectHost).Error)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	err = Register(t.Context(), router, db, cfg)
-	require.NoError(t, err)
+	RegisterForTest(t, router, db, cfg)
 
 	var reloaded models.RedirectionHost
 	require.NoError(t, db.First(&reloaded, redirectHost.ID).Error)
@@ -1564,11 +1554,7 @@ func TestRegister_UptimeSummaryAndHistoryRoutesResolve(t *testing.T) {
 
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	require.NoError(t, Register(ctx, router, db, config.Config{JWTSecret: "test-secret"}))
+	RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
 
 	const (
 		summaryPath = "/api/v1/uptime/monitors/summary"
@@ -1623,7 +1609,7 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	authSvc := services.NewAuthService(db, cfg)
 
@@ -1752,6 +1738,7 @@ var userOKMutationAllowlist = map[string]string{
 	"PUT /api/v1/proxy-hosts/bulk-update-acl":              "core role=user capability (per-host authz)",
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            "core role=user capability (per-host authz)",
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": "core role=user capability (per-host authz)",
+	"POST /api/v1/proxy-hosts/:uuid/duplicate":             "core role=user capability (per-host authz): copies a host the caller may already create",
 	"POST /api/v1/proxy-groups":                            "core role=user capability",
 	"PUT /api/v1/proxy-groups/:uuid":                       "core role=user capability",
 	"DELETE /api/v1/proxy-groups/:uuid":                    "core role=user capability",
@@ -1819,7 +1806,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	authSvc := services.NewAuthService(db, cfg)
 
@@ -1926,7 +1913,7 @@ func TestManagementGroup_RouteInventoryNoDuplicates(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	seen := map[string]int{}
 	for _, route := range router.Routes() {
@@ -1942,7 +1929,7 @@ func TestRegister_SeedsRetentionDefaultAndRecordsMigrationMarker(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
-	require.NoError(t, Register(t.Context(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
+	RegisterForTest(t, gin.New(), db, config.Config{JWTSecret: "test-secret"})
 
 	var retention models.Setting
 	require.NoError(t, db.Where("key = ?", "uptime.heartbeat_retention_days").First(&retention).Error)
@@ -1966,7 +1953,7 @@ func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
 	require.NoError(t, err)
 
 	cfg := config.Config{JWTSecret: "test-secret"}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	registered := make(map[string]bool)
 	for _, r := range router.Routes() {
@@ -1993,7 +1980,7 @@ func TestRegister_ResetsLegacyForwardAuthFlagsAtStartup(t *testing.T) {
 		ForwardAuthEnabled: true,
 	}).Error)
 
-	require.NoError(t, Register(t.Context(), gin.New(), db, cfg))
+	RegisterForTest(t, gin.New(), db, cfg)
 
 	var host models.ProxyHost
 	require.NoError(t, db.Where("uuid = ?", "legacy-host").First(&host).Error)

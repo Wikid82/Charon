@@ -225,6 +225,15 @@
       "errorSegments": "Het pad mag geen lege segmenten, . of .. bevatten.",
       "errorLength": "Het pad mag maximaal 256 tekens bevatten.",
       "errorRecovery": "Dit pad is gereserveerd voor het noodherstel van Charon."
+    },
+    "duplicate": {
+      "action": "Dupliceren",
+      "ariaLabel": "Proxyhost {{name}} dupliceren",
+      "copyName": "{{name}} (kopie)",
+      "created": "Kopie aangemaakt. Die staat uit totdat je hem aanzet.",
+      "failed": "De proxyhost kon niet worden gedupliceerd.",
+      "notice": "Dit is een kopie van {{name}}. Hij staat uit en de domeinnamen beginnen met \"copy\". Vul de domeinnamen in die hij moet gebruiken, sla op en zet hem daarna aan vanuit de lijst.",
+      "certificateNotice": "Deze kopie gebruikt hetzelfde aangepaste certificaat. Controleer of het certificaat de domeinnamen dekt die je invoert."
     }
   },
   "redirectionHosts": {

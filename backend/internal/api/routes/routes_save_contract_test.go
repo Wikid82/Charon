@@ -19,7 +19,7 @@ func TestRegister_StrictSaveRouteMatrixUsedByImportWorkflows(t *testing.T) {
 	require.NoError(t, err)
 
 	router := gin.New()
-	require.NoError(t, routes.Register(t.Context(), router, db, config.Config{JWTSecret: "test-secret"}))
+	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
 
 	assertStrictMethodPathMatrix(t, router.Routes(), saveRouteMatrixForImportWorkflows(), "save")
 }

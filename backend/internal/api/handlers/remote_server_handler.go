@@ -87,7 +87,7 @@ func (h *RemoteServerHandler) Create(c *gin.Context) {
 
 	// Immediate targeted uptime-monitor sync + check (spec §3.1.3).
 	if h.uptimeService != nil {
-		go h.uptimeService.SyncAndCheckForRemoteServer(server.ID)
+		h.uptimeService.Go(func() { h.uptimeService.SyncAndCheckForRemoteServer(server.ID) })
 	}
 
 	// Send Notification
@@ -142,14 +142,14 @@ func (h *RemoteServerHandler) Update(c *gin.Context) {
 
 	// Keep the linked uptime monitor in sync with the edited fields.
 	if h.uptimeService != nil {
-		go func(id uint) {
-			if syncErr := h.uptimeService.SyncMonitorForRemoteServer(id); syncErr != nil {
+		h.uptimeService.Go(func() {
+			if syncErr := h.uptimeService.SyncMonitorForRemoteServer(server.ID); syncErr != nil {
 				// Safe: remote_server_id is a uint (DB/route numeric ID), not an injectable string.
 				// codeql[go/log-injection]
-				logger.Log().WithError(syncErr).WithField("remote_server_id", id).
+				logger.Log().WithError(syncErr).WithField("remote_server_id", server.ID).
 					Warn("failed to sync uptime monitor after remote server update")
 			}
-		}(server.ID)
+		})
 	}
 
 	c.JSON(http.StatusOK, server)
@@ -167,7 +167,7 @@ func (h *RemoteServerHandler) Delete(c *gin.Context) {
 
 	// Purge linked uptime monitors, THEN delete the RemoteServer row, both under
 	// the per-server "remote-<id>" lock RemoveForRemoteServer holds internally.
-	// Create fires `go SyncAndCheckForRemoteServer(id)`, so a monitor sync may
+	// Create fires `Go(func() { SyncAndCheckForRemoteServer(id) })`, so a monitor sync may
 	// be in flight: the lock waits out any sync already running (the purge then
 	// removes the monitor it created), and a sync that takes the lock after the
 	// row is gone hits its "remote server not found" guard and creates nothing.

@@ -95,6 +95,7 @@ func TestAttachMailService_SharesOneInstance(t *testing.T) {
 	mail := services.NewMailService(db, services.WithMailSecretCipher(restoreTestCipher(t)))
 	settings := handlers.NewSettingsHandler(db)
 	users := handlers.NewUserHandler(db, nil)
+	t.Cleanup(users.Close)
 
 	attachMailService(mail, settings, users)
 

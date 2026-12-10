@@ -225,6 +225,15 @@
       "errorSegments": "Yol boş bölüm, . veya .. içeremez.",
       "errorLength": "Yol en fazla 256 karakter olabilir.",
       "errorRecovery": "Bu yol, Charon'un acil durum sıfırlaması için ayrılmıştır."
+    },
+    "duplicate": {
+      "action": "Çoğalt",
+      "ariaLabel": "{{name}} ara sunucusunu çoğalt",
+      "copyName": "{{name}} (kopya)",
+      "created": "Kopya oluşturuldu. Siz açana kadar kapalı kalır.",
+      "failed": "Ara sunucu çoğaltılamadı.",
+      "notice": "Bu, {{name}} ana makinesinin bir kopyasıdır. Kapalıdır ve alan adları \"copy\" ile başlar. Kullanması gereken alan adlarını girin, kaydedin ve ardından listeden açın.",
+      "certificateNotice": "Bu kopya aynı özel sertifikayı kullanır. Girdiğiniz alan adlarını sertifikanın kapsadığını kontrol edin."
     }
   },
   "redirectionHosts": {

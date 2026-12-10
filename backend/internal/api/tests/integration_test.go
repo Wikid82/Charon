@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/sqlite"
@@ -34,9 +35,23 @@ func TestIntegration_WAF_BlockAndMonitor(t *testing.T) {
 		}
 		cfg.Security.WAFMode = mode
 		r := gin.New()
-		if err := routes.Register(context.Background(), r, db, cfg); err != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		reg, err := routes.Register(ctx, r, db, cfg)
+		if err != nil {
+			cancel()
 			t.Fatalf("register: %v", err)
 		}
+		t.Cleanup(func() {
+			cancel()
+			waitCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			if err := reg.WaitBackground(waitCtx); err != nil {
+				t.Errorf("registration background work: %v", err)
+			}
+			if sqlDB, err := db.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
 		return r
 	}
 
