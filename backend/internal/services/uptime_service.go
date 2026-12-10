@@ -64,6 +64,12 @@ type UptimeService struct {
 	// one copy of the http/tcp/orthrus switch). Used by the inline check path
 	// here and reused by the worker pool (spec §3.1.5 / N3).
 	checker *uptimeChecker
+
+	// checksInFlight counts the background checks started by the Go* helpers. closeMu guards closed, so no check
+	// starts after Close has begun waiting.
+	checksInFlight sync.WaitGroup
+	closeMu        sync.Mutex
+	closed         bool
 }
 
 // ErrIntervalTooLow is returned by UpdateMonitor when a caller tries to set a
@@ -895,6 +901,40 @@ func (s *UptimeService) sendHostDownNotification(host *models.UptimeHost, downMo
 // CheckMonitor runs one monitor check. When a live worker pool is wired
 // (production, C5 onward) the check is enqueued onto the bounded pool; otherwise
 // it runs inline via checkMonitor. Callers use it as a fire-and-forget trigger.
+// GoCheckMonitor runs CheckMonitor in a background goroutine that Close waits for. Use it instead of a bare
+// `go` statement so the check cannot outlive the service's database.
+func (s *UptimeService) GoCheckMonitor(monitor models.UptimeMonitor) {
+	s.Go(func() { s.CheckMonitor(monitor) })
+}
+
+// GoSyncAndCheckForHost runs SyncAndCheckForHost in a background goroutine that Close waits for.
+func (s *UptimeService) GoSyncAndCheckForHost(hostID uint) {
+	s.Go(func() { s.SyncAndCheckForHost(hostID) })
+}
+
+// Close stops accepting background checks and waits for the ones already running to finish. Call it before the
+// database the service uses is closed. It is idempotent.
+func (s *UptimeService) Close() {
+	s.closeMu.Lock()
+	s.closed = true
+	s.closeMu.Unlock()
+	s.checksInFlight.Wait()
+}
+
+// Go starts fn in a goroutine that Close waits for. After Close it does nothing.
+func (s *UptimeService) Go(fn func()) {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.closed {
+		return
+	}
+	s.checksInFlight.Add(1)
+	go func() {
+		defer s.checksInFlight.Done()
+		fn()
+	}()
+}
+
 func (s *UptimeService) CheckMonitor(monitor models.UptimeMonitor) {
 	if s.Pool != nil {
 		s.Pool.TryEnqueue(UptimeJob{Kind: JobMonitorCheck, Monitor: monitor, Manual: true})

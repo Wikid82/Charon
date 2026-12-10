@@ -83,6 +83,14 @@ func NewUserHandler(db *gorm.DB, authService *services.AuthService) *UserHandler
 	}
 }
 
+// Close stops the audit worker the handler owns and waits for its queued audits to be written. Call it before the
+// database the handler uses is closed; the handler must not log further audits afterwards.
+func (h *UserHandler) Close() {
+	if h.securitySvc != nil {
+		h.securitySvc.Close()
+	}
+}
+
 // SetPasswordAttemptGuard charges email-change password checks to the sign-in budget.
 func (h *UserHandler) SetPasswordAttemptGuard(g PasswordAttemptGuard) {
 	h.passwordGuard = g

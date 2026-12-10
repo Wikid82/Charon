@@ -230,6 +230,7 @@ func setupUptimeCoverageDB(t *testing.T) *gorm.DB {
 func TestUptimeHandler_List_Error(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	// Drop table to cause error
@@ -247,6 +248,7 @@ func TestUptimeHandler_List_Error(t *testing.T) {
 func TestUptimeHandler_GetHistory_Error(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	// Drop history table
@@ -265,6 +267,7 @@ func TestUptimeHandler_GetHistory_Error(t *testing.T) {
 func TestUptimeHandler_Update_InvalidJSON(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	w := httptest.NewRecorder()
@@ -281,6 +284,7 @@ func TestUptimeHandler_Update_InvalidJSON(t *testing.T) {
 func TestUptimeHandler_Sync_Error(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	// Drop table to cause error
@@ -298,6 +302,7 @@ func TestUptimeHandler_Sync_Error(t *testing.T) {
 func TestUptimeHandler_Delete_Error(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	// Drop table to cause error
@@ -316,6 +321,7 @@ func TestUptimeHandler_Delete_Error(t *testing.T) {
 func TestUptimeHandler_CheckMonitor_NotFound(t *testing.T) {
 	db := setupUptimeCoverageDB(t)
 	svc := services.NewUptimeService(db, nil)
+	t.Cleanup(svc.Close)
 	h := NewUptimeHandler(svc)
 
 	w := httptest.NewRecorder()

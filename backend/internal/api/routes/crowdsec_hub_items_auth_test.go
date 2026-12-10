@@ -28,7 +28,7 @@ func TestRegister_CrowdsecHubItemsRestoreRequiresAuthentication(t *testing.T) {
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/crowdsec/hub-items/restore",

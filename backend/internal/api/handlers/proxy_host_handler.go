@@ -172,7 +172,7 @@ func generateForwardHostWarnings(forwardHost string) []ProxyHostWarning {
 // tests substitute a recorder.
 type hostMonitorSync interface {
 	SyncMonitorForHost(hostID uint) error
-	SyncAndCheckForHost(hostID uint)
+	GoSyncAndCheckForHost(hostID uint)
 	RemoveForHost(proxyHostID uint, deleteParent func() error) error
 }
 
@@ -657,7 +657,7 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 
 	// Trigger immediate uptime monitor creation + health check (non-blocking)
 	if h.uptime != nil {
-		go h.uptime.SyncAndCheckForHost(host.ID)
+		h.uptime.GoSyncAndCheckForHost(host.ID)
 	}
 
 	// Generate advisory warnings for private/Docker IPs
@@ -954,7 +954,7 @@ func (h *ProxyHostHandler) Delete(c *gin.Context) {
 		}
 		// The purge removed the host's monitor; a fresh one is created for the restored host. Its check history is lost.
 		if h.uptime != nil {
-			go h.uptime.SyncAndCheckForHost(host.ID)
+			h.uptime.GoSyncAndCheckForHost(host.ID)
 		}
 		return nil
 	}); applyErr != nil {

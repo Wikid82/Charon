@@ -108,6 +108,7 @@ func setupTestRouterWithUptime(t *testing.T) (*gin.Engine, *gorm.DB) {
 
 	ns := services.NewNotificationService(db, nil)
 	us := services.NewUptimeService(db, ns)
+	t.Cleanup(us.Close)
 	h := NewProxyHostHandler(db, nil, ns, us)
 	r := gin.New()
 	api := r.Group("/api/v1")
@@ -548,6 +549,7 @@ func TestProxyHostDelete_WithUptimeCleanup(t *testing.T) {
 
 	ns := services.NewNotificationService(db, nil)
 	us := services.NewUptimeService(db, ns)
+	t.Cleanup(us.Close)
 	h := NewProxyHostHandler(db, nil, ns, us)
 
 	r := gin.New()

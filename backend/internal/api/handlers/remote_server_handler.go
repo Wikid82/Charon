@@ -87,7 +87,7 @@ func (h *RemoteServerHandler) Create(c *gin.Context) {
 
 	// Immediate targeted uptime-monitor sync + check (spec §3.1.3).
 	if h.uptimeService != nil {
-		go h.uptimeService.SyncAndCheckForRemoteServer(server.ID)
+		h.uptimeService.Go(func() { h.uptimeService.SyncAndCheckForRemoteServer(server.ID) })
 	}
 
 	// Send Notification
@@ -142,14 +142,14 @@ func (h *RemoteServerHandler) Update(c *gin.Context) {
 
 	// Keep the linked uptime monitor in sync with the edited fields.
 	if h.uptimeService != nil {
-		go func(id uint) {
-			if syncErr := h.uptimeService.SyncMonitorForRemoteServer(id); syncErr != nil {
+		h.uptimeService.Go(func() {
+			if syncErr := h.uptimeService.SyncMonitorForRemoteServer(server.ID); syncErr != nil {
 				// Safe: remote_server_id is a uint (DB/route numeric ID), not an injectable string.
 				// codeql[go/log-injection]
-				logger.Log().WithError(syncErr).WithField("remote_server_id", id).
+				logger.Log().WithError(syncErr).WithField("remote_server_id", server.ID).
 					Warn("failed to sync uptime monitor after remote server update")
 			}
-		}(server.ID)
+		})
 	}
 
 	c.JSON(http.StatusOK, server)

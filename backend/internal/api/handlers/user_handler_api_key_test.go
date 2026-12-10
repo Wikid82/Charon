@@ -39,7 +39,7 @@ func newAPIKeyHandlerFixture(t *testing.T, role models.UserRole) *apiKeyHandlerF
 	u := &models.User{UUID: uuid.NewString(), Email: uuid.NewString() + "@example.com", Name: "Owner", Role: role, Enabled: true}
 	require.NoError(t, u.SetPassword("correct-password"))
 	require.NoError(t, db.Create(u).Error)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 	t.Cleanup(h.securitySvc.Close)
 	return &apiKeyHandlerFixture{t: t, db: db, h: h, user: u}
 }

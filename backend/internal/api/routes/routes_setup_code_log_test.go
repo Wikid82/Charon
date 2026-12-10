@@ -60,7 +60,7 @@ func bootstrapForSetupCodeLog(t *testing.T, setupToken string) (router *gin.Engi
 
 	router = gin.New()
 	cfg := config.Config{JWTSecret: "test-secret", SetupToken: setupToken}
-	require.NoError(t, Register(t.Context(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 	return router, sink.String()
 }
 
@@ -110,7 +110,7 @@ func TestRegister_ShortSetupTokenFailsRegistration(t *testing.T) {
 
 	short := "short-preset"
 	cfg := config.Config{JWTSecret: "test-secret", SetupToken: short}
-	err = Register(t.Context(), gin.New(), db, cfg)
+	_, err = Register(t.Context(), gin.New(), db, cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "first-run setup code")
 	assert.NotContains(t, err.Error(), short, "the error must not repeat the preset")

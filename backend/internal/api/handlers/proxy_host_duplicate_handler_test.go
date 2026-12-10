@@ -40,7 +40,7 @@ func (f *fakeDupApplier) LeftOutHostUUIDs() map[string]struct{} { return nil }
 type fakeDupMonitors struct{ calls int }
 
 func (f *fakeDupMonitors) SyncMonitorForHost(uint) error { f.calls++; return nil }
-func (f *fakeDupMonitors) SyncAndCheckForHost(uint)      { f.calls++ }
+func (f *fakeDupMonitors) GoSyncAndCheckForHost(uint)    { f.calls++ }
 func (f *fakeDupMonitors) RemoveForHost(uint, func() error) error {
 	f.calls++
 	return nil

@@ -7,6 +7,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/security"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/gzip"
@@ -194,7 +195,7 @@ func cleanInvalidLetsEncryptCertAssignments[T any](db *gorm.DB, tableName string
 }
 
 // Register wires up API routes and performs automatic migrations.
-func Register(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg config.Config) error {
+func Register(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg config.Config) (Registered, error) {
 	// Caddy Manager - created early so it can be used by settings handlers for config reload
 	caddyClient := caddy.NewClient(cfg.CaddyAdminAPI)
 	caddyManager := caddy.NewManager(caddyClient, db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
@@ -202,8 +203,7 @@ func Register(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg config.C
 	// Cerberus middleware applies the optional security suite checks (WAF, ACL, CrowdSec)
 	cerb := cerberus.New(cfg.Security, db)
 
-	_, err := RegisterWithDeps(ctx, router, db, cfg, caddyManager, cerb, nil, nil)
-	return err
+	return RegisterWithDeps(ctx, router, db, cfg, caddyManager, cerb, nil, nil)
 }
 
 // UptimeShutdownFunc blocks until the uptime execution pipeline (scheduler →
@@ -226,22 +226,31 @@ type uptimeStarters struct {
 	Bootstrap, Ingester, Pool, Scheduler, SyncLoop, Pruner func(context.Context)
 }
 
+// goTracked runs fn in a goroutine counted by wg, so WaitBackground can wait for it to return.
+func goTracked(wg *sync.WaitGroup, fn func()) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		fn()
+	}()
+}
+
 // startUptimePipeline starts the six uptime goroutines. Each waits for the
 // database maintenance gate first, so a pending optimization never competes
 // with monitoring for the pool's only connection; the wait ends on ctx, so the
 // returned channel (closed when the ingester returns or never ran) still closes
-// at shutdown.
-func startUptimePipeline(ctx context.Context, gate *dbmaint.Gate, s uptimeStarters) (ingesterDone <-chan struct{}) {
+// at shutdown. Every goroutine is counted by background.
+func startUptimePipeline(ctx context.Context, gate *dbmaint.Gate, background *sync.WaitGroup, s uptimeStarters) (ingesterDone <-chan struct{}) {
 	done := make(chan struct{})
-	go func() {
+	goTracked(background, func() {
 		runWhenIdle(ctx, gate, s.Ingester)
 		close(done)
-	}()
-	go runWhenIdle(ctx, gate, s.Bootstrap)
-	go runWhenIdle(ctx, gate, s.Pool)
-	go runWhenIdle(ctx, gate, s.Scheduler)
-	go runWhenIdle(ctx, gate, s.SyncLoop)
-	go runWhenIdle(ctx, gate, s.Pruner)
+	})
+	goTracked(background, func() { runWhenIdle(ctx, gate, s.Bootstrap) })
+	goTracked(background, func() { runWhenIdle(ctx, gate, s.Pool) })
+	goTracked(background, func() { runWhenIdle(ctx, gate, s.Scheduler) })
+	goTracked(background, func() { runWhenIdle(ctx, gate, s.SyncLoop) })
+	goTracked(background, func() { runWhenIdle(ctx, gate, s.Pruner) })
 	return done
 }
 
@@ -253,6 +262,34 @@ type Registered struct {
 	// BrowserOrigin is the cross-origin guard shared by the protected, session and import routes and the WebSocket
 	// handlers. The settings API refreshes it when the public address changes.
 	BrowserOrigin *middleware.BrowserOriginGuard
+
+	// background counts the goroutines RegisterWithDeps started; uptime is the service whose checks they may spawn.
+	// Both are nil when registration failed before anything started.
+	background *sync.WaitGroup
+	uptime     *services.UptimeService
+}
+
+// WaitBackground waits for the goroutines RegisterWithDeps started (uptime pipeline, stats, certificate expiry and
+// the initial Caddy sync) and for the uptime service's own checks to return. Cancel the context passed to
+// RegisterWithDeps first: the goroutines return only once it ends, and the wait gives up when waitCtx does.
+// Close the database only after this returns, so no background query can reach a closed connection.
+func (r Registered) WaitBackground(waitCtx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if r.background != nil {
+			r.background.Wait()
+		}
+		if r.uptime != nil {
+			r.uptime.Close()
+		}
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-waitCtx.Done():
+		return fmt.Errorf("background work did not stop: %w", waitCtx.Err())
+	}
 }
 
 // RegisterWithDeps wires up API routes and performs automatic migrations with
@@ -268,6 +305,7 @@ type Registered struct {
 func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg config.Config, caddyManager *caddy.Manager, cerb *cerberus.Cerberus, gate *dbmaint.Gate, pluginLoader *services.PluginLoaderService) (Registered, error) {
 	services.SetEmergencyListener(cfg.Emergency)
 	uptimeShutdown := UptimeShutdownFunc(func(context.Context) error { return nil })
+	background := &sync.WaitGroup{}
 	// Emergency bypass must be registered FIRST.
 	// When a valid X-Emergency-Token is present from an authorized source,
 	// it sets an emergency context flag and strips the token header so downstream
@@ -430,6 +468,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	crowdsecHandler := newCrowdsecHandler(db, handlers.NewDefaultCrowdsecExecutor(), crowdsecBinPath, crowdsecDataDir, caddyManager).WithAppContext(ctx).WithCerberusCache(cerb)
 
 	securityService := services.NewSecurityService(db)
+	goTracked(background, func() {
+		<-ctx.Done()
+		securityService.Close()
+	})
 
 	// Emergency endpoint. The main listener has its own reset throttle so a flood here cannot
 	// use up the loopback Tier 2 recovery budget.
@@ -1045,8 +1087,12 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 
 		// Boot-time reconcile: CleanupStaleFailureCounts + one SyncMonitors,
 		// after a short delay so Caddy/DB settle. No initial CheckAll.
-		bootstrapUptime := func(context.Context) {
-			time.Sleep(30 * time.Second)
+		bootstrapUptime := func(ctx context.Context) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(30 * time.Second):
+			}
 			enabled := true
 			var s models.Setting
 			if err := db.Where("key = ?", "feature.uptime.enabled").First(&s).Error; err == nil {
@@ -1068,7 +1114,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		// The retention pruner (spec §3.4) is an independent goroutine: it aborts
 		// on the same ctx between chunks and is safe to cut at any chunk boundary,
 		// so it is deliberately NOT part of the ordered ingester-drain chain above.
-		uptimeIngesterDone := startUptimePipeline(ctx, gate, uptimeStarters{
+		uptimeIngesterDone := startUptimePipeline(ctx, gate, background, uptimeStarters{
 			Bootstrap: bootstrapUptime,
 			Ingester:  uptimeService.Ingester.Run,
 			Pool:      uptimeService.Pool.Run,
@@ -1221,6 +1267,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		}
 
 		logWatcher := services.NewLogWatcher(accessLogPath)
+		goTracked(background, func() {
+			<-ctx.Done()
+			logWatcher.Stop()
+		})
 
 		// Stats pipeline: ingester fan-out from LogWatcher, hub for WebSocket push.
 		statsIngester := services.NewStatsIngester(db)
@@ -1230,8 +1280,8 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		statsWSHub := handlers.NewStatsWSHub()
 		statsIngester.RegisterHub(statsWSHub)
 
-		go statsWSHub.Run(ctx)
-		go statsIngester.Run(ctx)
+		goTracked(background, func() { statsWSHub.Run(ctx) })
+		goTracked(background, func() { statsIngester.Run(ctx) })
 
 		if err := logWatcher.Start(context.Background()); err != nil {
 			logger.Log().WithError(err).Error("Failed to start security log watcher")
@@ -1317,7 +1367,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		if cfg.CertExpiryWarningDays > 0 {
 			warningDays = cfg.CertExpiryWarningDays
 		}
-		go certService.StartExpiryChecker(ctx, notificationService, warningDays)
+		goTracked(background, func() { certService.StartExpiryChecker(ctx, notificationService, warningDays) })
 
 		// Proxy Hosts & Remote Servers
 		proxyHostHandler := handlers.NewProxyHostHandler(db, caddyManager, notificationService, uptimeService)
@@ -1375,9 +1425,15 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	// Initial Caddy Config Sync
 	// gate.ConfigDone is the maintenance gate's "config applied" signal (a nil
 	// gate ignores it).
-	go applyInitialCaddyConfig(ctx, caddyManager, 30*time.Second, time.Second, gate.ConfigDone)
+	goTracked(background, func() { applyInitialCaddyConfig(ctx, caddyManager, 30*time.Second, time.Second, gate.ConfigDone) })
 
-	return Registered{UptimeShutdown: uptimeShutdown, CrowdSec: handlers.LifecycleOrNil(crowdsecHandler), BrowserOrigin: browserOrigin}, nil
+	return Registered{
+		UptimeShutdown: uptimeShutdown,
+		CrowdSec:       handlers.LifecycleOrNil(crowdsecHandler),
+		BrowserOrigin:  browserOrigin,
+		background:     background,
+		uptime:         uptimeService,
+	}, nil
 }
 
 // startDatabaseMaintenance plans a database optimization and, when one is
@@ -1401,7 +1457,8 @@ func startDatabaseMaintenance(ctx context.Context, gate *dbmaint.Gate, db *gorm.
 }
 
 // RegisterImportHandler wires up import routes with config dependencies.
-func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard) {
+// The returned SecurityService owns an audit worker; the caller closes it once the routes are no longer served.
+func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard) *services.SecurityService {
 	securityService := services.NewSecurityService(db)
 	importHandler := handlers.NewImportHandlerWithDeps(db, caddyBinary, importDir, mountPath, securityService)
 	if err := importHandler.SweepUploads(); err != nil {
@@ -1421,6 +1478,7 @@ func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, c
 	// JSON Import Handler - supports both Charon and NPM export formats
 	jsonImportHandler := handlers.NewJSONImportHandler(db)
 	jsonImportHandler.RegisterRoutes(authenticatedAdmin)
+	return securityService
 }
 
 // logStartupSetupCode logs the first-run setup code state exactly once. A generated

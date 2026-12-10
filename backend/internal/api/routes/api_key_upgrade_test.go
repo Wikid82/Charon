@@ -116,7 +116,7 @@ func TestRegister_DiscardsLegacyAPIKeys(t *testing.T) {
 	require.NoError(t, db.Create(&user).Error)
 	require.NoError(t, db.Exec("UPDATE users SET api_key = ? WHERE id = ?", uuid.NewString(), user.ID).Error)
 
-	require.NoError(t, Register(t.Context(), gin.New(), db, config.Config{JWTSecret: "test-secret"}))
+	RegisterForTest(t, gin.New(), db, config.Config{JWTSecret: "test-secret"})
 
 	var stored models.User
 	require.NoError(t, db.First(&stored, user.ID).Error)

@@ -40,7 +40,7 @@ func TestCreateUser_PermissionModeDefaultsByRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := openDuplicateInviteDB(t)
-			r := adminCreateRouter(NewUserHandler(db, nil))
+			r := adminCreateRouter(newUserHandlerForTest(t, db, nil))
 			email := "create-default-" + tt.role + "@example.com"
 
 			w := postNewUserJSON(t, r, "/users", map[string]any{
@@ -57,7 +57,7 @@ func TestCreateUser_PermissionModeDefaultsByRole(t *testing.T) {
 
 func TestCreateUser_ExplicitPermissionModeIsHonored(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminCreateRouter(NewUserHandler(db, nil))
+	r := adminCreateRouter(newUserHandlerForTest(t, db, nil))
 
 	w := postNewUserJSON(t, r, "/users", map[string]any{
 		"email": "create-explicit@example.com", "name": "Created", "password": "create-password-1",
@@ -72,7 +72,7 @@ func TestCreateUser_ExplicitPermissionModeIsHonored(t *testing.T) {
 
 func TestCreateUser_InvalidPermissionModeReturnsBadRequest(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminCreateRouter(NewUserHandler(db, nil))
+	r := adminCreateRouter(newUserHandlerForTest(t, db, nil))
 
 	w := postNewUserJSON(t, r, "/users", map[string]any{
 		"email": "create-invalid@example.com", "name": "Created", "password": "create-password-1",
@@ -99,7 +99,7 @@ func TestInviteUser_PermissionModeDefaultsByRole(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := openDuplicateInviteDB(t)
-			r := adminInviteRouter(NewUserHandler(db, nil))
+			r := adminInviteRouter(newUserHandlerForTest(t, db, nil))
 			email := "invite-default-" + tt.role + "@example.com"
 
 			w := postNewUserJSON(t, r, "/users/invite", map[string]any{"email": email, "role": tt.role})
@@ -114,7 +114,7 @@ func TestInviteUser_PermissionModeDefaultsByRole(t *testing.T) {
 
 func TestInviteUser_ExplicitPermissionModeIsHonored(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminInviteRouter(NewUserHandler(db, nil))
+	r := adminInviteRouter(newUserHandlerForTest(t, db, nil))
 
 	w := postNewUserJSON(t, r, "/users/invite", map[string]any{
 		"email": "invite-explicit@example.com", "role": "passthrough", "permission_mode": "allow_all",
@@ -128,7 +128,7 @@ func TestInviteUser_ExplicitPermissionModeIsHonored(t *testing.T) {
 
 func TestInviteUser_InvalidPermissionModeReturnsBadRequest(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminInviteRouter(NewUserHandler(db, nil))
+	r := adminInviteRouter(newUserHandlerForTest(t, db, nil))
 
 	w := postNewUserJSON(t, r, "/users/invite", map[string]any{
 		"email": "invite-invalid@example.com", "role": "user", "permission_mode": "foo",

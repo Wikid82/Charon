@@ -2,7 +2,6 @@ package routes
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"testing"
 
@@ -47,11 +46,7 @@ func TestRegisterWithDeps_SetsStoredHTTPSSchemesToHTTPOnce(t *testing.T) {
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	_, err = RegisterWithDeps(ctx, router, db, cfg, caddyManager, cerb, dbmaint.NewGate(), nil)
-	require.NoError(t, err)
+	RegisterWithDepsForTest(t, router, db, cfg, caddyManager, cerb, dbmaint.NewGate(), nil)
 
 	schemeOf := func(model any, uuid string) string {
 		var scheme string

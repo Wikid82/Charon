@@ -44,7 +44,7 @@ func TestCreateUser_ConcurrentDuplicateAnswersConflict(t *testing.T) {
 	const concurrency = 8
 
 	db := openDuplicateInviteDB(t)
-	r := adminCreateRouter(NewUserHandler(db, nil))
+	r := adminCreateRouter(newUserHandlerForTest(t, db, nil))
 
 	start := make(chan struct{})
 	results := make([]*httptest.ResponseRecorder, concurrency)
@@ -82,7 +82,7 @@ func TestCreateUser_ConcurrentDuplicateAnswersConflict(t *testing.T) {
 // TestCreateUser_InsertFailureHidesStorageDetail makes the insert fail after the email check passed.
 func TestCreateUser_InsertFailureHidesStorageDetail(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminCreateRouter(NewUserHandler(db, nil))
+	r := adminCreateRouter(newUserHandlerForTest(t, db, nil))
 	require.NoError(t, db.Exec(
 		"CREATE TRIGGER block_user_insert BEFORE INSERT ON users BEGIN SELECT RAISE(ABORT, 'write blocked for test'); END",
 	).Error)

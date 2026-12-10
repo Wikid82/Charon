@@ -22,7 +22,7 @@ func setupUserCoverageDB(t *testing.T) *gorm.DB {
 
 func TestUserHandler_GetSetupStatus_Error(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	// Drop table to cause error
 	_ = db.Migrator().DropTable(&models.User{})
@@ -38,7 +38,7 @@ func TestUserHandler_GetSetupStatus_Error(t *testing.T) {
 
 func TestUserHandler_Setup_CheckStatusError(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	// Drop table to cause error
 	_ = db.Migrator().DropTable(&models.User{})
@@ -54,7 +54,7 @@ func TestUserHandler_Setup_CheckStatusError(t *testing.T) {
 
 func TestUserHandler_Setup_AlreadyCompleted(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	// Create a user to mark setup as complete
 	user := &models.User{UUID: "uuid-a", Name: "Admin", Email: "admin@test.com", Role: models.RoleAdmin}
@@ -72,7 +72,7 @@ func TestUserHandler_Setup_AlreadyCompleted(t *testing.T) {
 
 func TestUserHandler_Setup_InvalidJSON(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -86,7 +86,7 @@ func TestUserHandler_Setup_InvalidJSON(t *testing.T) {
 
 func TestUserHandler_RegenerateAPIKey_Unauthorized(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -99,7 +99,7 @@ func TestUserHandler_RegenerateAPIKey_Unauthorized(t *testing.T) {
 
 func TestUserHandler_RegenerateAPIKey_DBError(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	// Drop table to cause error
 	_ = db.Migrator().DropTable(&models.User{})
@@ -116,7 +116,7 @@ func TestUserHandler_RegenerateAPIKey_DBError(t *testing.T) {
 
 func TestUserHandler_GetProfile_Unauthorized(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -129,7 +129,7 @@ func TestUserHandler_GetProfile_Unauthorized(t *testing.T) {
 
 func TestUserHandler_GetProfile_NotFound(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -143,7 +143,7 @@ func TestUserHandler_GetProfile_NotFound(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_Unauthorized(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -156,7 +156,7 @@ func TestUserHandler_UpdateProfile_Unauthorized(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_InvalidJSON(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -171,7 +171,7 @@ func TestUserHandler_UpdateProfile_InvalidJSON(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_UserNotFound(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	body, _ := json.Marshal(map[string]string{
 		"name":  "Updated",
@@ -191,7 +191,7 @@ func TestUserHandler_UpdateProfile_UserNotFound(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_EmailConflict(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	// Create two users
 	user1 := &models.User{UUID: "uuid-1", Name: "User1", Email: "user1@test.com", Role: models.RoleAdmin}
@@ -223,7 +223,7 @@ func TestUserHandler_UpdateProfile_EmailConflict(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_EmailChangeNoPassword(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 
 	user := &models.User{UUID: "uuid-u", Name: "User", Email: "user@test.com", Role: models.RoleAdmin}
 	_ = user.SetPassword("password123")
@@ -249,7 +249,7 @@ func TestUserHandler_UpdateProfile_EmailChangeNoPassword(t *testing.T) {
 
 func TestUserHandler_UpdateProfile_WrongPassword(t *testing.T) {
 	db := setupUserCoverageDB(t)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 	h.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	user := &models.User{UUID: "uuid-u", Name: "User", Email: "user@test.com", Role: models.RoleAdmin}

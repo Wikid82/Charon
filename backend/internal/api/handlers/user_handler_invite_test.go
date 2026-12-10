@@ -48,7 +48,7 @@ func newInviteHTTPRouter(t *testing.T, db *gorm.DB) (*gin.Engine, *UserHandler) 
 // newInviteHTTPRouterWithGuard is newInviteHTTPRouter with a password attempt guard (nil admits every attempt).
 func newInviteHTTPRouterWithGuard(t *testing.T, db *gorm.DB, guard PasswordAttemptGuard) (*gin.Engine, *UserHandler) {
 	gin.SetMode(gin.TestMode)
-	h := NewUserHandler(db, nil)
+	h := newUserHandlerForTest(t, db, nil)
 	// Stop the audit writer before the database and its temp dir are torn down (#2197).
 	t.Cleanup(h.securitySvc.Close)
 	if guard == nil {

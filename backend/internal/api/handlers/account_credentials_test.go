@@ -44,7 +44,7 @@ func newCredentialsEnv(t *testing.T) *credentialsEnv {
 	auth := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 	authHandler := NewAuthHandler(auth, nil)
 	authHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
-	userHandler := NewUserHandler(db, auth)
+	userHandler := newUserHandlerForTest(t, db, auth)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	r := gin.New()
@@ -175,7 +175,7 @@ func TestUpdateUser_OwnPasswordChangeIsThrottled(t *testing.T) {
 	e := newCredentialsEnv(t)
 	guard := &denyGuard{}
 	// Rebuild the route with a guard attached.
-	userHandler := NewUserHandler(e.db, e.auth)
+	userHandler := newUserHandlerForTest(t, e.db, e.auth)
 	userHandler.SetPasswordAttemptGuard(guard)
 	r := gin.New()
 	r.PUT("/users/:id", middleware.AuthMiddleware(e.auth), userHandler.UpdateUser)

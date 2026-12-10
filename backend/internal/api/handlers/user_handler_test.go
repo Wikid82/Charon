@@ -29,7 +29,7 @@ import (
 func setupUserHandler(t *testing.T) (*UserHandler, *gorm.DB) {
 	db := OpenTestDB(t)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.SecurityAudit{})
-	handler := NewUserHandler(db, nil)
+	handler := newUserHandlerForTest(t, db, nil)
 	handler.SetSetupCodeGuard(services.NewSetupCodeGuard(testSetupCode))
 	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	return handler, db
@@ -621,7 +621,7 @@ func TestUserHandler_UpdateProfile_Errors(t *testing.T) {
 func setupUserHandlerWithProxyHosts(t *testing.T) (*UserHandler, *gorm.DB) {
 	db := OpenTestDB(t)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.ProxyHost{}, &models.SecurityAudit{})
-	handler := NewUserHandler(db, nil)
+	handler := newUserHandlerForTest(t, db, nil)
 	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 	return handler, db
 }
@@ -2977,7 +2977,7 @@ func TestUserHandler_UpdateUser_WithSessionInvalidation(t *testing.T) {
 	require.NoError(t, db.Create(&caller).Error)
 	require.NoError(t, db.Create(&target).Error)
 
-	handler := NewUserHandler(db, authSvc)
+	handler := newUserHandlerForTest(t, db, authSvc)
 	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	r := gin.New()
@@ -3013,7 +3013,7 @@ func TestUserHandler_UpdateUser_SessionInvalidationError(t *testing.T) {
 	target := models.User{UUID: uuid.NewString(), Email: "target-sie@example.com", Role: models.RoleUser, Enabled: true}
 	require.NoError(t, mainDB.Create(&target).Error)
 
-	handler := NewUserHandler(mainDB, authSvc)
+	handler := newUserHandlerForTest(t, mainDB, authSvc)
 	handler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	r := gin.New()
@@ -3068,7 +3068,7 @@ func TestUserHandler_Setup_ConcurrentDistinctEmailsSingleAdmin(t *testing.T) {
 	})
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.Setting{}, &models.SecurityAudit{}))
 
-	handler := NewUserHandler(db, nil)
+	handler := newUserHandlerForTest(t, db, nil)
 	handler.SetSetupCodeGuard(services.NewSetupCodeGuard(testSetupCode))
 	r := gin.New()
 	r.POST("/setup", handler.Setup)

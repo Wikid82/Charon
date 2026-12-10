@@ -86,7 +86,7 @@ func TestRegister_PluginReloadRefusesUnlistedPluginWhenAllowlistIsEmpty(t *testi
 	gin.SetMode(gin.TestMode)
 	fixture := newPluginWiringFixture(t, config.Config{PluginSignatures: map[string]string{}})
 	router := gin.New()
-	require.NoError(t, Register(t.Context(), router, fixture.db, fixture.cfg))
+	RegisterForTest(t, router, fixture.db, fixture.cfg)
 	fixture.seedAdmin(t)
 
 	code, record := fixture.reload(t, router)
@@ -107,8 +107,7 @@ func TestRegisterWithDeps_PluginReloadUsesPassedLoader(t *testing.T) {
 	cerb := cerberus.New(fixture.cfg.Security, fixture.db)
 	loader := services.NewPluginLoaderService(fixture.db, fixture.cfg.PluginsDir, t.TempDir(), map[string]string{})
 
-	_, err := RegisterWithDeps(t.Context(), router, fixture.db, fixture.cfg, caddyManager, cerb, dbmaint.NewGate(), loader)
-	require.NoError(t, err)
+	RegisterWithDepsForTest(t, router, fixture.db, fixture.cfg, caddyManager, cerb, dbmaint.NewGate(), loader)
 	fixture.seedAdmin(t)
 
 	code, record := fixture.reload(t, router)
