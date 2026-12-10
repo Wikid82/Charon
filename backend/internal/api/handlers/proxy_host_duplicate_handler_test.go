@@ -27,10 +27,15 @@ import (
 type fakeDupApplier struct {
 	err     error
 	applied int
+	// onApply, when set, runs inside ApplyConfig, after the copy is written and before the handler reloads it.
+	onApply func()
 }
 
 func (f *fakeDupApplier) ApplyConfig(context.Context) error {
 	f.applied++
+	if f.onApply != nil {
+		f.onApply()
+	}
 	return f.err
 }
 
@@ -360,4 +365,23 @@ func dupCountHosts(t *testing.T, env *dupHandlerEnv) int64 {
 	var n int64
 	require.NoError(t, env.db.Model(&models.ProxyHost{}).Count(&n).Error)
 	return n
+}
+
+func TestDuplicateHandler_ReloadFailureAfterCopyIsInternalError(t *testing.T) {
+	env := newDupHandlerEnv(t, "admin")
+	src := env.seedDupHost(t, nil)
+	env.applier.onApply = func() {
+		// The copy is already committed. Failing the reload read exercises the handler's 500 after a successful write.
+		require.NoError(t, env.db.Callback().Query().Before("gorm:query").Register("test:fail_reload_read", func(tx *gorm.DB) {
+			if tx.Statement.Table == "proxy_hosts" {
+				_ = tx.AddError(errors.New("injected reload read failure"))
+			}
+		}))
+	}
+
+	w := env.post(src.UUID, "")
+	require.NoError(t, env.db.Callback().Query().Remove("test:fail_reload_read"))
+
+	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Equal(t, int64(2), dupCountHosts(t, env), "the copy was written before the reload failed")
 }

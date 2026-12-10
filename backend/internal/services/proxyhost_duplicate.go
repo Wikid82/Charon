@@ -197,9 +197,6 @@ func chooseDuplicateDomains(tx *gorm.DB, src *models.ProxyHost) (string, error) 
 			}
 			return "", ErrDuplicateNameUnavailable
 		}
-		if err != nil {
-			return "", err
-		}
 		free, err := routeClaimFree(tx, domains, src.PathPrefix, src.Locations)
 		if err != nil {
 			return "", err

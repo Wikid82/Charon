@@ -139,7 +139,7 @@ export const updateProxyHost = async (uuid: string, host: Partial<ProxyHost>): P
  * @throws {AxiosError} If the request fails or host not found
  */
 export const deleteProxyHost = async (uuid: string, deleteUptime?: boolean): Promise<void> => {
-  const url = `/proxy-hosts/${uuid}${deleteUptime ? '?delete_uptime=true' : ''}`
+  const url = `/proxy-hosts/${uuid}${deleteUptime ? '?delete_uptime=true' : ''}`;
   await client.delete(url);
 };
 
@@ -268,6 +268,6 @@ export const bulkUpdateGroup = async (
   const { data } = await client.put<BulkUpdateGroupResponse>(
     '/proxy-hosts/bulk-update-group',
     { host_uuids: hostUUIDs, proxy_group_id: proxyGroupId },
-  )
-  return data
-}
+  );
+  return data;
+};
