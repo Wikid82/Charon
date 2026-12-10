@@ -159,5 +159,6 @@ If you see a message telling you to put the path in the Path field, this is the 
 
 ## Related Guides
 
+- [Duplicate a Proxy Host](duplicate-proxy-host.md) to copy a host that has a path. The copy keeps the path, so you only need to change its domain.
 - [Redirection Hosts](redirection-hosts.md) for sending an old domain to a new one.
 - [Forward Auth (sign-in gateway)](forward-auth.md) for more on the sign-in gateway.

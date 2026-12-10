@@ -1476,6 +1476,86 @@ DELETE /proxy-hosts/:uuid
 }
 ```
 
+#### Duplicate Proxy Host
+
+```http
+POST /proxy-hosts/:uuid/duplicate
+Content-Type: application/json
+```
+
+Creates a copy of an existing host. The source host is not changed.
+
+- The copy is **turned off** (`enabled: false`).
+- Its domain names are **placeholders**: each one gets a `copy.` label in front, so `app.example.com` becomes `copy.app.example.com`. If that name is taken, Charon tries `copy-2.`, `copy-3.`, and so on, up to `copy-50.`.
+- The copy keeps the same upstream, path prefix, certificate choice, access lists, security headers, sign-in gateway settings and per-user gateway permissions, locations, and icon.
+- The uptime monitor is not copied, and the advanced config backup is cleared on the copy.
+- Only a signed-in session can call this endpoint. API keys receive `403` with `error_code: "session_required"`.
+
+**Parameters:**
+
+- `uuid` (path) - Source proxy host UUID
+
+**Request Body:** (optional)
+
+The body may be left out, sent empty, or sent as `null` or `{}`. The only accepted field is `name`:
+
+```json
+{
+  "name": "Plex (copy)"
+}
+```
+
+- `name` - Optional display name for the copy. Must be a string. Any other field is refused with `400`.
+
+**Response 201:**
+
+Returns the new host in the same shape as [Get Proxy Host](#get-proxy-host), with a new `uuid`, `enabled: false`, and the placeholder domain.
+
+```json
+{
+  "uuid": "550e8400-e29b-41d4-a716-446655440002",
+  "name": "Plex (copy)",
+  "domain": "copy.plex.example.com",
+  "forward_scheme": "http",
+  "forward_host": "localhost",
+  "forward_port": 32400,
+  "path_prefix": "/web",
+  "enabled": false,
+  "created_at": "2025-01-18T10:20:00Z",
+  "updated_at": "2025-01-18T10:20:00Z"
+}
+```
+
+Before you can use the copy, change its domain to a real one with `PUT /proxy-hosts/:uuid`, then enable it.
+
+**Error responses:**
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "...", "error_code": "invalid_request", "fields": [...]}` | Malformed JSON, `name` is not a string, an unknown field is sent, or extra data follows the JSON |
+| `403` | `{"error_code": "session_required"}` | Called with an API key |
+| `403` | Admin-only error | A non-admin duplicates a host that uses a DNS provider, a DNS challenge, or advanced config |
+| `404` | `{"error": "proxy host not found"}` | No host has that UUID |
+| `409` | See below | The copy cannot be made (three codes) |
+| `413` | Body-too-large error | The request body is over 1 MiB |
+| `5xx` | Proxy apply-failed error | Charon could not apply the new configuration. The copy is removed again, so nothing is left behind |
+
+Other `4xx` errors are the same ones `POST /proxy-hosts` returns for that problem, such as a refused forward target. The copy is never created with protection settings removed to get around them.
+
+**`409` error codes:**
+
+- `duplicate_name_unavailable` - Charon could not find a free `copy`, `copy-2`, ... `copy-50` name for the domain. Rename or delete earlier copies (hosts whose domain names start with `copy`) and try again. Nothing is created.
+
+  ```json
+  {
+    "error": "Could not find a free name for the copy. Rename or delete earlier copies (hosts whose domain names start with \"copy\") and try again.",
+    "error_code": "duplicate_name_unavailable"
+  }
+  ```
+
+- `duplicate_source_domain_invalid` - One of the source host's domain names is not a valid domain name, or is too long to add a `copy` label to. Fix the source host's domain names and try again. Nothing is created.
+- `duplicate_source_changed` - The source host was changed while the copy was being made. Try again.
+
 ---
 
 #### Proxy Host Icon

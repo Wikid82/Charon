@@ -61,6 +61,14 @@ Run several apps on one domain. Add a Path such as `/deploy` to a proxy host, an
 
 ---
 
+### 📑 Duplicate a Proxy Host
+
+Setting up a similar site? Click **Duplicate** on any host to copy all its settings in one go. The copy starts turned off on a placeholder address like `copy.app.example.com`, so change it to your real domain before you turn it on. If the original uses a custom certificate, check that it covers your new domain, since it may not.
+
+→ [Learn More](features/duplicate-proxy-host.md)
+
+---
+
 ### 🔐 Automatic HTTPS Certificates
 
 Every website deserves the green padlock. Charon automatically obtains free SSL certificates from Let's Encrypt or ZeroSSL, installs them, and renews them before they expire—all without you lifting a finger.
