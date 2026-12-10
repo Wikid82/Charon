@@ -70,8 +70,8 @@ raced on 2026-12-01. The bump PR (#2110) pinned the losing digest, and
 
 | Event | Behaviour |
 | --- | --- |
-| `schedule` (daily 06:00 UTC) | `--no-cache --pull` deterministic rebuild + blocking Trivy CRITICAL/HIGH gate + `:trivy-toolchain` SARIF. If the digest moved → opens `bot/bump-toolchain-image` (base `development`). |
-| `workflow_dispatch` (`force_rebuild=true` default) | Same as `schedule`. Use this for an urgent out-of-band refresh. |
+| `schedule` (daily 06:00 UTC) | `--no-cache --pull` deterministic rebuild + blocking Trivy CRITICAL/HIGH gate + `:trivy-toolchain` SARIF. If the digest moved → opens `bot/bump-toolchain-image-development` (base `development`) and enables auto-merge on it (see [Auto-merge of bot PRs](#auto-merge-of-bot-prs)). |
+| `workflow_dispatch` (`force_rebuild=true` default) | Same as `schedule`, on the branch it was dispatched from. Use this for an urgent out-of-band refresh. Auto-merge applies on `development` and `nightly`; on `main` the PR waits for a manual merge. |
 | `pull_request` touching a tracked input | **Skip-if-already-published:** if `:$KEY` already exists in GHCR, reuse that digest and do not rebuild. Same-repo PRs that genuinely moved a pin get the two-line `TAG`/`DIGEST` bump pushed onto the PR branch by `sync-pin-on-pr`; the push uses `TOOLCHAIN_BOT_TOKEN`, so checks (including `verify-toolchain-pin`) start on the new head automatically. Forks build `cacheonly` (recipe-compile validation only). |
 | `workflow_call` (from `security-weekly-rebuild.yml`) | Forced deterministic rebuild + full report. |
 
@@ -116,9 +116,10 @@ request rights.
 
 1. Bump the relevant `ARG` in the `Dockerfile` (this changes `toolchain-key.sh`).
 2. `gh workflow run toolchain-image.yml -f force_rebuild=true` — publishes
-   `:<newkey>` and (off the PR path) opens `bot/bump-toolchain-image`.
-3. Merge the bot PR (or, on your own PR, let `sync-pin-on-pr` bump the pin; the
-   freshness check then runs on its own).
+   `:<newkey>` and (off the PR path) opens `bot/bump-toolchain-image-<branch>`.
+3. On `development` or `nightly` the bot PR auto-merges once its checks pass. On
+   `main`, merge the bot PR by hand. On your own PR, let `sync-pin-on-pr` bump the
+   pin; the freshness check then runs on its own.
 
 ### Respond to the daily-rebuild failure issue (`🚨 Toolchain image rebuild ... failed`)
 
@@ -127,7 +128,8 @@ request rights.
 2. For a new CRITICAL/HIGH in a bundled binary: add an explicit
    `go get <dep>@<fixed>` pin in the relevant inline stage (the stages already
    carry ~40), or a justified `.trivyignore` entry with an `exp:` review date.
-3. `workflow_dispatch` the workflow again; merge the resulting bot PR.
+3. `workflow_dispatch` the workflow again. On `development` or `nightly` the
+   resulting bot PR auto-merges; on `main`, merge it by hand.
 
 ### Respond to a `verify-toolchain-pin` PR failure
 
@@ -151,12 +153,13 @@ identical to before, and the app image content is byte-identical (same recipe).
 
 GitHub does not start workflow runs for events caused by `GITHUB_TOKEN`. Pushes
 and PRs made with it therefore get no checks, and `verify-toolchain-pin` would
-stay red on the stale head until someone re-ran it by hand. The two bot-writing
+stay red on the stale head until someone re-ran it by hand. The bot-writing
 steps use a fine-grained PAT stored as the repository Actions secret
 `TOOLCHAIN_BOT_TOKEN` instead:
 
 - `sync-pin-on-pr`: checkout and push of the two-line pin bump onto a same-repo PR branch.
-- `open-bump-pr`: only the `peter-evans/create-pull-request` step (branch push + PR).
+- `open-bump-pr`: the `create-pull-request` step (branch push + PR) and the
+  `Enable auto-merge` step that follows it (`gh pr merge --auto --merge`).
 
 The secret is never used in build steps or in steps that run PR code, and fork
 PRs never reach these jobs (same-repo guard) or receive the secret.
@@ -171,6 +174,12 @@ PRs never reach these jobs (same-repo guard) or receive the secret.
 | Metadata | Read |
 | Workflows | **None** (deliberately omitted; the bot only edits `Dockerfile`) |
 
+Auto-merge needs no permission beyond the table above: `gh pr merge` uses
+Contents and Pull requests write. It also needs the repository setting
+*Allow auto-merge* (Settings, General, Pull Requests), which is enabled on
+`Wikid82/Charon`. A PAT with Workflows permission is not needed and must not
+be added for this.
+
 **Rotation (annual):** create a new fine-grained PAT with the same settings and a
 one-year expiry, replace the `TOOLCHAIN_BOT_TOKEN` secret value (Settings, Secrets
 and variables, Actions), then revoke the old token. Put the expiry on your calendar.
@@ -179,7 +188,28 @@ and variables, Actions), then revoke the old token. Put the expiry on your calen
 to `GITHUB_TOKEN` with a `TOOLCHAIN_BOT_TOKEN missing` warning, and pins are still
 bumped, but checks do not start on the bot commit or bot PR, so re-run
 `verify-toolchain-pin` by hand. An expired or revoked (but present) token makes the
-checkout/push fail with an authentication error; rotate it as above.
+checkout/push fail with an authentication error; rotate it as above. A missing
+token also skips auto-merge with an `Auto-merge not enabled` warning, so merge
+the bot PR by hand. An expired or revoked token makes `Enable auto-merge` log
+`Could not enable auto-merge` as a warning. The bot PR is still open, so merge
+it by hand.
+
+## Auto-merge of bot PRs
+
+`open-bump-pr` enables auto-merge (`gh pr merge --auto --merge`) on the digest-bump
+PR it opens, except when the target is `main`:
+
+- **`development` and `nightly`:** the PR merges itself once its required checks
+  pass. The required check that matters is `Verify Supply Chain`, which blocks the
+  PR if the app image has a CRITICAL/HIGH finding. The PR body's checklist is
+  informational here, not a manual gate. (`development` has no review requirement.)
+- **`main`:** no auto-merge. Merging there changes the shipped binaries, so a
+  maintainer merges the PR by hand after checking it.
+
+The step uses the PAT, not `GITHUB_TOKEN`. A merge made with `GITHUB_TOKEN` would
+not start the push workflows that run on the target branch afterwards. If the
+secret is missing or the enable call fails, the workflow logs a warning and the
+PR stays open for a manual merge. The job does not fail.
 
 **Loop guard:** the PAT push now triggers a new run on the PR head. That run
 recomputes the same key, finds the pin already fresh and exits without pushing.
