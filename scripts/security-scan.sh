@@ -20,7 +20,7 @@ echo "🔒 Running local security scan..."
 if ! command -v govulncheck &> /dev/null; then
     echo -e "${YELLOW}Installing govulncheck...${NC}"
     # renovate: datasource=go depName=golang.org/x/vuln
-    go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+    go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 fi
 
 # Run govulncheck in every go.work module (backend, agent, plugins/powerdns).
