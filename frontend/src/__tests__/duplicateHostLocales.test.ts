@@ -4,7 +4,6 @@ import { EXPECTED_LOCALE_COUNT, localeTrees, missingLocaleKeys, readLocaleKey } 
 
 const NEW_KEYS = [
   'proxyHosts.duplicate.action',
-  'proxyHosts.duplicate.ariaLabel',
   'proxyHosts.duplicate.copyName',
   'proxyHosts.duplicate.created',
   'proxyHosts.duplicate.failed',
@@ -14,7 +13,6 @@ const NEW_KEYS = [
 
 /** Placeholders each translation must keep so the interpolated value still appears. */
 const REQUIRED_PLACEHOLDERS: ReadonlyArray<readonly [string, string]> = [
-  ['proxyHosts.duplicate.ariaLabel', '{{name}}'],
   ['proxyHosts.duplicate.copyName', '{{name}}'],
   ['proxyHosts.duplicate.notice', '{{name}}'],
 ]

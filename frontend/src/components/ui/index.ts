@@ -43,6 +43,16 @@ export {
   SelectScrollDownButton,
 } from './Select'
 
+// DropdownMenu
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from './DropdownMenu'
+
 // Tabs
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './Tabs'
 

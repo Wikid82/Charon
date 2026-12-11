@@ -279,9 +279,11 @@
       "errorLength": "La ruta debe tener 256 caracteres o menos.",
       "errorRecovery": "Esta ruta está reservada para el restablecimiento de emergencia de Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Acciones para el host proxy {{name}}"
+    },
     "duplicate": {
       "action": "Duplicar",
-      "ariaLabel": "Duplicar host proxy {{name}}",
       "copyName": "{{name}} (copia)",
       "created": "Copia creada. Está desactivada hasta que la actives.",
       "failed": "No se pudo duplicar el host proxy.",

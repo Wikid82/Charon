@@ -279,9 +279,11 @@
       "errorLength": "路径不能超过 256 个字符。",
       "errorRecovery": "此路径保留给 Charon 的紧急重置使用。"
     },
+    "rowActionsMenu": {
+      "ariaLabel": "代理主机 {{name}} 的操作"
+    },
     "duplicate": {
       "action": "复制",
-      "ariaLabel": "复制代理主机 {{name}}",
       "copyName": "{{name}}（副本）",
       "created": "副本已创建。在您开启之前处于关闭状态。",
       "failed": "无法复制代理主机。",

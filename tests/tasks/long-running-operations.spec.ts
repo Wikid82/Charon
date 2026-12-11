@@ -84,8 +84,9 @@ test.describe('Long-Running Operations', () => {
       await page.goto('/proxy-hosts', { waitUntil: 'domcontentloaded', timeout: 10000 });
       const proxyRow = page.locator(`text=${testProxy.domain}`).first();
       if (await proxyRow.isVisible()) {
-        const deleteButton = proxyRow.locator('..').getByRole('button', { name: /delete/i }).first();
-        await deleteButton.click();
+        const row = proxyRow.locator('xpath=ancestor::tr');
+        await row.getByRole('button', { name: /^Actions for proxy host/ }).click();
+        await page.getByRole('menuitem', { name: /delete/i }).click();
 
         const confirmButton = page.getByRole('button', { name: /confirm|delete/i }).first();
         if (await confirmButton.isVisible()) {

@@ -226,9 +226,11 @@
       "errorLength": "パスは256文字以内にしてください。",
       "errorRecovery": "このパスは Charon の緊急リセット用に予約されています。"
     },
+    "rowActionsMenu": {
+      "ariaLabel": "プロキシホスト {{name}} の操作"
+    },
     "duplicate": {
       "action": "複製",
-      "ariaLabel": "プロキシホスト {{name}} を複製",
       "copyName": "{{name}} (コピー)",
       "created": "コピーを作成しました。オンにするまでオフのままです。",
       "failed": "プロキシホストを複製できませんでした。",

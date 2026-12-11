@@ -279,9 +279,11 @@
       "errorLength": "Le chemin doit comporter 256 caractères maximum.",
       "errorRecovery": "Ce chemin est réservé à la réinitialisation d'urgence de Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Actions pour l'hôte proxy {{name}}"
+    },
     "duplicate": {
       "action": "Dupliquer",
-      "ariaLabel": "Dupliquer l'hôte proxy {{name}}",
       "copyName": "{{name}} (copie)",
       "created": "Copie créée. Elle est désactivée tant que vous ne l'activez pas.",
       "failed": "Impossible de dupliquer l'hôte proxy.",

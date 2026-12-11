@@ -226,9 +226,11 @@
       "errorLength": "El camí ha de tenir 256 caràcters o menys.",
       "errorRecovery": "Aquest camí està reservat per al restabliment d'emergència de Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Accions per a l'amfitrió intermediari {{name}}"
+    },
     "duplicate": {
       "action": "Duplica",
-      "ariaLabel": "Duplica l'amfitrió intermediari {{name}}",
       "copyName": "{{name}} (còpia)",
       "created": "La còpia s'ha creat. Està desactivada fins que l'activis.",
       "failed": "No s'ha pogut duplicar l'amfitrió intermediari.",

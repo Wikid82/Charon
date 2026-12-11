@@ -226,9 +226,11 @@
       "errorLength": "Il percorso deve avere al massimo 256 caratteri.",
       "errorRecovery": "Questo percorso è riservato al ripristino di emergenza di Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Azioni per l'host proxy {{name}}"
+    },
     "duplicate": {
       "action": "Duplica",
-      "ariaLabel": "Duplica l'host proxy {{name}}",
       "copyName": "{{name}} (copia)",
       "created": "Copia creata. È disattivata finché non la attivi.",
       "failed": "Impossibile duplicare l'host proxy.",

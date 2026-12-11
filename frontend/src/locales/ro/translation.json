@@ -226,9 +226,11 @@
       "errorLength": "Calea poate avea cel mult 256 de caractere.",
       "errorRecovery": "Această cale este rezervată pentru resetarea de urgență a Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Acțiuni pentru gazda proxy {{name}}"
+    },
     "duplicate": {
       "action": "Duplică",
-      "ariaLabel": "Duplică gazda proxy {{name}}",
       "copyName": "{{name}} (copie)",
       "created": "Copia a fost creată. Este dezactivată până o activezi.",
       "failed": "Gazda proxy nu a putut fi duplicată.",

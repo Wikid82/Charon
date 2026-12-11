@@ -226,9 +226,11 @@
       "errorLength": "Sökvägen får vara högst 256 tecken.",
       "errorRecovery": "Den här sökvägen är reserverad för Charons nödåterställning."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Åtgärder för proxyvärden {{name}}"
+    },
     "duplicate": {
       "action": "Duplicera",
-      "ariaLabel": "Duplicera proxyvärden {{name}}",
       "copyName": "{{name}} (kopia)",
       "created": "Kopian skapades. Den är avstängd tills du slår på den.",
       "failed": "Proxyvärden kunde inte dupliceras.",

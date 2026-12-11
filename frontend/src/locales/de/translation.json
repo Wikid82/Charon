@@ -279,9 +279,11 @@
       "errorLength": "Der Pfad darf höchstens 256 Zeichen lang sein.",
       "errorRecovery": "Dieser Pfad ist für die Notfall-Zurücksetzung von Charon reserviert."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Aktionen für Proxy-Host {{name}}"
+    },
     "duplicate": {
       "action": "Duplizieren",
-      "ariaLabel": "Proxy-Host {{name}} duplizieren",
       "copyName": "{{name}} (Kopie)",
       "created": "Kopie erstellt. Sie ist ausgeschaltet, bis Sie sie einschalten.",
       "failed": "Der Proxy-Host konnte nicht dupliziert werden.",

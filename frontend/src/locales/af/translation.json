@@ -226,9 +226,11 @@
       "errorLength": "Pad mag hoogstens 256 karakters bevat.",
       "errorRecovery": "Hierdie pad is gereserveer vir Charon se noodherstel."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Aksies vir proxy-gasheer {{name}}"
+    },
     "duplicate": {
       "action": "Dupliseer",
-      "ariaLabel": "Dupliseer proxy-gasheer {{name}}",
       "copyName": "{{name}} (kopie)",
       "created": "Kopie geskep. Dit is af totdat jy dit aanskakel.",
       "failed": "Kon nie die proxy-gasheer dupliseer nie.",

@@ -226,9 +226,11 @@
       "errorLength": "Het pad mag maximaal 256 tekens bevatten.",
       "errorRecovery": "Dit pad is gereserveerd voor het noodherstel van Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Acties voor proxyhost {{name}}"
+    },
     "duplicate": {
       "action": "Dupliceren",
-      "ariaLabel": "Proxyhost {{name}} dupliceren",
       "copyName": "{{name}} (kopie)",
       "created": "Kopie aangemaakt. Die staat uit totdat je hem aanzet.",
       "failed": "De proxyhost kon niet worden gedupliceerd.",

@@ -226,9 +226,11 @@
       "errorLength": "O caminho deve ter 256 caracteres ou menos.",
       "errorRecovery": "Este caminho é reservado para a redefinição de emergência do Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Ações para o host proxy {{name}}"
+    },
     "duplicate": {
       "action": "Duplicar",
-      "ariaLabel": "Duplicar host proxy {{name}}",
       "copyName": "{{name}} (cópia)",
       "created": "Cópia criada. Ela fica desativada até você ativá-la.",
       "failed": "Não foi possível duplicar o host proxy.",
