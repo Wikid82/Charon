@@ -13,6 +13,13 @@ import { createMockProxyHost } from '../../testUtils/createMockProxyHost'
 import { formatSettingLabel, settingHelpText, settingKeyToField, applyBulkSettingsToHosts } from '../../utils/proxyHostsHelpers'
 import ProxyHosts from '../ProxyHosts'
 
+/** Opens a row's kebab menu and clicks its "Delete" item (menu is portalled outside the row). */
+const deleteFromRow = async (row: HTMLTableRowElement): Promise<void> => {
+  const kebab = within(row).getByRole('button', { name: /^Actions for proxy host/ })
+  await userEvent.click(kebab)
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+}
+
 import type { AccessList } from '../../api/accessLists'
 import type { ProxyHost } from '../../api/proxyHosts'
 
@@ -558,11 +565,10 @@ describe('ProxyHosts - Coverage enhancements', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true)
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Del')).toBeTruthy()
-    // Click Delete button in the row
+    // Open the row's kebab menu and click Delete
     const editButton = screen.getByText('Edit')
     const row = editButton.closest('tr') as HTMLTableRowElement
-    const delButton = within(row).getByText('Delete')
-    await userEvent.click(delButton)
+    await deleteFromRow(row)
     // Confirm in dialog
     expect(await screen.findByRole('heading', { name: /Delete Proxy Host/i })).toBeTruthy()
     const confirmBtn = screen.getAllByRole('button', { name: 'Delete' }).pop()!
@@ -585,8 +591,7 @@ describe('ProxyHosts - Coverage enhancements', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Del2')).toBeTruthy()
     const row = screen.getByText('Del2').closest('tr') as HTMLTableRowElement
-    const delButton = within(row).getByText('Delete')
-    await userEvent.click(delButton)
+    await deleteFromRow(row)
     // Confirm in dialog
     expect(await screen.findByRole('heading', { name: /Delete Proxy Host/i })).toBeTruthy()
     const confirmBtn = screen.getAllByRole('button', { name: 'Delete' }).pop()!
@@ -610,8 +615,7 @@ describe('ProxyHosts - Coverage enhancements', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Del3')).toBeTruthy()
     const row = screen.getByText('Del3').closest('tr') as HTMLTableRowElement
-    const delButton = within(row).getByText('Delete')
-    await userEvent.click(delButton)
+    await deleteFromRow(row)
     // Confirm in dialog
     expect(await screen.findByRole('heading', { name: /Delete Proxy Host/i })).toBeTruthy()
     const confirmBtn = screen.getAllByRole('button', { name: 'Delete' }).pop()!
@@ -750,8 +754,7 @@ describe('ProxyHosts - Coverage enhancements', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('DelErr')).toBeTruthy()
     const row = screen.getByText('DelErr').closest('tr') as HTMLTableRowElement
-    const delButton = within(row).getByText('Delete')
-    await userEvent.click(delButton)
+    await deleteFromRow(row)
     // Confirm in dialog
     expect(await screen.findByRole('heading', { name: /Delete Proxy Host/i })).toBeTruthy()
     const confirmBtn = screen.getAllByRole('button', { name: 'Delete' }).pop()!

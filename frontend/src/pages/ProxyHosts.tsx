@@ -8,7 +8,7 @@ import {
   pointerWithin,
 } from '@dnd-kit/core'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, ExternalLink, AlertTriangle, Trash2, Globe, Settings, FolderOpen, GripVertical } from 'lucide-react'
+import { Loader2, ExternalLink, AlertTriangle, Trash2, Globe, Settings, FolderOpen, GripVertical, MoreVertical } from 'lucide-react'
 import { useState, useMemo, useCallback } from 'react'
 import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -43,6 +43,11 @@ import {
   DialogTitle,
   DialogFooter,
   DialogDescription,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   type Column,
 } from '../components/ui'
 import { useAccessLists } from '../hooks/useAccessLists'
@@ -652,9 +657,9 @@ export default function ProxyHosts() {
       key: 'actions',
       header: t('proxyHosts.columnActions'),
       width: '9%',
-      minWidth: '200px',
+      minWidth: '110px',
       cell: (host) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
@@ -666,30 +671,35 @@ export default function ProxyHosts() {
           >
             {t('common.edit')}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={t('proxyHosts.duplicate.ariaLabel', { name: hostLabel(host) })}
-            disabled={isDuplicating}
-            onClick={(e) => {
-              e.stopPropagation()
-              void handleDuplicate(host)
-            }}
-          >
-            {t('proxyHosts.duplicate.action')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-error hover:text-error hover:bg-error/10"
-            aria-label={`Delete proxy host ${hostLabel(host)}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleDelete(host.uuid)
-            }}
-          >
-            {t('common.delete')}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={t('proxyHosts.rowActionsMenu.ariaLabel', { name: hostLabel(host) })}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            {/* Portalled menu clicks bubble through the React tree; keep them away from any row-level click handler. */}
+            <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuItem
+                disabled={isDuplicating}
+                onSelect={() => void handleDuplicate(host)}
+              >
+                {t('proxyHosts.duplicate.action')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="danger"
+                onSelect={() => handleDelete(host.uuid)}
+              >
+                {t('common.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ),
     },
@@ -702,7 +712,7 @@ export default function ProxyHosts() {
     .filter((col) => col.key !== 'group')
     .map((col) => {
       if (col.key === 'domain') return { ...col, width: '20%' }
-      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '200px' }
+      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '110px' }
       return col
     })
 

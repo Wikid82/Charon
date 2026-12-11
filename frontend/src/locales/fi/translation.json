@@ -226,9 +226,11 @@
       "errorLength": "Polun enimmäispituus on 256 merkkiä.",
       "errorRecovery": "Tämä polku on varattu Charonin hätäpalautukseen."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Välityspalvelimen isännän toiminnot {{name}}"
+    },
     "duplicate": {
       "action": "Kopioi",
-      "ariaLabel": "Kopioi välityspalvelimen isäntä {{name}}",
       "copyName": "{{name}} (kopio)",
       "created": "Kopio luotiin. Se on pois päältä, kunnes kytket sen päälle.",
       "failed": "Välityspalvelimen isännän kopiointi epäonnistui.",

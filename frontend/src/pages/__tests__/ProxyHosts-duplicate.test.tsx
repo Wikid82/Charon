@@ -119,6 +119,28 @@ const rowFor = (domain: string): HTMLElement => {
   return row
 }
 
+type UserEvent = ReturnType<typeof userEvent.setup>
+
+/** Opens the kebab menu of the row whose host name contains `hostName`. */
+const openRowMenu = async (user: UserEvent, hostName: string): Promise<void> => {
+  await user.click(
+    await screen.findByRole('button', {
+      name: (accessibleName) =>
+        accessibleName.startsWith('Actions for proxy host ') && accessibleName.includes(hostName),
+    }),
+  )
+}
+
+/** Opens a row's kebab menu and picks one of its items by visible label. */
+const chooseRowAction = async (
+  user: UserEvent,
+  hostName: string,
+  action: 'Duplicate' | 'Delete',
+): Promise<void> => {
+  await openRowMenu(user, hostName)
+  await user.click(await screen.findByRole('menuitem', { name: action }))
+}
+
 describe('ProxyHosts duplicate action', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -128,17 +150,33 @@ describe('ProxyHosts duplicate action', () => {
     vi.mocked(settingsApi.getSettings).mockResolvedValue({})
   })
 
-  it('puts a Duplicate button on each row between Edit and Delete', async () => {
+  it('keeps Edit inline and moves Duplicate and Delete into a row kebab menu', async () => {
+    const user = userEvent.setup()
     renderPage()
-    await screen.findByRole('button', { name: /duplicate proxy host test host 1/i })
+    await screen.findByRole('button', { name: 'Actions for proxy host Test Host 1' })
+    const row = within(rowFor('test1.example.com'))
 
-    const names = within(rowFor('test1.example.com'))
-      .getAllByRole('button')
-      .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '')
-    const duplicateIndex = names.findIndex((name) => /duplicate/i.test(name))
-    expect(duplicateIndex).toBeGreaterThan(-1)
-    expect(names[duplicateIndex - 1]).toMatch(/edit proxy host/i)
-    expect(names[duplicateIndex + 1]).toMatch(/delete proxy host/i)
+    expect(row.getByRole('button', { name: 'Edit proxy host Test Host 1' })).toBeInTheDocument()
+    expect(row.queryByRole('button', { name: /^duplicate/i })).not.toBeInTheDocument()
+    expect(row.queryByRole('button', { name: /^delete proxy host/i })).not.toBeInTheDocument()
+
+    await user.click(row.getByRole('button', { name: 'Actions for proxy host Test Host 1' }))
+
+    const items = await screen.findAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Duplicate', 'Delete'])
+  })
+
+  it('does not open the editor when the kebab menu is used', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('button', { name: 'Actions for proxy host Test Host 1' })
+
+    await user.click(
+      within(rowFor('test1.example.com')).getByRole('button', { name: 'Actions for proxy host Test Host 1' }),
+    )
+    await screen.findByRole('menuitem', { name: 'Duplicate' })
+
+    expect(screen.queryByTestId('editor-stub')).not.toBeInTheDocument()
   })
 
   it('sends the localized copy name and opens the editor on the returned copy with the notice', async () => {
@@ -147,7 +185,7 @@ describe('ProxyHosts duplicate action', () => {
     vi.mocked(proxyHostsApi.duplicateProxyHost).mockResolvedValueOnce(copy)
     renderPage()
 
-    await user.click(await screen.findByRole('button', { name: /duplicate proxy host test host 1/i }))
+    await chooseRowAction(user, 'Test Host 1', 'Duplicate')
 
     await screen.findByTestId('editor-stub')
     expect(proxyHostsApi.duplicateProxyHost).toHaveBeenCalledWith('host-1', 'Test Host 1 (copy)')
@@ -161,7 +199,7 @@ describe('ProxyHosts duplicate action', () => {
     vi.mocked(proxyHostsApi.duplicateProxyHost).mockResolvedValueOnce(createMockProxyHost({ uuid: 'copy-2' }))
     renderPage()
 
-    await user.click(await screen.findByRole('button', { name: /duplicate proxy host test2/i }))
+    await chooseRowAction(user, 'test2.example.com', 'Duplicate')
 
     await waitFor(() => expect(proxyHostsApi.duplicateProxyHost).toHaveBeenCalledWith('host-2', undefined))
   })
@@ -173,7 +211,7 @@ describe('ProxyHosts duplicate action', () => {
     )
     renderPage()
 
-    await user.click(await screen.findByRole('button', { name: /duplicate proxy host test host 1/i }))
+    await chooseRowAction(user, 'Test Host 1', 'Duplicate')
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("This host's domain names cannot be copied."),
@@ -186,26 +224,32 @@ describe('ProxyHosts duplicate action', () => {
     vi.mocked(proxyHostsApi.duplicateProxyHost).mockRejectedValueOnce('boom')
     renderPage()
 
-    await user.click(await screen.findByRole('button', { name: /duplicate proxy host test host 1/i }))
+    await chooseRowAction(user, 'Test Host 1', 'Duplicate')
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not duplicate the proxy host.'))
   })
 
-  it('disables the Duplicate button while the copy is being made', async () => {
+  it('disables the Duplicate item while the copy is being made', async () => {
     const user = userEvent.setup()
     let finish: (host: proxyHostsApi.ProxyHost) => void = () => {}
     vi.mocked(proxyHostsApi.duplicateProxyHost).mockReturnValueOnce(
       new Promise<proxyHostsApi.ProxyHost>((resolve) => { finish = resolve }),
     )
     renderPage()
-    const button = await screen.findByRole('button', { name: /duplicate proxy host test host 1/i })
+    await chooseRowAction(user, 'Test Host 1', 'Duplicate')
 
-    await user.click(button)
-
-    await waitFor(() => expect(button).toBeDisabled())
+    await openRowMenu(user, 'Test Host 1')
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toHaveAttribute('aria-disabled', 'true'),
+    )
     expect(screen.queryByTestId('editor-stub')).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
     finish(createMockProxyHost({ uuid: 'copy-3' }))
-    await waitFor(() => expect(button).toBeEnabled())
+    await screen.findByTestId('editor-stub')
+    await user.click(screen.getByRole('button', { name: 'stub-close' }))
+
+    await openRowMenu(user, 'Test Host 1')
+    expect(await screen.findByRole('menuitem', { name: 'Duplicate' })).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   it('clears the notice when the editor is later opened for a plain edit', async () => {
@@ -213,7 +257,7 @@ describe('ProxyHosts duplicate action', () => {
     vi.mocked(proxyHostsApi.duplicateProxyHost).mockResolvedValueOnce(createMockProxyHost({ uuid: 'copy-4' }))
     renderPage()
 
-    await user.click(await screen.findByRole('button', { name: /duplicate proxy host test host 1/i }))
+    await chooseRowAction(user, 'Test Host 1', 'Duplicate')
     await screen.findByTestId('editor-stub')
     await user.click(screen.getByRole('button', { name: 'stub-close' }))
     await user.click(within(rowFor('test2.example.com')).getByRole('button', { name: /edit proxy host/i }))

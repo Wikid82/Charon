@@ -132,7 +132,7 @@ describe('ProxyHosts list - icon column', () => {
     expect(within(row).getByText('full.example.com')).toBeTruthy()
     expect(within(row).getByText('http://10.0.0.5:9000')).toBeTruthy()
     expect(within(row).getByRole('button', { name: /Edit proxy host Full Host/ })).toBeTruthy()
-    expect(within(row).getByRole('button', { name: /Delete proxy host Full Host/ })).toBeTruthy()
+    expect(within(row).getByRole('button', { name: /Actions for proxy host Full Host/ })).toBeTruthy()
     expect(within(row).getByLabelText(/Disable proxy host Full Host/)).toBeTruthy()
   })
 

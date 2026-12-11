@@ -226,9 +226,11 @@
       "errorLength": "Az útvonal legfeljebb 256 karakter lehet.",
       "errorRecovery": "Ez az útvonal a Charon vészhelyzeti visszaállításához van fenntartva."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Műveletek a(z) {{name}} proxy gazdagéphez"
+    },
     "duplicate": {
       "action": "Duplikálás",
-      "ariaLabel": "{{name}} proxy gazdagép duplikálása",
       "copyName": "{{name}} (másolat)",
       "created": "A másolat elkészült. Ki van kapcsolva, amíg be nem kapcsolja.",
       "failed": "A proxy gazdagépet nem sikerült duplikálni.",

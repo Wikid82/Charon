@@ -5,9 +5,10 @@
  * domain (`copy.<source domain>`, then `copy-2.<source domain>` and so on), and the editor opens on it so the user can
  * set its real domain before turning it on. The source row is never changed.
  *
- * The Duplicate button's accessible name is `Duplicate proxy host <name>`; the editor's notice is an info Alert with
- * role="status" that is the first element of the form; the copy name is `<name> (copy)`. The list's Status checkbox is
- * labelled `Enable|Disable proxy host <name>`, so the rows are scoped by their domain link instead.
+ * Each row has an overflow (kebab) button labelled `Actions for proxy host <name>`. Its menu holds a Duplicate item,
+ * which is rendered in a portal outside the row, so it is queried from the page. The editor's notice is an info Alert
+ * with role="status" that is the first element of the form; the copy name is `<name> (copy)`. The list's Status
+ * checkbox is labelled `Enable|Disable proxy host <name>`, so the rows are scoped by their domain link instead.
  *
  * Traffic checks send requests to the Caddy proxy origin with an explicit Host header and redirects disabled, as
  * tests/core/proxy-host-path-prefix.spec.ts does. The upstream-main compose service answers every path with its marker.
@@ -36,9 +37,10 @@ function hostRow(page: Page, domain: string): Locator {
   return page.getByRole('row').filter({ has: page.getByRole('link', { name: domain, exact: true }) });
 }
 
-/** The Duplicate action on a list row. */
-function duplicateButton(row: Locator): Locator {
-  return row.getByRole('button', { name: /^Duplicate proxy host/ });
+/** Opens a list row's actions menu and chooses Duplicate. The menu is portalled, so the item is looked up on the page. */
+async function duplicateFromRow(page: Page, row: Locator): Promise<void> {
+  await row.getByRole('button', { name: /^Actions for proxy host/ }).click();
+  await page.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
 }
 
 /** Sends a request through the proxy with the given Host header and never follows redirects. */
@@ -146,7 +148,7 @@ test.describe('Duplicate proxy host from the list', () => {
     const copyDomain = `copy.${source.domain}`;
 
     await test.step('Duplicate the source from its list row', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
     });
 
     await test.step('The editor opens on the copy with the notice, the copy name and the placeholder domain', async () => {
@@ -186,7 +188,7 @@ test.describe('Duplicate proxy host from the list', () => {
     await openProxyHostList(page);
 
     await test.step('Duplicate the source and close the editor', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 
@@ -211,7 +213,7 @@ test.describe('Duplicate proxy host from the list', () => {
     await openProxyHostList(page);
 
     await test.step('Duplicate the source', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await waitForDialog(page);
     });
 
@@ -244,7 +246,7 @@ test.describe('Duplicate proxy host from the list', () => {
     const origin = caddyProxyOrigin(page);
 
     await test.step('Duplicate the source and close the editor', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 
@@ -284,9 +286,9 @@ test.describe('Duplicate proxy host from the list', () => {
     await openProxyHostList(page);
 
     await test.step('Duplicate the source twice, closing the editor each time', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 
@@ -308,7 +310,7 @@ test.describe('Duplicate proxy host from the list', () => {
     await openProxyHostList(page);
 
     await test.step('Duplicate the path host', async () => {
-      await duplicateButton(hostRow(page, `${source.domain}/deploy`)).click();
+      await duplicateFromRow(page, hostRow(page, `${source.domain}/deploy`));
     });
 
     await test.step('The editor shows the copy with the same Path', async () => {
@@ -331,7 +333,7 @@ test.describe('Duplicate proxy host from the list', () => {
     const copyDomain = `copy.${source.domain}`;
 
     await test.step('Duplicate the source and cancel the editor', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
     });
@@ -355,7 +357,7 @@ test.describe('Duplicate proxy host from the list', () => {
     const editedDomain = `edited.${source.domain}`;
 
     await test.step('Create the copy and close the editor', async () => {
-      await duplicateButton(hostRow(page, source.domain)).click();
+      await duplicateFromRow(page, hostRow(page, source.domain));
       await (await waitForDialog(page)).getByRole('button', { name: 'Cancel', exact: true }).click();
     });
 

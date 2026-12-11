@@ -226,9 +226,11 @@
       "errorLength": "Ścieżka może mieć najwyżej 256 znaków.",
       "errorRecovery": "Ta ścieżka jest zarezerwowana dla awaryjnego resetu Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Akcje dla hosta proxy {{name}}"
+    },
     "duplicate": {
       "action": "Duplikuj",
-      "ariaLabel": "Duplikuj host proxy {{name}}",
       "copyName": "{{name}} (kopia)",
       "created": "Utworzono kopię. Jest wyłączona, dopóki jej nie włączysz.",
       "failed": "Nie udało się zduplikować hosta proxy.",

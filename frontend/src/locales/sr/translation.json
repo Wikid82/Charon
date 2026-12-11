@@ -226,9 +226,11 @@
       "errorLength": "Putanja sme imati najviše 256 znakova.",
       "errorRecovery": "Ova putanja je rezervisana za hitno vraćanje Charon-a."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Radnje za proxy host {{name}}"
+    },
     "duplicate": {
       "action": "Dupliraj",
-      "ariaLabel": "Dupliraj proxy host {{name}}",
       "copyName": "{{name}} (kopija)",
       "created": "Kopija je napravljena. Isključena je dok je ne uključite.",
       "failed": "Proxy host nije moguće duplirati.",

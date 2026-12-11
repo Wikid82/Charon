@@ -226,9 +226,11 @@
       "errorLength": "경로는 256자 이하여야 합니다.",
       "errorRecovery": "이 경로는 Charon의 긴급 재설정 용도로 예약되어 있습니다."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "프록시 호스트 {{name}} 작업"
+    },
     "duplicate": {
       "action": "복제",
-      "ariaLabel": "프록시 호스트 {{name}} 복제",
       "copyName": "{{name}} (사본)",
       "created": "사본을 만들었습니다. 켜기 전까지는 꺼져 있습니다.",
       "failed": "프록시 호스트를 복제하지 못했습니다.",

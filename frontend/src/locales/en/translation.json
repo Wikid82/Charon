@@ -279,9 +279,11 @@
       "errorLength": "Path must be 256 characters or fewer.",
       "errorRecovery": "This path is reserved for Charon's emergency reset."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Actions for proxy host {{name}}"
+    },
     "duplicate": {
       "action": "Duplicate",
-      "ariaLabel": "Duplicate proxy host {{name}}",
       "copyName": "{{name}} (copy)",
       "created": "Copy created. It is turned off until you turn it on.",
       "failed": "Could not duplicate the proxy host.",

@@ -226,9 +226,11 @@
       "errorLength": "يجب أن يكون المسار 256 حرفًا أو أقل.",
       "errorRecovery": "هذا المسار محجوز لإعادة ضبط الطوارئ في Charon."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "إجراءات مضيف الوكيل {{name}}"
+    },
     "duplicate": {
       "action": "تكرار",
-      "ariaLabel": "تكرار مضيف الوكيل {{name}}",
       "copyName": "{{name}} (نسخة)",
       "created": "تم إنشاء النسخة. وهي متوقفة حتى تشغّلها.",
       "failed": "تعذر تكرار مضيف الوكيل.",

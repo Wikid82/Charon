@@ -226,9 +226,11 @@
       "errorLength": "Cesta smí mít nejvýše 256 znaků.",
       "errorRecovery": "Tato cesta je vyhrazena pro nouzové obnovení Charonu."
     },
+    "rowActionsMenu": {
+      "ariaLabel": "Akce pro proxy hostitele {{name}}"
+    },
     "duplicate": {
       "action": "Duplikovat",
-      "ariaLabel": "Duplikovat proxy hostitele {{name}}",
       "copyName": "{{name}} (kopie)",
       "created": "Kopie byla vytvořena. Je vypnutá, dokud ji nezapnete.",
       "failed": "Proxy hostitele se nepodařilo duplikovat.",

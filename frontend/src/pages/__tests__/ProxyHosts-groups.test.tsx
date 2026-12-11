@@ -440,11 +440,11 @@ describe('ProxyHosts group rendering', () => {
         within(namedGroupSection).getByRole('button', { name: /edit proxy host groupedhost/i }),
       ).toBeInTheDocument()
       expect(
-        within(namedGroupSection).getByRole('button', { name: /delete proxy host groupedhost/i }),
+        within(namedGroupSection).getByRole('button', { name: /actions for proxy host groupedhost/i }),
       ).toBeInTheDocument()
     })
 
-    it('renders Edit/Delete action buttons with accessible names in the flat table view', async () => {
+    it('renders Edit and row actions buttons with accessible names in the flat table view', async () => {
       vi.mocked(useProxyGroups).mockReturnValue({
         data: [] as ProxyGroup[],
         isLoading: false,
@@ -462,7 +462,7 @@ describe('ProxyHosts group rendering', () => {
         await screen.findByRole('button', { name: /edit proxy host flathost/i }),
       ).toBeInTheDocument()
       expect(
-        screen.getByRole('button', { name: /delete proxy host flathost/i }),
+        screen.getByRole('button', { name: /actions for proxy host flathost/i }),
       ).toBeInTheDocument()
     })
   })
