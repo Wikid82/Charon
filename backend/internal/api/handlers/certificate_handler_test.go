@@ -489,7 +489,7 @@ func TestCertificateHandler_Upload_Success(t *testing.T) {
 
 func generateSelfSignedCertPEM() (certPEM, keyPEM string, err error) {
 	// generate RSA key
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		return "", "", err
 	}

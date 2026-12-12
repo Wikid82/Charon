@@ -102,7 +102,7 @@ func findLocalRFC1918Address(t *testing.T) string {
 func startFakeSSHServer(t *testing.T, bindIP string) (port int, authAttempted func() bool) {
 	t.Helper()
 
-	hostKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	hostKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(hostKey)
 	require.NoError(t, err)

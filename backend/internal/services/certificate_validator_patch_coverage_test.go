@@ -28,7 +28,7 @@ func TestDetectFormat_PasswordProtectedPFX(t *testing.T) {
 }
 
 func TestParsePEMPrivateKey_PKCS1RSA(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	keyDER := x509.MarshalPKCS1PrivateKey(key)
@@ -99,7 +99,7 @@ func TestConvertPEMToPFX_EmptyChain(t *testing.T) {
 }
 
 func TestConvertPEMToDER_NonCertBlock(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	keyPEM := pem.EncodeToMemory(&pem.Block{
@@ -161,7 +161,7 @@ func TestConvertPEMToPFX_BadChainPEM(t *testing.T) {
 }
 
 func TestParsePEMPrivateKey_PKCS8(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	der, err := x509.MarshalPKCS8PrivateKey(key)

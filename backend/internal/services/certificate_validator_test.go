@@ -21,7 +21,7 @@ import (
 
 func makeRSACertAndKey(t *testing.T, cn string, expiry time.Time) (cert *x509.Certificate, priv *rsa.PrivateKey, certPEM, keyPEM []byte) {
 	t.Helper()
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	tmpl := &x509.Certificate{
@@ -296,7 +296,7 @@ func TestExtractCertificateMetadata(t *testing.T) {
 	})
 
 	t.Run("cert with SANs", func(t *testing.T) {
-		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		priv, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		tmpl := &x509.Certificate{
 			SerialNumber: big.NewInt(10),
@@ -325,7 +325,7 @@ func TestExtractCertificateMetadata(t *testing.T) {
 	})
 
 	t.Run("cert with issuer org", func(t *testing.T) {
-		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		priv, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		tmpl := &x509.Certificate{
 			SerialNumber: big.NewInt(11),
@@ -363,7 +363,7 @@ func TestDetectKeyType(t *testing.T) {
 	t.Run("RSA key type", func(t *testing.T) {
 		cert, _, _, _ := makeRSACertAndKey(t, "rsa.test", time.Now().Add(time.Hour))
 		kt := detectKeyType(cert)
-		assert.Contains(t, kt, "RSA-2048")
+		assert.Contains(t, kt, "RSA-3072")
 	})
 
 	t.Run("ECDSA-P256 key type", func(t *testing.T) {

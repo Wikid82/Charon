@@ -128,7 +128,7 @@ func (f *legacyKeyFixture) rotationCipher() *crypto.RotationService {
 // can search the database file for the plaintext.
 func testPrivateKeyPEM(t *testing.T) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	der := x509.MarshalPKCS1PrivateKey(key)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: der}))
