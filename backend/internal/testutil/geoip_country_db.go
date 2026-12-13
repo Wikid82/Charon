@@ -54,7 +54,7 @@ func WriteGeoIPCountryDB(t testing.TB, path string, buildEpoch uint32, opts ...G
 	meta = appendMMDBString(meta, "binary_format_minor_version")
 	meta = append(meta, mmdbUint(5, 0)...)
 	meta = appendMMDBString(meta, "build_epoch")
-	meta = append(meta, mmdbUint(6, uint64(buildEpoch))...) // uint32
+	meta = append(meta, mmdbUint(9, uint64(buildEpoch))...) // uint64, per the MMDB metadata spec
 	meta = appendMMDBString(meta, "database_type")
 	meta = appendMMDBString(meta, cfg.databaseType)
 	meta = appendMMDBString(meta, "description")
@@ -124,13 +124,20 @@ func appendMMDBString(dst []byte, s string) []byte {
 	return append(dst, s...)
 }
 
-// mmdbUint encodes v as an MMDB unsigned integer of the given type code (5 for uint16, 6 for uint32), using the
-// fewest bytes that hold v. A uint64 never needs more than eight bytes, which fits the size bits.
+// mmdbUint encodes v as an MMDB unsigned integer of the given type code (5 for uint16, 6 for uint32, 9 for uint64),
+// using the fewest bytes that hold v. A uint64 never needs more than eight bytes, which fits the size bits. Type
+// codes above 7 don't fit the control byte's 3-bit type field, so the MMDB format reserves type 0 in that field as an
+// "extended type" marker followed by a byte holding typeCode-7.
 func mmdbUint(typeCode byte, v uint64) []byte {
 	var raw []byte
 	for x := v; x > 0; x >>= 8 {
 		raw = append([]byte{byte(x)}, raw...)
 	}
-	out := []byte{typeCode<<5 | byte(len(raw))} //nolint:gosec // G115: at most eight bytes for a uint64
+	var out []byte
+	if typeCode <= 7 {
+		out = []byte{typeCode<<5 | byte(len(raw))} //nolint:gosec // G115: at most eight bytes for a uint64
+	} else {
+		out = []byte{byte(len(raw)), typeCode - 7} //nolint:gosec // G115: at most eight bytes for a uint64
+	}
 	return append(out, raw...)
 }
