@@ -1253,7 +1253,8 @@ ENV CHARON_ENV=production \
     CHARON_PLUGINS_DIR=/app/plugins
 # Create necessary directories
 RUN mkdir -p /app/data /app/data/caddy /app/data/run /config /app/data/crowdsec && \
-    chmod 700 /app/data/run
+    chmod 700 /app/data/run && \
+    chmod 700 /app/data/caddy
 
 # Security: Create plugins directory with secure permissions
 # Mode 0755: owner rwx, group rx, other rx (NOT world-writable)

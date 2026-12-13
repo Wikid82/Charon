@@ -204,6 +204,9 @@ fi
 # mkdir -p above and the image both create the socket directory with the default mode, so the
 # 0700 that `caddy-admin prepare` applies to a new directory never takes effect; set it here.
 chmod 700 /app/data/run 2>/dev/null || true
+# The Caddy config dir holds rollback snapshots with provider credentials; keep it owner-only.
+# Pre-existing directories keep their mode across mkdir -p, so this must run on every start.
+chmod 700 /app/data/caddy 2>/dev/null || true
 
 # ============================================================================
 # Plugin Directory Permission Verification
