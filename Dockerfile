@@ -93,23 +93,12 @@ ARG XCRYPTO_VERSION=0.61.0
 # x/text back down with it, silently undoing the pins above.
 # renovate: datasource=go depName=golang.org/x/mod
 ARG XMOD_VERSION=0.44.0
-# klauspost/compress DoS/resource-exhaustion fix, matching how golang.org/x/crypto
-# is patched above: pinned here so the CrowdSec/cscli and Caddy binaries (which
-# pull it in transitively) are patched immediately, ahead of upstream releases.
 # renovate: datasource=go depName=github.com/klauspost/compress
-ARG KLAUSPOST_COMPRESS_VERSION=1.20.5
+ARG KLAUSPOST_COMPRESS_VERSION=1.21.0
 # Shared buger/jsonparser pin — consumed by BOTH the caddy-builder and the
 # crowdsec-builder stages so the two never drift (GHSA-6g7g-w4f8-9c9x).
 # renovate: datasource=go depName=github.com/buger/jsonparser
 ARG JSONPARSER_VERSION=1.7.0
-# grpc-go HTTP/2 DATA-frame memory-exhaustion DoS fix (CVE-2026-84304), matching how
-# golang.org/x/crypto and klauspost/compress are patched above: pinned here so the Caddy
-# and CrowdSec/cscli binaries (which pull it in transitively) are patched immediately,
-# ahead of upstream releases.
-# NOT 1.84.0: that release carries its own since-disclosed HIGH DoS advisory
-# (malformed RPC requests) with no fix in the 1.84.x line; 1.83.2 still contains
-# the CVE-2026-84304 fix without it. The toolchain-image.yml Trivy gate caught
-# this before publish (2026-09-18) — see docs/security/ for the writeup.
 # renovate: datasource=go depName=google.golang.org/grpc
 ARG GRPC_VERSION=1.83.2
 # renovate: datasource=npm depName=npm
@@ -667,8 +656,6 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         _retry go get github.com/crewjam/saml@v0.6.3; \
         _retry go get golang.org/x/crypto@v${XCRYPTO_VERSION}; \
         _retry go get golang.org/x/net@v${XNET_VERSION}; \
-        # klauspost/compress DoS/resource-exhaustion fix. Affects /usr/bin/caddy
-        # (transitive dependency). Fix available at v1.18.7.
         _retry go get github.com/klauspost/compress@v${KLAUSPOST_COMPRESS_VERSION}; \
         # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS (CVE-2026-84304), plus the
         # earlier GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/bin/caddy
@@ -910,8 +897,6 @@ RUN set -e; \
     # renovate: datasource=go depName=golang.org/x/crypto
     _retry go get golang.org/x/crypto@v${XCRYPTO_VERSION}; \
     _retry go get golang.org/x/net@v${XNET_VERSION}; \
-    # klauspost/compress DoS/resource-exhaustion fix. Affects /usr/local/bin/crowdsec
-    # and /usr/local/bin/cscli (transitive dependency). Fix available at v1.18.7.
     _retry go get github.com/klauspost/compress@v${KLAUSPOST_COMPRESS_VERSION}; \
     # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS (CVE-2026-84304), plus the earlier
     # GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/local/bin/crowdsec and
