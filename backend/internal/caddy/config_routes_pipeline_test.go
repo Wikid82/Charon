@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -66,7 +67,7 @@ func TestGeneratedRoutesKeepPipelineOrder(t *testing.T) {
 			host: models.ProxyHost{
 				UUID: "self", DomainNames: "self.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true,
 			},
-			opts: []GenerateConfigOption{WithSelfHop(secret, "8080")},
+			opts: []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"})},
 		},
 		{
 			name:   "host with locations",
@@ -132,7 +133,7 @@ func TestRecoveryRouteCarriesHeaderPairFirst(t *testing.T) {
 		UUID: "recovery", DomainNames: "recovery.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true,
 		SecurityHeaderProfile: pipelineHeaderProfile(),
 	}
-	routes := pipelineRoutesFor(t, []models.ProxyHost{host}, WithSelfHop(secret, "8080"))
+	routes := pipelineRoutesFor(t, []models.ProxyHost{host}, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 
 	var recovery *Route
 	for _, r := range routes {

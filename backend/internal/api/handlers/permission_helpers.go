@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/database"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
@@ -288,7 +289,7 @@ func logPermissionAudit(securityService *services.SecurityService, c *gin.Contex
 		Action:        action,
 		EventCategory: "permissions",
 		Details:       string(detailsJSON),
-		IPAddress:     c.ClientIP(),
+		IPAddress:     clientaddr.AuditAddr(c),
 		UserAgent:     c.Request.UserAgent(),
 	})
 }

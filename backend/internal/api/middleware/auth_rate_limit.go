@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/metrics"
@@ -300,7 +301,7 @@ func (a *AuthRateLimiter) apiKeyLookupAllowed(c *gin.Context) bool {
 	if a.loginBudgetAvailable(c) {
 		return true
 	}
-	key := ratelimit.ClientKey(c.ClientIP())
+	key := clientaddr.ThrottleKey(c)
 	a.deny(c, AuthRateLimitLogin, key, a.login.Peek(key))
 	return false
 }
@@ -308,7 +309,7 @@ func (a *AuthRateLimiter) apiKeyLookupAllowed(c *gin.Context) bool {
 // loginBudgetAvailable reports, without charging and without writing a response, whether the client address still has
 // login budget. The optional resolver uses it to skip key lookups that the strict check would refuse.
 func (a *AuthRateLimiter) loginBudgetAvailable(c *gin.Context) bool {
-	return a.skip(c) || a.login.Peek(ratelimit.ClientKey(c.ClientIP())).Allowed
+	return a.skip(c) || a.login.Peek(clientaddr.ThrottleKey(c)).Allowed
 }
 
 // chargeFailedKey charges a presented key that did not match to the client's login budget. It returns false after
@@ -322,7 +323,7 @@ func (a *AuthRateLimiter) chargeFailedKey(c *gin.Context) bool {
 
 // allow consumes one token from the class bucket of the client address, or rejects with 429.
 func (a *AuthRateLimiter) allow(c *gin.Context, class AuthRateLimitClass) bool {
-	return a.charge(c, class, ratelimit.ClientKey(c.ClientIP()))
+	return a.charge(c, class, clientaddr.ThrottleKey(c))
 }
 
 // charge consumes one token from the class bucket for key, or rejects with 429.

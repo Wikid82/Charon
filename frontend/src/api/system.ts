@@ -98,10 +98,16 @@ export const markAllNotificationsRead = async (): Promise<void> => {
   await client.post('/notifications/read-all');
 };
 
+/**
+ * How the server determined the client address. "unknown" means the request was relayed
+ * without a verified client address, so ip is empty.
+ */
+export type MyIPSource = 'direct' | 'forwarded' | 'unknown';
+
 /** Response containing the client's public IP address. */
 export interface MyIPResponse {
   ip: string;
-  source: string;
+  source: MyIPSource;
 }
 
 /**

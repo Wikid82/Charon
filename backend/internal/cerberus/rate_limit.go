@@ -11,6 +11,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/metrics"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
@@ -185,7 +186,7 @@ func (c *Cerberus) RateLimitMiddleware(exempt ...RouteKey) gin.HandlerFunc {
 			return
 		}
 
-		key := ratelimit.ClientKey(ctx.ClientIP())
+		key := clientaddr.ThrottleKey(ctx)
 		decision := limiter.Allow(key)
 		if decision.Allowed {
 			ctx.Next()

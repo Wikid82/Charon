@@ -14,6 +14,7 @@ import (
 
 	"github.com/Wikid82/charon/backend/internal/api/handlers"
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/dbmaint"
 	"github.com/Wikid82/charon/backend/internal/logger"
@@ -122,6 +123,8 @@ func (s *EmergencyServer) Start() error {
 
 	// Middleware 1: Recovery (panic handler)
 	router.Use(gin.Recovery())
+	// A relayed request has no verified client address here, so it is an unknown client.
+	router.Use(middleware.RelayedUnknownClient())
 
 	// Middleware 2: Simple request logging (minimal)
 	router.Use(func(c *gin.Context) {
@@ -140,7 +143,7 @@ func (s *EmergencyServer) Start() error {
 			"path":    util.SanitizeForLog(path),
 			"status":  status,
 			"latency": fmt.Sprintf("%dms", latency),
-			"ip":      util.SanitizeForLog(c.ClientIP()),
+			"ip":      util.SanitizeForLog(clientaddr.AuditAddr(c)),
 		}).Info("Emergency server request")
 	})
 

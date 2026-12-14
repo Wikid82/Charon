@@ -9,6 +9,7 @@ import { createBackup } from '../api/backups'
 import { exportCrowdsecConfig, importCrowdsecConfig, listCrowdsecFiles, readCrowdsecFile, writeCrowdsecFile, listCrowdsecDecisions, banIP, unbanIP, type CrowdSecDecision, type CrowdSecWhitelistEntry, statusCrowdsec, type CrowdSecStatus, startCrowdsec, type ImportHubItems, getCrowdsecImportError, getCrowdsecBanError, getCrowdsecExportError, type CrowdsecBanErrorCode } from '../api/crowdsec'
 import { crowdsecBusyMessage, crowdsecErrorMessage } from '../api/errorBody'
 import { getFeatureFlags } from '../api/featureFlags'
+import { requireClientAddress } from '../api/myIP'
 import {
   listCrowdsecPresets,
   pullCrowdsecPreset,
@@ -557,7 +558,7 @@ export default function CrowdSecConfig() {
 
   const handleAddMyIP = async () => {
     try {
-      const result = await getMyIP()
+      const result = requireClientAddress(await getMyIP())
       setWhitelistForm((prev) => ({ ...prev, ip_or_cidr: result.ip }))
     } catch {
       toast.error(t('crowdsecConfig.toasts.ipDetectFailed'))

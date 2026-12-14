@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/Wikid82/charon/backend/internal/services"
 )
@@ -107,5 +108,5 @@ func streamQuotaKey(c *gin.Context) string {
 	if id, ok := middleware.CallerID(c); ok {
 		return "user:" + strconv.FormatUint(uint64(id), 10)
 	}
-	return "addr:" + c.ClientIP()
+	return "addr:" + clientaddr.ThrottleKey(c)
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 )
@@ -61,11 +62,10 @@ func connectionTestKey(c *gin.Context) string {
 	if id, ok := middleware.CallerID(c); ok && id > 0 {
 		return fmt.Sprintf("user:%d", id)
 	}
-	clientIP := ""
-	if c.Request != nil {
-		clientIP = c.ClientIP()
+	if c.Request == nil {
+		return ratelimit.UnknownClientKey
 	}
-	return ratelimit.ClientKey(clientIP)
+	return clientaddr.ThrottleKey(c)
 }
 
 // logConnectionTest writes one debug line for a connection test: the caller and the

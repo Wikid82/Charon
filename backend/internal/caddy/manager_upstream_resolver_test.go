@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 	"os"
 	"path/filepath"
 	"testing"
@@ -73,22 +74,39 @@ func resolverAddresses(t *testing.T, handler map[string]any) []any {
 	return addrs
 }
 
-// stripTransports removes every transport key from the reverse_proxy objects of a
-// decoded document, so an injected copy can be compared with the original.
+// stripTransports removes the transport and the request headers from the reverse_proxy objects of a
+// decoded document. The load pass adds the relay marker and its header operations there, so an
+// encoded copy can be compared with the original on every other key.
 func stripTransports(t *testing.T, doc any) any {
 	t.Helper()
 	for _, obj := range reverseProxyObjects(t, doc) {
 		delete(obj, "transport")
+		delete(obj, "headers")
 	}
 	return doc
 }
 
-func TestManagerLoad_NoResolverPassesTheConfigUnchanged(t *testing.T) {
+func TestManagerLoad_NoResolverOnlyAddsTheRelayMarker(t *testing.T) {
 	m, client, _, _ := newHopManager(t)
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	conf := configWithUpstream("app.lan.test:8080")
+	before, err := json.Marshal(conf)
+	require.NoError(t, err)
+
 	require.NoError(t, m.load(context.Background(), conf))
+	after, err := json.Marshal(conf)
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "the caller's config is not modified")
+
 	require.Len(t, client.loaded, 1)
-	assert.Same(t, conf, client.loaded[0], "without a resolver the same config reaches the client")
+	loaded, err := json.Marshal(client.loaded[0])
+	require.NoError(t, err)
+	doc := decodeNumbers(t, loaded)
+	handlers := reverseProxyObjects(t, doc)
+	require.Len(t, handlers, 1)
+	set := handlers[0]["headers"].(map[string]any)["request"].(map[string]any)["set"].(map[string]any)
+	assert.Equal(t, []any{string(testHopInstance)}, set[selfhop.HeaderRelayed])
+	assert.NotContains(t, set, selfhop.HeaderSecret, "a handler without proof carries no hop secret")
 }
 
 func TestManagerLoad_InjectsResolverWithoutChangingTheConfig(t *testing.T) {

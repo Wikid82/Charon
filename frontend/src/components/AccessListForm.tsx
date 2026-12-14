@@ -3,6 +3,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useTranslation } from 'react-i18next';
 
+import { requireClientAddress } from '../api/myIP';
 import { getMyIP } from '../api/system';
 import { SECURITY_PRESETS, calculateTotalIPs, formatIPCount, type SecurityPreset } from '../data/securityPresets';
 import { AccessListGeoNote } from './AccessListGeoNote';
@@ -176,7 +177,7 @@ export function AccessListForm({
   const handleGetMyIP = async () => {
     setLoadingMyIP(true);
     try {
-      const result = await getMyIP();
+      const result = requireClientAddress(await getMyIP());
       setNewIP(result.ip);
       toast.success(`Your IP: ${result.ip} (from ${result.source})`);
     } catch {

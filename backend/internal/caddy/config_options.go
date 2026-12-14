@@ -5,7 +5,6 @@ import (
 	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
 	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 )
 
 // GenerateConfigOption configures optional inputs to GenerateConfig that
@@ -77,14 +76,6 @@ func WithSecretCipher(secrets crypto.VersionedCipher) GenerateConfigOption {
 // BuildRedirectRoutes and combined TLS/Ghost-Host domain handling.
 func WithRedirectionHosts(hosts []models.RedirectionHost) GenerateConfigOption {
 	return func(o *generateConfigOptions) { o.redirectHosts = hosts }
-}
-
-// WithSelfHop enables hop headers on proxy routes whose upstream is Charon's own
-// API listening on port. Without it no route carries them.
-func WithSelfHop(secret *selfhop.Secret, port string) GenerateConfigOption {
-	return func(o *generateConfigOptions) {
-		o.selfHop = &selfHopConfig{secret: secret, port: port, local: selfhop.NewLocalAddrs()}
-	}
 }
 
 // WithBouncerKeyPath sets the saved CrowdSec bouncer key file the proxy reads. Manager passes

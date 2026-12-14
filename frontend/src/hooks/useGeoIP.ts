@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { selfCheckAccessList, type AccessListSelfCheckDraft } from '../api/accessLists'
+import { requireClientAddress } from '../api/myIP'
 import {
   getGeoIPStatus,
   lookupGeoIP,
@@ -85,7 +86,7 @@ export function useGeoIPLookup() {
 /** Reads the address Charon sees for this browser, to fill the lookup field. */
 export function useMyIPAddress() {
   return useMutation({
-    mutationFn: () => getMyIP(),
+    mutationFn: async () => requireClientAddress(await getMyIP()),
   })
 }
 

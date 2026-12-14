@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/security"
@@ -47,7 +48,7 @@ func RequestOriginFrom(c *gin.Context) (RequestOrigin, bool) {
 	return origin, ok
 }
 
-// peerChecker decides whether a TCP peer is allowed to present hop proof.
+// peerChecker decides whether a TCP peer is one of this host's own addresses.
 type peerChecker interface {
 	Contains(ip net.IP) bool
 }
@@ -58,27 +59,33 @@ type peerChecker interface {
 // upstream is Charon. When the peer is loopback or an address of this host and
 // the secret verifies, the client address replaces the connection address for
 // the rest of the chain (so c.ClientIP() reports the real client) and a
-// RequestOrigin record is stored. In every other case the request is left as is.
-// Both headers are always removed before the next handler runs.
+// RequestOrigin record is stored.
+//
+// The proxy also sets selfhop.HeaderRelayed on every request it forwards. A
+// relayed request without a verified proof is decided by relayWithoutProof, which
+// makes it an unknown client unless a trusted proxy relayed another proxy's request.
+// Every hop header is removed before the next handler runs.
 //
 // It must be the first middleware on the engine.
-func SelfHop(secret *selfhop.Secret, trusted security.TrustedProxyMatcher) gin.HandlerFunc {
-	return selfHopHandler(secret, trusted, selfhop.NewLocalAddrs(), ratelimit.NewWarnBudget(3, time.Minute, nil))
+func SelfHop(secret *selfhop.Secret, instance selfhop.InstanceID, trusted security.TrustedProxyMatcher) gin.HandlerFunc {
+	return selfHopHandler(secret, instance, trusted, selfhop.NewLocalAddrs(), ratelimit.NewWarnBudget(3, time.Minute, nil))
 }
 
-func selfHopHandler(secret *selfhop.Secret, trusted security.TrustedProxyMatcher, local peerChecker, warn *ratelimit.WarnBudget) gin.HandlerFunc {
+func selfHopHandler(secret *selfhop.Secret, instance selfhop.InstanceID, trusted security.TrustedProxyMatcher, local peerChecker, warn *ratelimit.WarnBudget) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		hdr := c.Request.Header
 		secretVals, hasSecret := hdr[http.CanonicalHeaderKey(selfhop.HeaderSecret)]
 		clientVals, hasClient := hdr[http.CanonicalHeaderKey(selfhop.HeaderClient)]
 		peerVals := hdr[http.CanonicalHeaderKey(selfhop.HeaderPeer)]
 		forwardedVals := hdr[http.CanonicalHeaderKey(selfhop.HeaderForwarded)]
+		relayedVals, hasRelayed := hdr[http.CanonicalHeaderKey(selfhop.HeaderRelayed)]
 		// The hop headers never reach a handler, whether or not they verify.
 		hdr.Del(selfhop.HeaderSecret)
 		hdr.Del(selfhop.HeaderClient)
 		hdr.Del(selfhop.HeaderPeer)
 		hdr.Del(selfhop.HeaderForwarded)
-		if !hasSecret && !hasClient {
+		hdr.Del(selfhop.HeaderRelayed)
+		if !hasSecret && !hasClient && !hasRelayed {
 			c.Next()
 			return
 		}
@@ -92,11 +99,16 @@ func selfHopHandler(secret *selfhop.Secret, trusted security.TrustedProxyMatcher
 		peerAddr = peerAddr.Unmap()
 
 		if peerIP == nil || !local.Contains(peerIP) || len(secretVals) != 1 || !secret.Verify(secretVals[0]) {
-			if ok, suppressed := warn.Take(); ok {
-				logger.Log().WithFields(map[string]any{
-					"peer":       util.SanitizeForLog(peerHost),
-					"suppressed": suppressed,
-				}).Warn("Ignored unverified forwarding proof on request")
+			if hasSecret || hasClient {
+				if ok, suppressed := warn.Take(); ok {
+					logger.Log().WithFields(map[string]any{
+						"peer":       util.SanitizeForLog(peerHost),
+						"suppressed": suppressed,
+					}).Warn("Ignored unverified forwarding proof on request")
+				}
+			}
+			if hasRelayed {
+				relayWithoutProof(c, local, trusted, instance, peerIP, peerHost, firstValue(relayedVals), warn)
 			}
 			c.Next()
 			return
@@ -143,6 +155,37 @@ func selfHopHandler(secret *selfhop.Secret, trusted security.TrustedProxyMatcher
 	}
 }
 
+// relayWithoutProof decides a request that carries the relay marker but no verified
+// proof. The marker shows that Charon's proxy forwarded the request, so a client
+// address read from the request cannot be relied on. The request becomes an unknown
+// client, keyed and audited by the peer that delivered it.
+//
+// The one exception is a trusted proxy that relayed another proxy's request. Its
+// client address comes from the trusted chain, and it is kept when the chain names
+// a remote host. A chain that names this host or no host is an unknown client.
+func relayWithoutProof(c *gin.Context, local peerChecker, trusted security.TrustedProxyMatcher, instance selfhop.InstanceID, peerIP net.IP, peerHost, markerValue string, warn *ratelimit.WarnBudget) {
+	peer := peerHost
+	if peerIP != nil {
+		peer = peerIP.String()
+	}
+	peerAddr, _ := netip.AddrFromSlice(peerIP)
+	peerAddr = peerAddr.Unmap()
+
+	if peerIP != nil && trusted.Contains(peerAddr) && markerValue != string(instance) {
+		chain, err := netip.ParseAddr(c.ClientIP())
+		if err == nil && !chain.Unmap().IsUnspecified() && !local.Contains(net.IP(chain.Unmap().AsSlice())) {
+			return
+		}
+	}
+	clientaddr.MarkUnknownClient(c, peer)
+	if ok, suppressed := warn.Take(); ok {
+		logger.Log().WithFields(map[string]any{
+			"peer":       util.SanitizeForLog(peer),
+			"suppressed": suppressed,
+		}).Warn("Request forwarded by a proxy without a verified client address; treated as an unknown client")
+	}
+}
+
 // firstValue returns the first header value, or "" when there is none.
 func firstValue(vals []string) string {
 	if len(vals) == 0 {
@@ -169,9 +212,9 @@ func forwardedScheme(v string) string {
 // request-origin resolution first, then request id, request logging and panic
 // recovery. Both the server entrypoint and tests build the chain through here
 // so the order stays in one place.
-func BaseChain(secret *selfhop.Secret, trusted security.TrustedProxyMatcher, debug bool) []gin.HandlerFunc {
+func BaseChain(secret *selfhop.Secret, instance selfhop.InstanceID, trusted security.TrustedProxyMatcher, debug bool) []gin.HandlerFunc {
 	return []gin.HandlerFunc{
-		SelfHop(secret, trusted),
+		SelfHop(secret, instance, trusted),
 		RequestID(),
 		RequestLogger(),
 		Recovery(debug),

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/services"
@@ -136,7 +137,7 @@ type createBackupRequest struct {
 func buildRequestAuditInfo(c *gin.Context) services.RequestAuditInfo {
 	return services.RequestAuditInfo{
 		Actor:     auditActor(c),
-		IPAddress: c.ClientIP(),
+		IPAddress: clientaddr.AuditAddr(c),
 		UserAgent: c.Request.UserAgent(),
 	}
 }
