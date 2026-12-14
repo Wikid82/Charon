@@ -164,7 +164,7 @@ Some sites send requests to more than one app. Charon imports the main app, whic
 
 - If a site sends only some requests to an app, such as `/api/*`, and has no main app, the site is **not imported**. The import review shows a warning.
 - If a site also sends some requests to a different app, Charon imports only the main app and shows a warning.
-- Sign-in checks written with `forward_auth` are skipped. Charon uses the app behind the check.
+- Sign-in checks written with `forward_auth` are skipped. Charon uses the app behind the check. The import review may also show the "Part of this site could not be read" notice for these sites. This is expected, so you can ignore it if the site uses a sign-in check.
 
 | Warning you see | What it means | What to do |
 | --- | --- | --- |
@@ -187,7 +187,8 @@ Charon imports a prompt only when it can use it as is. If it cannot, Charon impo
 | "A password prompt with several accounts was not imported. Charon supports one username per host." | The prompt lists more than one username and password. | Set up one username on the host after import. |
 | "A password prompt without an account was not imported." | The prompt has no username and password in it. | Add one on the host after import. |
 | "The password prompt's username is not supported (no spaces, colons or braces, at most 64 characters); it was not imported." | The username uses a character Charon does not allow. | Set a simpler username on the host after import. |
-| "Part of this site could not be read, so any password prompt in that part was not imported. Check the host after import." | Some parts of the site use settings Charon cannot fully read, such as named routes. | Check the host after import. |
+| "The password prompt's password could not be read; it was not imported." | The scrambled password in the file is not valid, so Charon cannot use it. | Set a password on the host after import. |
+| "Part of this site could not be read, so any password prompt in that part was not imported. Check the host after import." | Some parts of the site use settings Charon cannot fully read, such as named routes. Sign-in checks written with `forward_auth` also show this notice. | Check the host after import. For a `forward_auth` sign-in check, this notice is expected. |
 | "A password prompt in this site could not be imported. Set a password on the host after import." | The file had a prompt Charon could not import (for example a prompt on only some paths). | Set a password on the host after import. A new host is created switched off, so switch it on once the password is set. |
 
 One more note is informational only: "The password prompt's custom realm name was replaced with the default." The prompt still imports. Charon always shows its own name in the browser's login box.
