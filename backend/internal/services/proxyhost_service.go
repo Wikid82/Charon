@@ -201,6 +201,9 @@ func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, e
 	if err := s.gateway().CheckHostWrite(tx, host, excludeID); err != nil {
 		return err
 	}
+	if err := s.checkBasicAuth(host); err != nil {
+		return err
+	}
 	if err := ensureCertificateExists(tx, host.CertificateID); err != nil {
 		return err
 	}
@@ -473,6 +476,7 @@ func (s *ProxyHostService) createChecked(host *models.ProxyHost, admin bool, ver
 	if err != nil {
 		return ProxyHostSnapshot{}, err
 	}
+	host.RefreshBasicAuthState()
 	s.invalidateCertCache()
 	return written, nil
 }
@@ -532,6 +536,7 @@ func (s *ProxyHostService) updateChecked(host *models.ProxyHost, admin bool, ver
 	if err != nil {
 		return ProxyHostSnapshot{}, ProxyHostSnapshot{}, err
 	}
+	host.RefreshBasicAuthState()
 	s.invalidateCertCache()
 	return before, written, nil
 }

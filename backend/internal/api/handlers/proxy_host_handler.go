@@ -53,6 +53,9 @@ type ProxyHostResponse struct {
 	Certificate             *models.SSLCertificate        `json:"certificate,omitempty"`
 	AccessListID            *uint                         `json:"access_list_id"`
 	AccessList              *models.AccessList            `json:"access_list,omitempty"`
+	BasicAuthEnabled        bool                          `json:"basic_auth_enabled"`
+	BasicAuthUsername       string                        `json:"basic_auth_username"`
+	BasicAuthPasswordSet    bool                          `json:"basic_auth_password_set"`
 	Locations               []models.Location             `json:"locations"`
 	AdvancedConfig          string                        `json:"advanced_config"`
 	AdvancedConfigBackup    string                        `json:"advanced_config_backup"`
@@ -132,6 +135,9 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		AdvancedConfig:          host.AdvancedConfig,
 		AdvancedConfigBackup:    host.AdvancedConfigBackup,
 		ForwardAuthEnabled:      host.ForwardAuthEnabled,
+		BasicAuthEnabled:        host.BasicAuthEnabled,
+		BasicAuthUsername:       host.BasicAuthUsername,
+		BasicAuthPasswordSet:    host.BasicAuthPasswordSet,
 		WAFDisabled:             host.WAFDisabled,
 		SecurityHeaderProfileID: host.SecurityHeaderProfileID,
 		SecurityHeaderProfile:   host.SecurityHeaderProfile,
@@ -588,6 +594,13 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 		payload["dns_provider_id"] = resolvedDNSProviderID
 	}
 
+	// The password is taken out of the payload before it is marshaled, so the plaintext never reaches the round-trip.
+	password, _, passwordErr := extractBasicAuthPassword(payload)
+	if passwordErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": passwordErr.Error()})
+		return
+	}
+
 	payloadBytes, marshalErr := json.Marshal(payload)
 	if marshalErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
@@ -606,6 +619,16 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 
 	// Raw Caddy configuration is session-only: an API key may not create a host that carries it.
 	if host.AdvancedConfig != "" && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+
+	// A password prompt is session-only too, and is refused before anything is hashed.
+	if createCarriesBasicAuth(&host, password) && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+	username := host.BasicAuthUsername
+	if err := services.ApplyBasicAuthInput(&host, services.BasicAuthInput{Username: &username, Password: password}); err != nil {
+		respondHostWriteError(c, err)
 		return
 	}
 
@@ -701,6 +724,23 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 		return
 	}
 
+	// The password prompt inputs are read before any other field, so a malformed value is refused up front.
+	password, _, passwordErr := extractBasicAuthPassword(payload)
+	if passwordErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": passwordErr.Error()})
+		return
+	}
+	basicAuthUsername, usernameErr := basicAuthUsernameInput(payload)
+	if usernameErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": usernameErr.Error()})
+		return
+	}
+	basicAuthEnabled, enabledErr := basicAuthEnabledInput(payload)
+	if enabledErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": enabledErr.Error()})
+		return
+	}
+
 	// Handle simple scalar fields by json tag names (snake_case)
 	if v, ok := payload["name"].(string); ok {
 		host.Name = v
@@ -770,6 +810,19 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	// Handle forward_auth_enabled (regular bool)
 	if v, ok := payload["forward_auth_enabled"].(bool); ok {
 		host.ForwardAuthEnabled = v
+	}
+
+	if basicAuthEnabled != nil {
+		host.BasicAuthEnabled = *basicAuthEnabled
+	}
+	// A new password always replaces the hash (fresh salt), so an API key is refused before any hashing. An empty
+	// password keeps the stored hash and is not a change.
+	if password != "" && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+	if applyErr := services.ApplyBasicAuthInput(host, services.BasicAuthInput{Username: basicAuthUsername, Password: password}); applyErr != nil {
+		respondHostWriteError(c, applyErr)
+		return
 	}
 
 	// Handle waf_disabled (regular bool)
@@ -1291,13 +1344,18 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 	})
 }
 
-// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or the access list and
-// security header profile of a host. Those fields are session-only for API keys. A value that is sent unchanged is not
-// a change, so a key can still update the rest of a host that already carries its configuration.
+// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or any sign-in or
+// access-control setting of a host: the access list, the security header profile, Charon sign-in (forward auth) and the
+// password prompt. Those fields are session-only for API keys. A value that is sent unchanged is not a change, so a key
+// can still update the rest of a host that already carries its configuration.
 func keyChangesProtectedHostFields(before, after *models.ProxyHost) bool {
 	return before.AdvancedConfig != after.AdvancedConfig ||
 		!sameUintRef(before.AccessListID, after.AccessListID) ||
-		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID)
+		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID) ||
+		before.ForwardAuthEnabled != after.ForwardAuthEnabled ||
+		before.BasicAuthEnabled != after.BasicAuthEnabled ||
+		before.BasicAuthUsername != after.BasicAuthUsername ||
+		before.BasicAuthPasswordHash != after.BasicAuthPasswordHash
 }
 
 // sameUintRef reports whether two optional IDs hold the same value, or are both unset.
