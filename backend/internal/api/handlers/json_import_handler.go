@@ -157,7 +157,7 @@ func (h *JSONImportHandler) handleCharonUpload(c *gin.Context, export CharonExpo
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "charon"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"charon_export": gin.H{
 			"version":      export.Version,
@@ -196,7 +196,7 @@ func (h *JSONImportHandler) handleNPMUpload(c *gin.Context, export NPMExport) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "npm"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"npm_export": gin.H{
 			"proxy_hosts":  len(export.ProxyHosts),
