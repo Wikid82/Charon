@@ -54,6 +54,9 @@ func scrubClosedSessionData(db *gorm.DB) error {
 	}
 	for _, row := range rows {
 		scrubbed := scrubParsedData(row.ParsedData)
+		if scrubbed == row.ParsedData {
+			continue
+		}
 		if err := db.Model(&models.ImportSession{}).Where("id = ?", row.ID).UpdateColumn("parsed_data", scrubbed).Error; err != nil {
 			return fmt.Errorf("scrub import session %s: %w", row.UUID, err)
 		}

@@ -185,3 +185,33 @@ func TestSweepScrubsClosedSessionsAndSecondSweepWritesNothing(t *testing.T) {
 	require.NoError(t, sweepImportUploads(db, importDir, mountPath, now))
 	assert.Zero(t, updates, "a second sweep finds nothing to scrub")
 }
+
+func TestScrubClosedSessionDataSkipsRowWithoutHostSecrets(t *testing.T) {
+	t.Parallel()
+	db := setupImportTestDB(t)
+	// The raw_json key sits outside every host, so the scrub leaves the payload unchanged and the row must not be written.
+	stored := string(mustMarshal(map[string]any{
+		"hosts":    []any{map[string]any{"domain_names": "plain.example.com"}},
+		"raw_json": "note outside the hosts",
+	}))
+	require.NoError(t, db.Create(&models.ImportSession{
+		UUID:       "closed-plain",
+		SourceFile: "",
+		Status:     "committed",
+		ParsedData: stored,
+	}).Error)
+
+	var updates int
+	require.NoError(t, db.Callback().Update().After("gorm:update").Register("test:count_scrub_row_updates",
+		func(tx *gorm.DB) {
+			if tx.Statement.Table == "import_sessions" {
+				updates++
+			}
+		}))
+	require.NoError(t, scrubClosedSessionData(db))
+
+	assert.Zero(t, updates, "a closed row with nothing to scrub is not rewritten")
+	var row models.ImportSession
+	require.NoError(t, db.Where("uuid = ?", "closed-plain").First(&row).Error)
+	assert.Equal(t, stored, row.ParsedData)
+}
