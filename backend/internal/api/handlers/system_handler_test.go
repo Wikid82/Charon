@@ -80,7 +80,7 @@ func TestGetMyIP_ThroughOwnProxyReportsClient(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.GET("/myip", NewSystemHandler().GetMyIP)
 
 	w := httptest.NewRecorder()

@@ -169,7 +169,7 @@ func (t handshakeTarget) budgetRef() string {
 // the agent; on refusal it returns the status to send. The failure budget is
 // checked before any key is verified, and every failure path costs exactly one
 // bcrypt comparison.
-func (s *OrthrusServer) authenticate(ctx context.Context, clientIP, agentRef, token string) (*models.OrthrusAgent, *handshakeRejection) {
+func (s *OrthrusServer) authenticate(ctx context.Context, clientKey, agentRef, token string) (*models.OrthrusAgent, *handshakeRejection) {
 	g := s.handshake
 
 	target, err := s.resolveHandshakeTarget(strings.TrimSpace(agentRef))
@@ -178,7 +178,7 @@ func (s *OrthrusServer) authenticate(ctx context.Context, clientIP, agentRef, to
 		return nil, &handshakeRejection{status: http.StatusInternalServerError}
 	}
 
-	budgetKey := ratelimit.ClientKey(clientIP) + "|" + target.budgetRef()
+	budgetKey := clientKey + "|" + target.budgetRef()
 	if d := g.failures.Peek(budgetKey); !d.Allowed {
 		return nil, tooManyHandshakes(d.RetryAfter)
 	}

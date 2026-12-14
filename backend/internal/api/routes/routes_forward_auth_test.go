@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -31,7 +32,7 @@ func TestForwardAuth_PlainHostHasNoCheckInGeneratedConfig(t *testing.T) {
 		Enabled: true, ForwardAuthEnabled: true}
 
 	cfg, err := caddy.GenerateConfig([]models.ProxyHost{plain, gateway}, t.TempDir(), "", "", "", false, false, false, false, false,
-		"", nil, nil, nil, nil, nil, caddy.WithSelfHop(secret, "8080"), caddy.WithForwardAuth(true))
+		"", nil, nil, nil, nil, nil, caddy.WithSelfHop(context.Background(), caddy.SelfHopSettings{Secret: secret, Port: "8080"}), caddy.WithForwardAuth(true))
 	require.NoError(t, err)
 	require.NoError(t, caddy.Validate(cfg))
 

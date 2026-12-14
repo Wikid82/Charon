@@ -124,7 +124,7 @@ func TestIsAllowedWebSocketOrigin_VerifiedHopHost(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var allowed bool
 	r := gin.New()
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.GET("/ws", func(c *gin.Context) {
 		allowed = isAllowedWebSocketOrigin(c, "", security.TrustedProxyMatcher{})
 	})

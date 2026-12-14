@@ -122,7 +122,7 @@ describe('<GeoIPLookupForm />', () => {
   })
 
   it('fills the field with the address Charon sees for this browser', async () => {
-    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.9', source: 'remote' })
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.9', source: 'direct' })
     const view = renderForm()
 
     fireEvent.click(view.myAddress)

@@ -16,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/ratelimit"
 	"github.com/Wikid82/charon/backend/internal/services"
@@ -118,7 +119,7 @@ func (h *UserHandler) logUserAudit(c *gin.Context, action string, user *models.U
 		ResourceID:    &user.ID,
 		ResourceUUID:  user.UUID,
 		Details:       string(detailsJSON),
-		IPAddress:     c.ClientIP(),
+		IPAddress:     clientaddr.AuditAddr(c),
 		UserAgent:     c.Request.UserAgent(),
 	})
 }
@@ -201,7 +202,7 @@ func (h *UserHandler) Setup(c *gin.Context) {
 
 	// 3. Throttle per client, then check the setup code. Both run before any hashing.
 	// The rejection never says whether the code was missing or wrong.
-	if decision := h.setupLimiter.Allow(ratelimit.ClientKey(c.ClientIP())); !decision.Allowed {
+	if decision := h.setupLimiter.Allow(clientaddr.ThrottleKey(c)); !decision.Allowed {
 		ratelimit.Reject(c, decision)
 		return
 	}

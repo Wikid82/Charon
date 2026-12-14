@@ -19,7 +19,7 @@ func cookieViaOrigin(t *testing.T, secret *selfhop.Secret, headers map[string]st
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.GET("/cookie", func(c *gin.Context) {
 		setSecureCookie(c, "auth_token", "v", 60, security.TrustedProxyMatcher{})
 		c.Status(http.StatusNoContent)

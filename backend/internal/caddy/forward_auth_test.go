@@ -29,7 +29,7 @@ func gatewayHost(locations ...models.Location) models.ProxyHost {
 // gatewayOpts returns the options of a gateway-capable deployment: self-hop configured and readiness as given.
 func gatewayOpts(t *testing.T, ready bool) []GenerateConfigOption {
 	t.Helper()
-	return []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080"), WithForwardAuth(ready)}
+	return []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}), WithForwardAuth(ready)}
 }
 
 // routesFor returns every route of the server whose match names domain, in generated order.
@@ -237,7 +237,7 @@ func TestForwardAuth_FailsClosedWhenNotBuilt(t *testing.T) {
 		{
 			name: "self-hop without a secret",
 			opts: func(_ *testing.T) []GenerateConfigOption {
-				return []GenerateConfigOption{WithSelfHop(nil, "8080"), WithForwardAuth(true)}
+				return []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: nil, Port: "8080"}), WithForwardAuth(true)}
 			},
 			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
 			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
@@ -283,7 +283,7 @@ func TestForwardAuth_PlainHostIsUnchanged(t *testing.T) {
 	plain := gatewayHost()
 	plain.ForwardAuthEnabled = false
 
-	without := generateWithOpts(t, []models.ProxyHost{plain}, WithSelfHop(testHopSecret(t), "8080"))
+	without := generateWithOpts(t, []models.ProxyHost{plain}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}))
 	with := generateWithOpts(t, []models.ProxyHost{plain}, gatewayOpts(t, true)...)
 
 	assert.Equal(t, asMap(t, mainRouteFor(t, without)), asMap(t, mainRouteFor(t, with)),
@@ -345,7 +345,7 @@ func TestForwardAuth_VerifyDialUsesSelfHopAddress(t *testing.T) {
 	hop := &selfHopConfig{port: "9090"}
 	assert.Equal(t, "127.0.0.1:9090", hop.dialAddress())
 
-	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(testHopSecret(t), "9090"), WithForwardAuth(true))
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "9090"}), WithForwardAuth(true))
 	verify := verifyHandlerOf(t, mainRouteFor(t, cfg).Handle)
 	assert.Equal(t, []any{map[string]any{"dial": hop.dialAddress()}}, verify["upstreams"])
 }
@@ -369,7 +369,7 @@ func TestForwardAuth_UnavailableHandlerIsTerminalRefusal(t *testing.T) {
 // ready changes the next generated config.
 func TestManager_ApplyConfig_ForwardAuthReadinessSource(t *testing.T) {
 	m, client, db, _ := newHopManager(t)
-	m.SetSelfHop(testHopSecret(t), "8080")
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	require.NoError(t, db.Create(&models.ProxyHost{UUID: "gw-host", DomainNames: gatewayDomain, ForwardHost: "10.0.0.5",
 		ForwardPort: 3000, Enabled: true, ForwardAuthEnabled: true}).Error)
 

@@ -154,7 +154,7 @@ describe('CrowdSecConfig – whitelist tab', () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({
       'feature.crowdsec.console_enrollment': false,
     })
-    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.1', source: 'cloudflare' })
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.1', source: 'forwarded' })
   })
 
   it('shows whitelist tab trigger in local mode', async () => {
@@ -348,6 +348,17 @@ describe('CrowdSecConfig – whitelist tab', () => {
       const input = screen.getByTestId('whitelist-ip-input') as HTMLInputElement
       expect(input.value).toBe('203.0.113.1')
     })
+  })
+
+  it('does not prefill when the server returns no client address', async () => {
+    vi.mocked(systemApi.getMyIP).mockResolvedValueOnce({ ip: '', source: 'unknown' })
+    await renderPage()
+    await goToWhitelistTab()
+    await userEvent.click(screen.getByTestId('whitelist-add-my-ip-btn'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Failed to detect your IP address'),
+    )
+    expect((screen.getByTestId('whitelist-ip-input') as HTMLInputElement).value).toBe('')
   })
 
   it('shows error toast when Add My IP request fails', async () => {

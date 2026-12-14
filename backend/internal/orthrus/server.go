@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/Wikid82/charon/backend/internal/util"
@@ -90,7 +91,7 @@ func (s *OrthrusServer) HandleWebSocket(c *gin.Context) {
 		return
 	}
 
-	agent, rejection := s.authenticate(c.Request.Context(), c.ClientIP(), c.GetHeader("X-Orthrus-Name"), token)
+	agent, rejection := s.authenticate(c.Request.Context(), clientaddr.ThrottleKey(c), c.GetHeader("X-Orthrus-Name"), token)
 	if rejection != nil {
 		abortHandshake(c, rejection)
 		return

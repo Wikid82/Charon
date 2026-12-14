@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/util"
 )
 
@@ -16,7 +17,7 @@ func auditActor(c *gin.Context) string {
 	id, ok := middleware.CallerID(c)
 	switch {
 	case !ok:
-		return util.SanitizeForLog(c.ClientIP())
+		return util.SanitizeForLog(clientaddr.AuditAddr(c))
 	case id == 0:
 		return "emergency"
 	default:

@@ -1,12 +1,12 @@
 package caddy
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -90,6 +90,12 @@ type Manager struct {
 	forwardGuard ForwardTargetGuard
 	hopSecret    *selfhop.Secret
 	hopPort      string
+	// hopInstance identifies this process's proxy in the relay marker it sets on forwarded requests.
+	hopInstance selfhop.InstanceID
+	// selfPins keeps the last addresses of names on the API port, across generations.
+	selfPins *SelfPinCache
+	// selfLookup answers names on the API port. nil uses the system resolver.
+	selfLookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	// adminListen is the admin.listen value written into every generated config. It matches the endpoint the client dials.
 	adminListen string
 	// geoIPState reports the GeoIP database path and whether the proxy may use it. It is read at every apply.
@@ -142,6 +148,7 @@ func NewManager(client CaddyClient, db *gorm.DB, configDir, frontendDir string, 
 		acmeStaging: acmeStaging,
 		securityCfg: securityCfg,
 		adminListen: adminListenOf(client),
+		selfPins:    NewSelfPinCache(),
 	}
 }
 
@@ -173,13 +180,21 @@ func (m *Manager) SetGeoIPState(state func() (path string, available bool)) {
 	m.geoIPState = state
 }
 
-// SetSelfHop enables recognition of requests proxied to Charon's own API on port.
-// Snapshots written by this manager carry a placeholder instead of the secret.
-// The secret changes at every restart, so a persisted copy goes stale, and any
-// file Caddy keeps of its own config has the same trust level as the config.
-func (m *Manager) SetSelfHop(secret *selfhop.Secret, port string) {
+// SetSelfHop enables recognition of requests proxied to Charon's own API on port. Every
+// generated proxy route carries instance in the relay marker. Snapshots written by this
+// manager carry a placeholder instead of the secret. The secret changes at every restart, so
+// a persisted copy goes stale, and any file Caddy keeps of its own config has the same trust
+// level as the config.
+func (m *Manager) SetSelfHop(secret *selfhop.Secret, port string, instance selfhop.InstanceID) {
 	m.hopSecret = secret
 	m.hopPort = port
+	m.hopInstance = instance
+}
+
+// SetSelfHopLookup replaces the resolver that answers names on the API port, for every later generation. nil restores
+// the system resolver. It is set at startup, and by tests that need fixed answers.
+func (m *Manager) SetSelfHopLookup(lookup func(ctx context.Context, host string) ([]netip.Addr, error)) {
+	m.selfLookup = lookup
 }
 
 // SetForwardAuthReady sets the source of the sign-in gateway readiness. It is read at every apply, so a gateway host is
@@ -545,7 +560,7 @@ func (m *Manager) ApplyConfig(ctx context.Context) error {
 		WithAdminListen(m.adminListen),
 	}
 	if m.hopSecret != nil {
-		genOpts = append(genOpts, WithSelfHop(m.hopSecret, m.hopPort))
+		genOpts = append(genOpts, WithSelfHop(ctx, SelfHopSettings{Secret: m.hopSecret, Port: m.hopPort, Pins: m.selfPins, Lookup: m.selfLookup}))
 	}
 	if m.geoIPState != nil {
 		geoPath, geoAvailable := m.geoIPState()
@@ -932,34 +947,38 @@ type rawLoader interface {
 }
 
 // load posts a config to Caddy. Validation, snapshots and the audit hash run on conf
-// ahead of this call, so none of them carry the resolver. Without a resolver the
-// config is passed to the client unchanged. With one, a copy gets the resolver and the
-// encoded copy is sent; conf is never modified.
+// ahead of this call, so none of them carry the load-time changes. The encoded copy from
+// prepareLoadDocument is what Caddy receives. conf is never modified.
 func (m *Manager) load(ctx context.Context, conf *Config) error {
-	resolver := m.upstreamResolver.Load()
-	if resolver == nil {
-		return m.client.Load(ctx, conf)
+	pass := loadPass{
+		secret: m.hopSecret.Reveal(),
+		port:   m.hopPort,
+		marker: string(m.hopInstance),
 	}
-	reserved, err := m.reservedPorts()
-	if err != nil {
-		return fmt.Errorf("read reserved ports: %w", err)
+	if resolver := m.upstreamResolver.Load(); resolver != nil {
+		reserved, err := m.reservedPorts()
+		if err != nil {
+			return fmt.Errorf("read reserved ports: %w", err)
+		}
+		pass.resolver = resolver
+		pass.reserved = reserved
 	}
-	body, err := injectUpstreamResolver(conf, *resolver, reserved)
+	body, err := prepareLoadDocument(conf, pass)
 	if err != nil {
 		if errors.Is(err, ErrUpstreamResolverUnusable) {
 			logger.Log().Error("Config not loaded: a forward target uses a transport that cannot use the upstream name checks")
 		}
-		return err
+		return fmt.Errorf("prepare config: %w", err)
 	}
 	if raw, ok := m.client.(rawLoader); ok {
 		return raw.LoadJSON(ctx, body)
 	}
-	// Clients without a raw load (test doubles) receive the injected document as a Config.
-	var injected Config
-	if err := json.Unmarshal(body, &injected); err != nil {
-		return fmt.Errorf("decode injected config: %w", err)
+	// Clients without a raw load (test doubles) receive the prepared document as a Config.
+	var prepared Config
+	if err := json.Unmarshal(body, &prepared); err != nil {
+		return fmt.Errorf("decode prepared config: %w", err)
 	}
-	return m.client.Load(ctx, &injected)
+	return m.client.Load(ctx, &prepared)
 }
 
 // reservedPorts returns the reserved listener ports read now, or none when the guard does not report them.
@@ -969,29 +988,6 @@ func (m *Manager) reservedPorts() (map[int]struct{}, error) {
 		return map[int]struct{}{}, nil
 	}
 	return source.ReservedPorts()
-}
-
-// injectUpstreamResolver returns the encoded copy of conf with the resolver set on
-// every reverse_proxy object. Numbers are kept exact by decoding with UseNumber.
-func injectUpstreamResolver(conf *Config, resolver UpstreamResolver, reserved map[int]struct{}) ([]byte, error) {
-	raw, marshalErr := json.Marshal(conf)
-	if marshalErr != nil {
-		return nil, fmt.Errorf("marshal config: %w", marshalErr)
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var doc any
-	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("decode config copy: %w", err)
-	}
-	if err := ApplyUpstreamResolver(doc, resolver, reserved); err != nil {
-		return nil, err
-	}
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return nil, fmt.Errorf("marshal injected config: %w", err)
-	}
-	return body, nil
 }
 
 // forwardAuthIsReady reports the sign-in gateway readiness from the configured source. Without a source the gateway is

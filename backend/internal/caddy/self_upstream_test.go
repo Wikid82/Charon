@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,7 +105,7 @@ func fixtureHosts() []models.ProxyHost {
 func TestGenerateConfig_SelfHopHeadersOnlyOnSelfUpstream(t *testing.T) {
 	secret := testHopSecret(t)
 	cfg := generateWithOpts(t, fixtureHosts(),
-		WithSelfHop(secret, "8080"),
+		WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}),
 	)
 
 	var selfCount, otherCount int
@@ -148,58 +147,9 @@ func TestGenerateConfig_NonSelfRoutesIdenticalWithSelfHopEnabled(t *testing.T) {
 	}
 	a, err := json.Marshal(generateWithOpts(t, nonSelf))
 	require.NoError(t, err)
-	b, err := json.Marshal(generateWithOpts(t, nonSelf, WithSelfHop(testHopSecret(t), "8080")))
+	b, err := json.Marshal(generateWithOpts(t, nonSelf, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"})))
 	require.NoError(t, err)
 	assert.Equal(t, string(a), string(b))
-}
-
-func TestSelfHopConfig_IsSelfUpstream(t *testing.T) {
-	t.Setenv("HOSTNAME", "charon-box")
-	local := selfhop.NewLocalAddrs()
-	cfg := &selfHopConfig{secret: testHopSecret(t), port: "8080", local: local}
-
-	tests := []struct {
-		dial string
-		want bool
-	}{
-		{"127.0.0.1:8080", true},
-		{"localhost:8080", true},
-		{"[::1]:8080", true},
-		{"0.0.0.0:8080", true},
-		{"charon-box:8080", true},
-		{"127.0.0.1:08080", true},
-		{"127.0.0.1:8081", false},
-		{"127.0.0.1:80", false},
-		{"10.99.99.99:8080", false},
-		{"example.com:8080", false},
-		{"127.0.0.1", false},
-		{"127.0.0.1:abc", false},
-		{"", false},
-	}
-	for _, tc := range tests {
-		assert.Equal(t, tc.want, cfg.isSelfUpstream(tc.dial), "dial=%q", tc.dial)
-	}
-
-	var nilCfg *selfHopConfig
-	assert.False(t, nilCfg.isSelfUpstream("127.0.0.1:8080"))
-	assert.False(t, (&selfHopConfig{port: "8080", local: local}).isSelfUpstream("127.0.0.1:8080"))
-}
-
-func TestSelfHopConfig_OwnInterfaceAddressIsSelf(t *testing.T) {
-	addrs, err := net.InterfaceAddrs()
-	require.NoError(t, err)
-	var own string
-	for _, a := range addrs {
-		if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil && !ipn.IP.IsLoopback() {
-			own = ipn.IP.String()
-			break
-		}
-	}
-	if own == "" {
-		t.Skip("no non-loopback IPv4 interface address")
-	}
-	cfg := &selfHopConfig{secret: testHopSecret(t), port: "8080", local: selfhop.NewLocalAddrs()}
-	assert.True(t, cfg.isSelfUpstream(own+":8080"))
 }
 
 type captureClient struct {
@@ -225,7 +175,7 @@ func newHopManager(t *testing.T) (*Manager, *captureClient, *gorm.DB, string) {
 func TestManager_ApplyConfig_SelfHopWiringAndSnapshotRedaction(t *testing.T) {
 	m, client, db, dir := newHopManager(t)
 	secret := testHopSecret(t)
-	m.SetSelfHop(secret, "8080")
+	m.SetSelfHop(secret, "8080", testHopInstance)
 	require.NoError(t, db.Create(&models.ProxyHost{UUID: "u-self", DomainNames: "charon.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true}).Error)
 
 	require.NoError(t, m.ApplyConfig(context.Background()))
@@ -278,7 +228,8 @@ func TestManager_ApplyConfig_WithoutSelfHopAddsNoProof(t *testing.T) {
 	require.NoError(t, m.ApplyConfig(context.Background()))
 	raw, err := json.Marshal(client.loaded[0])
 	require.NoError(t, err)
-	assert.NotContains(t, string(raw), selfhop.HeaderSecret)
+	// A handler without proof removes the hop headers and sets no hop secret.
+	assert.NotContains(t, string(raw), `"`+selfhop.HeaderSecret+`":[`)
 
 	// Redaction is a no-op without a secret.
 	assert.Equal(t, []byte("x"), m.redactHopSecret([]byte("x")))

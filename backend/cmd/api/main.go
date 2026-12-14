@@ -222,9 +222,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("init request origin secret: %v", err)
 	}
+	// Identifies this process's proxy in the relay marker it sets on forwarded requests.
+	hopInstance, err := selfhop.NewInstanceID()
+	if err != nil {
+		log.Fatalf("init proxy instance id: %v", err)
+	}
 	// Request-origin resolution, request id, request logging and recovery, in that order:
 	// the origin must be resolved before anything reads the client address.
-	router.Use(middleware.BaseChain(hopSecret, security.NewTrustedProxyMatcher(cfg.Security.TrustedProxies), cfg.Debug)...)
+	router.Use(middleware.BaseChain(hopSecret, hopInstance, security.NewTrustedProxyMatcher(cfg.Security.TrustedProxies), cfg.Debug)...)
 	// The gate goes before everything that touches the database (EmergencyBypass,
 	// RateLimit), which RegisterWithDeps installs afterwards.
 	router.Use(gate.Middleware(handlers.HealthHandler))
@@ -236,7 +241,7 @@ func main() {
 	// Shared Caddy manager and Cerberus instance for API + emergency server
 	caddyClient := caddy.NewClient(cfg.CaddyAdminAPI)
 	caddyManager := caddy.NewManager(caddyClient, db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
-	caddyManager.SetSelfHop(hopSecret, cfg.HTTPPort)
+	caddyManager.SetSelfHop(hopSecret, cfg.HTTPPort, hopInstance)
 	// The answerer lives for the whole process, so Caddy keeps resolving through it while Charon drains.
 	upstreamNames := startUpstreamNames(caddyManager, services.StartUpstreamNameServer)
 	cerb := cerberus.New(cfg.Security, db)
