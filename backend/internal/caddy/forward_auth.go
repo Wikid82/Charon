@@ -44,11 +44,7 @@ func (o *generateConfigOptions) forwardAuthHandlers() (handlers []Handler, reaso
 // forwardAuthUnavailableHandler is the fail-closed answer for a gateway host whose check cannot be built. It stops the
 // request with 503, so the upstream is never reached.
 func forwardAuthUnavailableHandler() Handler {
-	return Handler{
-		"handler":     "static_response",
-		"status_code": http.StatusServiceUnavailable,
-		"body":        "Sign-in gateway is not available. Check the Security page.",
-	}
+	return unavailableHandler("Sign-in gateway is not available. Check the Security page.")
 }
 
 // identityHeaderRemoval deletes the identity headers a client may have sent, so none reaches the check or the upstream

@@ -10,6 +10,7 @@ const (
 	stageWAF         = "waf"
 	stageRateLimit   = "rate_limit"
 	stageAccessList  = "access_list"
+	stageBasicAuth   = "basic_auth"   // per-host password prompt; a 401 here is a challenge, not a block
 	stageForwardAuth = "forward_auth" // sign-in gateway check against Charon's verify endpoint
 	stageCustom      = "custom"       // handlers from the host's advanced configuration, other than "waf"
 	stageUpstream    = "upstream"     // the reverse proxy; anything answered here comes from the upstream
