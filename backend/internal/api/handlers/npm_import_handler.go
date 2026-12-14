@@ -155,7 +155,7 @@ func (h *NPMImportHandler) Upload(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "npm"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"npm_export": gin.H{
 			"proxy_hosts":  len(npmExport.ProxyHosts),

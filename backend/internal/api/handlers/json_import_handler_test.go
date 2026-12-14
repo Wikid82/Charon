@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
@@ -642,4 +643,25 @@ func TestJSONImportHandler_ConvertCharonToImportResult(t *testing.T) {
 	assert.Equal(t, 443, host.ForwardPort)
 	assert.True(t, host.SSLForced)
 	assert.True(t, host.WebsocketSupport)
+}
+
+// TestJSONImportHandler_Upload_PreviewNeverEchoesPasswordHash pins that a password hash posted inside a Charon or NPM
+// export is not echoed back in the preview. The export structs carry no hash field, so the key is dropped on parse.
+func TestJSONImportHandler_Upload_PreviewNeverEchoesPasswordHash(t *testing.T) {
+	db := setupJSONTestDB(t)
+	router := gin.New()
+	NewJSONImportHandler(db).RegisterRoutes(router.Group("/api/v1"))
+	hash, err := models.HashPasswordCost("correct horse", bcrypt.MinCost)
+	require.NoError(t, err)
+
+	charon := `{"version":"1.0.0","proxy_hosts":[{"uuid":"h1","domain_names":"echo.example.com","forward_scheme":"http","forward_host":"app","forward_port":80,"enabled":true,"basic_auth_password_hash":"` + hash + `"}]}`
+	npm := `{"proxy_hosts":[{"id":1,"domain_names":["echo.example.com"],"forward_scheme":"http","forward_host":"app","forward_port":80,"enabled":true,"basic_auth_password_hash":"` + hash + `"}]}`
+	for name, content := range map[string]string{"charon format": charon, "npm format": npm} {
+		t.Run(name, func(t *testing.T) {
+			w := postImportJSON(router, "/api/v1/import/json/upload", map[string]string{"content": content})
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assert.NotContains(t, w.Body.String(), hash)
+			assert.NotContains(t, w.Body.String(), "basic_auth_password_hash")
+		})
+	}
 }
