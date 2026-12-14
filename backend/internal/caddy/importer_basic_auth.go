@@ -1,0 +1,199 @@
+package caddy
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/Wikid82/charon/backend/internal/models"
+)
+
+// Caddy's basic_auth directive adapts to an "authentication" handler whose only provider is "http_basic".
+const (
+	basicAuthProviderName = "http_basic"
+	basicAuthBcrypt       = "bcrypt"
+)
+
+// User-facing English warnings for a password prompt the importer does not map. They never contain the stored hash.
+const (
+	basicAuthWarnUnreadable      = "A password prompt in this site could not be read; none was imported."
+	basicAuthWarnSeveralPrompts  = "Several password prompts found; none was imported. Set one up on the host after import."
+	basicAuthWarnPathScoped      = "A password prompt on only some paths is not supported; it was not imported. The whole site is unprotected until you set one up."
+	basicAuthWarnProvider        = "This sign-in method is not supported and was not imported."
+	basicAuthWarnAlgorithmFormat = "Passwords hashed with %s are not supported; the password prompt was not imported."
+	basicAuthWarnSeveralAccounts = "A password prompt with several accounts was not imported. Charon supports one username per host."
+	basicAuthWarnNoAccount       = "A password prompt without an account was not imported."
+	basicAuthWarnUsername        = "The password prompt's username is not supported (no spaces, colons or braces, at most 64 characters); it was not imported."
+	basicAuthWarnPassword        = "The password prompt's password could not be read; it was not imported."
+	basicAuthInfoRealm           = "The password prompt's custom realm name was replaced with the default."
+)
+
+// importedBasicAuth is the gate that a site's single mappable password prompt maps to.
+type importedBasicAuth struct {
+	Username     string
+	PasswordHash string
+}
+
+// basicAuthCandidate is one authentication handler found in a site. scoped is true when a route match limits the
+// handler to some requests, which Charon's whole-host gate cannot represent.
+type basicAuthCandidate struct {
+	handler *CaddyHandler
+	scoped  bool
+}
+
+// subrouteRoute is the part of a subroute route the walker reads. Subroute routes arrive as generic values, so the
+// match list is kept raw: only its presence matters.
+type subrouteRoute struct {
+	Match  []json.RawMessage `json:"match"`
+	Handle []*CaddyHandler   `json:"handle"`
+}
+
+// basicAuthScan collects the authentication handlers of a site across every subroute, nested ones included.
+type basicAuthScan struct {
+	candidates []basicAuthCandidate
+	unreadable bool
+}
+
+func (s *basicAuthScan) walk(handles []*CaddyHandler, scoped bool) {
+	for _, handler := range handles {
+		if handler == nil {
+			continue
+		}
+		switch handler.Handler {
+		case "authentication":
+			s.candidates = append(s.candidates, basicAuthCandidate{handler: handler, scoped: scoped})
+		case "subroute":
+			s.walkSubroute(handler.Routes, scoped)
+		}
+	}
+}
+
+func (s *basicAuthScan) walkSubroute(routes any, scoped bool) {
+	list, ok := routes.([]any)
+	if !ok {
+		return
+	}
+	for _, raw := range list {
+		var route subrouteRoute
+		data, err := json.Marshal(raw)
+		if err != nil || json.Unmarshal(data, &route) != nil {
+			// An unreadable route might hold a prompt, so the site must not be mapped on partial evidence.
+			s.unreadable = true
+			continue
+		}
+		s.walk(route.Handle, scoped || len(route.Match) > 0)
+	}
+}
+
+// findBasicAuth walks the whole handle tree of a site route and looks at every "authentication" handler. It returns
+// the mapping when there is exactly one mappable handler, and the warnings for anything it could not map. It never
+// returns both.
+//
+// It deliberately does not reuse extractHandlers, which reads only a subroute's first route (#2261).
+func findBasicAuth(handle []*CaddyHandler) (auth *importedBasicAuth, warnings []string) {
+	var scan basicAuthScan
+	scan.walk(handle, false)
+
+	switch {
+	case scan.unreadable:
+		return nil, []string{basicAuthWarnUnreadable}
+	case len(scan.candidates) == 0:
+		return nil, nil
+	case len(scan.candidates) > 1:
+		return nil, []string{basicAuthWarnSeveralPrompts}
+	}
+	return mapBasicAuthPrompt(scan.candidates[0])
+}
+
+// mapBasicAuthPrompt checks one prompt against the mapping rules. The first failing rule is the only warning.
+func mapBasicAuthPrompt(candidate basicAuthCandidate) (auth *importedBasicAuth, warnings []string) {
+	if candidate.scoped {
+		return nil, []string{basicAuthWarnPathScoped}
+	}
+
+	providers := candidate.handler.Providers
+	provider, ok := providers[basicAuthProviderName].(map[string]any)
+	if len(providers) != 1 || !ok {
+		return nil, []string{basicAuthWarnProvider}
+	}
+
+	// An absent algorithm means bcrypt, Caddy's default.
+	algorithm := basicAuthBcrypt
+	if hashOptions, isMap := provider["hash"].(map[string]any); isMap {
+		if name, isString := hashOptions["algorithm"].(string); isString && name != "" {
+			algorithm = name
+		}
+	}
+	if algorithm != basicAuthBcrypt {
+		return nil, []string{fmt.Sprintf(basicAuthWarnAlgorithmFormat, algorithm)}
+	}
+
+	accounts, _ := provider["accounts"].([]any)
+	if len(accounts) > 1 {
+		return nil, []string{basicAuthWarnSeveralAccounts}
+	}
+	account, ok := firstAccountMap(accounts)
+	if !ok {
+		return nil, []string{basicAuthWarnNoAccount}
+	}
+
+	username, _ := account["username"].(string)
+	if !models.ValidBasicAuthUsername(username) {
+		return nil, []string{basicAuthWarnUsername}
+	}
+
+	password, _ := account["password"].(string)
+	hash, ok := importedBasicAuthHash(password)
+	if !ok {
+		return nil, []string{basicAuthWarnPassword}
+	}
+
+	auth = &importedBasicAuth{Username: username, PasswordHash: hash}
+	// The realm is not kept: Charon always uses its own realm. This is informational, so the prompt still imports.
+	if realm, _ := provider["realm"].(string); realm != "" && realm != basicAuthRealm {
+		warnings = append(warnings, basicAuthInfoRealm)
+	}
+	return auth, warnings
+}
+
+// firstAccountMap returns the single account of a provider when it is an object.
+func firstAccountMap(accounts []any) (map[string]any, bool) {
+	if len(accounts) != 1 {
+		return nil, false
+	}
+	account, ok := accounts[0].(map[string]any)
+	return account, ok
+}
+
+// importedBasicAuthHash returns a bcrypt hash that Charon can use, taken from an http_basic account password. A value
+// starting with "$" is already a hash. Any other value is Caddy's legacy base64-encoded hash form. The value is never
+// hashed again: an imported password is a hash, not a plaintext.
+func importedBasicAuthHash(password string) (string, bool) {
+	candidate := password
+	if !strings.HasPrefix(password, "$") {
+		decoded, err := base64.StdEncoding.DecodeString(password)
+		if err != nil {
+			return "", false
+		}
+		candidate = string(decoded)
+	}
+	if !models.ValidBasicAuthPasswordHash(candidate) {
+		return "", false
+	}
+	return candidate, true
+}
+
+// ForPreview returns a copy of the result that is safe to show a client: the stored basic-auth hash is blanked on
+// every host. The receiver is not modified, because Commit reads the hash from the stored session.
+func (r ImportResult) ForPreview() ImportResult {
+	preview := r
+	if r.Hosts != nil {
+		preview.Hosts = make([]ParsedHost, len(r.Hosts))
+		for i, host := range r.Hosts {
+			host.BasicAuthPasswordHash = ""
+			preview.Hosts[i] = host
+		}
+	}
+	return preview
+}

@@ -1,2 +1,5 @@
 # Fake credential fixtures for the CrowdSec config redaction tests
 backend/internal/crowdsec/testdata/config/
+
+# Caddy-captured basic_auth import fixture (throwaway bcrypt hash; JSON cannot carry the inline nosemgrep comment)
+backend/internal/caddy/testdata/import_basic_auth_adapted.json

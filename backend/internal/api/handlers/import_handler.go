@@ -201,7 +201,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 					"updated_at":  session.UpdatedAt,
 					"source_file": session.SourceFile,
 				},
-				"preview":           result,
+				"preview":           previewJSON(&result),
 				"caddyfile_content": caddyfileContent,
 			})
 			return
@@ -255,7 +255,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 
 			c.JSON(http.StatusOK, gin.H{
 				"session":           gin.H{"id": sid, "state": "transient", "source_file": h.mountPath},
-				"preview":           transient,
+				"preview":           previewJSON(transient),
 				"caddyfile_content": caddyfileContent,
 				"conflict_details":  conflictDetails,
 			})
@@ -375,13 +375,13 @@ func (h *ImportHandler) Upload(c *gin.Context) {
 				"error":   "File server directives are not supported for import or no sites/hosts found in your Caddyfile",
 				"warning": "File server directives are not supported for import or no sites/hosts found in your Caddyfile",
 				"session": gin.H{"id": sid, "state": "transient", "source_file": tempPath},
-				"preview": result,
+				"preview": previewJSON(result),
 			})
 			return
 		}
 
 		middleware.GetRequestLogger(c).WithField("content_len", len(req.Content)).Warn("Import Upload: no hosts parsed and no imports detected")
-		c.JSON(http.StatusBadRequest, gin.H{"error": "no sites found in uploaded Caddyfile", "warning": "No sites or importable hosts were found in the uploaded Caddyfile", "session": gin.H{"id": sid, "state": "transient", "source_file": tempPath}, "preview": result})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "no sites found in uploaded Caddyfile", "warning": "No sites or importable hosts were found in the uploaded Caddyfile", "session": gin.H{"id": sid, "state": "transient", "source_file": tempPath}, "preview": previewJSON(result)})
 		return
 	}
 
@@ -414,7 +414,7 @@ func (h *ImportHandler) Upload(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_file": tempPath},
 		"conflict_details": conflictDetails,
-		"preview":          result,
+		"preview":          previewJSON(result),
 	})
 }
 
@@ -573,7 +573,7 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 				"error":   "File server directives are not supported for import or no sites/hosts found in your Caddyfile",
 				"warning": "File server directives are not supported for import or no sites/hosts found in your Caddyfile",
 				"session": gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
-				"preview": result,
+				"preview": previewJSON(result),
 			})
 			return
 		}
@@ -648,7 +648,7 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 	keep = true
 	c.JSON(http.StatusOK, gin.H{
 		"session": gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
-		"preview": result,
+		"preview": previewJSON(result),
 	})
 }
 
@@ -1013,4 +1013,13 @@ func CheckMountedImport(db *gorm.DB, mountPath, caddyBinary, importDir string) e
 func mustMarshal(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// previewJSON is the only value an import response may put under "preview". It strips the per-host secrets that the
+// stored session keeps (see caddy.ImportResult.ForPreview), so no response branch can return a stored password hash.
+func previewJSON(result *caddy.ImportResult) caddy.ImportResult {
+	if result == nil {
+		return caddy.ImportResult{}
+	}
+	return result.ForPreview()
 }

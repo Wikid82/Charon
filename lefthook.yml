@@ -136,7 +136,11 @@ pre-commit:
 
     semgrep:
       glob: "{**/*.{go,ts,tsx,js,jsx,sh,yml,yaml,json},Dockerfile*}"
-      exclude: 'frontend/(coverage|dist|node_modules|\.vite)/'
+      # The testdata JSON embeds a throwaway bcrypt hash captured from a real Caddy binary; semgrep's
+      # --exclude/.semgrepignore don't filter explicitly-passed targets, so it must be excluded here instead.
+      exclude:
+        - 'frontend/(coverage|dist|node_modules|\.vite)/'
+        - 'backend/internal/caddy/testdata/import_basic_auth_adapted\.json'
       run: scripts/pre-commit-hooks/semgrep-scan.sh {staged_files}
 
     # --- Markdown ---
@@ -166,7 +170,11 @@ security-full:
 
     semgrep:
       glob: "{**/*.{go,ts,tsx,js,jsx,sh,yml,yaml,json},Dockerfile*}"
-      exclude: 'frontend/(coverage|dist|node_modules|\.vite)/'
+      # The testdata JSON embeds a throwaway bcrypt hash captured from a real Caddy binary; semgrep's
+      # --exclude/.semgrepignore don't filter explicitly-passed targets, so it must be excluded here instead.
+      exclude:
+        - 'frontend/(coverage|dist|node_modules|\.vite)/'
+        - 'backend/internal/caddy/testdata/import_basic_auth_adapted\.json'
       run: scripts/pre-commit-hooks/semgrep-scan.sh
 
 
