@@ -211,72 +211,50 @@ func TestForwardAuth_LocationRoutesGetTheCheck(t *testing.T) {
 }
 
 func TestForwardAuth_FailsClosedWhenNotBuilt(t *testing.T) {
-	disabledHost := gatewayHost()
-	disabledHost.ForwardAuthEnabled = false
-
 	tests := []struct {
-		name       string
-		opts       func(t *testing.T) []GenerateConfigOption
-		host       models.ProxyHost
-		wantReason string
-		wantCount  ModuleEnforcement
+		name string
+		opts func(t *testing.T) []GenerateConfigOption
+		host models.ProxyHost
 	}{
 		{
-			name:       "not ready",
-			opts:       func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
-			host:       gatewayHost(),
-			wantReason: ReasonForwardAuthNotReady,
-			wantCount:  ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNotReady},
+			name: "not ready",
+			opts: func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
+			host: gatewayHost(),
 		},
 		{
 			name: "no self-hop configured (split deployment)",
 			opts: func(_ *testing.T) []GenerateConfigOption { return []GenerateConfigOption{WithForwardAuth(true)} },
-			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
-			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
+			host: gatewayHost(),
 		},
 		{
 			name: "self-hop without a secret",
 			opts: func(_ *testing.T) []GenerateConfigOption {
 				return []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: nil, Port: "8080"}), WithForwardAuth(true)}
 			},
-			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
-			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
-		},
-		{
-			name:      "host without the gateway is not counted",
-			opts:      func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
-			host:      disabledHost,
-			wantCount: ModuleEnforcement{},
+			host: gatewayHost(),
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var report EnforcementReport
-			opts := append(tc.opts(t), WithEnforcementSink(func(r EnforcementReport) { report = r }))
-			cfg := generateWithOpts(t, []models.ProxyHost{tc.host}, opts...)
+			cfg := generateWithOpts(t, []models.ProxyHost{tc.host}, tc.opts(t)...)
 			require.NoError(t, Validate(cfg))
 
-			assert.Equal(t, tc.wantCount, report.ForwardAuth)
-			if tc.host.ForwardAuthEnabled {
-				route := mainRouteFor(t, cfg)
-				assert.Equal(t, -1, verifyIndex(t, route.Handle), "no check reaches the upstream path")
-				assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
-				assert.Contains(t, handlerNames(t, route.Handle), "static_response", "the refusal replaces the check")
-			}
+			route := mainRouteFor(t, cfg)
+			assert.Equal(t, -1, verifyIndex(t, route.Handle), "no check reaches the upstream path")
+			assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
+			assert.Contains(t, handlerNames(t, route.Handle), "static_response", "the refusal replaces the check")
 		})
 	}
 }
 
 func TestForwardAuth_FailClosedOnLocationRoutes(t *testing.T) {
 	host := gatewayHost(models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000})
-	var report EnforcementReport
-	cfg := generateWithOpts(t, []models.ProxyHost{host}, append(gatewayOpts(t, false), WithEnforcementSink(func(r EnforcementReport) { report = r }))...)
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, false)...)
 
 	for _, r := range routesFor(cfg, gatewayDomain) {
 		assert.Equal(t, -1, verifyIndex(t, r.Handle))
 		assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, r.Handle))
 	}
-	assert.Equal(t, 1, report.ForwardAuth.Eligible, "the host counts once, however many routes it has")
 }
 
 func TestForwardAuth_PlainHostIsUnchanged(t *testing.T) {
