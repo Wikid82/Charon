@@ -218,7 +218,8 @@
         "accessList": "en tilgangsliste",
         "blockExploits": "blokkering av utnyttelser",
         "waf": "brannmuren for webapplikasjoner",
-        "securityHeaders": "en profil for sikkerhetshoder"
+        "securityHeaders": "en profil for sikkerhetshoder",
+        "basicAuth": "passordforespørselen"
       },
       "errorStart": "Stien må begynne med /.",
       "errorChars": "Stien kan bare inneholde bokstaver, tall og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Proxyverten kunne ikke dupliseres.",
       "notice": "Dette er en kopi av {{name}}. Den er av, og domenenavnene starter med \"copy\". Skriv inn domenenavnene den skal bruke, lagre, og slå den deretter på fra listen.",
       "certificateNotice": "Denne kopien bruker det samme egendefinerte sertifikatet. Kontroller at sertifikatet dekker domenenavnene du skriver inn."
+    },
+    "basicAuth": {
+      "toggleLabel": "Krev passord",
+      "toggleHelp": "Besøkende må oppgi dette brukernavnet og passordet før de kan nå denne verten.",
+      "username": "Brukernavn",
+      "password": "Passord",
+      "passwordPlaceholderNew": "Minst 8 tegn",
+      "passwordPlaceholderKeep": "La stå tomt for å beholde det nåværende passordet",
+      "showPassword": "Vis passord",
+      "hidePassword": "Skjul passord",
+      "httpWarning": "Uten HTTPS sendes passordet ukryptert.",
+      "clientHeaderNote": "Apper eller mobilklienter som sender sin egen innloggingsheader, fungerer kanskje ikke bak denne forespørselen.",
+      "forwardAuthExclusive": "Slå av «Krev innlogging til Charon» for å bruke et passord for denne verten.",
+      "errors": {
+        "usernameRequired": "Skriv inn et brukernavn for passordforespørselen.",
+        "usernameInvalid": "Brukernavnet kan inneholde bokstaver, tall og symboler, men ikke mellomrom, kolon eller klammeparenteser, og maks 64 tegn.",
+        "passwordRequired": "Skriv inn et passord for passordforespørselen.",
+        "passwordTooShort": "Passordet må være minst 8 tegn.",
+        "passwordTooLong": "Passordet er for langt. Bruk maks 72 byte (færre hvis det inneholder aksenter eller emoji).",
+        "forwardAuthConflict": "Velg enten passordforespørselen eller innlogging til Charon for denne verten, ikke begge.",
+        "selfUpstream": "Passordforespørselen kan ikke beskytte Charon selv. Charon har sin egen innlogging."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Slå av passordforespørselen for å bruke innlogging til Charon for denne verten."
     }
   },
   "redirectionHosts": {

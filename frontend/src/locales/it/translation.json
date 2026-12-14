@@ -218,7 +218,8 @@
         "accessList": "una lista di accesso",
         "blockExploits": "il blocco degli exploit",
         "waf": "il firewall per applicazioni web",
-        "securityHeaders": "un profilo di intestazioni di sicurezza"
+        "securityHeaders": "un profilo di intestazioni di sicurezza",
+        "basicAuth": "la richiesta di password"
       },
       "errorStart": "Il percorso deve iniziare con /.",
       "errorChars": "Il percorso può contenere solo lettere, cifre e i caratteri - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Impossibile duplicare l'host proxy.",
       "notice": "Questa è una copia di {{name}}. È disattivata e i suoi nomi di dominio iniziano con \"copy\". Inserisci i nomi di dominio che deve usare, salva, poi attivala dalla lista.",
       "certificateNotice": "Questa copia usa lo stesso certificato personalizzato. Verifica che il certificato copra i nomi di dominio che inserisci."
+    },
+    "basicAuth": {
+      "toggleLabel": "Richiedi una password",
+      "toggleHelp": "I visitatori devono inserire questo nome utente e questa password prima di raggiungere questo host.",
+      "username": "Nome utente",
+      "password": "Password",
+      "passwordPlaceholderNew": "Almeno 8 caratteri",
+      "passwordPlaceholderKeep": "Lascia vuoto per mantenere la password attuale",
+      "showPassword": "Mostra password",
+      "hidePassword": "Nascondi password",
+      "httpWarning": "Senza HTTPS, la password viene inviata senza cifratura.",
+      "clientHeaderNote": "Le app o i client mobili che inviano un proprio header di accesso potrebbero non funzionare dietro questa richiesta.",
+      "forwardAuthExclusive": "Disattiva «Richiedi accesso a Charon» per usare una password per questo host.",
+      "errors": {
+        "usernameRequired": "Inserisci un nome utente per la richiesta di password.",
+        "usernameInvalid": "Il nome utente può contenere lettere, numeri e simboli, ma non spazi, due punti o parentesi graffe, e al massimo 64 caratteri.",
+        "passwordRequired": "Inserisci una password per la richiesta di password.",
+        "passwordTooShort": "La password deve contenere almeno 8 caratteri.",
+        "passwordTooLong": "La password è troppo lunga. Usa al massimo 72 byte (meno se contiene accenti o emoji).",
+        "forwardAuthConflict": "Per questo host scegli la richiesta di password o l'accesso a Charon, non entrambi.",
+        "selfUpstream": "La richiesta di password non può proteggere Charon stesso. Charon ha un proprio accesso."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Disattiva la richiesta di password per usare l'accesso a Charon su questo host."
     }
   },
   "redirectionHosts": {

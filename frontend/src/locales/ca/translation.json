@@ -218,7 +218,8 @@
         "accessList": "una llista d'accés",
         "blockExploits": "el bloqueig d'explotacions",
         "waf": "el tallafoc d'aplicacions web",
-        "securityHeaders": "un perfil de capçaleres de seguretat"
+        "securityHeaders": "un perfil de capçaleres de seguretat",
+        "basicAuth": "la sol·licitud de contrasenya"
       },
       "errorStart": "El camí ha de començar amb /.",
       "errorChars": "El camí només pot contenir lletres, xifres i - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "No s'ha pogut duplicar l'amfitrió intermediari.",
       "notice": "Aquesta és una còpia de {{name}}. Està desactivada i els noms de domini comencen per \"copy\". Introdueix els noms de domini que ha d'usar, desa i després activa-la des de la llista.",
       "certificateNotice": "Aquesta còpia usa el mateix certificat personalitzat. Comprova que el certificat cobreix els noms de domini que introdueixis."
+    },
+    "basicAuth": {
+      "toggleLabel": "Requereix una contrasenya",
+      "toggleHelp": "Els visitants han d'introduir aquest nom d'usuari i aquesta contrasenya abans d'arribar a aquest amfitrió.",
+      "username": "Nom d'usuari",
+      "password": "Contrasenya",
+      "passwordPlaceholderNew": "Almenys 8 caràcters",
+      "passwordPlaceholderKeep": "Deixeu-ho en blanc per mantenir la contrasenya actual",
+      "showPassword": "Mostra la contrasenya",
+      "hidePassword": "Amaga la contrasenya",
+      "httpWarning": "Sense HTTPS, la contrasenya s'envia sense xifrar.",
+      "clientHeaderNote": "És possible que les aplicacions o els clients mòbils que envien la seva pròpia capçalera d'inici de sessió no funcionin darrere d'aquesta sol·licitud.",
+      "forwardAuthExclusive": "Desactiveu «Requereix inici de sessió a Charon» per utilitzar una contrasenya en aquest amfitrió.",
+      "errors": {
+        "usernameRequired": "Introduïu un nom d'usuari per a la sol·licitud de contrasenya.",
+        "usernameInvalid": "El nom d'usuari pot tenir lletres, números i símbols, però no espais, dos punts ni claus, i com a màxim 64 caràcters.",
+        "passwordRequired": "Introduïu una contrasenya per a la sol·licitud de contrasenya.",
+        "passwordTooShort": "La contrasenya ha de tenir almenys 8 caràcters.",
+        "passwordTooLong": "La contrasenya és massa llarga. Feu servir com a màxim 72 bytes (menys si té accents o emojis).",
+        "forwardAuthConflict": "Trieu la sol·licitud de contrasenya o l'inici de sessió a Charon per a aquest amfitrió, no les dues coses.",
+        "selfUpstream": "La sol·licitud de contrasenya no pot protegir el mateix Charon. Charon té el seu propi inici de sessió."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Desactiveu la sol·licitud de contrasenya per utilitzar l'inici de sessió a Charon en aquest amfitrió."
     }
   },
   "redirectionHosts": {

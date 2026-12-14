@@ -193,11 +193,34 @@
       "openSecurity": "在安全页面中设置登录网关",
       "adminOnly": "只有管理员可以开启“需要 Charon 登录”。",
       "userAccessHint": "用户需要在“用户 > 权限”中获得此主机的访问权限。",
+      "basicAuthExclusive": "若要为此主机使用 Charon 登录，请关闭密码提示。",
       "errors": {
         "notReady": "“需要 Charon 登录”暂不可用。请在安全页面完成登录网关设置。",
         "ipDomain": "“需要 Charon 登录”不能用于以 IP 地址作为域名的主机。",
         "outsideCookieDomain": "此主机的域名必须位于登录网关的 Cookie 域之下。",
         "selfUpstream": "“需要 Charon 登录”无法保护转发到 Charon 自身的主机。"
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "需要密码",
+      "toggleHelp": "访问者必须输入此用户名和密码，才能访问此主机。",
+      "username": "用户名",
+      "password": "密码",
+      "passwordPlaceholderNew": "至少 8 个字符",
+      "passwordPlaceholderKeep": "留空以保留当前密码",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "httpWarning": "未使用 HTTPS 时，密码将以明文发送。",
+      "clientHeaderNote": "发送自有登录请求头的应用或移动客户端可能无法通过此密码提示正常工作。",
+      "forwardAuthExclusive": "若要为此主机使用密码，请关闭“需要 Charon 登录”。",
+      "errors": {
+        "usernameRequired": "请输入密码提示所用的用户名。",
+        "usernameInvalid": "用户名可包含字母、数字和符号，但不能包含空格、冒号或花括号，最多 64 个字符。",
+        "passwordRequired": "请输入密码提示所用的密码。",
+        "passwordTooShort": "密码至少需要 8 个字符。",
+        "passwordTooLong": "密码过长。最多使用 72 字节（含重音符号或表情符号时会更少）。",
+        "forwardAuthConflict": "此主机只能选择密码提示或 Charon 登录其中一种，不能同时使用。",
+        "selfUpstream": "密码提示无法保护 Charon 本身。Charon 有自己的登录页面。"
       }
     },
     "icon": {
@@ -271,7 +294,8 @@
         "accessList": "访问列表",
         "blockExploits": "漏洞利用拦截",
         "waf": "Web 应用防火墙",
-        "securityHeaders": "安全响应头配置"
+        "securityHeaders": "安全响应头配置",
+        "basicAuth": "密码提示"
       },
       "errorStart": "路径必须以 / 开头。",
       "errorChars": "路径只能包含字母、数字以及 - . _ ~ ! $ & ' ( ) + , ; = : @ / 字符。",

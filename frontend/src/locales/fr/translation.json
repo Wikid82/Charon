@@ -193,11 +193,34 @@
       "openSecurity": "Configurer la passerelle de connexion sur la page Sécurité",
       "adminOnly": "Seuls les administrateurs peuvent activer Exiger une connexion à Charon.",
       "userAccessHint": "Les utilisateurs doivent avoir accès à cet hôte dans Utilisateurs > Permissions.",
+      "basicAuthExclusive": "Désactivez l'invite de mot de passe pour utiliser la connexion à Charon sur cet hôte.",
       "errors": {
         "notReady": "Exiger une connexion à Charon n'est pas encore disponible. Terminez la configuration de la passerelle de connexion sur la page Sécurité.",
         "ipDomain": "Exiger une connexion à Charon ne peut pas être utilisé avec une adresse IP comme domaine.",
         "outsideCookieDomain": "Le domaine de cet hôte doit se trouver sous le domaine de cookies de la passerelle de connexion.",
         "selfUpstream": "Exiger une connexion à Charon ne peut pas protéger un hôte qui redirige vers Charon lui-même."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Exiger un mot de passe",
+      "toggleHelp": "Les visiteurs doivent saisir ce nom d'utilisateur et ce mot de passe avant d'accéder à cet hôte.",
+      "username": "Nom d'utilisateur",
+      "password": "Mot de passe",
+      "passwordPlaceholderNew": "Au moins 8 caractères",
+      "passwordPlaceholderKeep": "Laisser vide pour conserver le mot de passe actuel",
+      "showPassword": "Afficher le mot de passe",
+      "hidePassword": "Masquer le mot de passe",
+      "httpWarning": "Sans HTTPS, le mot de passe est envoyé non chiffré.",
+      "clientHeaderNote": "Les applications ou clients mobiles qui envoient leur propre en-tête de connexion risquent de ne pas fonctionner derrière cette invite.",
+      "forwardAuthExclusive": "Désactivez « Exiger une connexion à Charon » pour utiliser un mot de passe sur cet hôte.",
+      "errors": {
+        "usernameRequired": "Saisissez un nom d'utilisateur pour l'invite de mot de passe.",
+        "usernameInvalid": "Le nom d'utilisateur peut contenir des lettres, des chiffres et des symboles, mais ni espaces, ni deux-points, ni accolades, et au plus 64 caractères.",
+        "passwordRequired": "Saisissez un mot de passe pour l'invite de mot de passe.",
+        "passwordTooShort": "Le mot de passe doit comporter au moins 8 caractères.",
+        "passwordTooLong": "Le mot de passe est trop long. Utilisez au plus 72 octets (moins s'il contient des accents ou des emoji).",
+        "forwardAuthConflict": "Choisissez soit l'invite de mot de passe, soit la connexion à Charon pour cet hôte, mais pas les deux.",
+        "selfUpstream": "L'invite de mot de passe ne peut pas protéger Charon lui-même. Charon dispose de sa propre connexion."
       }
     },
     "icon": {
@@ -271,7 +294,8 @@
         "accessList": "une liste d'accès",
         "blockExploits": "le blocage des exploits",
         "waf": "le pare-feu applicatif web",
-        "securityHeaders": "un profil d'en-têtes de sécurité"
+        "securityHeaders": "un profil d'en-têtes de sécurité",
+        "basicAuth": "l'invite de mot de passe"
       },
       "errorStart": "Le chemin doit commencer par /.",
       "errorChars": "Le chemin ne peut contenir que des lettres, des chiffres et les caractères - . _ ~ ! $ & ' ( ) + , ; = : @ /.",

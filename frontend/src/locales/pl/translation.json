@@ -218,7 +218,8 @@
         "accessList": "lista dostępu",
         "blockExploits": "blokowanie exploitów",
         "waf": "zapora aplikacji webowych",
-        "securityHeaders": "profil nagłówków bezpieczeństwa"
+        "securityHeaders": "profil nagłówków bezpieczeństwa",
+        "basicAuth": "monit o hasło"
       },
       "errorStart": "Ścieżka musi zaczynać się od /.",
       "errorChars": "Ścieżka może zawierać tylko litery, cyfry oraz znaki - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Nie udało się zduplikować hosta proxy.",
       "notice": "To kopia hosta {{name}}. Jest wyłączona, a jej nazwy domen zaczynają się od \"copy\". Wpisz nazwy domen, których ma używać, zapisz, a następnie włącz ją na liście.",
       "certificateNotice": "Ta kopia używa tego samego certyfikatu niestandardowego. Sprawdź, czy certyfikat obejmuje nazwy domen, które wpisujesz."
+    },
+    "basicAuth": {
+      "toggleLabel": "Wymagaj hasła",
+      "toggleHelp": "Odwiedzający muszą podać tę nazwę użytkownika i hasło, zanim uzyskają dostęp do tego hosta.",
+      "username": "Nazwa użytkownika",
+      "password": "Hasło",
+      "passwordPlaceholderNew": "Co najmniej 8 znaków",
+      "passwordPlaceholderKeep": "Pozostaw puste, aby zachować obecne hasło",
+      "showPassword": "Pokaż hasło",
+      "hidePassword": "Ukryj hasło",
+      "httpWarning": "Bez HTTPS hasło jest wysyłane w postaci niezaszyfrowanej.",
+      "clientHeaderNote": "Aplikacje lub klienty mobilne, które wysyłają własny nagłówek logowania, mogą nie działać za tym monitem.",
+      "forwardAuthExclusive": "Wyłącz opcję „Wymagaj logowania do Charon”, aby użyć hasła dla tego hosta.",
+      "errors": {
+        "usernameRequired": "Wpisz nazwę użytkownika dla monitu o hasło.",
+        "usernameInvalid": "Nazwa użytkownika może zawierać litery, cyfry i symbole, ale nie spacje, dwukropki ani nawiasy klamrowe, i może mieć najwyżej 64 znaki.",
+        "passwordRequired": "Wpisz hasło dla monitu o hasło.",
+        "passwordTooShort": "Hasło musi mieć co najmniej 8 znaków.",
+        "passwordTooLong": "Hasło jest za długie. Użyj najwyżej 72 bajtów (mniej, jeśli zawiera znaki diakrytyczne lub emoji).",
+        "forwardAuthConflict": "Dla tego hosta wybierz monit o hasło albo logowanie do Charon, nie oba naraz.",
+        "selfUpstream": "Monit o hasło nie może chronić samego Charon. Charon ma własne logowanie."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Wyłącz monit o hasło, aby użyć logowania do Charon dla tego hosta."
     }
   },
   "redirectionHosts": {
