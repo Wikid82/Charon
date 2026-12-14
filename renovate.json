@@ -476,6 +476,19 @@
     },
     {
       "customType": "regex",
+      "description": "Track github.com/buger/jsonparser version ARG in Dockerfile",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=go\\s+depName=github\\.com/buger/jsonparser\\s*\\nARG JSONPARSER_VERSION=(?<currentValue>[^\\s]+)"
+      ],
+      "depNameTemplate": "github.com/buger/jsonparser",
+      "datasourceTemplate": "go",
+      "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
       "description": "Track google.golang.org/grpc version ARG in Dockerfile",
       "managerFilePatterns": [
         "/^Dockerfile$/"
