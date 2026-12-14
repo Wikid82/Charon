@@ -101,8 +101,8 @@ Avoid ranges such as `10.0.0.0/8` or `192.168.0.0/16`. They trust every device i
 
 | Your setup | Add this |
 | --- | --- |
-| A proxy host inside Charon that points to `localhost:8080` (or `127.0.0.1:8080`) | Nothing. Charon recognises this automatically (see below) |
-| A proxy host inside Charon that points to `charon:8080` | Charon's own address on the Docker network |
+| A proxy host inside Charon that points to `localhost:8080` (or `127.0.0.1:8080`) | Nothing. Charon recognises it (see below) |
+| A proxy host inside Charon that points to `charon:8080` | Nothing. Charon recognises it (see below) |
 | External nginx or Traefik in the same Docker network | That container's address on the Docker network |
 | A proxy running on the host itself | The address Charon sees it connect from (see below) |
 | A CDN, such as Cloudflare | The published address ranges of that CDN, copied onto the card. CDN ranges change, so check them now and then |
@@ -118,9 +118,19 @@ You can find the address Charon sees your proxy connect from in either of these 
 
 ### Proxy Hosts That Point Back at Charon
 
-If you create a proxy host whose destination is Charon itself (for example `localhost:8080` or `127.0.0.1:8080`, on Charon's own port), Charon spots this on its own. It passes along the real visitor address that the proxy saw. You don't need to add anything for this case.
+A proxy host whose destination is Charon's own port is recognised when it points to `localhost` or `127.0.0.1`, to an address of the Charon container or machine, or to a name that leads to it, such as `charon:8080`. Charon passes along the real visitor address that its proxy saw. You don't need to add anything for these destinations.
 
-Destinations reached by a Docker network name, such as `charon:8080`, are not recognised automatically. Keep listing those in the trust list.
+Other ways of reaching Charon through one of its own proxy hosts are treated as an unknown client. Examples are the Docker host's address and a published port. For these requests:
+
+- When management access lists are set, Charon answers 403 through that host. Direct access is not affected.
+- The emergency token is refused through that host.
+- Turning security off from that host needs the break-glass token, even from the same machine.
+- Over plain HTTP, the browser does not keep the sign-in cookie, because it is marked `Secure`. Sign-in with the Authorization header still works. Live log views and cookie-based downloads do not work through that host.
+- Login protection and other rate limits count these requests against the proxy that delivered them, not against each visitor. Audit entries record that delivering address.
+
+Point these hosts at `localhost:8080` or at the Charon container name. If another Charon or proxy sits in between, add it to the trust list. Do not trust the Docker gateway address.
+
+Charon sets the header `X-Charon-Relayed` on every request that a proxy host forwards, including requests to upstream servers. Its value identifies the running Charon instance, so upstream servers see this header too. Any value an advanced configuration sets for the header is removed or replaced.
 
 If another proxy terminates HTTPS in front of Charon and is not trusted, Charon sees plain HTTP. It may then not mark the sign-in cookie `Secure`. Trust that proxy so Charon uses the original address and scheme.
 
