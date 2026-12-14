@@ -80,6 +80,8 @@ type CaddyHandler struct {
 	Routes    any    `json:"routes,omitempty"` // For subroute handlers
 	// Transport is the reverse_proxy transport; its tls object marks an HTTPS upstream.
 	Transport map[string]any `json:"transport,omitempty"`
+	// Providers is the authentication handler's provider map (for example http_basic).
+	Providers map[string]any `json:"providers,omitempty"`
 }
 
 // upstreamScheme derives the forward scheme from a reverse_proxy transport. An
@@ -104,6 +106,12 @@ type ParsedHost struct {
 	WebsocketSupport bool     `json:"websocket_support"`
 	RawJSON          string   `json:"raw_json"` // Original Caddy JSON for this route
 	Warnings         []string `json:"warnings"` // Unsupported features
+
+	// Password prompt carried from a site's basic_auth block. The hash is the stored session data (it is blanked in
+	// every preview by ImportResult.ForPreview).
+	BasicAuthEnabled      bool   `json:"basic_auth_enabled,omitempty"`
+	BasicAuthUsername     string `json:"basic_auth_username,omitempty"`
+	BasicAuthPasswordHash string `json:"basic_auth_password_hash,omitempty"`
 }
 
 // ImportResult contains parsed hosts and detected conflicts.
@@ -358,6 +366,15 @@ func (i *Importer) ExtractHosts(caddyJSON []byte) (*ImportResult, error) {
 						}
 					}
 
+					// Password prompt: map a single mappable basic_auth block, warn about every other shape.
+					auth, authWarnings := findBasicAuth(route.Handle)
+					host.Warnings = append(host.Warnings, authWarnings...)
+					if auth != nil {
+						host.BasicAuthEnabled = true
+						host.BasicAuthUsername = auth.Username
+						host.BasicAuthPasswordHash = auth.PasswordHash
+					}
+
 					// Store raw JSON for this route
 					routeJSON, _ := json.Marshal(map[string]any{
 						"server": serverName,
@@ -395,13 +412,16 @@ func ConvertToProxyHosts(parsedHosts []ParsedHost) []models.ProxyHost {
 		}
 
 		hosts = append(hosts, models.ProxyHost{
-			Name:             parsed.DomainNames, // Can be customized by user during review
-			DomainNames:      parsed.DomainNames,
-			ForwardScheme:    parsed.ForwardScheme,
-			ForwardHost:      parsed.ForwardHost,
-			ForwardPort:      parsed.ForwardPort,
-			SSLForced:        parsed.SSLForced,
-			WebsocketSupport: parsed.WebsocketSupport,
+			Name:                  parsed.DomainNames, // Can be customized by user during review
+			DomainNames:           parsed.DomainNames,
+			ForwardScheme:         parsed.ForwardScheme,
+			ForwardHost:           parsed.ForwardHost,
+			ForwardPort:           parsed.ForwardPort,
+			SSLForced:             parsed.SSLForced,
+			WebsocketSupport:      parsed.WebsocketSupport,
+			BasicAuthEnabled:      parsed.BasicAuthEnabled,
+			BasicAuthUsername:     parsed.BasicAuthUsername,
+			BasicAuthPasswordHash: parsed.BasicAuthPasswordHash,
 		})
 	}
 
