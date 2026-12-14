@@ -2,7 +2,7 @@ package models
 
 import (
 	"fmt"
-	"strings"
+	"regexp"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -18,8 +18,9 @@ const (
 	BasicAuthMaxHashCost       = 14
 )
 
-// basicAuthHashPrefixes are the bcrypt version markers Caddy's http_basic provider accepts.
-var basicAuthHashPrefixes = []string{"$2a$", "$2b$", "$2y$"}
+// basicAuthHashPattern is the shape of a full bcrypt MCF hash: a $2a$, $2b$ or $2y$ version marker (the markers Caddy's
+// http_basic provider accepts), a two-digit cost, and the 53-character salt and digest body.
+var basicAuthHashPattern = regexp.MustCompile(`^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$`)
 
 // ValidBasicAuthUsername reports whether username is 1-64 printable ASCII characters (0x21-0x7E) without ':', '{' or
 // '}'. ':' is forbidden in Basic credentials (RFC 7617) and braces are Caddy placeholder syntax. This is the only
@@ -37,21 +38,15 @@ func ValidBasicAuthUsername(username string) bool {
 	return true
 }
 
-// ValidBasicAuthPasswordHash reports whether hash is a bcrypt MCF hash ($2a$, $2b$ or $2y$) whose cost bcrypt can read
-// and that does not exceed BasicAuthMaxHashCost. This is the only implementation of the hash rule.
+// ValidBasicAuthPasswordHash reports whether hash is a complete bcrypt MCF hash whose cost lies between bcrypt.MinCost
+// and BasicAuthMaxHashCost. The shape is checked first: bcrypt.Cost reads only the prefix, so a truncated or padded
+// value would otherwise pass and then fail every login. This is the only implementation of the hash rule.
 func ValidBasicAuthPasswordHash(hash string) bool {
-	hasPrefix := false
-	for _, prefix := range basicAuthHashPrefixes {
-		if strings.HasPrefix(hash, prefix) {
-			hasPrefix = true
-			break
-		}
-	}
-	if !hasPrefix {
+	if !basicAuthHashPattern.MatchString(hash) {
 		return false
 	}
 	cost, err := bcrypt.Cost([]byte(hash))
-	return err == nil && cost <= BasicAuthMaxHashCost
+	return err == nil && cost >= bcrypt.MinCost && cost <= BasicAuthMaxHashCost
 }
 
 // SetBasicAuthPassword hashes plaintext with HashPassword and stores the hash. The length policy is checked by the
