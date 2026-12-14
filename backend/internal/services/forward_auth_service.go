@@ -271,15 +271,24 @@ func (s *ForwardAuthService) CheckHostWrite(tx *gorm.DB, host *models.ProxyHost,
 				Message: "This domain is outside the cookie domain set on the Security page."}
 		}
 	}
-	if s.isSelfUpstream(host.ForwardHost, host.ForwardPort) {
+	if s.targetsSelf(host) {
 		return selfUpstreamRefusal()
+	}
+	return nil
+}
+
+// targetsSelf reports whether the host's main upstream or any custom location's upstream is Charon itself. Every
+// gate that refuses Charon as an upstream shares this check.
+func (s *ForwardAuthService) targetsSelf(host *models.ProxyHost) bool {
+	if s.isSelfUpstream(host.ForwardHost, host.ForwardPort) {
+		return true
 	}
 	for _, loc := range host.Locations {
 		if s.isSelfUpstream(loc.ForwardHost, loc.ForwardPort) {
-			return selfUpstreamRefusal()
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 func selfUpstreamRefusal() error {
