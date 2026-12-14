@@ -15,6 +15,10 @@ const (
 	basicAuthProviderName = "http_basic"
 	basicAuthBcrypt       = "bcrypt"
 
+	// The Caddyfile spellings of the directive. basicauth is Caddy's alias for basic_auth.
+	caddyfileBasicAuthDirective = "basic_auth"
+	caddyfileBasicAuthAlias     = "basicauth"
+
 	// basicAuthRedacted replaces an account password in preview output. It is not a valid hash, so it cannot be used as one.
 	basicAuthRedacted = "[redacted]"
 )
@@ -206,15 +210,84 @@ func (r ImportResult) ForPreview() ImportResult {
 	return preview
 }
 
-// RedactCaddyfile returns content with every stored basic-auth hash of the result replaced by basicAuthRedacted. It is
-// for the raw Caddyfile echoed in preview responses. The receiver and the stored session keep the original bytes.
+// RedactCaddyfile returns content with every basic_auth account password blanked, and every stored basic-auth hash of
+// the result replaced by basicAuthRedacted in both its bcrypt and legacy base64 forms. It is for the raw Caddyfile echoed
+// in preview responses. The textual pass also covers prompts that were never imported, whose hashes no host carries.
+// The receiver and the stored session keep the original bytes.
 func (r ImportResult) RedactCaddyfile(content string) string {
+	content = redactCaddyfileBasicAuth(content)
 	for _, host := range r.Hosts {
 		if host.BasicAuthPasswordHash != "" {
 			content = strings.ReplaceAll(content, host.BasicAuthPasswordHash, basicAuthRedacted)
+			legacy := base64.StdEncoding.EncodeToString([]byte(host.BasicAuthPasswordHash))
+			content = strings.ReplaceAll(content, legacy, basicAuthRedacted)
 		}
 	}
 	return content
+}
+
+// redactCaddyfileBasicAuth blanks the password token of every account line inside a basic_auth block of Caddyfile text.
+// Each account line is "username password", so the second token is blanked whatever its form (bcrypt, base64 or any
+// other algorithm). It is a line scanner, not a Caddyfile parser: a block opens on a basic_auth directive whose body
+// ends in "{" and closes on "}". Lines that do not hold exactly one account pair are left as written, and comments
+// are skipped. A rebuilt line keeps its indentation and its tokens, but not the spacing between them.
+func redactCaddyfileBasicAuth(content string) string {
+	lines := strings.Split(content, "\n")
+	inBlock := false
+	for i, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		// bodyStart is where the account tokens begin: 0 inside a block opened on an earlier line.
+		bodyStart := 0
+		if !inBlock {
+			open := caddyfileBlockOpen(fields)
+			if open < 0 {
+				continue
+			}
+			inBlock = true
+			bodyStart = open + 1
+		}
+		closeAt := len(fields)
+		for j := bodyStart; j < len(fields); j++ {
+			if fields[j] == "}" {
+				closeAt = j
+				inBlock = false
+				break
+			}
+		}
+		body := fields[bodyStart:closeAt]
+		if len(body) != 2 || strings.HasPrefix(body[0], "#") {
+			continue
+		}
+		rebuilt := append(append([]string{}, fields[:bodyStart]...), body[0], basicAuthRedacted)
+		rebuilt = append(rebuilt, fields[closeAt:]...)
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		lines[i] = indent + strings.Join(rebuilt, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// caddyfileBlockOpen returns the index of the "{" that opens a basic_auth block on this line, or -1 when the line does
+// not open one. The directive, or its basicauth alias, must start the line or follow a "{" (a one-line site block).
+// Any directive arguments, such as a hash algorithm or matcher, sit between the directive and the "{".
+func caddyfileBlockOpen(fields []string) int {
+	for j, field := range fields {
+		if field != caddyfileBasicAuthDirective && field != caddyfileBasicAuthAlias {
+			continue
+		}
+		if j > 0 && fields[j-1] != "{" {
+			continue
+		}
+		for k := j + 1; k < len(fields); k++ {
+			if fields[k] == "{" {
+				return k
+			}
+		}
+		return -1
+	}
+	return -1
 }
 
 // redactRawJSONPasswords returns raw with every basic-auth account password replaced by basicAuthRedacted. The bool
