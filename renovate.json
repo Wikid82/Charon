@@ -938,7 +938,7 @@
       "matchManagers": [
         "github-actions"
       ],
-      "semanticCommitType": "chore"
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "See above: CI-only custom.regex trackers stay chore:, not deps:.",
@@ -951,7 +951,7 @@
         ".claude/skills/**",
         "Makefile"
       ],
-      "semanticCommitType": "chore"
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Docs tooling: the Zensical version pinned in docs-site/requirements.txt is tracked by Renovate's native pip_requirements manager. It does not ship in the Charon container, so bumps stay chore:, not deps:.",
@@ -961,7 +961,7 @@
       "matchFileNames": [
         "docs-site/requirements.txt"
       ],
-      "semanticCommitType": "chore"
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "The ghcr.io/wikid82/charon-toolchain digest pin (Dockerfile ARG CHARON_TOOLCHAIN_TAG / CHARON_TOOLCHAIN_DIGEST) is owned by .github/workflows/toolchain-image.yml's bot PR, NOT Renovate: its content-hash tag (caddy-crowdsec-<hex>) has no version series to follow (spec N7). Disabled here so a stray digest bump cannot land without the matching key change the freshness guard requires.",
@@ -1020,7 +1020,8 @@
         "digest"
       ],
       "groupName": "github-actions",
-      "groupSlug": "github-actions"
+      "groupSlug": "github-actions",
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Never let the built-in gomod manager bump the `go` directive: it resolves against go.dev releases, which land before the golang Docker image does and break the build (GOTOOLCHAIN=local). The directive is tracked by the custom regex manager against golang-alpine tags instead.",
@@ -1048,7 +1049,8 @@
         "digest"
       ],
       "groupName": "go-non-major",
-      "groupSlug": "go-non-major"
+      "groupSlug": "go-non-major",
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Group NPM non-major updates into one PR",
@@ -1062,7 +1064,8 @@
         "digest"
       ],
       "groupName": "npm-non-major",
-      "groupSlug": "npm-non-major"
+      "groupSlug": "npm-non-major",
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Dockerfile ARG trackers that do NOT feed the toolchain image (npm, gosu, delve, Alpine apk floors) group here; toolchain-key pins are pulled out by the toolchain rules below — placed after the datasource group rules so it wins",
@@ -1082,7 +1085,8 @@
       "groupSlug": "dockerfile-non-major",
       "addLabels": [
         "dockerfile"
-      ]
+      ],
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "TOOLCHAIN group (A/B): every Dockerfile pin that feeds scripts/toolchain-key.sh — Caddy, caddy-dns/* and xcaddy plugins, CrowdSec, the forced x/* + libdns transitive pins, and the inline `# renovate:` CVE pins inside the caddy-inline/crowdsec-inline stages — lands in ONE PR so the prebuilt charon-toolchain image rebuilds once, not once per bump. Runtime-only pins (npm, gosu, delve, Alpine apk floors) are excluded by the negated depNames and stay in dockerfile-non-major. prPriority puts this PR first. Placed after dockerfile-non-major so it wins. Majors stay separate (manual review).",
@@ -1109,7 +1113,8 @@
       "prPriority": 10,
       "addLabels": [
         "toolchain"
-      ]
+      ],
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "TOOLCHAIN group (B): base images — Go (golang), Alpine, Node, tonistiigi/xx. Matches ANY manager/file on purpose so the Dockerfile builder image, go.work, and NODE_VERSION in workflows bump together (the old lockstep rule), and a base-image bump shares the single toolchain rebuild with rule A. Majors stay separate.",
@@ -1130,7 +1135,8 @@
       "prPriority": 10,
       "addLabels": [
         "toolchain"
-      ]
+      ],
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "TOOLCHAIN group (C): the shared musl floor (MUSL_VERSION) is the one Alpine apk floor that feeds scripts/toolchain-key.sh (the toolchain-runtime image installs it on the Alpine 3.25 branch), so it joins the toolchain PR instead of dockerfile-non-major. Builder stages on the Alpine 3.24 golang base never apply this floor (scripts/tests/dockerfile-musl-builder-floor.bats). Placed after rule A so it overrides that rule's alpine_*/ exclusion.",
@@ -1154,7 +1160,8 @@
       "prPriority": 10,
       "addLabels": [
         "toolchain"
-      ]
+      ],
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Development branch: Auto-merge non-major updates after proven stable",
@@ -1185,7 +1192,8 @@
         "/expr-lang/expr/",
         "/quic-go/quic-go/",
         "/smallstep/certificates/"
-      ]
+      ],
+      "semanticCommitType": "chore(deps)"
     },
     {
       "description": "Docker: keep Caddy within v2 (no automatic jump to v3)",
@@ -2370,7 +2378,7 @@
         "sigstore/cosign"
       ],
       "groupName": "cosign",
-      "semanticCommitType": "chore",
+      "semanticCommitType": "chore(deps)",
       "semanticCommitScope": null
     },
     {
