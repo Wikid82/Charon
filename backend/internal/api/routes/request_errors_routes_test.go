@@ -178,7 +178,7 @@ func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 	cfg := config.Config{JWTSecret: "test-secret"}
 	router = gin.New()
 	routes.RegisterForTest(t, router, db, cfg)
-	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil, nil).Close)
 
 	admin := &models.User{Email: "bind-admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
