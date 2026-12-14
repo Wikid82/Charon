@@ -5,6 +5,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mockImportPreview } from '../../test/mockData'
 import ImportReviewTable from '../ImportReviewTable'
 
+import type { ImportConflictDetail } from '../../api/import'
+
 describe('ImportReviewTable', () => {
   const mockOnCommit = vi.fn(() => Promise.resolve())
   const mockOnCancel = vi.fn()
@@ -259,5 +261,198 @@ describe('ImportReviewTable', () => {
     // Check for differences being displayed
     expect(screen.getByText('https://192.168.1.2:9090')).toBeInTheDocument()
     expect(screen.getByText('http://192.168.1.1:8080')).toBeInTheDocument()
+  })
+})
+
+describe('ImportReviewTable protection changes and names', () => {
+  const mockOnCommit = vi.fn(() => Promise.resolve())
+  const mockOnCancel = vi.fn()
+
+  const hosts = [
+    { domain_names: 'a.example.com', name: 'Imported A' },
+    { domain_names: 'b.example.com' },
+  ]
+
+  const buildDetail = (overrides: Partial<ImportConflictDetail> = {}): ImportConflictDetail => ({
+    existing: {
+      name: 'Stored A',
+      forward_scheme: 'http',
+      forward_host: '192.168.1.1',
+      forward_port: 8080,
+      ssl_forced: true,
+      websocket: true,
+      enabled: true,
+      basic_auth_enabled: true,
+      access_list_enabled: true,
+      forward_auth_enabled: false,
+    },
+    imported: {
+      forward_scheme: 'http',
+      forward_host: '192.168.1.1',
+      forward_port: 8080,
+      ssl_forced: true,
+      websocket: true,
+      basic_auth_enabled: false,
+    },
+    protection_changes: [],
+    ...overrides,
+  })
+
+  const renderReview = (
+    conflictDetails: Record<string, ImportConflictDetail> | undefined,
+    reviewHosts: Array<{ domain_names: string; name?: string }> = hosts,
+    conflicts: string[] = ['a.example.com']
+  ) =>
+    render(
+      <ImportReviewTable
+        hosts={reviewHosts}
+        conflicts={conflicts}
+        conflictDetails={conflictDetails}
+        errors={[]}
+        onCommit={mockOnCommit}
+        onCancel={mockOnCancel}
+      />
+    )
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('pre-fills a conflicting row with the stored name and a non-conflicting row with its default', () => {
+    renderReview({ 'a.example.com': buildDetail() })
+
+    expect(screen.getByDisplayValue('Stored A')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Imported A')).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('b.example.com')).toBeInTheDocument()
+  })
+
+  it('falls back to the imported name when the stored name is empty', () => {
+    renderReview({ 'a.example.com': buildDetail({ existing: { ...buildDetail().existing, name: '' } }) })
+
+    expect(screen.getByDisplayValue('Imported A')).toBeInTheDocument()
+  })
+
+  it('sends the stored name on commit when the name is left unchanged', async () => {
+    renderReview({ 'a.example.com': buildDetail() })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Commit Import' }))
+
+    await waitFor(() => expect(mockOnCommit).toHaveBeenCalledTimes(1))
+    expect(mockOnCommit).toHaveBeenCalledWith(
+      { 'a.example.com': 'keep' },
+      { 'a.example.com': 'Stored A', 'b.example.com': 'b.example.com' }
+    )
+  })
+
+  it('shows the password prompt and access list rows for an existing host', async () => {
+    renderReview({ 'a.example.com': buildDetail() })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(screen.getAllByText('Password prompt:')).toHaveLength(2)
+    expect(screen.getByText('Access list:')).toBeInTheDocument()
+    expect(screen.getByText('Charon sign-in:')).toBeInTheDocument()
+  })
+
+  it('omits the protection rows when the response does not carry them', async () => {
+    const legacyDetail: ImportConflictDetail = {
+      existing: {
+        forward_scheme: 'http',
+        forward_host: '192.168.1.1',
+        forward_port: 8080,
+        ssl_forced: true,
+        websocket: true,
+        enabled: true,
+      },
+      imported: {
+        forward_scheme: 'http',
+        forward_host: '192.168.1.2',
+        forward_port: 9090,
+        ssl_forced: false,
+        websocket: false,
+      },
+    }
+    renderReview({ 'a.example.com': legacyDetail })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(screen.getByText('Current Configuration')).toBeInTheDocument()
+    expect(screen.queryByText('Password prompt:')).not.toBeInTheDocument()
+    expect(screen.queryByText('Access list:')).not.toBeInTheDocument()
+    expect(screen.queryByText('Charon sign-in:')).not.toBeInTheDocument()
+    expect(screen.getByText('Replace updates where traffic goes. The protection settings of this host stay as they are.'))
+      .toBeInTheDocument()
+  })
+
+  it('states that the protection settings stay when there are no protection changes', async () => {
+    renderReview({ 'a.example.com': buildDetail({ protection_changes: [] }) })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(
+      screen.getByText('Replace updates where traffic goes. The protection settings of this host stay as they are.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Replace updates where traffic goes and makes these changes:')).not.toBeInTheDocument()
+  })
+
+  it('lists one line per protection change code', async () => {
+    renderReview({
+      'a.example.com': buildDetail({
+        protection_changes: [
+          'basic_auth_added',
+          'basic_auth_replaced',
+          'basic_auth_not_applied_sign_in',
+          'host_switched_off',
+        ],
+      }),
+    })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(screen.getByText('Replace updates where traffic goes and makes these changes:')).toBeInTheDocument()
+    expect(screen.getByText('The password prompt from the file is added to this host.')).toBeInTheDocument()
+    expect(
+      screen.getByText('The password prompt of this host is replaced with the one from the file.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('This host uses Charon sign-in, so the password prompt from the file is not added.')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('This host is switched off because the password prompt from the file could not be imported.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('The protection settings of this host stay as they are.', { exact: false }))
+      .not.toBeInTheDocument()
+  })
+
+  it('ignores an unknown protection change code but keeps the other lines', async () => {
+    renderReview({
+      'a.example.com': buildDetail({ protection_changes: ['some_future_code', 'basic_auth_added'] }),
+    })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(screen.getByText('Replace updates where traffic goes and makes these changes:')).toBeInTheDocument()
+    expect(screen.getByText('The password prompt from the file is added to this host.')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('shows a notice naming the other imported sites that share the existing host', () => {
+    renderReview({
+      'a.example.com': buildDetail({ shared_with: ['c.example.com', 'd.example.com'] }),
+    })
+
+    expect(
+      screen.getByText(
+        'These imported sites match the same existing host: c.example.com, d.example.com; the last one replaces it.'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('does not show a shared-host notice when shared_with is absent or empty', () => {
+    renderReview({
+      'a.example.com': buildDetail({ shared_with: [] }),
+    })
+
+    expect(screen.queryByText(/These imported sites match the same existing host/)).not.toBeInTheDocument()
   })
 })

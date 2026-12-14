@@ -1,5 +1,7 @@
 import client from './client';
 
+import type { ImportConflictDetail } from './import';
+
 /** Represents a host parsed from an NPM export. */
 export interface NPMHost {
   domain_names: string;
@@ -22,23 +24,7 @@ export interface NPMImportPreview {
     conflicts: string[];
     errors: string[];
   };
-  conflict_details: Record<string, {
-    existing: {
-      forward_scheme: string;
-      forward_host: string;
-      forward_port: number;
-      ssl_forced: boolean;
-      websocket: boolean;
-      enabled: boolean;
-    };
-    imported: {
-      forward_scheme: string;
-      forward_host: string;
-      forward_port: number;
-      ssl_forced: boolean;
-      websocket: boolean;
-    };
-  }>;
+  conflict_details: Record<string, ImportConflictDetail>;
 }
 
 /** Result of committing an NPM import operation. */
