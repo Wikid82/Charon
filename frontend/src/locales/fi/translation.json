@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Käytössä",
+    "disabled": "Pois käytöstä",
+    "passwordPrompt": "Salasanakehote",
+    "accessList": "Käyttöluettelo",
+    "charonSignIn": "Charon-kirjautuminen",
+    "sharedWith": "Nämä tuodut sivustot vastaavat samaa olemassa olevaa isäntää: {{domains}}. Jokainen, joka korvaa sen, muuttaa sitä vuorollaan, ja viimeinen jää voimaan.",
+    "replaceNoChanges": "Korvaaminen muuttaa, minne liikenne ohjataan. Tämän isännän suojausasetukset säilyvät ennallaan.",
+    "replaceWithChanges": "Korvaaminen muuttaa, minne liikenne ohjataan, ja tekee nämä muutokset:",
+    "changeBasicAuthAdded": "Tiedoston salasanakehote lisätään tähän isäntään.",
+    "changeBasicAuthReplaced": "Tämän isännän salasanakehote korvataan tiedoston kehotteella.",
+    "changeBasicAuthNotAppliedSignIn": "Tämä isäntä käyttää Charon-kirjautumista, joten tiedoston salasanakehotetta ei lisätä.",
+    "changeHostSwitchedOff": "Tämä isäntä on poistettu käytöstä, koska tiedoston salasanakehotetta ei voitu tuoda.",
+    "warningsLabel": "Tuontivaroitukset kohteelle {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

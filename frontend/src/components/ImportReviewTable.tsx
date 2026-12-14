@@ -245,7 +245,7 @@ export default function ImportReviewTable({ hosts, conflicts, conflictDetails, e
                   {warnings.length > 0 && (
                     <tr className="bg-yellow-900/10">
                       <td colSpan={4} className="px-6 py-2">
-                        <ul aria-label={`Import warnings for ${domain}`} className="space-y-1 text-sm text-yellow-300">
+                        <ul aria-label={t('importReview.warningsLabel', { domain })} className="space-y-1 text-sm text-yellow-300">
                           {warnings.map((warning, i) => (
                             <li key={i} className="flex items-start gap-2">
                               <AlertTriangle className="w-3 h-3 mt-1 shrink-0" aria-hidden="true" />
@@ -336,12 +336,6 @@ export default function ImportReviewTable({ hosts, conflicts, conflictDetails, e
                                       : details.imported.websocket ? 'text-green-400' : 'text-gray-400'
                                   }`}>
                                     {details.imported.websocket ? 'Enabled' : 'Disabled'}
-                                  </dd>
-                                </div>
-                                <div className="flex justify-between">
-                                  <dt className="text-gray-400">Status:</dt>
-                                  <dd className="text-gray-400">
-                                    (Imported hosts are disabled by default)
                                   </dd>
                                 </div>
                                 <FlagRow label={t('importReview.passwordPrompt')} value={details.imported.basic_auth_enabled} />

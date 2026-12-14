@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Activat",
+    "disabled": "Dezactivat",
+    "passwordPrompt": "Solicitare de parolă",
+    "accessList": "Listă de acces",
+    "charonSignIn": "Autentificare Charon",
+    "sharedWith": "Aceste site-uri importate corespund aceleiași gazde existente: {{domains}}. Fiecare care o înlocuiește o modifică pe rând, iar ultimul rămâne.",
+    "replaceNoChanges": "Înlocuirea actualizează unde ajunge traficul. Setările de protecție ale acestei gazde rămân neschimbate.",
+    "replaceWithChanges": "Înlocuirea actualizează unde ajunge traficul și face aceste modificări:",
+    "changeBasicAuthAdded": "Solicitarea de parolă din fișier este adăugată la această gazdă.",
+    "changeBasicAuthReplaced": "Solicitarea de parolă a acestei gazde este înlocuită cu cea din fișier.",
+    "changeBasicAuthNotAppliedSignIn": "Această gazdă folosește autentificarea Charon, deci solicitarea de parolă din fișier nu este adăugată.",
+    "changeHostSwitchedOff": "Această gazdă este oprită deoarece solicitarea de parolă din fișier nu a putut fi importată.",
+    "warningsLabel": "Avertismente de import pentru {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

@@ -10,8 +10,7 @@ export interface ImportSession {
 }
 
 /**
- * Protection change codes the backend reports in `protection_changes`. `host_switched_off` is produced by a
- * later backend change; the review shows it once the server sends it.
+ * Protection change codes the backend reports in `protection_changes`.
  */
 export type ImportProtectionChangeCode =
   | 'basic_auth_added'
@@ -21,7 +20,7 @@ export type ImportProtectionChangeCode =
 
 /**
  * Comparison of an existing host with the imported site that shares its domain (keyed by domain in
- * `conflict_details`). Keys added after the first release are optional so older responses still type-check.
+ * `conflict_details`). Optional fields may be absent from a response; the review omits the row for an absent flag.
  */
 export interface ImportConflictDetail {
   existing: {

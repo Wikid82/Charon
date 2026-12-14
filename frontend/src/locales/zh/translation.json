@@ -1693,6 +1693,21 @@
     "parseAndReview": "解析并审查",
     "multiSiteImport": "多站点导入"
   },
+  "importReview": {
+    "enabled": "已启用",
+    "disabled": "已禁用",
+    "passwordPrompt": "密码提示",
+    "accessList": "访问列表",
+    "charonSignIn": "Charon 登录",
+    "sharedWith": "这些导入的站点与同一个现有主机匹配：{{domains}}。每个设为替换的站点会依次修改它，最后一个生效。",
+    "replaceNoChanges": "替换会更新流量的去向。该主机的保护设置保持不变。",
+    "replaceWithChanges": "替换会更新流量的去向，并进行以下更改：",
+    "changeBasicAuthAdded": "文件中的密码提示将添加到此主机。",
+    "changeBasicAuthReplaced": "此主机的密码提示将替换为文件中的密码提示。",
+    "changeBasicAuthNotAppliedSignIn": "此主机使用 Charon 登录，因此不会添加文件中的密码提示。",
+    "changeHostSwitchedOff": "由于无法导入文件中的密码提示，此主机已被关闭。",
+    "warningsLabel": "{{domain}} 的导入警告"
+  },
   "importCrowdSec": {
     "title": "CrowdSec 配置包",
     "description": "上传 tar.gz 包。导入前会创建备份，以便需要时回滚。从 Cerberus 仪表板或 CrowdSec 配置页面导出当前包。",

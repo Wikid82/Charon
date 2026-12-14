@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Увімкнено",
+    "disabled": "Вимкнено",
+    "passwordPrompt": "Запит пароля",
+    "accessList": "Список доступу",
+    "charonSignIn": "Вхід у Charon",
+    "sharedWith": "Ці імпортовані сайти відповідають одному й тому самому наявному хосту: {{domains}}. Кожен, хто його замінює, змінює його по черзі, і останній має силу.",
+    "replaceNoChanges": "Заміна змінює, куди надсилається трафік. Налаштування захисту цього хоста залишаються без змін.",
+    "replaceWithChanges": "Заміна змінює, куди надсилається трафік, і вносить такі зміни:",
+    "changeBasicAuthAdded": "Запит пароля з файлу додається до цього хоста.",
+    "changeBasicAuthReplaced": "Запит пароля цього хоста замінюється запитом з файлу.",
+    "changeBasicAuthNotAppliedSignIn": "Цей хост використовує вхід у Charon, тому запит пароля з файлу не додається.",
+    "changeHostSwitchedOff": "Цей хост вимкнено, оскільки запит пароля з файлу не вдалося імпортувати.",
+    "warningsLabel": "Попередження імпорту для {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

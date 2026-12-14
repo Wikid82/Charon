@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Engedélyezve",
+    "disabled": "Letiltva",
+    "passwordPrompt": "Jelszókérés",
+    "accessList": "Hozzáférési lista",
+    "charonSignIn": "Charon bejelentkezés",
+    "sharedWith": "Ezek az importált webhelyek ugyanahhoz a meglévő gazdagéphez illeszkednek: {{domains}}. Mindegyik, amely lecseréli, sorban módosítja, és az utolsó számít.",
+    "replaceNoChanges": "A csere megváltoztatja, hová megy a forgalom. A gazdagép védelmi beállításai változatlanok maradnak.",
+    "replaceWithChanges": "A csere megváltoztatja, hová megy a forgalom, és ezeket a módosításokat végzi el:",
+    "changeBasicAuthAdded": "A fájlban lévő jelszókérés hozzáadódik ehhez a gazdagéphez.",
+    "changeBasicAuthReplaced": "A gazdagép jelszókérését a fájlban lévővel helyettesítjük.",
+    "changeBasicAuthNotAppliedSignIn": "Ez a gazdagép Charon bejelentkezést használ, ezért a fájlban lévő jelszókérés nem kerül hozzáadásra.",
+    "changeHostSwitchedOff": "Ez a gazdagép ki van kapcsolva, mert a fájlban lévő jelszókérést nem sikerült importálni.",
+    "warningsLabel": "Importálási figyelmeztetések ehhez: {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

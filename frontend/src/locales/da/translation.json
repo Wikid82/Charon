@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Aktiveret",
+    "disabled": "Deaktiveret",
+    "passwordPrompt": "Adgangskodeprompt",
+    "accessList": "Adgangsliste",
+    "charonSignIn": "Charon-login",
+    "sharedWith": "Disse importerede websteder matcher den samme eksisterende vært: {{domains}}. Hvert af dem, der erstatter den, ændrer den i tur og orden, og den sidste vinder.",
+    "replaceNoChanges": "Erstat opdaterer, hvor trafikken sendes hen. Denne værts beskyttelsesindstillinger forbliver, som de er.",
+    "replaceWithChanges": "Erstat opdaterer, hvor trafikken sendes hen, og laver disse ændringer:",
+    "changeBasicAuthAdded": "Adgangskodeprompten fra filen tilføjes til denne vært.",
+    "changeBasicAuthReplaced": "Adgangskodeprompten på denne vært erstattes med den fra filen.",
+    "changeBasicAuthNotAppliedSignIn": "Denne vært bruger Charon-login, så adgangskodeprompten fra filen tilføjes ikke.",
+    "changeHostSwitchedOff": "Denne vært er slukket, fordi adgangskodeprompten fra filen ikke kunne importeres.",
+    "warningsLabel": "Importadvarsler for {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

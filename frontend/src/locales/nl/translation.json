@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Ingeschakeld",
+    "disabled": "Uitgeschakeld",
+    "passwordPrompt": "Wachtwoordvraag",
+    "accessList": "Toegangslijst",
+    "charonSignIn": "Charon-aanmelding",
+    "sharedWith": "Deze geïmporteerde sites komen overeen met dezelfde bestaande host: {{domains}}. Elke site die hem vervangt, past hem beurtelings aan, en de laatste wint.",
+    "replaceNoChanges": "Vervangen werkt bij waar het verkeer naartoe gaat. De beveiligingsinstellingen van deze host blijven zoals ze zijn.",
+    "replaceWithChanges": "Vervangen werkt bij waar het verkeer naartoe gaat en maakt deze wijzigingen:",
+    "changeBasicAuthAdded": "De wachtwoordvraag uit het bestand wordt aan deze host toegevoegd.",
+    "changeBasicAuthReplaced": "De wachtwoordvraag van deze host wordt vervangen door die uit het bestand.",
+    "changeBasicAuthNotAppliedSignIn": "Deze host gebruikt Charon-aanmelding, dus de wachtwoordvraag uit het bestand wordt niet toegevoegd.",
+    "changeHostSwitchedOff": "Deze host is uitgeschakeld omdat de wachtwoordvraag uit het bestand niet kon worden geïmporteerd.",
+    "warningsLabel": "Importwaarschuwingen voor {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

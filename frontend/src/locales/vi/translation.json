@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Đã bật",
+    "disabled": "Đã tắt",
+    "passwordPrompt": "Yêu cầu mật khẩu",
+    "accessList": "Danh sách truy cập",
+    "charonSignIn": "Đăng nhập Charon",
+    "sharedWith": "Các trang đã nhập này khớp với cùng một máy chủ hiện có: {{domains}}. Mỗi trang được đặt thay thế sẽ thay đổi máy chủ đó lần lượt, và trang cuối cùng sẽ có hiệu lực.",
+    "replaceNoChanges": "Thay thế sẽ cập nhật nơi lưu lượng được chuyển đến. Cài đặt bảo vệ của máy chủ này được giữ nguyên.",
+    "replaceWithChanges": "Thay thế sẽ cập nhật nơi lưu lượng được chuyển đến và thực hiện các thay đổi sau:",
+    "changeBasicAuthAdded": "Yêu cầu mật khẩu từ tệp sẽ được thêm vào máy chủ này.",
+    "changeBasicAuthReplaced": "Yêu cầu mật khẩu của máy chủ này sẽ được thay bằng yêu cầu từ tệp.",
+    "changeBasicAuthNotAppliedSignIn": "Máy chủ này dùng đăng nhập Charon nên yêu cầu mật khẩu từ tệp sẽ không được thêm vào.",
+    "changeHostSwitchedOff": "Máy chủ này đã bị tắt vì không thể nhập yêu cầu mật khẩu từ tệp.",
+    "warningsLabel": "Cảnh báo nhập cho {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

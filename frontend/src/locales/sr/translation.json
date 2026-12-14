@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Укључено",
+    "disabled": "Искључено",
+    "passwordPrompt": "Упит за лозинку",
+    "accessList": "Листа приступа",
+    "charonSignIn": "Charon пријава",
+    "sharedWith": "Ови увезени сајтови одговарају истом постојећем хосту: {{domains}}. Сваки који га замењује мења га редом, а последњи остаје.",
+    "replaceNoChanges": "Замена мења куда иде саобраћај. Подешавања заштите овог хоста остају иста.",
+    "replaceWithChanges": "Замена мења куда иде саобраћај и прави ове измене:",
+    "changeBasicAuthAdded": "Упит за лозинку из фајла се додаје овом хосту.",
+    "changeBasicAuthReplaced": "Упит за лозинку овог хоста замењује се оним из фајла.",
+    "changeBasicAuthNotAppliedSignIn": "Овај хост користи Charon пријаву, па се упит за лозинку из фајла не додаје.",
+    "changeHostSwitchedOff": "Овај хост је искључен јер упит за лозинку из фајла није могао да се увезе.",
+    "warningsLabel": "Упозорења увоза за {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",
