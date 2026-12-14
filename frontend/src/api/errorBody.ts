@@ -16,6 +16,17 @@ export function getApiErrorCode<C extends string>(err: unknown, codes: readonly 
   return codes.find((known) => known === code)
 }
 
+/**
+ * Translated text for an error whose `error_code` is a key of `keys`, or null for any other error.
+ * @param err - The value thrown by the request
+ * @param t - The translation function of the calling component
+ * @param keys - Maps each known `error_code` to its translation key
+ */
+export function codedErrorMessage(err: unknown, t: TFunction, keys: Readonly<Record<string, string>>): string | null {
+  const code = getApiErrorCode(err, Object.keys(keys))
+  return code ? t(keys[code]) : null
+}
+
 /** True when the server refused a CrowdSec change because another CrowdSec change is running. */
 export function isCrowdsecBusyError(err: unknown): boolean {
   return getApiErrorCode(err, ['crowdsec_busy'] as const) !== undefined
@@ -348,12 +359,9 @@ const FORWARD_AUTH_HOST_CODE_KEYS = {
  * @param t - The translation function of the calling component
  */
 export function forwardAuthSettingsErrorMessage(err: unknown, t: TFunction): string | null {
-  const code = getApiErrorCode(err, Object.keys(FORWARD_AUTH_SETTINGS_CODE_KEYS) as (keyof typeof FORWARD_AUTH_SETTINGS_CODE_KEYS)[]);
-  if (!code) return null;
-  if (code === 'forward_auth_domain_mismatch') {
-    return t(FORWARD_AUTH_SETTINGS_CODE_KEYS[code], { hosts: forwardAuthMismatchHostNames(err).join(', ') });
-  }
-  return t(FORWARD_AUTH_SETTINGS_CODE_KEYS[code]);
+  return getApiErrorCode(err, ['forward_auth_domain_mismatch'] as const)
+    ? t(FORWARD_AUTH_SETTINGS_CODE_KEYS.forward_auth_domain_mismatch, { hosts: forwardAuthMismatchHostNames(err).join(', ') })
+    : codedErrorMessage(err, t, FORWARD_AUTH_SETTINGS_CODE_KEYS);
 }
 
 /**
@@ -362,8 +370,30 @@ export function forwardAuthSettingsErrorMessage(err: unknown, t: TFunction): str
  * @param t - The translation function of the calling component
  */
 export function forwardAuthHostErrorMessage(err: unknown, t: TFunction): string | null {
-  const code = getApiErrorCode(err, Object.keys(FORWARD_AUTH_HOST_CODE_KEYS) as (keyof typeof FORWARD_AUTH_HOST_CODE_KEYS)[]);
-  return code ? t(FORWARD_AUTH_HOST_CODE_KEYS[code]) : null;
+  return codedErrorMessage(err, t, FORWARD_AUTH_HOST_CODE_KEYS);
+}
+
+/**
+ * Coded refusals of a proxy host save caused by the password prompt (per-host basic auth), keyed by the server's
+ * `error_code`.
+ */
+const BASIC_AUTH_HOST_CODE_KEYS = {
+  basic_auth_username_required: 'proxyHosts.basicAuth.errors.usernameRequired',
+  basic_auth_username_invalid: 'proxyHosts.basicAuth.errors.usernameInvalid',
+  basic_auth_password_required: 'proxyHosts.basicAuth.errors.passwordRequired',
+  basic_auth_password_too_short: 'proxyHosts.basicAuth.errors.passwordTooShort',
+  basic_auth_password_too_long: 'proxyHosts.basicAuth.errors.passwordTooLong',
+  basic_auth_forward_auth_conflict: 'proxyHosts.basicAuth.errors.forwardAuthConflict',
+  basic_auth_self_upstream: 'proxyHosts.basicAuth.errors.selfUpstream',
+} as const;
+
+/**
+ * Translated text for a proxy host save refused by the password prompt settings, or null for any other error.
+ * @param err - The value thrown by the request
+ * @param t - The translation function of the calling component
+ */
+export function basicAuthHostErrorMessage(err: unknown, t: TFunction): string | null {
+  return codedErrorMessage(err, t, BASIC_AUTH_HOST_CODE_KEYS);
 }
 
 /** Names of the proxy hosts that block a cookie domain change (`hosts` of a domain mismatch refusal). */

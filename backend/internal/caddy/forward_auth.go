@@ -54,10 +54,7 @@ func forwardAuthUnavailableHandler() Handler {
 // identityHeaderRemoval deletes the identity headers a client may have sent, so none reaches the check or the upstream
 // unless Charon's answer sets it.
 func identityHeaderRemoval() Handler {
-	return Handler{
-		"handler": "headers",
-		"request": map[string]any{"delete": slices.Clone(forwardAuthIdentityHeaders)},
-	}
+	return requestHeaderRemoval(forwardAuthIdentityHeaders...)
 }
 
 // verifyHandler is the reverse_proxy sub-request that asks Charon whether the request may pass. The original body is
