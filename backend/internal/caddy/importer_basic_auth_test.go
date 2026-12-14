@@ -94,6 +94,7 @@ func TestImportedBasicAuthHash(t *testing.T) {
 	}{
 		{name: "bcrypt MCF verbatim", password: goldenBasicAuthHash, want: goldenBasicAuthHash, wantOK: true},
 		{name: "legacy base64 of a bcrypt hash", password: legacy, want: goldenBasicAuthHash, wantOK: true},
+		{name: "legacy base64 of a hash with a trailing newline", password: base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash + "\n")), wantOK: false},
 		{name: "plain text is not a hash", password: "notahash", wantOK: false},
 		{name: "base64 of plain text is not a hash", password: base64.StdEncoding.EncodeToString([]byte("notahash")), wantOK: false},
 		{name: "invalid base64", password: "!!!not-base64!!!", wantOK: false},
@@ -237,6 +238,20 @@ func TestExtractHosts_BasicAuthUnmappableShapesWarnAndDoNotGate(t *testing.T) {
 			name: "bcrypt cost above the cap",
 			mutate: func(auth, _ map[string]any) {
 				firstAccount(t, auth)["password"] = strings.Replace(goldenBasicAuthHash, "$2a$14$", "$2a$15$", 1)
+			},
+			warning: "The password prompt's password could not be read; it was not imported.",
+		},
+		{
+			name: "hash body one character too long",
+			mutate: func(auth, _ map[string]any) {
+				firstAccount(t, auth)["password"] = goldenBasicAuthHash + "x"
+			},
+			warning: "The password prompt's password could not be read; it was not imported.",
+		},
+		{
+			name: "legacy base64 of a hash body one character too short",
+			mutate: func(auth, _ map[string]any) {
+				firstAccount(t, auth)["password"] = base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash[:len(goldenBasicAuthHash)-1]))
 			},
 			warning: "The password prompt's password could not be read; it was not imported.",
 		},
