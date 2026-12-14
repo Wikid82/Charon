@@ -54,7 +54,7 @@ export interface ImportConflictDetail {
 export interface ImportPreview {
   session: ImportSession;
   preview: {
-    hosts: Array<{ domain_names: string; [key: string]: unknown }>;
+    hosts: Array<{ domain_names: string; warnings?: string[] | null; [key: string]: unknown }>;
     conflicts: string[];
     errors: string[];
   };

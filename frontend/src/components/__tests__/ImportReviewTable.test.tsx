@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
@@ -454,5 +454,90 @@ describe('ImportReviewTable protection changes and names', () => {
     })
 
     expect(screen.queryByText(/These imported sites match the same existing host/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ImportReviewTable host warnings', () => {
+  const baseHost = { forward_host: 'localhost', forward_port: 8080 }
+  const warningText = 'Some requests to this site go to a different app; only the main app was imported.'
+  const passwordWarning = 'A password prompt in this site could not be imported. Set a password on the host after import.'
+
+  const conflictDetail: ImportConflictDetail = {
+    existing: {
+      forward_scheme: 'http',
+      forward_host: 'localhost',
+      forward_port: 8080,
+      ssl_forced: false,
+      websocket: false,
+      enabled: true,
+    },
+    imported: {
+      forward_scheme: 'http',
+      forward_host: 'localhost',
+      forward_port: 8080,
+      ssl_forced: false,
+      websocket: false,
+    },
+  }
+
+  const renderTable = (hosts: Array<{ domain_names: string; warnings?: string[] | null }>, conflicts: string[] = []) =>
+    render(
+      <ImportReviewTable
+        hosts={hosts}
+        conflicts={conflicts}
+        conflictDetails={{ 'conflict.example.com': conflictDetail }}
+        errors={[]}
+        onCommit={vi.fn(() => Promise.resolve())}
+        onCancel={vi.fn()}
+      />
+    )
+
+  it('renders a warning beneath a new host row with the exact backend text', () => {
+    renderTable([{ ...baseHost, domain_names: 'new.example.com', warnings: [warningText] }])
+
+    const list = screen.getByRole('list', { name: 'Import warnings for new.example.com' })
+    expect(within(list).getByText(warningText)).toBeInTheDocument()
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('renders warnings for a conflicting host without expanding the details', () => {
+    renderTable(
+      [{ ...baseHost, domain_names: 'conflict.example.com', warnings: [passwordWarning] }],
+      ['conflict.example.com']
+    )
+
+    const list = screen.getByRole('list', { name: 'Import warnings for conflict.example.com' })
+    expect(within(list).getByText(passwordWarning)).toBeInTheDocument()
+    expect(screen.queryByText('Current Configuration')).not.toBeInTheDocument()
+  })
+
+  it('renders every warning for a host in order', () => {
+    renderTable([{ ...baseHost, domain_names: 'multi.example.com', warnings: [warningText, passwordWarning] }])
+
+    const items = within(screen.getByRole('list', { name: 'Import warnings for multi.example.com' })).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([warningText, passwordWarning])
+  })
+
+  it('keeps warnings tied to their own host row', () => {
+    renderTable([
+      { ...baseHost, domain_names: 'warned.example.com', warnings: [warningText] },
+      { ...baseHost, domain_names: 'clean.example.com', warnings: [] },
+    ])
+
+    expect(screen.getByRole('list', { name: 'Import warnings for warned.example.com' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Import warnings for clean.example.com' })).not.toBeInTheDocument()
+  })
+
+  it('renders no warning list when warnings are absent, empty, or null', () => {
+    renderTable([
+      { ...baseHost, domain_names: 'absent.example.com' },
+      { ...baseHost, domain_names: 'empty.example.com', warnings: [] },
+      { ...baseHost, domain_names: 'null.example.com', warnings: null },
+    ])
+
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.getByText('absent.example.com')).toBeInTheDocument()
+    expect(screen.getByText('empty.example.com')).toBeInTheDocument()
+    expect(screen.getByText('null.example.com')).toBeInTheDocument()
   })
 })

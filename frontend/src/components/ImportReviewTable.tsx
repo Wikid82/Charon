@@ -12,6 +12,8 @@ interface HostPreview {
   forward_port?: number
   ssl_forced?: boolean
   websocket_support?: boolean
+  /** Notes about this host the import could not fully carry over. The backend sends null when there are none. */
+  warnings?: string[] | null
   [key: string]: unknown
 }
 
@@ -168,6 +170,7 @@ export default function ImportReviewTable({ hosts, conflicts, conflictDetails, e
               const hasConflict = conflicts.includes(domain)
               const isExpanded = expandedRows.has(domain)
               const details = conflictDetails?.[domain]
+              const warnings = h.warnings ?? []
 
               return (
                 <React.Fragment key={domain}>
@@ -235,6 +238,21 @@ export default function ImportReviewTable({ hosts, conflicts, conflictDetails, e
                       <td colSpan={4} className="px-6 py-2 text-sm text-yellow-300">
                         <AlertTriangle className="w-3 h-3 inline mr-1" aria-hidden="true" />
                         {t('importReview.sharedWith', { domains: details.shared_with.join(', ') })}
+                      </td>
+                    </tr>
+                  )}
+
+                  {warnings.length > 0 && (
+                    <tr className="bg-yellow-900/10">
+                      <td colSpan={4} className="px-6 py-2">
+                        <ul aria-label={`Import warnings for ${domain}`} className="space-y-1 text-sm text-yellow-300">
+                          {warnings.map((warning, i) => (
+                            <li key={i} className="flex items-start gap-2">
+                              <AlertTriangle className="w-3 h-3 mt-1 shrink-0" aria-hidden="true" />
+                              <span>{warning}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </td>
                     </tr>
                   )}
