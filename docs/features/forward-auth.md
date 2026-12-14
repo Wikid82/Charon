@@ -166,6 +166,8 @@ Read these before you rely on the feature.
   off for that host.
 - **Clearing the cookie domain is blocked** while any host still has the switch on.
   Turn the switch off on every host first.
+- **Not together with a password prompt.** A host can use Charon sign-in or a simple
+  password prompt (see [Require a Password](basic-auth.md)), not both.
 
 ---
 

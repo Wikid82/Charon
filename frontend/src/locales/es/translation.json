@@ -193,11 +193,34 @@
       "openSecurity": "Configura la puerta de inicio de sesión en la página de Seguridad",
       "adminOnly": "Solo los administradores pueden activar Requerir inicio de sesión en Charon.",
       "userAccessHint": "Los usuarios necesitan acceso a este host en Usuarios > Permisos.",
+      "basicAuthExclusive": "Desactive la solicitud de contraseña para usar el inicio de sesión en Charon en este host.",
       "errors": {
         "notReady": "Requerir inicio de sesión en Charon aún no está disponible. Completa la configuración de la puerta de inicio de sesión en la página de Seguridad.",
         "ipDomain": "Requerir inicio de sesión en Charon no se puede usar con una dirección IP como dominio.",
         "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
         "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Requerir una contraseña",
+      "toggleHelp": "Los visitantes deben introducir este nombre de usuario y contraseña antes de llegar a este host.",
+      "username": "Nombre de usuario",
+      "password": "Contraseña",
+      "passwordPlaceholderNew": "Al menos 8 caracteres",
+      "passwordPlaceholderKeep": "Déjelo en blanco para mantener la contraseña actual",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "httpWarning": "Sin HTTPS, la contraseña se envía sin cifrar.",
+      "clientHeaderNote": "Es posible que las aplicaciones o los clientes móviles que envían su propia cabecera de inicio de sesión no funcionen detrás de esta solicitud.",
+      "forwardAuthExclusive": "Desactive «Requerir inicio de sesión en Charon» para usar una contraseña en este host.",
+      "errors": {
+        "usernameRequired": "Introduzca un nombre de usuario para la solicitud de contraseña.",
+        "usernameInvalid": "El nombre de usuario puede contener letras, números y símbolos, pero no espacios, dos puntos ni llaves, y tener como máximo 64 caracteres.",
+        "passwordRequired": "Introduzca una contraseña para la solicitud de contraseña.",
+        "passwordTooShort": "La contraseña debe tener al menos 8 caracteres.",
+        "passwordTooLong": "La contraseña es demasiado larga. Use como máximo 72 bytes (menos si tiene tildes o emoji).",
+        "forwardAuthConflict": "Elija la solicitud de contraseña o el inicio de sesión en Charon para este host, no ambos.",
+        "selfUpstream": "La solicitud de contraseña no puede proteger a Charon en sí. Charon tiene su propio inicio de sesión."
       }
     },
     "icon": {
@@ -271,7 +294,8 @@
         "accessList": "una lista de acceso",
         "blockExploits": "el bloqueo de explotaciones",
         "waf": "el firewall de aplicaciones web",
-        "securityHeaders": "un perfil de cabeceras de seguridad"
+        "securityHeaders": "un perfil de cabeceras de seguridad",
+        "basicAuth": "la solicitud de contraseña"
       },
       "errorStart": "La ruta debe empezar por /.",
       "errorChars": "La ruta solo puede contener letras, dígitos y - . _ ~ ! $ & ' ( ) + , ; = : @ /.",

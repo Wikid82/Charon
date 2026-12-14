@@ -94,6 +94,16 @@ const (
 	msgDuplicateSourceChanged        = "The proxy host changed while it was being copied. Try again."
 )
 
+// respondBasicAuthRefused answers a *services.BasicAuthRefusedError with a coded 400. It reports whether it answered.
+func respondBasicAuthRefused(c *gin.Context, err error) bool {
+	var refused *services.BasicAuthRefusedError
+	if !errors.As(err, &refused) {
+		return false
+	}
+	respondCoded(c, http.StatusBadRequest, refused.Code, refused.Message, nil)
+	return true
+}
+
 // respondHostWriteError writes the response for a rejected proxy or redirection
 // host write: 403 for an admin-only field, otherwise 400 with the validation message.
 func respondHostWriteError(c *gin.Context, err error) {
@@ -104,6 +114,9 @@ func respondHostWriteError(c *gin.Context, err error) {
 		return
 	}
 	if respondForwardAuthRefused(c, err) {
+		return
+	}
+	if respondBasicAuthRefused(c, err) {
 		return
 	}
 	if errors.Is(err, services.ErrAdvancedConfigTooLarge) {

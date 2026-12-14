@@ -38,6 +38,14 @@ type ProxyHost struct {
 	// When enabled, Caddy will use forward_auth to verify user access via Charon
 	ForwardAuthEnabled bool `json:"forward_auth_enabled" gorm:"default:false"`
 
+	// Basic auth gate: one username and password that Caddy checks before the upstream. Independent of forward auth.
+	// The password is stored only as a bcrypt hash and is never serialized. BasicAuthPasswordSet is computed from the
+	// hash (AfterFind and RefreshBasicAuthState), never persisted, and never trusted from client input.
+	BasicAuthEnabled      bool   `json:"basic_auth_enabled" gorm:"default:false"`
+	BasicAuthUsername     string `json:"basic_auth_username" gorm:"not null;default:''"`
+	BasicAuthPasswordHash string `json:"-" gorm:"not null;default:''"`
+	BasicAuthPasswordSet  bool   `json:"basic_auth_password_set" gorm:"-"`
+
 	// WAF override - when true, disables WAF for this specific host
 	WAFDisabled bool `json:"waf_disabled" gorm:"default:false"`
 

@@ -218,7 +218,8 @@
         "accessList": "seznam přístupu",
         "blockExploits": "blokování zneužití",
         "waf": "webový aplikační firewall",
-        "securityHeaders": "profil bezpečnostních hlaviček"
+        "securityHeaders": "profil bezpečnostních hlaviček",
+        "basicAuth": "výzva k heslu"
       },
       "errorStart": "Cesta musí začínat znakem /.",
       "errorChars": "Cesta smí obsahovat jen písmena, číslice a znaky - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Proxy hostitele se nepodařilo duplikovat.",
       "notice": "Toto je kopie hostitele {{name}}. Je vypnutá a názvy její domény začínají na \"copy\". Zadejte názvy domén, které má používat, uložte a pak ji zapněte v seznamu.",
       "certificateNotice": "Tato kopie používá stejný vlastní certifikát. Zkontrolujte, zda certifikát pokrývá názvy domén, které zadáte."
+    },
+    "basicAuth": {
+      "toggleLabel": "Vyžadovat heslo",
+      "toggleHelp": "Návštěvníci musí před přístupem na tohoto hostitele zadat toto uživatelské jméno a heslo.",
+      "username": "Uživatelské jméno",
+      "password": "Heslo",
+      "passwordPlaceholderNew": "Alespoň 8 znaků",
+      "passwordPlaceholderKeep": "Ponechte prázdné, chcete-li zachovat stávající heslo",
+      "showPassword": "Zobrazit heslo",
+      "hidePassword": "Skrýt heslo",
+      "httpWarning": "Bez HTTPS se heslo odesílá nešifrovaně.",
+      "clientHeaderNote": "Aplikace nebo mobilní klienti, kteří posílají vlastní přihlašovací hlavičku, za touto výzvou nemusí fungovat.",
+      "forwardAuthExclusive": "Chcete-li pro tohoto hostitele použít heslo, vypněte možnost Vyžadovat přihlášení do Charonu.",
+      "errors": {
+        "usernameRequired": "Zadejte uživatelské jméno pro výzvu k heslu.",
+        "usernameInvalid": "Uživatelské jméno může obsahovat písmena, číslice a symboly, ale ne mezery, dvojtečky nebo složené závorky, a nejvýše 64 znaků.",
+        "passwordRequired": "Zadejte heslo pro výzvu k heslu.",
+        "passwordTooShort": "Heslo musí mít alespoň 8 znaků.",
+        "passwordTooLong": "Heslo je příliš dlouhé. Použijte nejvýše 72 bajtů (méně, pokud obsahuje diakritiku nebo emoji).",
+        "forwardAuthConflict": "Pro tohoto hostitele zvolte buď výzvu k heslu, nebo přihlášení do Charonu, ne obojí.",
+        "selfUpstream": "Výzva k heslu nemůže chránit samotný Charon. Charon má vlastní přihlášení."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Chcete-li pro tohoto hostitele použít přihlášení do Charonu, vypněte výzvu k heslu."
     }
   },
   "redirectionHosts": {

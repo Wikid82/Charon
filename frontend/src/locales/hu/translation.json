@@ -218,7 +218,8 @@
         "accessList": "egy hozzáférési listát",
         "blockExploits": "a kihasználások blokkolását",
         "waf": "a webalkalmazás-tűzfalat",
-        "securityHeaders": "egy biztonsági fejléc-profilt"
+        "securityHeaders": "egy biztonsági fejléc-profilt",
+        "basicAuth": "a jelszókérés"
       },
       "errorStart": "Az útvonalnak / karakterrel kell kezdődnie.",
       "errorChars": "Az útvonal csak betűket, számjegyeket és a - . _ ~ ! $ & ' ( ) + , ; = : @ / karaktereket tartalmazhat.",
@@ -236,6 +237,31 @@
       "failed": "A proxy gazdagépet nem sikerült duplikálni.",
       "notice": "Ez a(z) {{name}} másolata. Ki van kapcsolva, a tartománynevei pedig \"copy\"-val kezdődnek. Adja meg a használandó tartományneveket, mentse, majd kapcsolja be a listából.",
       "certificateNotice": "Ez a másolat ugyanazt az egyéni tanúsítványt használja. Ellenőrizze, hogy a tanúsítvány lefedi-e a megadott tartományneveket."
+    },
+    "basicAuth": {
+      "toggleLabel": "Jelszó megadása kötelező",
+      "toggleHelp": "A látogatóknak ezt a felhasználónevet és jelszót kell megadniuk, mielőtt elérik ezt a gazdagépet.",
+      "username": "Felhasználónév",
+      "password": "Jelszó",
+      "passwordPlaceholderNew": "Legalább 8 karakter",
+      "passwordPlaceholderKeep": "Hagyja üresen a jelenlegi jelszó megtartásához",
+      "showPassword": "Jelszó megjelenítése",
+      "hidePassword": "Jelszó elrejtése",
+      "httpWarning": "HTTPS nélkül a jelszó titkosítatlanul kerül továbbításra.",
+      "clientHeaderNote": "Lehet, hogy azok az alkalmazások vagy mobilkliensek, amelyek saját bejelentkezési fejlécet küldenek, nem működnek ez a kérés mögött.",
+      "forwardAuthExclusive": "A jelszóhoz kapcsolja ki a „Charon-bejelentkezés megkövetelése” opciót ennél a gazdagépnél.",
+      "errors": {
+        "usernameRequired": "Adjon meg felhasználónevet a jelszókéréshez.",
+        "usernameInvalid": "A felhasználónév tartalmazhat betűket, számokat és szimbólumokat, de szóközt, kettőspontot vagy kapcsos zárójelet nem, legfeljebb 64 karakter hosszban.",
+        "passwordRequired": "Adjon meg jelszót a jelszókéréshez.",
+        "passwordTooShort": "A jelszónak legalább 8 karakterből kell állnia.",
+        "passwordTooLong": "A jelszó túl hosszú. Legfeljebb 72 bájtot használjon (kevesebbet, ha ékezetes betűket vagy emodzsikat tartalmaz).",
+        "forwardAuthConflict": "Ennél a gazdagépnél vagy a jelszókérés, vagy a Charon-bejelentkezés legyen bekapcsolva, ne mindkettő.",
+        "selfUpstream": "A jelszókérés nem védheti magát a Charont. A Charonnak saját bejelentkezése van."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Kapcsolja ki a jelszókérést, hogy ennél a gazdagépnél a Charon-bejelentkezést használja."
     }
   },
   "redirectionHosts": {

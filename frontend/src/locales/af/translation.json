@@ -218,7 +218,8 @@
         "accessList": "'n toegangslys",
         "blockExploits": "blokkering van uitbuiting",
         "waf": "die webtoepassingsfirewall",
-        "securityHeaders": "'n profiel vir sekuriteitskopteks"
+        "securityHeaders": "'n profiel vir sekuriteitskopteks",
+        "basicAuth": "die wagwoordvraag"
       },
       "errorStart": "Pad moet met / begin.",
       "errorChars": "Pad kan slegs letters, syfers en - . _ ~ ! $ & ' ( ) + , ; = : @ / bevat.",
@@ -236,6 +237,31 @@
       "failed": "Kon nie die proxy-gasheer dupliseer nie.",
       "notice": "Dit is 'n kopie van {{name}}. Dit is af, en die domeinname begin met \"copy\". Tik die domeinname wat dit moet gebruik, stoor, en skakel dit dan aan vanaf die lys.",
       "certificateNotice": "Hierdie kopie gebruik dieselfde pasgemaakte sertifikaat. Kontroleer dat die sertifikaat die domeinname wat jy invoer, dek."
+    },
+    "basicAuth": {
+      "toggleLabel": "Vereis 'n wagwoord",
+      "toggleHelp": "Besoekers moet hierdie gebruikersnaam en wagwoord invoer voordat hulle hierdie gasheer bereik.",
+      "username": "Gebruikersnaam",
+      "password": "Wagwoord",
+      "passwordPlaceholderNew": "Minstens 8 karakters",
+      "passwordPlaceholderKeep": "Laat leeg om die huidige wagwoord te behou",
+      "showPassword": "Wys wagwoord",
+      "hidePassword": "Verberg wagwoord",
+      "httpWarning": "Sonder HTTPS word die wagwoord onversleuteld gestuur.",
+      "clientHeaderNote": "Apps of mobiele kliënte wat hul eie aanmeldkop stuur, werk dalk nie agter hierdie vra nie.",
+      "forwardAuthExclusive": "Skakel 'Vereis Charon-aanmelding' af om 'n wagwoord vir hierdie gasheer te gebruik.",
+      "errors": {
+        "usernameRequired": "Voer 'n gebruikersnaam vir die wagwoordvraag in.",
+        "usernameInvalid": "Die gebruikersnaam kan letters, syfers en simbole bevat, maar geen spasies, dubbelpunte of krulhakies nie, en hoogstens 64 karakters.",
+        "passwordRequired": "Voer 'n wagwoord vir die wagwoordvraag in.",
+        "passwordTooShort": "Die wagwoord moet minstens 8 karakters wees.",
+        "passwordTooLong": "Die wagwoord is te lank. Gebruik hoogstens 72 grepe (minder as dit aksente of emoji bevat).",
+        "forwardAuthConflict": "Kies vir hierdie gasheer óf die wagwoordvraag óf Charon-aanmelding, nie albei nie.",
+        "selfUpstream": "Die wagwoordvraag kan Charon self nie beskerm nie. Charon het sy eie aanmelding."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Skakel die wagwoordvraag af om Charon-aanmelding vir hierdie gasheer te gebruik."
     }
   },
   "redirectionHosts": {

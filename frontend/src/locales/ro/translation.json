@@ -218,7 +218,8 @@
         "accessList": "o listă de acces",
         "blockExploits": "blocarea exploatărilor",
         "waf": "paravanul de protecție pentru aplicații web",
-        "securityHeaders": "un profil de anteturi de securitate"
+        "securityHeaders": "un profil de anteturi de securitate",
+        "basicAuth": "solicitarea parolei"
       },
       "errorStart": "Calea trebuie să înceapă cu /.",
       "errorChars": "Calea poate conține doar litere, cifre și caracterele - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Gazda proxy nu a putut fi duplicată.",
       "notice": "Aceasta este o copie a {{name}}. Este dezactivată, iar numele ei de domeniu încep cu \"copy\". Introdu numele de domeniu pe care trebuie să le folosească, salvează, apoi activeaz-o din listă.",
       "certificateNotice": "Această copie folosește același certificat personalizat. Verifică dacă certificatul acoperă numele de domeniu pe care le introduci."
+    },
+    "basicAuth": {
+      "toggleLabel": "Solicită o parolă",
+      "toggleHelp": "Vizitatorii trebuie să introducă acest nume de utilizator și această parolă înainte de a ajunge la această gazdă.",
+      "username": "Nume de utilizator",
+      "password": "Parolă",
+      "passwordPlaceholderNew": "Cel puțin 8 caractere",
+      "passwordPlaceholderKeep": "Lăsați câmpul gol pentru a păstra parola actuală",
+      "showPassword": "Afișează parola",
+      "hidePassword": "Ascunde parola",
+      "httpWarning": "Fără HTTPS, parola este trimisă necriptată.",
+      "clientHeaderNote": "Aplicațiile sau clienții mobili care trimit propriul antet de autentificare pot să nu funcționeze în spatele acestei solicitări.",
+      "forwardAuthExclusive": "Dezactivați „Solicită autentificare în Charon” pentru a folosi o parolă pentru această gazdă.",
+      "errors": {
+        "usernameRequired": "Introduceți un nume de utilizator pentru solicitarea parolei.",
+        "usernameInvalid": "Numele de utilizator poate conține litere, cifre și simboluri, dar nu spații, două puncte sau acolade, și cel mult 64 de caractere.",
+        "passwordRequired": "Introduceți o parolă pentru solicitarea parolei.",
+        "passwordTooShort": "Parola trebuie să aibă cel puțin 8 caractere.",
+        "passwordTooLong": "Parola este prea lungă. Folosiți cel mult 72 de octeți (mai puțin dacă are diacritice sau emoji).",
+        "forwardAuthConflict": "Alegeți pentru această gazdă fie solicitarea parolei, fie autentificarea în Charon, nu pe amândouă.",
+        "selfUpstream": "Solicitarea parolei nu poate proteja Charon însuși. Charon are propria autentificare."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Dezactivați solicitarea parolei pentru a folosi autentificarea în Charon pentru această gazdă."
     }
   },
   "redirectionHosts": {

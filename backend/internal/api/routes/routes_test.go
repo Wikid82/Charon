@@ -149,7 +149,7 @@ func TestRegisterImportHandler(t *testing.T) {
 	require.NoError(t, err)
 
 	// RegisterImportHandler should not panic
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	// Verify import routes exist
 	routes := router.Routes()
@@ -1195,7 +1195,7 @@ func TestRegisterImportHandler_RoutesExist(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)

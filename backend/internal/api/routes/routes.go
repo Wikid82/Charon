@@ -1458,9 +1458,9 @@ func startDatabaseMaintenance(ctx context.Context, gate *dbmaint.Gate, db *gorm.
 
 // RegisterImportHandler wires up import routes with config dependencies.
 // The returned SecurityService owns an audit worker; the caller closes it once the routes are no longer served.
-func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard) *services.SecurityService {
+func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard, caddyManager *caddy.Manager) *services.SecurityService {
 	securityService := services.NewSecurityService(db)
-	importHandler := handlers.NewImportHandlerWithDeps(db, caddyBinary, importDir, mountPath, securityService)
+	importHandler := handlers.NewImportHandlerWithDeps(db, caddyBinary, importDir, mountPath, securityService, caddyManager)
 	if err := importHandler.SweepUploads(); err != nil {
 		logger.Log().WithError(err).Warn("Could not apply import upload retention at start-up")
 	}

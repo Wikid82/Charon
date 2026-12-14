@@ -201,6 +201,14 @@ Put Charon's own sign-in page in front of any app that has no login of its own. 
 
 ---
 
+### 🔑 Require a Password
+
+Put a simple username and password prompt in front of a proxy host, with no sign-in setup. It is a quick lock for an app you share with a few trusted people. Turn it on in the proxy host editor.
+
+→ [Learn More](features/basic-auth.md)
+
+---
+
 ### 🧱 Web Application Firewall (WAF)
 
 Stop common attacks like SQL injection, cross-site scripting (XSS), and path traversal before they reach your applications. Powered by Coraza, the WAF protects your apps from the OWASP Top 10 vulnerabilities.

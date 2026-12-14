@@ -193,11 +193,34 @@
       "openSecurity": "Set up the sign-in gateway on the Security page",
       "adminOnly": "Only administrators can turn on Require Charon sign-in.",
       "userAccessHint": "Users need access to this host under Users > Permissions.",
+      "basicAuthExclusive": "Turn off the password prompt to use Charon sign-in for this host.",
       "errors": {
         "notReady": "Require Charon sign-in is not available yet. Finish the sign-in gateway setup on the Security page.",
         "ipDomain": "Require Charon sign-in cannot be used with an IP address as the domain.",
         "outsideCookieDomain": "The domain of this host must be under the sign-in gateway cookie domain.",
         "selfUpstream": "Require Charon sign-in cannot protect a host that forwards to Charon itself."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Require a password",
+      "toggleHelp": "Visitors must enter this username and password before they reach this host.",
+      "username": "Username",
+      "password": "Password",
+      "passwordPlaceholderNew": "At least 8 characters",
+      "passwordPlaceholderKeep": "Leave blank to keep the current password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "httpWarning": "Without HTTPS, the password is sent unencrypted.",
+      "clientHeaderNote": "Apps or mobile clients that send their own login header may not work behind this prompt.",
+      "forwardAuthExclusive": "Turn off Require Charon sign-in to use a password for this host.",
+      "errors": {
+        "usernameRequired": "Enter a username for the password prompt.",
+        "usernameInvalid": "The username can use letters, numbers and symbols, but no spaces, colons or braces, and at most 64 characters.",
+        "passwordRequired": "Enter a password for the password prompt.",
+        "passwordTooShort": "The password must be at least 8 characters.",
+        "passwordTooLong": "The password is too long. Use at most 72 bytes (fewer if it has accents or emoji).",
+        "forwardAuthConflict": "Choose either the password prompt or Charon sign-in for this host, not both.",
+        "selfUpstream": "The password prompt cannot protect Charon itself. Charon has its own sign-in."
       }
     },
     "icon": {
@@ -271,7 +294,8 @@
         "accessList": "an access list",
         "blockExploits": "exploit blocking",
         "waf": "the web application firewall",
-        "securityHeaders": "a security headers profile"
+        "securityHeaders": "a security headers profile",
+        "basicAuth": "the password prompt"
       },
       "errorStart": "Path must start with /.",
       "errorChars": "Path can only contain letters, digits, and - . _ ~ ! $ & ' ( ) + , ; = : @ /.",

@@ -116,6 +116,9 @@ func cloneForDuplicate(src *models.ProxyHost, name, domainNames string) models.P
 	dup.Name = name
 	dup.DomainNames = domainNames
 	dup.Enabled = false
+	// The basic auth gate (switch, username and hash) is configuration and is copied, so a copy never loses its prompt.
+	// The computed flag is re-derived from the copied hash.
+	dup.RefreshBasicAuthState()
 	// The backup is the source's edit history, not configuration.
 	dup.AdvancedConfigBackup = ""
 	dup.Locations = cloneLocationsForDuplicate(src.Locations)

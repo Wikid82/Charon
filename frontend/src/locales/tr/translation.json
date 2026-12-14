@@ -218,7 +218,8 @@
         "accessList": "erişim listesi",
         "blockExploits": "istismar engelleme",
         "waf": "web uygulama güvenlik duvarı",
-        "securityHeaders": "güvenlik başlığı profili"
+        "securityHeaders": "güvenlik başlığı profili",
+        "basicAuth": "parola istemi"
       },
       "errorStart": "Yol / ile başlamalıdır.",
       "errorChars": "Yol yalnızca harf, rakam ve - . _ ~ ! $ & ' ( ) + , ; = : @ / karakterlerini içerebilir.",
@@ -236,6 +237,31 @@
       "failed": "Ara sunucu çoğaltılamadı.",
       "notice": "Bu, {{name}} ana makinesinin bir kopyasıdır. Kapalıdır ve alan adları \"copy\" ile başlar. Kullanması gereken alan adlarını girin, kaydedin ve ardından listeden açın.",
       "certificateNotice": "Bu kopya aynı özel sertifikayı kullanır. Girdiğiniz alan adlarını sertifikanın kapsadığını kontrol edin."
+    },
+    "basicAuth": {
+      "toggleLabel": "Parola iste",
+      "toggleHelp": "Ziyaretçilerin bu ana bilgisayara ulaşmadan önce bu kullanıcı adını ve parolayı girmesi gerekir.",
+      "username": "Kullanıcı adı",
+      "password": "Parola",
+      "passwordPlaceholderNew": "En az 8 karakter",
+      "passwordPlaceholderKeep": "Mevcut parolayı korumak için boş bırakın",
+      "showPassword": "Parolayı göster",
+      "hidePassword": "Parolayı gizle",
+      "httpWarning": "HTTPS kullanılmazsa parola şifrelenmeden gönderilir.",
+      "clientHeaderNote": "Kendi oturum açma üst bilgisini gönderen uygulamalar veya mobil istemciler bu parola isteminin arkasında çalışmayabilir.",
+      "forwardAuthExclusive": "Bu ana bilgisayar için parola kullanmak amacıyla “Charon oturum açmasını iste” seçeneğini kapatın.",
+      "errors": {
+        "usernameRequired": "Parola istemi için bir kullanıcı adı girin.",
+        "usernameInvalid": "Kullanıcı adı harf, rakam ve sembol içerebilir; boşluk, iki nokta veya süslü parantez içeremez ve en fazla 64 karakter olabilir.",
+        "passwordRequired": "Parola istemi için bir parola girin.",
+        "passwordTooShort": "Parola en az 8 karakter olmalıdır.",
+        "passwordTooLong": "Parola çok uzun. En fazla 72 bayt kullanın (aksan veya emoji içeriyorsa daha az).",
+        "forwardAuthConflict": "Bu ana bilgisayar için parola istemi veya Charon oturum açma seçeneklerinden yalnızca birini seçin.",
+        "selfUpstream": "Parola istemi Charon'un kendisini koruyamaz. Charon'un kendi oturum açma ekranı vardır."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Bu ana bilgisayarda Charon oturum açmasını kullanmak için parola istemini kapatın."
     }
   },
   "redirectionHosts": {
