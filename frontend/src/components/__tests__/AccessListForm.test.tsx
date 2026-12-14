@@ -39,7 +39,7 @@ describe('AccessListForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '1.2.3.4', source: 'test' });
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '1.2.3.4', source: 'direct' });
   });
 
   it('renders basic form fields', () => {
@@ -296,6 +296,19 @@ describe('AccessListForm', () => {
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Failed to fetch your IP address');
     });
+  });
+
+  it('does not prefill or report success when the server returns no client address', async () => {
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '', source: 'unknown' });
+
+    render(<AccessListForm onSubmit={mockSubmit} onCancel={mockCancel} />);
+    await user.click(screen.getByRole('button', { name: /Get My IP/i }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Failed to fetch your IP address');
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText(/192.168.1.0\/24/i)).toHaveValue('');
   });
 
   it('handles IP validation with wildcard domains', async () => {

@@ -63,7 +63,7 @@ func newGatewayFixture(t testing.TB) *gatewayFixture {
 
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	handler.SetForwardAuth(services.NewForwardAuthService(db))
 	require.NoError(t, db.Create(&models.Setting{Key: services.ForwardAuthCookieDomainKey, Value: testCookieDomain, Category: "security", Type: "string"}).Error)
 	r.GET("/verify", handler.Verify)

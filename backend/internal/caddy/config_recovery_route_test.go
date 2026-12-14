@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -88,7 +89,7 @@ func recoveryHostCases(t *testing.T) []recoveryHostCase {
 			host: models.ProxyHost{
 				UUID: "other", DomainNames: "other.example.com", ForwardHost: "127.0.0.1", ForwardPort: 9090, Enabled: true,
 			},
-			opts: []GenerateConfigOption{WithSelfHop(secret, "8080")},
+			opts: []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"})},
 		},
 		{
 			name:   "self upstream",
@@ -96,7 +97,7 @@ func recoveryHostCases(t *testing.T) []recoveryHostCase {
 			host: models.ProxyHost{
 				UUID: "self", DomainNames: "self.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true,
 			},
-			opts:         []GenerateConfigOption{WithSelfHop(secret, "8080")},
+			opts:         []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"})},
 			selfUpstream: true,
 		},
 	}
@@ -181,4 +182,30 @@ func TestRecoveryRouteTokenPathUsesMainRoute(t *testing.T) {
 	}
 	require.NotNil(t, mainRoute, "self upstream host keeps a main route")
 	assertPipelineOrder(t, mainRoute.Handle, false)
+}
+
+// TestGenerateConfig_RecoveryRouteForPinnedHost checks which hosts get the check-free recovery route. A name that
+// answers with Charon's own address is pinned and gets it; localhost always does; a remote name does not.
+func TestGenerateConfig_RecoveryRouteForPinnedHost(t *testing.T) {
+	own := ownInterfaceIPv4(t)
+	fake := newFakeLookup()
+	fake.answers["self.test"] = addrs(t, own.String())
+	fake.answers["remote.test"] = addrs(t, "203.0.113.9")
+	opts := []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{
+		Secret: testHopSecret(t), Port: "8080", Lookup: fake.Lookup, Pins: NewSelfPinCache(),
+	})}
+	hosts := map[string]models.ProxyHost{
+		"pinned.example.com": {UUID: "pinned", DomainNames: "pinned.example.com", ForwardHost: "self.test", ForwardPort: 8080, Enabled: true},
+		"local.example.com":  {UUID: "local", DomainNames: "local.example.com", ForwardHost: "localhost", ForwardPort: 8080, Enabled: true},
+		"remote.example.com": {UUID: "remote", DomainNames: "remote.example.com", ForwardHost: "remote.test", ForwardPort: 8080, Enabled: true},
+	}
+	for domain, host := range hosts {
+		routes := pipelineRoutesFor(t, []models.ProxyHost{host}, opts...)
+		recovery := checkFreePathRoutes(routes, domain)
+		if domain == "remote.example.com" {
+			assert.Empty(t, recovery, "a remote name never gets the recovery route")
+			continue
+		}
+		assert.NotEmpty(t, recovery, "%s reaches Charon's own API and gets the recovery route", domain)
+	}
 }

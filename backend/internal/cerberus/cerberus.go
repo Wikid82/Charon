@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/metrics"
@@ -217,7 +218,7 @@ func (c *Cerberus) Middleware() gin.HandlerFunc {
 			// Track that this request passed through CrowdSec evaluation
 			// Note: Blocking decisions are made by Caddy bouncer, not here
 			metrics.IncCrowdSecRequest()
-			logger.Log().WithField("client_ip", util.SanitizeForLog(ctx.ClientIP())).WithField("path", util.SanitizeForLog(ctx.Request.URL.Path)).Debug("Request evaluated by CrowdSec bouncer at Caddy layer")
+			logger.Log().WithField("client_ip", util.SanitizeForLog(clientaddr.AuditAddr(ctx))).WithField("path", util.SanitizeForLog(ctx.Request.URL.Path)).Debug("Request evaluated by CrowdSec bouncer at Caddy layer")
 		}
 
 		ctx.Next()

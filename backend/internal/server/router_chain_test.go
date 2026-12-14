@@ -26,7 +26,7 @@ func TestNewRouter_BaseChainLogsOnceAndRecoversPanics(t *testing.T) {
 	require.NoError(t, err)
 
 	router := NewRouter("", "", nil)
-	router.Use(middleware.BaseChain(secret, security.TrustedProxyMatcher{}, false)...)
+	router.Use(middleware.BaseChain(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}, false)...)
 	router.GET("/ok", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	router.GET("/boom", func(_ *gin.Context) { panic("boom") })
 

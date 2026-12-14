@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/crypto"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -111,7 +112,7 @@ func (h *EncryptionHandler) logAudit(c *gin.Context, action string, details map[
 		Action:        action,
 		EventCategory: "encryption",
 		Details:       string(detailsJSON),
-		IPAddress:     c.ClientIP(),
+		IPAddress:     clientaddr.AuditAddr(c),
 		UserAgent:     c.Request.UserAgent(),
 	}); auditErr != nil {
 		logger.Log().WithError(auditErr).WithField("action", action).Warn("Failed to log audit event")

@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -127,7 +128,7 @@ func TestUpstreamScheme_SelfUpstreamKeepsPlainTransportAndWarnsOnce(t *testing.T
 		ForwardHost: "127.0.0.1", ForwardPort: 8080, ForwardScheme: "https", Enabled: true,
 	}
 
-	cfg := generateWithOpts(t, []models.ProxyHost{self}, WithSelfHop(secret, "8080"))
+	cfg := generateWithOpts(t, []models.ProxyHost{self}, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 
 	// Main route and reset recovery route both dial the API: neither gets TLS, both keep hop headers.
 	uses := proxyByDial(t, cfg, "127.0.0.1:8080")

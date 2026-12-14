@@ -287,7 +287,7 @@ func TestTrustChange_Guard5RecomputesCallerUnderNewTrust(t *testing.T) {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.Use(func(c *gin.Context) {
 		middleware.SetCaller(c, 1, string(models.RoleAdmin))
 		c.Next()
@@ -370,7 +370,7 @@ func TestCallerAddressUnder_UnusableHopPeerKeepsHopClient(t *testing.T) {
 	require.NoError(t, err)
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	var got string
 	r.GET("/", func(c *gin.Context) { got = callerAddressUnder(c, nil) })
 

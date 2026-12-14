@@ -128,7 +128,7 @@ describe('GeoIP hooks', () => {
   })
 
   it('reads the address Charon sees for this browser', async () => {
-    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.9', source: 'remote' })
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.9', source: 'direct' })
     const { view } = setup(() => useMyIPAddress())
 
     let address = ''
@@ -137,6 +137,15 @@ describe('GeoIP hooks', () => {
     })
 
     expect(address).toBe('203.0.113.9')
+  })
+
+  it('treats an empty address from the server as a failed read', async () => {
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '', source: 'unknown' })
+    const { view } = setup(() => useMyIPAddress())
+
+    await act(async () => {
+      await expect(view.result.current.mutateAsync()).rejects.toThrow('no client address')
+    })
   })
 
   describe('useAccessListSelfCheck', () => {

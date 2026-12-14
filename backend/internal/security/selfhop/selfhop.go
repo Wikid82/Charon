@@ -160,6 +160,11 @@ func (l *LocalAddrs) Contains(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
+	return l.isLoopbackOrInterface(ip)
+}
+
+// isLoopbackOrInterface is the shared core of Contains and IsOwnAddr.
+func (l *LocalAddrs) isLoopbackOrInterface(ip net.IP) bool {
 	if ip.IsLoopback() {
 		return true
 	}

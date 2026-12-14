@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -103,7 +104,7 @@ func recoveryRouteIndex(routes []*Route, host string) int {
 // TestRecoveryRoutesKeepNewestFirstAcrossExactAndWildcard checks that two reset-endpoint routes, one on an exact host and
 // one on a wildcard host, both pointing at Charon, still order by newest first and not by exact-before-wildcard.
 func TestRecoveryRoutesKeepNewestFirstAcrossExactAndWildcard(t *testing.T) {
-	opts := []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080")}
+	opts := []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"})}
 
 	t.Run("wildcard newer", func(t *testing.T) {
 		cfg, _ := pathPrefixGenerate(t, []models.ProxyHost{

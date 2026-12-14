@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"github.com/Wikid82/charon/backend/internal/clientaddr"
 	"github.com/Wikid82/charon/backend/internal/security"
 	"strings"
 	"time"
@@ -83,7 +84,7 @@ func (h *LogsWSHandler) HandleWebSocket(c *gin.Context) {
 			Type:           "logs",
 			ConnectedAt:    time.Now(),
 			LastActivityAt: time.Now(),
-			RemoteAddr:     c.Request.RemoteAddr,
+			RemoteAddr:     clientaddr.AuditAddr(c),
 			UserAgent:      c.Request.UserAgent(),
 			Filters:        filters,
 		}

@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,7 +83,7 @@ func TestGeneratedRecoveryRouteMarksUpstreamWithoutSecurityStages(t *testing.T) 
 		AdvancedConfig: `{"handler":"headers","response":{"set":{"X-Stage":["custom"]}}}`,
 	}
 	cfg, err := GenerateConfig([]models.ProxyHost{host}, "/tmp/caddy-data", "admin@example.com", "", "", false,
-		false, false, false, false, "", nil, nil, nil, nil, nil, WithSelfHop(secret, "8080"))
+		false, false, false, false, "", nil, nil, nil, nil, nil, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 	require.NoError(t, err)
 	routes := cfg.Apps.HTTP.Servers["charon_server"].Routes
 

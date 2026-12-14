@@ -95,7 +95,7 @@ describe('CrowdSecConfig – console enrolment refusals', () => {
     vi.mocked(featureFlagsApi.getFeatureFlags).mockResolvedValue({
       'feature.crowdsec.console_enrollment': true,
     })
-    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.1', source: 'cloudflare' })
+    vi.mocked(systemApi.getMyIP).mockResolvedValue({ ip: '203.0.113.1', source: 'forwarded' })
   })
 
   it('shows the busy message when an install refuses the enrolment', async () => {
