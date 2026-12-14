@@ -626,8 +626,10 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 	if createCarriesBasicAuth(&host, password) && middleware.RefuseAPIKeyCaller(c) {
 		return
 	}
+	// The password prompt is checked here and hashed only just before the write, after the other refusals.
 	username := host.BasicAuthUsername
-	if err := services.ApplyBasicAuthInput(&host, services.BasicAuthInput{Username: &username, Password: password}); err != nil {
+	basicAuthInput := services.BasicAuthInput{Username: &username, Password: password}
+	if err := services.CheckBasicAuthInput(&host, basicAuthInput); err != nil {
 		respondHostWriteError(c, err)
 		return
 	}
@@ -653,6 +655,11 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 	// Assign UUIDs to locations
 	for i := range host.Locations {
 		host.Locations[i].UUID = uuid.NewString()
+	}
+
+	if err := services.ApplyBasicAuthInput(&host, basicAuthInput); err != nil {
+		respondHostWriteError(c, err)
+		return
 	}
 
 	created, err := h.service.CreateAsSnapshot(&host, isAdmin(c), requestKeys(payload)...)
@@ -820,7 +827,13 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	if password != "" && middleware.RefuseAPIKeyCaller(c) {
 		return
 	}
-	if applyErr := services.ApplyBasicAuthInput(host, services.BasicAuthInput{Username: basicAuthUsername, Password: password}); applyErr != nil {
+	// The password prompt is refused here, before any hashing. The username is set first, without a password, so the
+	// protected-field check below sees it; the password is hashed only just before the write.
+	if checkErr := services.CheckBasicAuthInput(host, services.BasicAuthInput{Username: basicAuthUsername, Password: password}); checkErr != nil {
+		respondHostWriteError(c, checkErr)
+		return
+	}
+	if applyErr := services.ApplyBasicAuthInput(host, services.BasicAuthInput{Username: basicAuthUsername}); applyErr != nil {
 		respondHostWriteError(c, applyErr)
 		return
 	}
@@ -924,6 +937,11 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 
 	// An API key may not change raw configuration or the access control and headers of a host. Every other field is open.
 	if keyChangesProtectedHostFields(&stored, host) && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+
+	if applyErr := services.ApplyBasicAuthInput(host, services.BasicAuthInput{Password: password}); applyErr != nil {
+		respondHostWriteError(c, applyErr)
 		return
 	}
 

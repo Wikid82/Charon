@@ -53,15 +53,40 @@ type BasicAuthInput struct {
 	Password string
 }
 
-// ApplyBasicAuthInput applies a request's password-prompt input to host in a fixed order, before the write lock:
+// CheckBasicAuthInput runs the refusals of ApplyBasicAuthInput, in the same order, without hashing and without writing
+// host. Handlers call it where the input arrives, so a refused request is answered before any slow work, and then call
+// ApplyBasicAuthInput last.
+func CheckBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) error {
+	_, err := planBasicAuthInput(host, in)
+	return err
+}
+
+// ApplyBasicAuthInput applies a request's password-prompt input to host in a fixed order:
 //  1. Username (when sent): trimmed; "" clears the username and the hash (R6); otherwise it must pass
 //     models.ValidBasicAuthUsername or basic_auth_username_invalid is returned.
 //  2. Password (when non-empty): refused with basic_auth_username_required when the username that results from step 1
 //     is empty (R6a), then the length bounds are checked, then the password is hashed.
 //
 // It does not touch BasicAuthEnabled. The changes are made on a copy and copied back only when every step succeeds, so a
-// refused request leaves host exactly as it was and nothing is hashed.
+// refused request leaves host exactly as it was. The hash is the last step, so every refusal is reached before any
+// hashing. A caller's own write lock can still refuse after hashing; that refusal is not reached by this function.
 func ApplyBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) error {
+	next, err := planBasicAuthInput(host, in)
+	if err != nil {
+		return err
+	}
+	if in.Password != "" {
+		if err := next.SetBasicAuthPassword(in.Password); err != nil {
+			return fmt.Errorf("apply basic auth password: %w", err)
+		}
+	}
+	*host = next
+	return nil
+}
+
+// planBasicAuthInput applies the username step and checks the password step on a copy of host, without hashing. The
+// returned copy carries the username; the caller hashes the password.
+func planBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) (models.ProxyHost, error) {
 	next := *host
 	if in.Username != nil {
 		username := strings.TrimSpace(*in.Username)
@@ -69,27 +94,23 @@ func ApplyBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) error {
 		case username == "":
 			next.ClearBasicAuthCredentials()
 		case !models.ValidBasicAuthUsername(username):
-			return basicAuthRefused(BasicAuthRefusedUsernameInvalid)
+			return models.ProxyHost{}, basicAuthRefused(BasicAuthRefusedUsernameInvalid)
 		default:
 			next.BasicAuthUsername = username
 		}
 	}
 	if in.Password != "" {
 		if next.BasicAuthUsername == "" {
-			return basicAuthRefused(BasicAuthRefusedUsernameRequired)
+			return models.ProxyHost{}, basicAuthRefused(BasicAuthRefusedUsernameRequired)
 		}
 		if utf8.RuneCountInString(in.Password) < models.BasicAuthPasswordMinLength {
-			return basicAuthRefused(BasicAuthRefusedPasswordTooShort)
+			return models.ProxyHost{}, basicAuthRefused(BasicAuthRefusedPasswordTooShort)
 		}
 		if len(in.Password) > models.BasicAuthPasswordMaxBytes {
-			return basicAuthRefused(BasicAuthRefusedPasswordTooLong)
-		}
-		if err := next.SetBasicAuthPassword(in.Password); err != nil {
-			return fmt.Errorf("apply basic auth password: %w", err)
+			return models.ProxyHost{}, basicAuthRefused(BasicAuthRefusedPasswordTooLong)
 		}
 	}
-	*host = next
-	return nil
+	return next, nil
 }
 
 // checkBasicAuth validates the password-prompt state of host inside checkHostWrite. It runs for every write, so imports

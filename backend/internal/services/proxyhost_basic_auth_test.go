@@ -316,3 +316,44 @@ func TestProxyHostServiceUpdateRefreshesPasswordFlag(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, host.BasicAuthPasswordSet)
 }
+
+// TestCheckBasicAuthInputRefusesLikeApplyWithoutHashing pins that the check runs the same refusals in the same order as
+// ApplyBasicAuthInput, and that it never writes the host.
+func TestCheckBasicAuthInputRefusesLikeApplyWithoutHashing(t *testing.T) {
+	t.Parallel()
+	username := func(s string) *string { return &s }
+	tests := []struct {
+		name string
+		host models.ProxyHost
+		in   BasicAuthInput
+		code string
+	}{
+		{name: "password without a username", host: models.ProxyHost{}, in: BasicAuthInput{Password: basicAuthTestPassword}, code: BasicAuthRefusedUsernameRequired},
+		{name: "cleared username with a password", host: models.ProxyHost{BasicAuthUsername: "alice"}, in: BasicAuthInput{Username: username("  "), Password: basicAuthTestPassword}, code: BasicAuthRefusedUsernameRequired},
+		{name: "invalid username", host: models.ProxyHost{}, in: BasicAuthInput{Username: username("bob:x")}, code: BasicAuthRefusedUsernameInvalid},
+		{name: "password too short", host: models.ProxyHost{BasicAuthUsername: "alice"}, in: BasicAuthInput{Password: "short"}, code: BasicAuthRefusedPasswordTooShort},
+		{name: "password too long", host: models.ProxyHost{BasicAuthUsername: "alice"}, in: BasicAuthInput{Password: strings.Repeat("a", models.BasicAuthPasswordMaxBytes+1)}, code: BasicAuthRefusedPasswordTooLong},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			host := tt.host
+			err := CheckBasicAuthInput(&host, tt.in)
+
+			assert.Equal(t, tt.code, refusedCode(t, err))
+			assert.Equal(t, tt.host, host, "a refused check leaves the host as it was")
+			applyHost := tt.host
+			assert.Equal(t, err, ApplyBasicAuthInput(&applyHost, tt.in), "the check and the apply refuse with the same error")
+		})
+	}
+}
+
+func TestCheckBasicAuthInputAcceptsValidInputAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	username := "  bob  "
+	host := models.ProxyHost{}
+
+	require.NoError(t, CheckBasicAuthInput(&host, BasicAuthInput{Username: &username, Password: basicAuthTestPassword}))
+
+	assert.Equal(t, models.ProxyHost{}, host, "the check neither trims the username nor stores a hash")
+}
