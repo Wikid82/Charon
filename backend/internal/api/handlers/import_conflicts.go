@@ -103,7 +103,10 @@ func detectImportConflicts(existing []models.ProxyHost, imported []caddy.ParsedH
 
 // importedUpdateForConflict is the update a Replace of an existing host would carry, with no name entered.
 func importedUpdateForConflict(ph caddy.ParsedHost) services.ImportedHostUpdate {
-	return services.ImportedHostUpdate{BasicAuth: importedBasicAuth(ph.BasicAuthEnabled, ph.BasicAuthUsername, ph.BasicAuthPasswordHash)}
+	return services.ImportedHostUpdate{
+		BasicAuth:         importedBasicAuth(ph.BasicAuthEnabled, ph.BasicAuthUsername, ph.BasicAuthPasswordHash),
+		PromptNotImported: ph.PromptNotImported,
+	}
 }
 
 // otherDomains returns the domains of all that differ from domain, in order.

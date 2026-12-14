@@ -19,6 +19,7 @@ import (
 type commitFakeService struct {
 	hosts        []models.ProxyHost
 	created      []models.ProxyHost
+	createdSent  map[string][]string // the sent keys of each create, by domain
 	overwritten  []commitOverwrite
 	createErrBy  map[string]error
 	listErr      error
@@ -41,11 +42,15 @@ func (f *commitFakeService) List() ([]models.ProxyHost, error) {
 	return f.hosts, nil
 }
 
-func (f *commitFakeService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (f *commitFakeService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, sentKeys ...string) error {
 	if err := f.createErrBy[host.DomainNames]; err != nil {
 		return err
 	}
 	f.created = append(f.created, *host)
+	if f.createdSent == nil {
+		f.createdSent = map[string][]string{}
+	}
+	f.createdSent[host.DomainNames] = sentKeys
 	return nil
 }
 
@@ -185,4 +190,33 @@ func TestCommitImportedHosts_ListFailureFailsClosed(t *testing.T) {
 // overwriteHostOf is the host a fake service records for an overwrite request.
 func overwriteHostOf(id uint, upd services.ImportedHostUpdate) *models.ProxyHost {
 	return &models.ProxyHost{ID: id, Name: upd.Name, ForwardScheme: upd.ForwardScheme, ForwardHost: upd.ForwardHost, ForwardPort: upd.ForwardPort, SSLForced: upd.SSLForced, WebsocketSupport: upd.WebsocketSupport}
+}
+
+func TestCommitImportedHosts_PromptNotImportedCreatesSwitchedOff(t *testing.T) {
+	svc := &commitFakeService{}
+	c, _ := newCommitTestContext(t)
+	off := parsedHost("off.example.com", "a")
+	off.PromptNotImported = true
+
+	res, ok := commitImportedHosts(c, svc, []caddy.ParsedHost{off, parsedHost("on.example.com", "b")}, nil, nil)
+
+	require.True(t, ok)
+	assert.Equal(t, 2, res.Created)
+	assert.Equal(t, []string{"enabled"}, svc.createdSent["off.example.com"], "the enabled key is sent so the column default does not apply")
+	assert.Nil(t, svc.createdSent["on.example.com"], "a host without a skipped prompt keeps the column default")
+}
+
+func TestCommitImportedHosts_PromptNotImportedIsPassedToOverwrite(t *testing.T) {
+	existing := models.ProxyHost{ID: 7, UUID: "existing-uuid", DomainNames: "app.example.com"}
+	svc := &commitFakeService{hosts: []models.ProxyHost{existing}}
+	host := parsedHost("app.example.com", "a")
+	host.PromptNotImported = true
+	c, _ := newCommitTestContext(t)
+
+	res, ok := commitImportedHosts(c, svc, []caddy.ParsedHost{host}, map[string]string{"app.example.com": "overwrite"}, nil)
+
+	require.True(t, ok)
+	assert.Equal(t, 1, res.Updated)
+	require.Len(t, svc.overwritten, 1)
+	assert.True(t, svc.overwritten[0].upd.PromptNotImported)
 }

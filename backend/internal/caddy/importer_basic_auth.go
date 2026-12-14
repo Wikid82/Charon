@@ -34,7 +34,12 @@ const (
 	basicAuthWarnNoAccount       = "A password prompt without an account was not imported."
 	basicAuthWarnUsername        = "The password prompt's username is not supported (no spaces, colons or braces, at most 64 characters); it was not imported."
 	basicAuthWarnPassword        = "The password prompt's password could not be read; it was not imported."
+	basicAuthWarnOpaque          = "Part of this site could not be read, so any password prompt in that part was not imported. Check the host after import."
 	basicAuthInfoRealm           = "The password prompt's custom realm name was replaced with the default."
+
+	// hostWarnPromptNotImported is added to a host whose password prompt was found but not imported (D5). It states only
+	// the prompt: the import outcome for the host depends on the existing host it replaces, which the parser does not know.
+	hostWarnPromptNotImported = "A password prompt in this site could not be imported. Set a password on the host after import."
 )
 
 // importedBasicAuth is the gate that a site's single mappable password prompt maps to.
@@ -43,79 +48,33 @@ type importedBasicAuth struct {
 	PasswordHash string
 }
 
-// basicAuthCandidate is one authentication handler found in a site. scoped is true when a route match limits the
-// handler to some requests, which Charon's whole-host gate cannot represent.
-type basicAuthCandidate struct {
-	handler *CaddyHandler
-	scoped  bool
-}
-
-// subrouteRoute is the part of a subroute route the walker reads. Subroute routes arrive as generic values, so the
-// match list is kept raw: only its presence matters.
-type subrouteRoute struct {
-	Match  []json.RawMessage `json:"match"`
-	Handle []*CaddyHandler   `json:"handle"`
-}
-
-// basicAuthScan collects the authentication handlers of a site across every subroute, nested ones included.
-type basicAuthScan struct {
-	candidates []basicAuthCandidate
-	unreadable bool
-}
-
-func (s *basicAuthScan) walk(handles []*CaddyHandler, scoped bool) {
-	for _, handler := range handles {
-		if handler == nil {
-			continue
-		}
-		switch handler.Handler {
-		case basicAuthHandler:
-			s.candidates = append(s.candidates, basicAuthCandidate{handler: handler, scoped: scoped})
-		case "subroute":
-			s.walkSubroute(handler.Routes, scoped)
-		}
-	}
-}
-
-func (s *basicAuthScan) walkSubroute(routes any, scoped bool) {
-	list, ok := routes.([]any)
-	if !ok {
-		return
-	}
-	for _, raw := range list {
-		var route subrouteRoute
-		data, err := json.Marshal(raw)
-		if err != nil || json.Unmarshal(data, &route) != nil {
-			// An unreadable route might hold a prompt, so the site must not be mapped on partial evidence.
-			s.unreadable = true
-			continue
-		}
-		s.walk(route.Handle, scoped || len(route.Match) > 0)
-	}
-}
-
-// findBasicAuth walks the whole handle tree of a site route and looks at every "authentication" handler. It returns
-// the mapping when there is exactly one mappable handler, and the warnings for anything it could not map. It never
-// returns both.
-//
-// It deliberately does not reuse extractHandlers, which reads only a subroute's first route (#2261).
-func findBasicAuth(handle []*CaddyHandler) (auth *importedBasicAuth, warnings []string) {
-	var scan basicAuthScan
-	scan.walk(handle, false)
-
-	switch {
-	case scan.unreadable:
+// findBasicAuth maps the site's password prompt. It returns the mapping when there is exactly one prompt and it is
+// mappable, and the warnings for anything it could not map. It never returns both. A prompt behind a part of the site
+// that was not read is never mapped from partial evidence, and the opaque warning says so.
+func findBasicAuth(scan siteScan) (auth *importedBasicAuth, warnings []string) {
+	if scan.unreadable {
 		return nil, []string{basicAuthWarnUnreadable}
-	case len(scan.candidates) == 0:
-		return nil, nil
-	case len(scan.candidates) > 1:
-		return nil, []string{basicAuthWarnSeveralPrompts}
 	}
-	return mapBasicAuthPrompt(scan.candidates[0])
+	prompts := scan.basicAuthPrompts()
+	switch {
+	case len(prompts) == 0:
+		if scan.opaque {
+			return nil, []string{basicAuthWarnOpaque}
+		}
+		return nil, nil
+	case len(prompts) > 1:
+		warnings = []string{basicAuthWarnSeveralPrompts}
+	default:
+		auth, warnings = mapBasicAuthPrompt(prompts[0])
+	}
+	if scan.opaque {
+		warnings = append(warnings, basicAuthWarnOpaque)
+	}
+	return auth, warnings
 }
 
 // mapBasicAuthPrompt checks one prompt against the mapping rules. The first failing rule is the only warning.
-func mapBasicAuthPrompt(candidate basicAuthCandidate) (auth *importedBasicAuth, warnings []string) {
+func mapBasicAuthPrompt(candidate siteHandler) (auth *importedBasicAuth, warnings []string) {
 	if candidate.scoped {
 		return nil, []string{basicAuthWarnPathScoped}
 	}

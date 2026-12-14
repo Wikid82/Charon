@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestExtractHandlers_Subroute(t *testing.T) {
+func TestScanSite_Subroute(t *testing.T) {
 	// Test JSON that mimics the plex.caddy structure
 	rawJSON := `{
 		"apps": {
@@ -38,10 +38,9 @@ func TestExtractHandlers_Subroute(t *testing.T) {
 		t.Fatalf("Failed to unmarshal JSON: %v", err)
 	}
 
-	importer := NewImporter("caddy")
 	route := config.Apps.HTTP.Servers["srv0"].Routes[0]
 
-	handlers := importer.extractHandlers(route.Handle)
+	handlers := flattenSite(route.Handle)
 
 	// We should get 2 handlers: headers and reverse_proxy
 	if len(handlers) != 2 {

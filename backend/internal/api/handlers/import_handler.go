@@ -29,7 +29,7 @@ import (
 type ProxyHostServiceInterface interface {
 	Create(host *models.ProxyHost) error
 	Update(host *models.ProxyHost) error
-	CreateImported(budget *services.ImportNameBudget, host *models.ProxyHost) error
+	CreateImported(budget *services.ImportNameBudget, host *models.ProxyHost, sentKeys ...string) error
 	OverwriteImported(budget *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error
 	List() ([]models.ProxyHost, error)
 }
