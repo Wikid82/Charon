@@ -525,6 +525,6 @@ func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBud
 	return s.Create(host)
 }
 
-func (s importCoverageProxyHostSvcStub) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return s.Update(host)
+func (s importCoverageProxyHostSvcStub) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return s.Update(overwriteHostOf(id, upd))
 }

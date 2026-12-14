@@ -17,6 +17,7 @@ import (
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/Wikid82/charon/backend/internal/models"
 )
@@ -518,12 +519,7 @@ func (s *ProxyHostService) updateChecked(host *models.ProxyHost, admin bool, ver
 			return readErr
 		}
 		before = stored
-		// Use Updates to handle nullable foreign keys properly
-		// Must use Select to explicitly allow setting nullable fields to nil
-		if updErr := tx.Model(&models.ProxyHost{}).
-			Where("id = ?", host.ID).
-			Select("*").
-			Updates(host).Error; updErr != nil {
+		if updErr := writeHostRow(tx, host, true); updErr != nil {
 			return updErr
 		}
 		left, leftErr := readProxyHostSnapshot(tx, host.ID)
@@ -539,6 +535,17 @@ func (s *ProxyHostService) updateChecked(host *models.ProxyHost, admin bool, ver
 	host.RefreshBasicAuthState()
 	s.invalidateCertCache()
 	return before, written, nil
+}
+
+// writeHostRow writes every column of host, nullable foreign keys included (Select("*") lets them be set to nil). The
+// locations of host are written only when withLocations is set; an import keeps the stored locations and never
+// rewrites them.
+func writeHostRow(tx *gorm.DB, host *models.ProxyHost, withLocations bool) error {
+	q := tx.Model(&models.ProxyHost{}).Where("id = ?", host.ID).Select("*")
+	if !withLocations {
+		q = q.Omit(clause.Associations)
+	}
+	return q.Updates(host).Error
 }
 
 // Delete removes a proxy host and its locations.

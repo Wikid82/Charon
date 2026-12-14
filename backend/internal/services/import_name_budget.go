@@ -2,7 +2,12 @@ package services
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -69,8 +74,140 @@ func (s *ProxyHostService) CreateImported(b *ImportNameBudget, host *models.Prox
 	return err
 }
 
-// UpdateImported is UpdateAs for an import host, with the import's name budget.
-func (s *ProxyHostService) UpdateImported(b *ImportNameBudget, host *models.ProxyHost) error {
-	_, _, err := s.updateChecked(host, true, b.preflight(host))
-	return err
+// ErrImportHostChanged reports a host whose forward names changed on both attempts of one overwrite.
+//
+//nolint:staticcheck // ST1005: user-facing text shown verbatim in the import result
+var ErrImportHostChanged = errors.New("This host changed during the import. Run the import again.")
+
+// importOverwriteAttempts bounds how often an overwrite re-merges after the forward names of the host moved.
+const importOverwriteAttempts = 2
+
+// Protection change codes reported when an import replaces a host (see MergeImportedHost).
+const (
+	ImportChangeBasicAuthAdded            = "basic_auth_added"
+	ImportChangeBasicAuthReplaced         = "basic_auth_replaced"
+	ImportChangeBasicAuthNotAppliedSignIn = "basic_auth_not_applied_sign_in"
+)
+
+// ImportedHostUpdate is what an import may change on an existing host.
+type ImportedHostUpdate struct {
+	Name             string // "" or equal to the stored name: no change
+	ForwardScheme    string
+	ForwardHost      string
+	ForwardPort      int
+	SSLForced        bool
+	WebsocketSupport bool
+	BasicAuth        *ImportedBasicAuth // nil keeps the stored prompt
+}
+
+// ImportedBasicAuth is the password prompt a file carries for a host.
+type ImportedBasicAuth struct {
+	Username     string
+	PasswordHash string
+}
+
+// HasGate reports whether a host asks for a login: a password prompt or Charon sign-in. An access list only filters
+// addresses, so it is not a gate.
+func HasGate(h *models.ProxyHost) bool {
+	return h.BasicAuthEnabled || h.ForwardAuthEnabled
+}
+
+// MergeImportedHost applies upd to stored and returns the merged host and the protection change codes. Upstream fields
+// and the name come from the import; the password prompt follows the sign-in rule; every other setting, including the
+// locations, is kept. It does not touch the store.
+func MergeImportedHost(stored models.ProxyHost, upd ImportedHostUpdate) (merged models.ProxyHost, codes []string) {
+	merged = stored
+	merged.ForwardScheme = upd.ForwardScheme
+	merged.ForwardHost = upd.ForwardHost
+	merged.ForwardPort = upd.ForwardPort
+	merged.SSLForced = upd.SSLForced
+	merged.WebsocketSupport = upd.WebsocketSupport
+	if upd.Name != "" && upd.Name != stored.Name {
+		merged.Name = upd.Name
+	}
+	if upd.BasicAuth == nil {
+		return merged, nil
+	}
+
+	code := ImportChangeBasicAuthAdded
+	switch {
+	case stored.ForwardAuthEnabled:
+		return merged, []string{ImportChangeBasicAuthNotAppliedSignIn}
+	case stored.BasicAuthEnabled:
+		code = ImportChangeBasicAuthReplaced
+	}
+	merged.BasicAuthEnabled = true
+	merged.BasicAuthUsername = upd.BasicAuth.Username
+	merged.BasicAuthPasswordHash = upd.BasicAuth.PasswordHash
+	return merged, []string{code}
+}
+
+// forwardNameSet returns the sorted, de-duplicated forward names of host (see forwardNamesOf).
+func forwardNameSet(host *models.ProxyHost) []string {
+	names := forwardNamesOf(host)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// OverwriteImported merges upd onto the stored host id and writes it through the same checks as an update. The forward
+// names of the merged host are preflighted before the write lock. If they changed while the lock was being taken, the
+// merge runs once more; a second change returns ErrImportHostChanged.
+func (s *ProxyHostService) OverwriteImported(b *ImportNameBudget, id uint, upd ImportedHostUpdate) error {
+	return s.overwriteImported(b, id, upd, nil)
+}
+
+// overwriteImported is OverwriteImported with beforeLock, when set, run after the name lookups and before the lock.
+func (s *ProxyHostService) overwriteImported(b *ImportNameBudget, id uint, upd ImportedHostUpdate, beforeLock func()) error {
+	for attempt := 1; attempt <= importOverwriteAttempts; attempt++ {
+		changed, err := s.overwriteOnce(b, id, upd, beforeLock)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			return nil
+		}
+	}
+	return ErrImportHostChanged
+}
+
+// overwriteOnce runs one preflight and one locked write. It reports changed when the forward names moved before the
+// lock was taken, and then writes nothing.
+func (s *ProxyHostService) overwriteOnce(b *ImportNameBudget, id uint, upd ImportedHostUpdate, beforeLock func()) (bool, error) {
+	var stored models.ProxyHost
+	if err := s.db.Preload("Locations").First(&stored, id).Error; err != nil {
+		return false, fmt.Errorf("load host %d for import: %w", id, err)
+	}
+	planned, _ := MergeImportedHost(stored, upd)
+	verdicts := b.preflight(&planned)
+	names := forwardNameSet(&planned)
+	if beforeLock != nil {
+		beforeLock()
+	}
+
+	var merged models.ProxyHost
+	changed := false
+	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
+		var current models.ProxyHost
+		if err := tx.Preload("Locations").First(&current, id).Error; err != nil {
+			return fmt.Errorf("reload host %d for import: %w", id, err)
+		}
+		merged, _ = MergeImportedHost(current, upd)
+		if !slices.Equal(forwardNameSet(&merged), names) {
+			changed = true
+			return nil
+		}
+		if err := s.checkHostWrite(tx, &merged, id, true, verdicts); err != nil {
+			return err
+		}
+		return writeHostRow(tx, &merged, false)
+	})
+	if err != nil {
+		return false, err
+	}
+	if changed {
+		return true, nil
+	}
+	merged.RefreshBasicAuthState()
+	s.invalidateCertCache()
+	return false, nil
 }
