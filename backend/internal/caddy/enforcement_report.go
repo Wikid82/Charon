@@ -23,6 +23,9 @@ const (
 	// ReasonForwardAuthNoSelfHop means the gateway host was generated without the self-hop secret, so Charon cannot
 	// verify the request and the host fails closed with a 503.
 	ReasonForwardAuthNoSelfHop = "forward_auth_no_self_hop"
+	// ReasonBasicAuthUnusable means a host has the password prompt on but no usable stored credentials, so it fails
+	// closed with a 503 instead of prompting.
+	ReasonBasicAuthUnusable = "basic_auth_unusable"
 )
 
 // ModuleEnforcement counts the hosts one security module applies to.
@@ -65,6 +68,9 @@ type EnforcementReport struct {
 	// ForwardAuth is the sign-in gateway check's coverage across the hosts that enabled it. A host that could not get
 	// the check is counted as eligible but not protected.
 	ForwardAuth ModuleEnforcement
+	// BasicAuth is the password prompt's coverage across the hosts that enabled it. A host with unusable stored
+	// credentials is counted as eligible but not protected.
+	BasicAuth ModuleEnforcement
 	// CountryListsWithoutDatabase names the enabled country lists on enabled hosts that were built without country
 	// matching because no GeoIP database was usable. The names are sorted and unique.
 	CountryListsWithoutDatabase []string

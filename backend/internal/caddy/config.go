@@ -684,6 +684,17 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			}
 		}
 
+		// Add the password prompt after the access list, so a refused client never reaches the password check. It is the last
+		// security pre-handler, so rate limiting still throttles guessing and the security headers still reach a 401. A host
+		// with unusable stored credentials is answered 503 here instead (R9).
+		if baHandlers, built := basicAuthHandlers(&host); baHandlers != nil {
+			report.BasicAuth.record(built, ReasonBasicAuthUnusable)
+			if !built {
+				logger.Log().WithField("host", host.UUID).Warn("Password protection is enabled but its stored credentials are unusable; the host answers 503")
+			}
+			securityHandlers = append(securityHandlers, baHandlers...)
+		}
+
 		// Add Security Headers handler
 		secHeaderHandlers := buildSecurityHeaderHandlers(&host)
 		headerHandlers = append(headerHandlers, secHeaderHandlers...)
@@ -816,8 +827,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// matches the exact reset paths only. The reset endpoint performs its own
 		// token and management-network checks. A path-prefixed host gets none: its route is limited to its prefix.
 		if !host.HasPathPrefix() && resolvedOpts.selfHop.isSelfUpstream(dial) {
-			// The recovery route has no security pre-handlers, so it carries the log field, the header pair,
-			// the advanced configuration marks and the upstream mark only.
+			// The recovery route skips the security pre-handlers (rate limit, access list, password prompt), so it carries
+			// the log field, the header pair, every other host handler (block exploits, sign-in gateway, cookie removal,
+			// advanced configuration) and the upstream mark.
 			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
 			recoveryRoute := &Route{
 				Match: []Match{
