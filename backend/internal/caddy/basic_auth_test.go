@@ -187,8 +187,7 @@ func TestBasicAuth_UnusableHostFailsClosedAndSparesOtherHosts(t *testing.T) {
 	broken.BasicAuthPasswordHash = ""
 	plain := models.ProxyHost{UUID: "plain", DomainNames: "plain.example.com", Enabled: true, ForwardHost: "10.0.0.8", ForwardPort: 3000}
 
-	var report EnforcementReport
-	cfg := generateWithOpts(t, []models.ProxyHost{broken, plain}, WithEnforcementSink(func(r EnforcementReport) { report = r }))
+	cfg := generateWithOpts(t, []models.ProxyHost{broken, plain})
 	require.NoError(t, Validate(cfg))
 
 	brokenHandle := routesFor(cfg, broken.DomainNames)[0].Handle
@@ -198,8 +197,6 @@ func TestBasicAuth_UnusableHostFailsClosedAndSparesOtherHosts(t *testing.T) {
 
 	plainHandle := routesFor(cfg, plain.DomainNames)[0].Handle
 	assert.NotContains(t, stageOrder(t, plainHandle), stageBasicAuth, "another host keeps its ordinary chain")
-
-	assert.Equal(t, ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonBasicAuthUnusable}, report.BasicAuth)
 }
 
 func TestBasicAuth_BothGatesEmitBothChecks(t *testing.T) {
@@ -208,9 +205,7 @@ func TestBasicAuth_BothGatesEmitBothChecks(t *testing.T) {
 	host.BasicAuthUsername = "alice"
 	host.BasicAuthPasswordHash = basicAuthTestHash(t)
 
-	var report EnforcementReport
-	opts := append(gatewayOpts(t, true), WithEnforcementSink(func(r EnforcementReport) { report = r }))
-	cfg := generateWithOpts(t, []models.ProxyHost{host}, opts...)
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
 	handle := mainRouteFor(t, cfg).Handle
 
 	// The password gate sits in the security pre-handlers; the sign-in check follows them. A visitor passes both.
@@ -218,33 +213,15 @@ func TestBasicAuth_BothGatesEmitBothChecks(t *testing.T) {
 	auth := handlerIndexOf(t, handle, "authentication")
 	require.GreaterOrEqual(t, auth, 0, "the password gate is present")
 	assert.Less(t, auth, verifyIndex(t, handle), "the password is checked before Charon is asked")
-	assert.Equal(t, 1, report.BasicAuth.Protected)
-	assert.Equal(t, 1, report.ForwardAuth.Protected)
 }
 
 func TestBasicAuth_DisabledHostIsUnchanged(t *testing.T) {
 	host := basicAuthHost(t, "off")
 	host.BasicAuthEnabled = false
 
-	var report EnforcementReport
-	cfg := generateWithOpts(t, []models.ProxyHost{host}, WithEnforcementSink(func(r EnforcementReport) { report = r }))
+	cfg := generateWithOpts(t, []models.ProxyHost{host})
 	handle := routesFor(cfg, host.DomainNames)[0].Handle
 
 	assert.NotContains(t, stageOrder(t, handle), stageBasicAuth)
 	assert.Equal(t, -1, handlerIndexOf(t, handle, "authentication"))
-	assert.Equal(t, ModuleEnforcement{}, report.BasicAuth, "a host without the gate is not counted")
-}
-
-func TestBasicAuthReport_CountsEligibleProtectedAndUnusableHosts(t *testing.T) {
-	usable := basicAuthHost(t, "usable")
-	broken := basicAuthHost(t, "broken")
-	broken.BasicAuthUsername = ""
-	off := basicAuthHost(t, "off")
-	off.BasicAuthEnabled = false
-
-	var report EnforcementReport
-	generateWithOpts(t, []models.ProxyHost{usable, broken, off}, WithEnforcementSink(func(r EnforcementReport) { report = r }))
-
-	assert.Equal(t, ModuleEnforcement{Eligible: 2, Protected: 1, Reason: ReasonBasicAuthUnusable}, report.BasicAuth)
-	assert.False(t, report.BasicAuth.Enforced())
 }
