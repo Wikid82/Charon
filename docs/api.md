@@ -65,7 +65,7 @@ Sign-in-only routes are the ones that change secrets or access control. In summa
 - **Manage users:** create, invite, edit, delete or resend invites to users, or change their permissions.
 - **Create, reveal or export secrets:** certificate uploads and private key exports, DNS provider logins and their credentials, notification provider secrets, the CrowdSec bouncer key, remote backup logins, tunnel credentials and agent keys.
 - **Set raw proxy configuration:** create a proxy host with advanced (raw Caddy) configuration, or change or clear the advanced configuration of an existing host. Keys can still update every other field of a host, including one that already has advanced configuration, as long as its value is left unchanged.
-- **Change a host's access control or headers:** set or change the access list or security header profile of a proxy host, and the bulk versions of those changes.
+- **Change a host's access control or headers:** set or change the access list, security header profile, Charon sign-in requirement or password prompt of a proxy host, or create a host with a password prompt, and the bulk versions of those changes.
 - **Import configuration:** Caddyfile and JSON host imports, and whole-configuration CrowdSec imports. The host import routes (`/import/...`) answer a key with `401 Unauthorized` rather than the `403` above.
 - **Work with backups:** create, download, upload or restore a backup, and change backup destinations or schedules.
 - **Change security controls:** the firewall (WAF), rate limits, access list switches, trusted proxies, management access, security header presets, the GeoIP database, manual blocks, and turning security features on or off.
@@ -1390,6 +1390,21 @@ Content-Type: application/json
   - When `true`: Adds X-Real-IP, X-Forwarded-Proto, X-Forwarded-Host, X-Forwarded-Port headers
   - When `false`: Old behavior (headers only added for WebSocket or application-specific needs)
 - `remote_server_id` - Default: `null`
+- `basic_auth_enabled` - Default: `false`. Turns on the password prompt (see below). Only usable from a signed-in session, not an API key.
+- `basic_auth_username` - Default: `""`. The shared username for the password prompt. Required when the prompt is on. Up to 64 printable characters, with no spaces, colons (`:`) or curly braces. Sending `""` on an update also clears the stored password.
+- `basic_auth_password` - Default: absent. Write-only: it is never returned. Absent or `""` keeps the stored password. A new password must be 8 characters or more and at most 72 bytes. Turning the prompt on needs a password, either stored already or sent in the same request.
+
+Every proxy host response carries a read-only `basic_auth_password_set` boolean (`true` when a password is stored). Responses never include the password or its stored scrambled form.
+
+**Password prompt errors:** a write that breaks these rules answers `400` with an `error_code` and a message that never contains the submitted password or username:
+
+- `basic_auth_username_required`: the prompt is on, or a password is being set, but there is no username.
+- `basic_auth_username_invalid`: the username has a space, colon, curly brace or other disallowed character, or is longer than 64 characters.
+- `basic_auth_password_required`: the prompt is turned on but no password is stored or sent.
+- `basic_auth_password_too_short`: the new password has fewer than 8 characters.
+- `basic_auth_password_too_long`: the new password is more than 72 bytes. Accents and emoji use more than one byte each.
+- `basic_auth_forward_auth_conflict`: the host also has **Require Charon sign-in** on. A host can use only one of the two.
+- `basic_auth_self_upstream`: the host forwards to Charon itself. The password prompt cannot protect Charon.
 
 **Response 201:**
 
