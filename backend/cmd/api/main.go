@@ -229,6 +229,10 @@ func main() {
 	// RateLimit), which RegisterWithDeps installs afterwards.
 	router.Use(gate.Middleware(handlers.HealthHandler))
 
+	// Correct permissions on the Caddy config dir and existing snapshots before anything writes to them.
+	if err = caddy.TightenConfigDirPermissions(cfg.CaddyConfigDir); err != nil {
+		log.Fatalf("secure caddy config directory: %v", err)
+	}
 	// Shared Caddy manager and Cerberus instance for API + emergency server
 	caddyClient := caddy.NewClient(cfg.CaddyAdminAPI)
 	caddyManager := caddy.NewManager(caddyClient, db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
