@@ -37,7 +37,7 @@
     "dotenv": "^18.0.10",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-playwright": "^2.12.2",
+    "eslint-plugin-playwright": "^2.12.3",
     "knip": "^6.56.0",
     "lefthook": "^2.3.3",
     "markdownlint-cli2": "^0.24.2",
