@@ -188,66 +188,20 @@ func (h *NPMImportHandler) Commit(c *gin.Context) {
 	}
 
 	result := h.convertNPMToImportResult(npmExport)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, req.Resolutions, req.Names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := req.Resolutions[host.DomainNames]
-
-		if customName, ok := req.Names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	npmImportSessions.Delete(req.SessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
