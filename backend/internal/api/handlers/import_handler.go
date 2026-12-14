@@ -875,6 +875,8 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 	if session.ConflictReport == "" {
 		session.ConflictReport = string(mustMarshal(result.Conflicts))
 	}
+	// The hosts are committed above from the stored hash. The finished session keeps no password.
+	session.ParsedData = scrubParsedData(session.ParsedData)
 	if err := h.db.Save(&session).Error; err != nil {
 		middleware.GetRequestLogger(c).WithError(err).Warn("Warning: failed to save import session")
 		if respondPermissionError(c, h.securityService, "import_commit_failed", err, h.importDir) {
@@ -921,6 +923,7 @@ func (h *ImportHandler) Cancel(c *gin.Context) {
 	var session models.ImportSession
 	if err := h.db.Where("uuid = ?", sid).First(&session).Error; err == nil {
 		session.Status = "rejected"
+		session.ParsedData = scrubParsedData(session.ParsedData)
 		if saveErr := h.db.Save(&session).Error; saveErr != nil {
 			if respondPermissionError(c, h.securityService, "import_cancel_failed", saveErr, h.importDir) {
 				return
