@@ -178,3 +178,68 @@ func TestCommit_CreatesGatedHostFromStoredHash(t *testing.T) {
 		assert.Equal(t, hash, created.BasicAuthPasswordHash)
 	})
 }
+
+// previewCaddyfileContent returns the caddyfile_content field of a preview response body.
+func previewCaddyfileContent(t *testing.T, body string) string {
+	t.Helper()
+	var response map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &response))
+	content, ok := response["caddyfile_content"].(string)
+	require.True(t, ok, "caddyfile_content must be a string")
+	return content
+}
+
+func TestGetPreview_RedactsHashFromCaddyfileContent(t *testing.T) {
+	testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+		handler, _, mockImport := setupTestHandler(t, tx)
+		result, hash := gatedImportResult(t)
+		mockImport.importResult = result
+		handler.importerservice = &mockImporterAdapter{mockImport}
+
+		content := "ba.example.com { basic_auth { alice " + hash + " } }"
+		uploadPath := filepath.Join(handler.importDir, "uploads", "gate-caddyfile.caddyfile")
+		require.NoError(t, os.MkdirAll(filepath.Dir(uploadPath), 0o755))     // #nosec G301
+		require.NoError(t, os.WriteFile(uploadPath, []byte(content), 0o644)) // #nosec G306
+		seedUploadSession(t, handler, "gate-caddyfile", uploadPath)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/import/preview", http.NoBody)
+		w := httptest.NewRecorder()
+		router := gin.New()
+		addAdminMiddleware(router)
+		handler.RegisterRoutes(router.Group("/api/v1"))
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		assertPreviewHidesHash(t, w.Body.String(), hash)
+		assert.Equal(t, "ba.example.com { basic_auth { alice [redacted] } }", previewCaddyfileContent(t, w.Body.String()))
+
+		// The stored session keeps the real hash so Commit can still create the gated host.
+		var session models.ImportSession
+		require.NoError(t, tx.Where("uuid = ?", "gate-caddyfile").First(&session).Error)
+		assert.Contains(t, session.ParsedData, hash)
+	})
+}
+
+func TestGetPreview_TransientRedactsHashFromCaddyfileContent(t *testing.T) {
+	testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+		handler, _, mockImport := setupTestHandler(t, tx)
+		result, hash := gatedImportResult(t)
+		mockImport.importResult = result
+		handler.importerservice = &mockImporterAdapter{mockImport}
+
+		mountPath := filepath.Join(t.TempDir(), "mounted.caddyfile")
+		require.NoError(t, os.WriteFile(mountPath, []byte("ba.example.com { basic_auth { alice "+hash+" } }"), 0o644)) // #nosec G306
+		handler.mountPath = mountPath
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/import/preview", http.NoBody)
+		w := httptest.NewRecorder()
+		router := gin.New()
+		addAdminMiddleware(router)
+		handler.RegisterRoutes(router.Group("/api/v1"))
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		assertPreviewHidesHash(t, w.Body.String(), hash)
+		assert.Equal(t, "ba.example.com { basic_auth { alice [redacted] } }", previewCaddyfileContent(t, w.Body.String()))
+	})
+}

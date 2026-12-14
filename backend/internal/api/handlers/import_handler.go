@@ -205,7 +205,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 					"source_file": session.SourceFile,
 				},
 				"preview":           previewJSON(&result),
-				"caddyfile_content": caddyfileContent,
+				"caddyfile_content": result.RedactCaddyfile(caddyfileContent),
 			})
 			return
 		}
@@ -259,7 +259,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{
 				"session":           gin.H{"id": sid, "state": "transient", "source_file": h.mountPath},
 				"preview":           previewJSON(transient),
-				"caddyfile_content": caddyfileContent,
+				"caddyfile_content": transient.RedactCaddyfile(caddyfileContent),
 				"conflict_details":  conflictDetails,
 			})
 			return

@@ -501,3 +501,22 @@ func firstAccountOfRaw(t *testing.T, envelope map[string]any) map[string]any {
 	require.True(t, found, "no authentication handler in RawJSON")
 	return account
 }
+
+func TestImportResult_RedactCaddyfileReplacesEveryHash(t *testing.T) {
+	res := ImportResult{Hosts: []ParsedHost{
+		{BasicAuthPasswordHash: "$2a$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- throwaway placeholder hash, not a real credential
+		{BasicAuthPasswordHash: ""},
+		{BasicAuthPasswordHash: "$2a$10$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- throwaway placeholder hash, not a real credential
+	}}
+	content := "a.example.com { basic_auth { u $2a$10$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa } }\n" + // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- throwaway placeholder hash, not a real credential
+		"b.example.com { basic_auth { v $2a$10$bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb } }" // nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- throwaway placeholder hash, not a real credential
+	redacted := res.RedactCaddyfile(content)
+	assert.NotContains(t, redacted, "$2a$10$aaaa")
+	assert.NotContains(t, redacted, "$2a$10$bbbb")
+	assert.Equal(t, 2, strings.Count(redacted, basicAuthRedacted))
+}
+
+func TestImportResult_RedactCaddyfileWithoutHashesIsUnchanged(t *testing.T) {
+	content := "a.example.com { reverse_proxy 127.0.0.1:8080 }"
+	assert.Equal(t, content, ImportResult{Hosts: []ParsedHost{{}}}.RedactCaddyfile(content))
+}
