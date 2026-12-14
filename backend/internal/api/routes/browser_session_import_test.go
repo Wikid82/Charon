@@ -38,7 +38,7 @@ func TestRegisterImportHandler_CookieSessionsCheckOrigin(t *testing.T) {
 	guard := middleware.NewBrowserOriginGuard(setting.source)
 
 	router := gin.New()
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", guard).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", guard, nil).Close)
 
 	send := func(method, path string, cookie bool, headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
