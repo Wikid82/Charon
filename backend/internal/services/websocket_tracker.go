@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/Wikid82/charon/backend/internal/util"
 )
 
 // ConnectionInfo tracks information about a single WebSocket connection.
@@ -49,7 +50,7 @@ func (t *WebSocketTracker) Register(conn *ConnectionInfo) {
 	t.connections[conn.ID] = conn
 	logger.Log().WithField("connection_id", conn.ID).
 		WithField("type", conn.Type).
-		WithField("remote_addr", conn.RemoteAddr).
+		WithField("remote_addr", util.SanitizeForLog(conn.RemoteAddr)).
 		Debug("WebSocket connection registered")
 }
 

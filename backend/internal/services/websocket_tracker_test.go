@@ -1,12 +1,16 @@
 package services
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Wikid82/charon/backend/internal/logger"
 )
 
 func TestNewWebSocketTracker(t *testing.T) {
@@ -222,4 +226,17 @@ func TestWebSocketTracker_ConcurrentAccess(t *testing.T) {
 	}
 
 	assert.Equal(t, 0, tracker.GetCount())
+}
+
+// The remote address is written to the debug log, so control characters in it are neutralised before they are logged.
+func TestWebSocketTracker_RegisterSanitizesRemoteAddr(t *testing.T) {
+	buf := &bytes.Buffer{}
+	logger.Init(true, buf)
+	t.Cleanup(func() { logger.Init(false, io.Discard) })
+
+	tracker := NewWebSocketTracker()
+	tracker.Register(&ConnectionInfo{ID: "conn-1", Type: "logs", RemoteAddr: "203.0.113.9\nlevel=info forged"})
+
+	assert.Contains(t, buf.String(), "203.0.113.9 level=info forged", "the newline is replaced before it is logged")
+	assert.Contains(t, buf.String(), "WebSocket connection registered")
 }
