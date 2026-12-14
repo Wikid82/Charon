@@ -681,3 +681,37 @@ func TestProxyHostBasicAuthDuplicateIsSessionOnly(t *testing.T) {
 	assertNoCredentialLeak(t, w.Body.String())
 	assert.Equal(t, int64(1), hostCount(t, db), "no copy is made")
 }
+
+// TestProxyHostBasicAuthCreateRefusedBeforeWriteWithPassword pins that a create refused for another reason, with a
+// password in the same request, stores nothing: the refusal is reached before the password is hashed.
+func TestProxyHostBasicAuthCreateRefusedBeforeWriteWithPassword(t *testing.T) {
+	t.Parallel()
+	r, db := setupKeyProxyHostRouter(t, middleware.CredentialSession)
+
+	w := sendJSON(t, r, http.MethodPost, "/api/v1/proxy-hosts", gateBody(map[string]any{
+		"basic_auth_enabled": true, "basic_auth_username": "alice", "basic_auth_password": gateTestPassword,
+		"advanced_config": "reverse_proxy app:80",
+	}))
+
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	var count int64
+	require.NoError(t, db.Model(&models.ProxyHost{}).Count(&count).Error)
+	assert.Zero(t, count)
+}
+
+// TestProxyHostBasicAuthUpdateRefusedBeforeWriteWithPassword pins that an update refused for another reason, with a new
+// password in the same request, keeps the stored hash.
+func TestProxyHostBasicAuthUpdateRefusedBeforeWriteWithPassword(t *testing.T) {
+	t.Parallel()
+	r, db := setupKeyProxyHostRouter(t, middleware.CredentialSession)
+	host := seedBasicAuthHost(t, db, true, "alice", gateTestPassword)
+	before := storedBasicAuthHost(t, db, host.ID)
+
+	w := sendJSON(t, r, http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, map[string]any{
+		"basic_auth_password": "a new password", "advanced_config": "reverse_proxy app:80",
+	})
+
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	after := storedBasicAuthHost(t, db, host.ID)
+	assert.Equal(t, before.BasicAuthPasswordHash, after.BasicAuthPasswordHash)
+}
