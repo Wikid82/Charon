@@ -221,7 +221,6 @@ func (s *ProxyHostService) overwriteOnce(b *ImportNameBudget, id uint, upd Impor
 	if changed {
 		return true, nil
 	}
-	merged.RefreshBasicAuthState()
 	s.invalidateCertCache()
 	return false, nil
 }
