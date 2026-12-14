@@ -520,3 +520,80 @@ func TestImportResult_RedactCaddyfileWithoutHashesIsUnchanged(t *testing.T) {
 	content := "a.example.com { reverse_proxy 127.0.0.1:8080 }"
 	assert.Equal(t, content, ImportResult{Hosts: []ParsedHost{{}}}.RedactCaddyfile(content))
 }
+
+// TestImportResult_RedactCaddyfileRedactsLegacyBase64Hash covers a Caddyfile that writes the hash in Caddy's legacy
+// base64 form. The stored hash is the decoded bcrypt value, so only the base64 text reaches the Caddyfile.
+func TestImportResult_RedactCaddyfileRedactsLegacyBase64Hash(t *testing.T) {
+	legacy := base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash))
+	res := ImportResult{Hosts: []ParsedHost{{BasicAuthPasswordHash: goldenBasicAuthHash}}}
+	content := "ba-import.example.test {\n\tbasic_auth {\n\t\talice " + legacy + "\n\t}\n\treverse_proxy upstream:8080\n}\n"
+
+	redacted := res.RedactCaddyfile(content)
+
+	assert.NotContains(t, redacted, legacy)
+	assert.NotContains(t, redacted, goldenBasicAuthHash)
+	assert.Contains(t, redacted, "\t\talice "+basicAuthRedacted+"\n")
+	assert.Contains(t, redacted, "reverse_proxy upstream:8080")
+}
+
+// TestImportResult_RedactCaddyfileBlanksUnimportedBasicAuth covers prompts that never became a host: no hash is known,
+// so the password tokens must be blanked from the Caddyfile text itself.
+func TestImportResult_RedactCaddyfileBlanksUnimportedBasicAuth(t *testing.T) {
+	argon := "$argon2id$v=19$m=47104,t=1,p=1$cqTdhFGkQkE1A7+ue0WELw$OjznnTHhUmBBQNCP2XX/cjt5LDP70aGOOtjXFJE2Rr4" // #nosec G101 -- throwaway argon2id test vector, not a credential
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{
+			name:    "several accounts under one prompt",
+			content: "a.example.test {\n\tbasic_auth {\n\t\talice " + goldenBasicAuthHash + "\n\t\tbob " + goldenBasicAuthHash + "\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasic_auth {\n\t\talice " + basicAuthRedacted + "\n\t\tbob " + basicAuthRedacted + "\n\t}\n}\n",
+		},
+		{
+			name:    "argon2id algorithm keeps its name and blanks the account",
+			content: "a.example.test {\n\tbasic_auth argon2id {\n\t\talice " + argon + "\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasic_auth argon2id {\n\t\talice " + basicAuthRedacted + "\n\t}\n}\n",
+		},
+		{
+			name:    "path scoped prompt",
+			content: "a.example.test {\n\tbasic_auth /admin/* {\n\t\talice " + goldenBasicAuthHash + "\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasic_auth /admin/* {\n\t\talice " + basicAuthRedacted + "\n\t}\n}\n",
+		},
+		{
+			name:    "single line block",
+			content: "a.example.test { basic_auth { alice " + goldenBasicAuthHash + " } }\n",
+			want:    "a.example.test { basic_auth { alice " + basicAuthRedacted + " } }\n",
+		},
+		{
+			name:    "basicauth alias",
+			content: "a.example.test {\n\tbasicauth {\n\t\talice " + goldenBasicAuthHash + "\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasicauth {\n\t\talice " + basicAuthRedacted + "\n\t}\n}\n",
+		},
+		{
+			name:    "comment inside the block is left alone",
+			content: "a.example.test {\n\tbasic_auth {\n\t\t# two words\n\t\talice " + goldenBasicAuthHash + "\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasic_auth {\n\t\t# two words\n\t\talice " + basicAuthRedacted + "\n\t}\n}\n",
+		},
+		{
+			name:    "block opener without accounts is unchanged",
+			content: "a.example.test {\n\tbasic_auth {\n\t}\n}\n",
+			want:    "a.example.test {\n\tbasic_auth {\n\t}\n}\n",
+		},
+		{
+			name:    "non basic_auth lines are unchanged",
+			content: "a.example.test {\n\treverse_proxy 127.0.0.1:8080\n\tlog {\n\t\toutput stdout\n\t}\n}\n",
+			want:    "a.example.test {\n\treverse_proxy 127.0.0.1:8080\n\tlog {\n\t\toutput stdout\n\t}\n}\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// No host carries a hash, so only the textual pass can redact these.
+			res := ImportResult{Hosts: []ParsedHost{{DomainNames: "a.example.test"}}}
+			redacted := res.RedactCaddyfile(tt.content)
+			assert.Equal(t, tt.want, redacted)
+			assert.NotContains(t, redacted, goldenBasicAuthHash)
+			assert.NotContains(t, redacted, argon)
+		})
+	}
+}
