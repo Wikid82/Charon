@@ -218,7 +218,8 @@
         "accessList": "en åtkomstlista",
         "blockExploits": "blockering av exploater",
         "waf": "brandväggen för webbappar",
-        "securityHeaders": "en profil för säkerhetshuvuden"
+        "securityHeaders": "en profil för säkerhetshuvuden",
+        "basicAuth": "lösenordsfrågan"
       },
       "errorStart": "Sökvägen måste börja med /.",
       "errorChars": "Sökvägen får bara innehålla bokstäver, siffror och tecknen - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Proxyvärden kunde inte dupliceras.",
       "notice": "Detta är en kopia av {{name}}. Den är avstängd och dess domännamn börjar med \"copy\". Ange de domännamn den ska använda, spara och slå sedan på den från listan.",
       "certificateNotice": "Den här kopian använder samma anpassade certifikat. Kontrollera att certifikatet täcker de domännamn du anger."
+    },
+    "basicAuth": {
+      "toggleLabel": "Kräv lösenord",
+      "toggleHelp": "Besökare måste ange detta användarnamn och lösenord innan de når den här värden.",
+      "username": "Användarnamn",
+      "password": "Lösenord",
+      "passwordPlaceholderNew": "Minst 8 tecken",
+      "passwordPlaceholderKeep": "Lämna tomt för att behålla det nuvarande lösenordet",
+      "showPassword": "Visa lösenord",
+      "hidePassword": "Dölj lösenord",
+      "httpWarning": "Utan HTTPS skickas lösenordet okrypterat.",
+      "clientHeaderNote": "Appar eller mobilklienter som skickar sin egen inloggningshuvud kanske inte fungerar bakom den här förfrågan.",
+      "forwardAuthExclusive": "Stäng av ”Kräv inloggning till Charon” för att använda ett lösenord för den här värden.",
+      "errors": {
+        "usernameRequired": "Ange ett användarnamn för lösenordsfrågan.",
+        "usernameInvalid": "Användarnamnet kan innehålla bokstäver, siffror och symboler, men inga mellanslag, kolon eller klammerparenteser, och högst 64 tecken.",
+        "passwordRequired": "Ange ett lösenord för lösenordsfrågan.",
+        "passwordTooShort": "Lösenordet måste vara minst 8 tecken långt.",
+        "passwordTooLong": "Lösenordet är för långt. Använd högst 72 byte (färre om det innehåller accenter eller emoji).",
+        "forwardAuthConflict": "Välj antingen lösenordsfrågan eller inloggning till Charon för den här värden, inte båda.",
+        "selfUpstream": "Lösenordsfrågan kan inte skydda Charon själv. Charon har en egen inloggning."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Stäng av lösenordsfrågan för att använda inloggning till Charon för den här värden."
     }
   },
   "redirectionHosts": {

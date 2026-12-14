@@ -5,7 +5,13 @@ import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
 import { parse } from 'tldts'
 
-import { connectionTestErrorMessage, forwardAuthHostErrorMessage, permissionsErrorMessage } from '../api/errorBody'
+import {
+  basicAuthHostErrorMessage,
+  BASIC_AUTH_HOST_CODE_KEYS,
+  connectionTestErrorMessage,
+  forwardAuthHostErrorMessage,
+  permissionsErrorMessage,
+} from '../api/errorBody'
 import { getFeatureFlags } from '../api/featureFlags'
 import { testProxyHostConnection, type ProxyHost, type ApplicationPreset  } from '../api/proxyHosts'
 import { syncMonitors } from '../api/uptime'
@@ -20,6 +26,7 @@ import { useHostIconMutations } from '../hooks/useHostIcon'
 import { useProxyHosts } from '../hooks/useProxyHosts'
 import { useRemoteServers } from '../hooks/useRemoteServers'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
+import { basicAuthSubmitProblem } from '../utils/basicAuthValidation'
 import { forwardAuthProblemMessage } from '../utils/forwardAuthProblems'
 import { findMainHost, hasPathPrefix, pathPrefixError } from '../utils/pathPrefix'
 import { isLikelyDockerContainerIP, isPrivateOrDockerIP } from '../utils/validation'
@@ -28,6 +35,7 @@ import { DNSDetectionResult } from './DNSDetectionResult'
 import DNSProviderSelector from './DNSProviderSelector'
 import HostIconPicker, { type PendingIcon } from './HostIconPicker'
 import ProxyGroupSelector from './ProxyGroupSelector'
+import { ProxyHostBasicAuthSection } from './ProxyHostBasicAuthSection'
 import { SecurityScoreDisplay } from './SecurityScoreDisplay'
 import { Alert } from './ui/Alert'
 import {
@@ -132,6 +140,7 @@ type ProtectionField = 'forward_auth_enabled' | 'access_list_id' | 'block_exploi
 
 interface ProtectionValues {
   forward_auth_enabled: boolean
+  basic_auth_enabled: boolean
   access_list_id: number | string | null
   block_exploits: boolean
   waf_disabled: boolean
@@ -142,6 +151,7 @@ interface ProtectionValues {
 function protectionValuesOf(host: ProxyHost): ProtectionValues {
   return {
     forward_auth_enabled: host.forward_auth_enabled ?? false,
+    basic_auth_enabled: host.basic_auth_enabled ?? false,
     access_list_id: host.access_list?.uuid ?? host.access_list_id ?? null,
     block_exploits: host.block_exploits,
     waf_disabled: host.waf_disabled ?? false,
@@ -154,6 +164,8 @@ function missingProtectionKeys(main: ProxyHost, form: ProtectionValues): string[
   const mainValues = protectionValuesOf(main)
   const missing: string[] = []
   if (mainValues.forward_auth_enabled && !form.forward_auth_enabled) missing.push('gateway')
+  // Not part of the create-time prefill: a path host cannot inherit the main host's password hash (spec 3.5.3).
+  if (mainValues.basic_auth_enabled && !form.basic_auth_enabled) missing.push('basicAuth')
   if (mainValues.access_list_id && !form.access_list_id) missing.push('accessList')
   if (mainValues.block_exploits && !form.block_exploits) missing.push('blockExploits')
   if (!mainValues.waf_disabled && form.waf_disabled) missing.push('waf')
@@ -191,6 +203,8 @@ function buildInitialFormData(host?: ProxyHost): Omit<Partial<ProxyHost>, 'proxy
     websocket_support: host?.websocket_support ?? true,
     enable_standard_headers: host?.enable_standard_headers ?? true,
     forward_auth_enabled: host?.forward_auth_enabled ?? false,
+    basic_auth_enabled: host?.basic_auth_enabled ?? false,
+    basic_auth_username: host?.basic_auth_username ?? '',
     waf_disabled: host?.waf_disabled ?? false,
     application: (host?.application || 'none') as ApplicationPreset,
     advanced_config: host?.advanced_config || '',
@@ -361,6 +375,8 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
     uptimeMaxRetries?: number
   }
   const [formData, setFormData] = useState<ProxyHostFormState>(buildInitialFormData(host))
+  // The password is typed fresh for each save and is never seeded from the host (the stored value is a hash).
+  const [basicAuthPassword, setBasicAuthPassword] = useState('')
   // The Path field's error shows once the field has lost focus or a save was attempted.
   const [pathPrefixBlurred, setPathPrefixBlurred] = useState(false)
   const pathPrefixInputRef = useRef<HTMLInputElement>(null)
@@ -374,6 +390,7 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
   if (seededHostUuid !== host?.uuid) {
     setSeededHostUuid(host?.uuid)
     setFormData(buildInitialFormData(host))
+    setBasicAuthPassword('')
     setPathPrefixBlurred(false)
     setTouchedProtections(new Set())
     setProtectionsPrefilled(false)
@@ -670,6 +687,7 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
   const mainHost = pathPrefixSet ? findMainHost(hosts, (formData.domain_names ?? '').split(','), host?.uuid) : null
   const formProtections: ProtectionValues = {
     forward_auth_enabled: formData.forward_auth_enabled ?? false,
+    basic_auth_enabled: formData.basic_auth_enabled ?? false,
     access_list_id: formData.access_list_id ?? null,
     block_exploits: formData.block_exploits ?? false,
     waf_disabled: formData.waf_disabled ?? false,
@@ -747,6 +765,18 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
       return
     }
 
+    const basicAuthProblem = basicAuthSubmitProblem({
+      enabled: formData.basic_auth_enabled ?? false,
+      username: formData.basic_auth_username ?? '',
+      password: basicAuthPassword,
+      passwordSet: host?.basic_auth_password_set ?? false,
+    })
+    if (basicAuthProblem) {
+      toast.error(t(BASIC_AUTH_HOST_CODE_KEYS[basicAuthProblem.code]))
+      document.getElementById(`basic-auth-${basicAuthProblem.field}`)?.focus()
+      return
+    }
+
     setLoading(true)
     try {
       const payload = { ...formData }
@@ -761,7 +791,11 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
         access_list_id: normalizeReferenceID(payloadWithoutUptime.access_list_id),
         security_header_profile_id: normalizeReferenceID(payloadWithoutUptime.security_header_profile_id),
         certificate_id: normalizeReferenceID(payloadWithoutUptime.certificate_id),
+        basic_auth_username: (payloadWithoutUptime.basic_auth_username ?? '').trim(),
       }
+      // The password is sent only when typed; an empty value keeps the stored hash. The read-only flag is never sent.
+      if (basicAuthPassword !== '') submitPayload.basic_auth_password = basicAuthPassword
+      delete submitPayload.basic_auth_password_set
       // A create retry must not send the host again, or it would be created twice. An edit is an idempotent update,
       // so it is always sent, which keeps host-field changes made during the retry window.
       const isCreateIconRetry = iconRetryUuid !== null && !host
@@ -796,7 +830,11 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
       onCancel()
       return res
     } catch (err) {
-      const message = permissionsErrorMessage(err, t) ?? forwardAuthHostErrorMessage(err, t) ?? connectionTestErrorMessage(err, t) ?? (err instanceof Error ? err.message : 'Failed to save host')
+      const message =
+        permissionsErrorMessage(err, t) ??
+        forwardAuthHostErrorMessage(err, t) ??
+        basicAuthHostErrorMessage(err, t) ??
+        connectionTestErrorMessage(err, t) ?? (err instanceof Error ? err.message : 'Failed to save host')
       setError(message)
       toast.error(message)
     } finally {
@@ -1686,7 +1724,7 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
                   type="checkbox"
                   data-testid="forward-auth-toggle"
                   checked={formData.forward_auth_enabled ?? false}
-                  disabled={!isAdmin || !forwardAuthReady}
+                  disabled={!isAdmin || !forwardAuthReady || formData.basic_auth_enabled === true}
                   onChange={e => {
                     markProtectionTouched('forward_auth_enabled')
                     setFormData(prev => ({ ...prev, forward_auth_enabled: e.target.checked }))
@@ -1698,7 +1736,9 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
                   <CircleHelp size={14} />
                 </div>
               </label>
-              {forwardAuthNotice ? (
+              {formData.basic_auth_enabled ? (
+                <p className="text-xs text-gray-400 pl-7">{t('proxyHosts.forwardAuth.basicAuthExclusive')}</p>
+              ) : forwardAuthNotice ? (
                 <p className="text-xs text-gray-400 pl-7">
                   {forwardAuthNotice}{' '}
                   {isAdmin && (
@@ -1711,6 +1751,17 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
                 <p className="text-xs text-gray-400 pl-7">{t('proxyHosts.forwardAuth.userAccessHint')}</p>
               ) : null}
             </div>
+            <ProxyHostBasicAuthSection
+              enabled={formData.basic_auth_enabled ?? false}
+              username={formData.basic_auth_username ?? ''}
+              password={basicAuthPassword}
+              passwordSet={host?.basic_auth_password_set ?? false}
+              forwardAuthEnabled={formData.forward_auth_enabled ?? false}
+              sslForced={formData.ssl_forced ?? true}
+              onEnabledChange={enabled => setFormData(prev => ({ ...prev, basic_auth_enabled: enabled }))}
+              onUsernameChange={username => setFormData(prev => ({ ...prev, basic_auth_username: username }))}
+              onPasswordChange={setBasicAuthPassword}
+            />
           </div>
 
           {/* Legacy Headers Warning Banner */}

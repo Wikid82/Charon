@@ -218,7 +218,8 @@
         "accessList": "アクセスリスト",
         "blockExploits": "エクスプロイトのブロック",
         "waf": "Web アプリケーションファイアウォール",
-        "securityHeaders": "セキュリティヘッダープロファイル"
+        "securityHeaders": "セキュリティヘッダープロファイル",
+        "basicAuth": "パスワード画面"
       },
       "errorStart": "パスは / で始める必要があります。",
       "errorChars": "パスには英数字と - . _ ~ ! $ & ' ( ) + , ; = : @ / のみ使用できます。",
@@ -236,6 +237,31 @@
       "failed": "プロキシホストを複製できませんでした。",
       "notice": "これは {{name}} のコピーです。オフになっており、ドメイン名は \"copy\" で始まります。使用するドメイン名を入力して保存し、一覧からオンにしてください。",
       "certificateNotice": "このコピーは同じカスタム証明書を使用しています。入力するドメイン名を証明書がカバーしているか確認してください。"
+    },
+    "basicAuth": {
+      "toggleLabel": "パスワードを必須にする",
+      "toggleHelp": "訪問者は、このホストにアクセスする前に、このユーザー名とパスワードを入力する必要があります。",
+      "username": "ユーザー名",
+      "password": "パスワード",
+      "passwordPlaceholderNew": "8文字以上",
+      "passwordPlaceholderKeep": "現在のパスワードを維持する場合は空欄のままにします",
+      "showPassword": "パスワードを表示",
+      "hidePassword": "パスワードを非表示",
+      "httpWarning": "HTTPSを使用しない場合、パスワードは暗号化されずに送信されます。",
+      "clientHeaderNote": "独自のログインヘッダーを送信するアプリやモバイルクライアントは、このパスワード画面の背後では動作しない場合があります。",
+      "forwardAuthExclusive": "このホストでパスワードを使うには、「Charonへのサインインを必須にする」をオフにしてください。",
+      "errors": {
+        "usernameRequired": "パスワード画面用のユーザー名を入力してください。",
+        "usernameInvalid": "ユーザー名には英数字と記号を使用できますが、空白、コロン、波かっこは使えず、最大64文字です。",
+        "passwordRequired": "パスワード画面用のパスワードを入力してください。",
+        "passwordTooShort": "パスワードは8文字以上にしてください。",
+        "passwordTooLong": "パスワードが長すぎます。最大72バイトまでにしてください（アクセント記号や絵文字を含む場合はさらに少なくなります）。",
+        "forwardAuthConflict": "このホストでは、パスワード画面かCharonへのサインインのどちらか一方を選んでください。両方は使えません。",
+        "selfUpstream": "パスワード画面でCharon自体を保護することはできません。Charonには独自のサインインがあります。"
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "このホストでCharonへのサインインを使うには、パスワード画面をオフにしてください。"
     }
   },
   "redirectionHosts": {

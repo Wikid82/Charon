@@ -218,7 +218,8 @@
         "accessList": "danh sách truy cập",
         "blockExploits": "chặn khai thác lỗ hổng",
         "waf": "tường lửa ứng dụng web",
-        "securityHeaders": "hồ sơ tiêu đề bảo mật"
+        "securityHeaders": "hồ sơ tiêu đề bảo mật",
+        "basicAuth": "yêu cầu mật khẩu"
       },
       "errorStart": "Đường dẫn phải bắt đầu bằng /.",
       "errorChars": "Đường dẫn chỉ được chứa chữ cái, chữ số và các ký tự - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Không thể nhân bản máy chủ proxy.",
       "notice": "Đây là bản sao của {{name}}. Bản sao đang tắt và tên miền của nó bắt đầu bằng \"copy\". Nhập tên miền bản sao sẽ dùng, lưu, rồi bật lại từ danh sách.",
       "certificateNotice": "Bản sao này dùng cùng chứng chỉ tùy chỉnh. Hãy kiểm tra chứng chỉ có bao phủ các tên miền bạn nhập không."
+    },
+    "basicAuth": {
+      "toggleLabel": "Yêu cầu mật khẩu",
+      "toggleHelp": "Khách truy cập phải nhập tên người dùng và mật khẩu này trước khi truy cập máy chủ này.",
+      "username": "Tên người dùng",
+      "password": "Mật khẩu",
+      "passwordPlaceholderNew": "Ít nhất 8 ký tự",
+      "passwordPlaceholderKeep": "Để trống để giữ mật khẩu hiện tại",
+      "showPassword": "Hiện mật khẩu",
+      "hidePassword": "Ẩn mật khẩu",
+      "httpWarning": "Không dùng HTTPS, mật khẩu được gửi dưới dạng không mã hóa.",
+      "clientHeaderNote": "Các ứng dụng hoặc máy khách di động gửi tiêu đề đăng nhập riêng có thể không hoạt động sau màn hình yêu cầu này.",
+      "forwardAuthExclusive": "Tắt «Yêu cầu đăng nhập Charon» để dùng mật khẩu cho máy chủ này.",
+      "errors": {
+        "usernameRequired": "Nhập tên người dùng cho màn hình yêu cầu mật khẩu.",
+        "usernameInvalid": "Tên người dùng có thể gồm chữ, số và ký hiệu, nhưng không có khoảng trắng, dấu hai chấm hoặc dấu ngoặc nhọn, và tối đa 64 ký tự.",
+        "passwordRequired": "Nhập mật khẩu cho màn hình yêu cầu mật khẩu.",
+        "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự.",
+        "passwordTooLong": "Mật khẩu quá dài. Dùng tối đa 72 byte (ít hơn nếu có dấu hoặc emoji).",
+        "forwardAuthConflict": "Với máy chủ này, chỉ chọn một trong hai: yêu cầu mật khẩu hoặc đăng nhập Charon, không chọn cả hai.",
+        "selfUpstream": "Yêu cầu mật khẩu không thể bảo vệ chính Charon. Charon có màn hình đăng nhập riêng."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Tắt yêu cầu mật khẩu để dùng đăng nhập Charon cho máy chủ này."
     }
   },
   "redirectionHosts": {

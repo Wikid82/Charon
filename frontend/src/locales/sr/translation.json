@@ -218,7 +218,8 @@
         "accessList": "lista pristupa",
         "blockExploits": "blokiranje eksploata",
         "waf": "vatrozid za veb aplikacije",
-        "securityHeaders": "profil bezbednosnih zaglavlja"
+        "securityHeaders": "profil bezbednosnih zaglavlja",
+        "basicAuth": "upit za lozinku"
       },
       "errorStart": "Putanja mora početi znakom /.",
       "errorChars": "Putanja može sadržati samo slova, cifre i znakove - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +237,31 @@
       "failed": "Proxy host nije moguće duplirati.",
       "notice": "Ovo je kopija hosta {{name}}. Isključena je, a nazivi njenih domena počinju sa \"copy\". Unesite nazive domena koje treba da koristi, sačuvajte, zatim je uključite sa liste.",
       "certificateNotice": "Ova kopija koristi isti prilagođeni sertifikat. Proverite da sertifikat pokriva nazive domena koje unesete."
+    },
+    "basicAuth": {
+      "toggleLabel": "Zahtevaj lozinku",
+      "toggleHelp": "Posetioci moraju da unesu ovo korisničko ime i lozinku pre nego što pristupe ovom hostu.",
+      "username": "Korisničko ime",
+      "password": "Lozinka",
+      "passwordPlaceholderNew": "Najmanje 8 znakova",
+      "passwordPlaceholderKeep": "Ostavite prazno da biste zadržali trenutnu lozinku",
+      "showPassword": "Prikaži lozinku",
+      "hidePassword": "Sakrij lozinku",
+      "httpWarning": "Bez HTTPS-a, lozinka se šalje nešifrovana.",
+      "clientHeaderNote": "Aplikacije ili mobilni klijenti koji šalju sopstveno zaglavlje za prijavu možda neće raditi iza ovog upita.",
+      "forwardAuthExclusive": "Isključite „Zahtevaj Charon prijavu” da biste koristili lozinku za ovaj host.",
+      "errors": {
+        "usernameRequired": "Unesite korisničko ime za upit za lozinku.",
+        "usernameInvalid": "Korisničko ime može sadržati slova, brojeve i simbole, ali ne razmake, dvotačke ili vitičaste zagrade, i najviše 64 znaka.",
+        "passwordRequired": "Unesite lozinku za upit za lozinku.",
+        "passwordTooShort": "Lozinka mora imati najmanje 8 znakova.",
+        "passwordTooLong": "Lozinka je predugačka. Koristite najviše 72 bajta (manje ako sadrži dijakritičke znakove ili emodžije).",
+        "forwardAuthConflict": "Za ovaj host izaberite ili upit za lozinku ili Charon prijavu, ne oboje.",
+        "selfUpstream": "Upit za lozinku ne može da zaštiti sam Charon. Charon ima sopstvenu prijavu."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Isključite upit za lozinku da biste koristili Charon prijavu za ovaj host."
     }
   },
   "redirectionHosts": {

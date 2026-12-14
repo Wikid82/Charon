@@ -218,7 +218,8 @@
         "accessList": "een toegangslijst",
         "blockExploits": "het blokkeren van exploits",
         "waf": "de webapplicatiefirewall",
-        "securityHeaders": "een profiel met beveiligingsheaders"
+        "securityHeaders": "een profiel met beveiligingsheaders",
+        "basicAuth": "de wachtwoordprompt"
       },
       "errorStart": "Het pad moet beginnen met /.",
       "errorChars": "Het pad mag alleen letters, cijfers en de tekens - . _ ~ ! $ & ' ( ) + , ; = : @ / bevatten.",
@@ -236,6 +237,31 @@
       "failed": "De proxyhost kon niet worden gedupliceerd.",
       "notice": "Dit is een kopie van {{name}}. Hij staat uit en de domeinnamen beginnen met \"copy\". Vul de domeinnamen in die hij moet gebruiken, sla op en zet hem daarna aan vanuit de lijst.",
       "certificateNotice": "Deze kopie gebruikt hetzelfde aangepaste certificaat. Controleer of het certificaat de domeinnamen dekt die je invoert."
+    },
+    "basicAuth": {
+      "toggleLabel": "Wachtwoord vereist",
+      "toggleHelp": "Bezoekers moeten deze gebruikersnaam en dit wachtwoord invoeren voordat ze deze host bereiken.",
+      "username": "Gebruikersnaam",
+      "password": "Wachtwoord",
+      "passwordPlaceholderNew": "Minimaal 8 tekens",
+      "passwordPlaceholderKeep": "Laat leeg om het huidige wachtwoord te behouden",
+      "showPassword": "Wachtwoord tonen",
+      "hidePassword": "Wachtwoord verbergen",
+      "httpWarning": "Zonder HTTPS wordt het wachtwoord onversleuteld verzonden.",
+      "clientHeaderNote": "Apps of mobiele clients die hun eigen inloggegevens-header meesturen, werken mogelijk niet achter deze prompt.",
+      "forwardAuthExclusive": "Schakel 'Inloggen bij Charon vereisen' uit om een wachtwoord voor deze host te gebruiken.",
+      "errors": {
+        "usernameRequired": "Vul een gebruikersnaam in voor de wachtwoordprompt.",
+        "usernameInvalid": "De gebruikersnaam mag letters, cijfers en symbolen bevatten, maar geen spaties, dubbele punten of accolades, en maximaal 64 tekens.",
+        "passwordRequired": "Vul een wachtwoord in voor de wachtwoordprompt.",
+        "passwordTooShort": "Het wachtwoord moet minimaal 8 tekens lang zijn.",
+        "passwordTooLong": "Het wachtwoord is te lang. Gebruik maximaal 72 bytes (minder bij accenten of emoji).",
+        "forwardAuthConflict": "Kies voor deze host de wachtwoordprompt of inloggen bij Charon, niet allebei.",
+        "selfUpstream": "De wachtwoordprompt kan Charon zelf niet beschermen. Charon heeft een eigen inlogscherm."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Schakel de wachtwoordprompt uit om inloggen bij Charon voor deze host te gebruiken."
     }
   },
   "redirectionHosts": {

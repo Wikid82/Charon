@@ -377,7 +377,7 @@ export function forwardAuthHostErrorMessage(err: unknown, t: TFunction): string 
  * Coded refusals of a proxy host save caused by the password prompt (per-host basic auth), keyed by the server's
  * `error_code`.
  */
-const BASIC_AUTH_HOST_CODE_KEYS = {
+export const BASIC_AUTH_HOST_CODE_KEYS = {
   basic_auth_username_required: 'proxyHosts.basicAuth.errors.usernameRequired',
   basic_auth_username_invalid: 'proxyHosts.basicAuth.errors.usernameInvalid',
   basic_auth_password_required: 'proxyHosts.basicAuth.errors.passwordRequired',
