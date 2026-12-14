@@ -521,7 +521,7 @@ func TestCancel_ReadOnlyDBSaveRespondsWithPermissionError(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "permissions_db_readonly")
 }
 
-func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return s.Create(host)
 }
 

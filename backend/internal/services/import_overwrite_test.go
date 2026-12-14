@@ -329,3 +329,28 @@ func TestOverwriteImported_MissingHostIsAnError(t *testing.T) {
 
 	assert.Error(t, svc.OverwriteImported(budget, 999, ImportedHostUpdate{ForwardScheme: "http", ForwardHost: "10.0.0.7", ForwardPort: 80}))
 }
+
+func TestMergeImportedHost_SwitchesOffWhenAPromptWasNotImported(t *testing.T) {
+	cases := []struct {
+		name        string
+		stored      func(*models.ProxyHost)
+		wantEnabled bool
+		wantCodes   []string
+	}{
+		{name: "prompt kept on the host stays on", stored: func(h *models.ProxyHost) { h.BasicAuthEnabled = true }, wantEnabled: true},
+		{name: "sign-in stays on", stored: func(h *models.ProxyHost) { h.ForwardAuthEnabled = true }, wantEnabled: true},
+		{name: "access list only switches off", stored: func(h *models.ProxyHost) { h.AccessListID = new(uint) }, wantEnabled: false, wantCodes: []string{ImportChangeHostSwitchedOff}},
+		{name: "no gate switches off", stored: func(*models.ProxyHost) {}, wantEnabled: false, wantCodes: []string{ImportChangeHostSwitchedOff}},
+		{name: "a host already off gets no change code", stored: func(h *models.ProxyHost) { h.Enabled = false }, wantEnabled: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := overwriteStoredHost()
+			stored.Enabled = true
+			tc.stored(&stored)
+			merged, codes := MergeImportedHost(stored, ImportedHostUpdate{PromptNotImported: true})
+			assert.Equal(t, tc.wantEnabled, merged.Enabled)
+			assert.Equal(t, tc.wantCodes, codes)
+		})
+	}
+}

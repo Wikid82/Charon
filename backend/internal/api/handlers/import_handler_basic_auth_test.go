@@ -26,7 +26,7 @@ type recordingProxyHostService struct {
 	created []models.ProxyHost
 }
 
-func (r *recordingProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (r *recordingProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	r.created = append(r.created, *host)
 	return nil
 }

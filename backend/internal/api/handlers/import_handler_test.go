@@ -1137,7 +1137,7 @@ func TestImportHandler_Commit_OverwriteMatchesCaseVariant(t *testing.T) {
 	})
 }
 
-func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return m.Create(host)
 }
 

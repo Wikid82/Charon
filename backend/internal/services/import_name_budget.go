@@ -68,9 +68,10 @@ func (b *ImportNameBudget) preflight(host *models.ProxyHost) forwardVerdicts {
 	return v
 }
 
-// CreateImported is CreateAs for an import host, with the import's name budget.
-func (s *ProxyHostService) CreateImported(b *ImportNameBudget, host *models.ProxyHost) error {
-	_, err := s.createChecked(host, true, b.preflight(host))
+// CreateImported is CreateAs for an import host, with the import's name budget. sentKeys are the JSON keys the import
+// sets on purpose, so a column default does not replace them (see CreateKeepingSent).
+func (s *ProxyHostService) CreateImported(b *ImportNameBudget, host *models.ProxyHost, sentKeys ...string) error {
+	_, err := s.createChecked(host, true, b.preflight(host), sentKeys...)
 	return err
 }
 
@@ -87,6 +88,7 @@ const (
 	ImportChangeBasicAuthAdded            = "basic_auth_added"
 	ImportChangeBasicAuthReplaced         = "basic_auth_replaced"
 	ImportChangeBasicAuthNotAppliedSignIn = "basic_auth_not_applied_sign_in"
+	ImportChangeHostSwitchedOff           = "host_switched_off"
 )
 
 // ImportedHostUpdate is what an import may change on an existing host.
@@ -98,6 +100,8 @@ type ImportedHostUpdate struct {
 	SSLForced        bool
 	WebsocketSupport bool
 	BasicAuth        *ImportedBasicAuth // nil keeps the stored prompt
+	// PromptNotImported is set when the file has a password prompt that could not be imported (D5).
+	PromptNotImported bool
 }
 
 // ImportedBasicAuth is the password prompt a file carries for a host.
@@ -114,7 +118,8 @@ func HasGate(h *models.ProxyHost) bool {
 
 // MergeImportedHost applies upd to stored and returns the merged host and the protection change codes. Upstream fields
 // and the name come from the import; the password prompt follows the sign-in rule; every other setting, including the
-// locations, is kept. It does not touch the store.
+// locations, is kept. A host whose file prompt could not be imported is switched off unless the merged host still has
+// a gate (D5). It does not touch the store.
 func MergeImportedHost(stored models.ProxyHost, upd ImportedHostUpdate) (merged models.ProxyHost, codes []string) {
 	merged = stored
 	merged.ForwardScheme = upd.ForwardScheme
@@ -125,21 +130,30 @@ func MergeImportedHost(stored models.ProxyHost, upd ImportedHostUpdate) (merged 
 	if upd.Name != "" && upd.Name != stored.Name {
 		merged.Name = upd.Name
 	}
-	if upd.BasicAuth == nil {
-		return merged, nil
+	if upd.BasicAuth != nil {
+		codes = mergeImportedBasicAuth(&merged, *upd.BasicAuth)
 	}
+	if upd.PromptNotImported && merged.Enabled && !HasGate(&merged) {
+		merged.Enabled = false
+		codes = append(codes, ImportChangeHostSwitchedOff)
+	}
+	return merged, codes
+}
 
+// mergeImportedBasicAuth applies the file's password prompt to merged under the sign-in rule (D2) and returns its
+// change code.
+func mergeImportedBasicAuth(merged *models.ProxyHost, prompt ImportedBasicAuth) []string {
+	if merged.ForwardAuthEnabled {
+		return []string{ImportChangeBasicAuthNotAppliedSignIn}
+	}
 	code := ImportChangeBasicAuthAdded
-	switch {
-	case stored.ForwardAuthEnabled:
-		return merged, []string{ImportChangeBasicAuthNotAppliedSignIn}
-	case stored.BasicAuthEnabled:
+	if merged.BasicAuthEnabled {
 		code = ImportChangeBasicAuthReplaced
 	}
 	merged.BasicAuthEnabled = true
-	merged.BasicAuthUsername = upd.BasicAuth.Username
-	merged.BasicAuthPasswordHash = upd.BasicAuth.PasswordHash
-	return merged, []string{code}
+	merged.BasicAuthUsername = prompt.Username
+	merged.BasicAuthPasswordHash = prompt.PasswordHash
+	return []string{code}
 }
 
 // forwardNameSet returns the sorted, de-duplicated forward names of host (see forwardNamesOf).

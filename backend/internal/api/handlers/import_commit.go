@@ -28,6 +28,7 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 
 	res := importCommitResult{Errors: []string{}}
 	proxyHosts := caddy.ConvertToProxyHosts(parsed)
+	promptNotImported := promptNotImportedByDomain(parsed)
 
 	existingHosts, ok := listExistingHostsForImport(c, svc)
 	if !ok {
@@ -37,6 +38,7 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 	for _, host := range proxyHosts {
 		action := resolutions[host.DomainNames]
 		customName := names[host.DomainNames]
+		notImported := promptNotImported[host.DomainNames]
 
 		// "keep" means keep existing (don't import), same as "skip"
 		if action == "skip" || action == "keep" {
@@ -48,13 +50,14 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 		if action == "overwrite" {
 			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
 				upd := services.ImportedHostUpdate{
-					Name:             customName,
-					ForwardScheme:    host.ForwardScheme,
-					ForwardHost:      host.ForwardHost,
-					ForwardPort:      host.ForwardPort,
-					SSLForced:        host.SSLForced,
-					WebsocketSupport: host.WebsocketSupport,
-					BasicAuth:        importedBasicAuth(host.BasicAuthEnabled, host.BasicAuthUsername, host.BasicAuthPasswordHash),
+					Name:              customName,
+					ForwardScheme:     host.ForwardScheme,
+					ForwardHost:       host.ForwardHost,
+					ForwardPort:       host.ForwardPort,
+					SSLForced:         host.SSLForced,
+					WebsocketSupport:  host.WebsocketSupport,
+					BasicAuth:         importedBasicAuth(host.BasicAuthEnabled, host.BasicAuthUsername, host.BasicAuthPasswordHash),
+					PromptNotImported: notImported,
 				}
 				if err := svc.OverwriteImported(budget, existing.ID, upd); err != nil {
 					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
@@ -77,7 +80,14 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 			host.DomainNames += "-imported"
 		}
 		host.UUID = uuid.NewString()
-		if err := svc.CreateImported(budget, &host); err != nil {
+		// A host whose file prompt could not be imported is created switched off (D5). The sent key keeps the column
+		// default from switching it back on.
+		var sentKeys []string
+		if notImported {
+			host.Enabled = false
+			sentKeys = []string{"enabled"}
+		}
+		if err := svc.CreateImported(budget, &host, sentKeys...); err != nil {
 			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
 			res.Errors = append(res.Errors, errMsg)
 			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error")
@@ -88,6 +98,17 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 	}
 
 	return res, true
+}
+
+// promptNotImportedByDomain maps each parsed domain whose password prompt was found but not imported (D5).
+func promptNotImportedByDomain(parsed []caddy.ParsedHost) map[string]bool {
+	out := make(map[string]bool)
+	for _, host := range parsed {
+		if host.PromptNotImported {
+			out[host.DomainNames] = true
+		}
+	}
+	return out
 }
 
 // importedBasicAuth is the password prompt an import carries, or nil when the file has none.
