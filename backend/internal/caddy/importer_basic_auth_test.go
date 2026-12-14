@@ -416,3 +416,88 @@ func TestImportResult_ForPreviewKeepsNilHosts(t *testing.T) {
 	preview := ImportResult{}.ForPreview()
 	assert.Nil(t, preview.Hosts)
 }
+
+func TestImportResult_ForPreviewRedactsHashFromRawJSON(t *testing.T) {
+	res := extractGoldenVariant(t, nil)
+	require.Contains(t, res.Hosts[0].RawJSON, goldenBasicAuthHash, "fixture must carry the hash in RawJSON")
+
+	preview := res.ForPreview()
+
+	require.Len(t, preview.Hosts, 1)
+	previewRaw := preview.Hosts[0].RawJSON
+	assert.NotContains(t, previewRaw, goldenBasicAuthHash)
+	assert.NotContains(t, previewRaw, base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash)))
+	assert.Contains(t, previewRaw, basicAuthRedacted)
+	assert.Empty(t, preview.Hosts[0].BasicAuthPasswordHash)
+
+	// The redacted RawJSON stays valid JSON and keeps the rest of the route.
+	var parsed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(previewRaw), &parsed))
+	assert.Contains(t, previewRaw, "upstream-headers")
+	assert.Contains(t, previewRaw, "reverse_proxy")
+	assert.Equal(t, "alice", firstAccountOfRaw(t, parsed)["username"])
+	assert.Equal(t, basicAuthRedacted, firstAccountOfRaw(t, parsed)["password"])
+
+	// The stored result keeps the real hash in RawJSON: Commit reads from it.
+	assert.Contains(t, res.Hosts[0].RawJSON, goldenBasicAuthHash)
+	assert.Contains(t, res.Hosts[0].RawJSON, "upstream-headers")
+}
+
+func TestImportResult_ForPreviewRedactsLegacyBase64Password(t *testing.T) {
+	legacy := base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash))
+	res := extractGoldenVariant(t, func(auth, _ map[string]any) {
+		firstAccount(t, auth)["password"] = legacy
+	})
+	require.Contains(t, res.Hosts[0].RawJSON, legacy)
+
+	previewRaw := res.ForPreview().Hosts[0].RawJSON
+
+	assert.NotContains(t, previewRaw, legacy)
+	assert.NotContains(t, previewRaw, goldenBasicAuthHash)
+	assert.Contains(t, previewRaw, basicAuthRedacted)
+}
+
+func TestImportResult_ForPreviewLeavesRawJSONWithoutPasswordUntouched(t *testing.T) {
+	raw := `{"server":"srv0","route":0,"data":{"handle":[{"handler":"reverse_proxy"}]}}`
+	res := ImportResult{Hosts: []ParsedHost{{RawJSON: raw}}}
+
+	preview := res.ForPreview()
+
+	assert.Equal(t, raw, preview.Hosts[0].RawJSON)
+}
+
+func TestImportResult_ForPreviewFailsClosedOnUnreadableRawJSON(t *testing.T) {
+	res := ImportResult{Hosts: []ParsedHost{{RawJSON: "{not json " + goldenBasicAuthHash}}}
+
+	preview := res.ForPreview()
+
+	assert.Empty(t, preview.Hosts[0].RawJSON)
+	assert.Equal(t, "{not json "+goldenBasicAuthHash, res.Hosts[0].RawJSON)
+}
+
+// firstAccountOfRaw returns the first account of the authentication handler inside a decoded RawJSON envelope.
+func firstAccountOfRaw(t *testing.T, envelope map[string]any) map[string]any {
+	t.Helper()
+	var account map[string]any
+	var found bool
+	var walk func(node any)
+	walk = func(node any) {
+		switch value := node.(type) {
+		case map[string]any:
+			if value["handler"] == basicAuthHandler && !found {
+				account = at(t, value, "providers", "http_basic", "accounts", 0).(map[string]any)
+				found = true
+			}
+			for _, child := range value {
+				walk(child)
+			}
+		case []any:
+			for _, child := range value {
+				walk(child)
+			}
+		}
+	}
+	walk(envelope)
+	require.True(t, found, "no authentication handler in RawJSON")
+	return account
+}
