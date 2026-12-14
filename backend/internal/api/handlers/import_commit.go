@@ -36,11 +36,7 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 
 	for _, host := range proxyHosts {
 		action := resolutions[host.DomainNames]
-
-		// Apply custom name from user input
-		if customName, ok := names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
+		customName := names[host.DomainNames]
 
 		// "keep" means keep existing (don't import), same as "skip"
 		if action == "skip" || action == "keep" {
@@ -48,19 +44,19 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 			continue
 		}
 
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		// Handle overwrite: preserve existing ID, UUID, and certificate
+		// Handle overwrite: the stored host keeps its settings; the import changes only what ImportedHostUpdate carries
 		if action == "overwrite" {
 			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID // Preserve certificate association
-				host.CreatedAt = existing.CreatedAt
-
-				if err := svc.UpdateImported(budget, &host); err != nil {
+				upd := services.ImportedHostUpdate{
+					Name:             customName,
+					ForwardScheme:    host.ForwardScheme,
+					ForwardHost:      host.ForwardHost,
+					ForwardPort:      host.ForwardPort,
+					SSLForced:        host.SSLForced,
+					WebsocketSupport: host.WebsocketSupport,
+					BasicAuth:        importedBasicAuth(host.BasicAuthEnabled, host.BasicAuthUsername, host.BasicAuthPasswordHash),
+				}
+				if err := svc.OverwriteImported(budget, existing.ID, upd); err != nil {
 					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
 					res.Errors = append(res.Errors, errMsg)
 					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error (update)")
@@ -74,6 +70,12 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 		}
 
 		// Create new host
+		if customName != "" {
+			host.Name = customName
+		}
+		if action == "rename" {
+			host.DomainNames += "-imported"
+		}
 		host.UUID = uuid.NewString()
 		if err := svc.CreateImported(budget, &host); err != nil {
 			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
@@ -86,4 +88,12 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 	}
 
 	return res, true
+}
+
+// importedBasicAuth is the password prompt an import carries, or nil when the file has none.
+func importedBasicAuth(enabled bool, username, passwordHash string) *services.ImportedBasicAuth {
+	if !enabled {
+		return nil
+	}
+	return &services.ImportedBasicAuth{Username: username, PasswordHash: passwordHash}
 }

@@ -30,7 +30,7 @@ type ProxyHostServiceInterface interface {
 	Create(host *models.ProxyHost) error
 	Update(host *models.ProxyHost) error
 	CreateImported(budget *services.ImportNameBudget, host *models.ProxyHost) error
-	UpdateImported(budget *services.ImportNameBudget, host *models.ProxyHost) error
+	OverwriteImported(budget *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error
 	List() ([]models.ProxyHost, error)
 }
 
@@ -178,9 +178,17 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 		// DB session found
 		var result caddy.ImportResult
 		if err := json.Unmarshal([]byte(session.ParsedData), &result); err == nil {
-			// Update status to reviewing
+			// Mark the session reviewing with a column update, so no other stored field is written back
+			if updErr := h.db.Model(&session).Update("status", "reviewing").Error; updErr != nil {
+				middleware.GetRequestLogger(c).WithError(updErr).Warn("Import Preview: could not mark session reviewing")
+			}
 			session.Status = "reviewing"
-			h.db.Save(&session)
+
+			existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+			if !ok {
+				return
+			}
+			_, conflictDetails := detectImportConflicts(existingHosts, result.Hosts)
 
 			// Read original Caddyfile content if available
 			var caddyfileContent string
@@ -206,6 +214,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 				},
 				"preview":           previewJSON(&result),
 				"caddyfile_content": result.RedactCaddyfile(caddyfileContent),
+				"conflict_details":  conflictDetails,
 			})
 			return
 		}
@@ -628,7 +637,7 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 	if !ok {
 		return
 	}
-	conflicts, _ := detectImportConflicts(existingHosts, result.Hosts)
+	conflicts, conflictDetails := detectImportConflicts(existingHosts, result.Hosts)
 	result.Conflicts = append(result.Conflicts, conflicts...)
 
 	session := models.ImportSession{
@@ -650,8 +659,9 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 
 	keep = true
 	c.JSON(http.StatusOK, gin.H{
-		"session": gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
-		"preview": previewJSON(result),
+		"session":          gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
+		"preview":          previewJSON(result),
+		"conflict_details": conflictDetails,
 	})
 }
 

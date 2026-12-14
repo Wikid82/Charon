@@ -327,6 +327,6 @@ func (f failingListProxyHostSvc) CreateImported(_ *services.ImportNameBudget, ho
 	return f.Create(host)
 }
 
-func (f failingListProxyHostSvc) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return f.Update(host)
+func (f failingListProxyHostSvc) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return f.Update(overwriteHostOf(id, upd))
 }

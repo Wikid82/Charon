@@ -17,11 +17,18 @@ import (
 
 // commitFakeService records the hosts written by commitImportedHosts.
 type commitFakeService struct {
-	hosts       []models.ProxyHost
-	created     []models.ProxyHost
-	updated     []models.ProxyHost
-	createErrBy map[string]error
-	listErr     error
+	hosts        []models.ProxyHost
+	created      []models.ProxyHost
+	overwritten  []commitOverwrite
+	createErrBy  map[string]error
+	listErr      error
+	overwriteErr error
+}
+
+// commitOverwrite is one overwrite the commit asked for.
+type commitOverwrite struct {
+	id  uint
+	upd services.ImportedHostUpdate
 }
 
 func (f *commitFakeService) Create(host *models.ProxyHost) error { return nil }
@@ -42,8 +49,11 @@ func (f *commitFakeService) CreateImported(_ *services.ImportNameBudget, host *m
 	return nil
 }
 
-func (f *commitFakeService) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	f.updated = append(f.updated, *host)
+func (f *commitFakeService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	if f.overwriteErr != nil {
+		return f.overwriteErr
+	}
+	f.overwritten = append(f.overwritten, commitOverwrite{id: id, upd: upd})
 	return nil
 }
 
@@ -115,10 +125,8 @@ func TestCommitImportedHosts_OverwriteUpdatesOverlappingHost(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 1, res.Updated)
 	assert.Equal(t, 0, res.Created)
-	require.Len(t, svc.updated, 1)
-	assert.Equal(t, existing.ID, svc.updated[0].ID)
-	assert.Equal(t, existing.UUID, svc.updated[0].UUID)
-	assert.Equal(t, existing.CertificateID, svc.updated[0].CertificateID)
+	require.Len(t, svc.overwritten, 1)
+	assert.Equal(t, existing.ID, svc.overwritten[0].id)
 	assert.Empty(t, svc.created)
 }
 
@@ -132,7 +140,7 @@ func TestCommitImportedHosts_OverwriteWithoutMatchCreates(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 1, res.Created)
 	assert.Equal(t, 0, res.Updated)
-	assert.Empty(t, svc.updated)
+	assert.Empty(t, svc.overwritten)
 	require.Len(t, svc.created, 1)
 }
 
@@ -172,4 +180,9 @@ func TestCommitImportedHosts_ListFailureFailsClosed(t *testing.T) {
 	assert.Equal(t, importCommitResult{}, res)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Empty(t, svc.created)
+}
+
+// overwriteHostOf is the host a fake service records for an overwrite request.
+func overwriteHostOf(id uint, upd services.ImportedHostUpdate) *models.ProxyHost {
+	return &models.ProxyHost{ID: id, Name: upd.Name, ForwardScheme: upd.ForwardScheme, ForwardHost: upd.ForwardHost, ForwardPort: upd.ForwardPort, SSLForced: upd.SSLForced, WebsocketSupport: upd.WebsocketSupport}
 }

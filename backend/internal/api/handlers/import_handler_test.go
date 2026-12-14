@@ -1141,8 +1141,8 @@ func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host
 	return m.Create(host)
 }
 
-func (m *mockProxyHostService) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return m.Update(host)
+func (m *mockProxyHostService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return m.Update(overwriteHostOf(id, upd))
 }
 
 // seedUploadSession stores the session row that Upload leaves next to an uploaded Caddyfile at path, with the preview
