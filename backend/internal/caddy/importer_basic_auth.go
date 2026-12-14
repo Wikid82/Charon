@@ -206,6 +206,17 @@ func (r ImportResult) ForPreview() ImportResult {
 	return preview
 }
 
+// RedactCaddyfile returns content with every stored basic-auth hash of the result replaced by basicAuthRedacted. It is
+// for the raw Caddyfile echoed in preview responses. The receiver and the stored session keep the original bytes.
+func (r ImportResult) RedactCaddyfile(content string) string {
+	for _, host := range r.Hosts {
+		if host.BasicAuthPasswordHash != "" {
+			content = strings.ReplaceAll(content, host.BasicAuthPasswordHash, basicAuthRedacted)
+		}
+	}
+	return content
+}
+
 // redactRawJSONPasswords returns raw with every basic-auth account password replaced by basicAuthRedacted. The bool
 // reports whether raw was changed, so untouched RawJSON keeps its original bytes. RawJSON that cannot be read is
 // replaced by an empty string, so a preview never falls back to the unredacted value.
