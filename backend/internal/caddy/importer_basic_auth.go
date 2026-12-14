@@ -11,8 +11,12 @@ import (
 
 // Caddy's basic_auth directive adapts to an "authentication" handler whose only provider is "http_basic".
 const (
+	basicAuthHandler      = "authentication"
 	basicAuthProviderName = "http_basic"
 	basicAuthBcrypt       = "bcrypt"
+
+	// basicAuthRedacted replaces an account password in preview output. It is not a valid hash, so it cannot be used as one.
+	basicAuthRedacted = "[redacted]"
 )
 
 // User-facing English warnings for a password prompt the importer does not map. They never contain the stored hash.
@@ -61,7 +65,7 @@ func (s *basicAuthScan) walk(handles []*CaddyHandler, scoped bool) {
 			continue
 		}
 		switch handler.Handler {
-		case "authentication":
+		case basicAuthHandler:
 			s.candidates = append(s.candidates, basicAuthCandidate{handler: handler, scoped: scoped})
 		case "subroute":
 			s.walkSubroute(handler.Routes, scoped)
@@ -185,15 +189,89 @@ func importedBasicAuthHash(password string) (string, bool) {
 }
 
 // ForPreview returns a copy of the result that is safe to show a client: the stored basic-auth hash is blanked on
-// every host. The receiver is not modified, because Commit reads the hash from the stored session.
+// every host, and the account passwords inside RawJSON are redacted. The receiver is not modified, because Commit
+// reads the hash and the original RawJSON from the stored session.
 func (r ImportResult) ForPreview() ImportResult {
 	preview := r
 	if r.Hosts != nil {
 		preview.Hosts = make([]ParsedHost, len(r.Hosts))
 		for i, host := range r.Hosts {
 			host.BasicAuthPasswordHash = ""
+			if redacted, changed := redactRawJSONPasswords(host.RawJSON); changed {
+				host.RawJSON = redacted
+			}
 			preview.Hosts[i] = host
 		}
 	}
 	return preview
+}
+
+// redactRawJSONPasswords returns raw with every basic-auth account password replaced by basicAuthRedacted. The bool
+// reports whether raw was changed, so untouched RawJSON keeps its original bytes. RawJSON that cannot be read is
+// replaced by an empty string, so a preview never falls back to the unredacted value.
+func redactRawJSONPasswords(raw string) (string, bool) {
+	if raw == "" {
+		return raw, false
+	}
+	var tree any
+	if err := json.Unmarshal([]byte(raw), &tree); err != nil {
+		return "", true
+	}
+	if !redactBasicAuthPasswords(tree) {
+		return raw, false
+	}
+	data, err := json.Marshal(tree)
+	if err != nil {
+		return "", true
+	}
+	return string(data), true
+}
+
+// redactBasicAuthPasswords walks a decoded JSON tree at any depth, so subroutes are covered, and replaces the account
+// password of every http_basic authentication handler in place. It reports whether it changed anything.
+func redactBasicAuthPasswords(node any) bool {
+	changed := false
+	switch value := node.(type) {
+	case map[string]any:
+		if value["handler"] == basicAuthHandler && redactHTTPBasicAccounts(value["providers"]) {
+			changed = true
+		}
+		for _, child := range value {
+			if redactBasicAuthPasswords(child) {
+				changed = true
+			}
+		}
+	case []any:
+		for _, child := range value {
+			if redactBasicAuthPasswords(child) {
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+// redactHTTPBasicAccounts replaces the password of each http_basic account in a providers object.
+func redactHTTPBasicAccounts(providers any) bool {
+	providerMap, ok := providers.(map[string]any)
+	if !ok {
+		return false
+	}
+	provider, ok := providerMap[basicAuthProviderName].(map[string]any)
+	if !ok {
+		return false
+	}
+	accounts, _ := provider["accounts"].([]any)
+	changed := false
+	for _, raw := range accounts {
+		account, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if password, has := account["password"]; has && password != basicAuthRedacted {
+			account["password"] = basicAuthRedacted
+			changed = true
+		}
+	}
+	return changed
 }
