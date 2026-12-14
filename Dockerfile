@@ -98,6 +98,10 @@ ARG XMOD_VERSION=0.44.0
 # pull it in transitively) are patched immediately, ahead of upstream releases.
 # renovate: datasource=go depName=github.com/klauspost/compress
 ARG KLAUSPOST_COMPRESS_VERSION=1.20.5
+# Shared buger/jsonparser pin — consumed by BOTH the caddy-builder and the
+# crowdsec-builder stages so the two never drift (GHSA-6g7g-w4f8-9c9x).
+# renovate: datasource=go depName=github.com/buger/jsonparser
+ARG JSONPARSER_VERSION=1.7.0
 # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS fix (CVE-2026-84304), matching how
 # golang.org/x/crypto and klauspost/compress are patched above: pinned here so the Caddy
 # and CrowdSec/cscli binaries (which pull it in transitively) are patched immediately,
@@ -544,6 +548,7 @@ ARG XNET_VERSION
 ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
+ARG JSONPARSER_VERSION
 ARG GRPC_VERSION
 ARG CROWDSEC_VERSION
 
@@ -703,8 +708,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         _retry go get github.com/smallstep/certificates@v0.30.2; \
         # renovate: datasource=go depName=github.com/Azure/go-ntlmssp
         _retry go get github.com/Azure/go-ntlmssp@v0.1.1; \
-        # renovate: datasource=go depName=github.com/buger/jsonparser
-        _retry go get github.com/buger/jsonparser@v1.6.1; \
+        _retry go get github.com/buger/jsonparser@v${JSONPARSER_VERSION}; \
         # CVE-2026-44982 (GHSA-rw47-hm26-6wr7): CrowdSec AppSec silently drops HTTP request
         # body for chunked/HTTP-2 requests, bypassing WAF body inspection rules.
         # caddy-crowdsec-bouncer@v0.12.1 was built against crowdsec v1.6.3 whose
@@ -859,6 +863,7 @@ ARG XNET_VERSION
 ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
+ARG JSONPARSER_VERSION
 ARG GRPC_VERSION
 
 # hadolint ignore=DL3018
@@ -929,8 +934,7 @@ RUN set -e; \
     _retry go get github.com/Azure/go-ntlmssp@v0.1.1; \
     # renovate: datasource=go depName=github.com/quic-go/quic-go
     _retry go get github.com/quic-go/quic-go@v0.66.0; \
-    # renovate: datasource=go depName=github.com/buger/jsonparser
-    _retry go get github.com/buger/jsonparser@v1.6.1; \
+    _retry go get github.com/buger/jsonparser@v${JSONPARSER_VERSION}; \
     _retry go get github.com/getkin/kin-openapi@v0.153.0; \
     # CVE-2026-56864 / CVE-2026-56865: golang.org/x/mod/sumdb GOSUMDB tile-verification bypass
     # (a colluding GOPROXY+GOSUMDB pair could forge sumdb tiles / serve module content outside
