@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "有効な構成に含まれていません",
-    "notInActiveConfigHint": "転送先が許可されていないため、別のアドレスが必要です。"
+    "notInActiveConfigHint": "転送先が許可されていないため、別のアドレスが必要です。",
+    "icon": {
+      "linkLabel": "またはリンクから画像を読み込む",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon が画像を取得して、切り抜きができるようにします。https のリンクのみ使用できます。",
+      "linkEmpty": "先に画像のリンクを貼り付けてください。",
+      "linkNotHttps": "リンクは https:// で始まる必要があります。",
+      "linkUse": "この画像を使う",
+      "cropTitle": "アイコンの範囲を決める",
+      "cropInstructions": "画像をドラッグするか矢印キーで動かし、ズームで正方形に収めたい部分を合わせてください。",
+      "cropAreaLabel": "アイコンの切り抜き範囲",
+      "cropZoom": "ズーム",
+      "cropLoading": "このリンクから画像を取得しています…",
+      "cropRetry": "再試行",
+      "cropFailed": "画像を切り抜けませんでした。もう一度試すか、別の画像を選んでください。",
+      "uploadDecodeFailed": "この画像を開けませんでした。PNG、JPEG、WebP のいずれかのファイルを選んでください。",
+      "uploadDimensionsTooLarge": "アイコン画像は、どの辺も 2048 ピクセル以下にしてください。",
+      "linkErrors": {
+        "invalid": "このリンクは使用できません。公開されている https:// のアドレスである必要があります。",
+        "downloadFailed": "Charon はこのリンクから画像をダウンロードできませんでした。リンクを確認して再試行してください。",
+        "tooLarge": "このリンクの画像は 512 KB を超えています。",
+        "typeUnsupported": "このリンクは PNG、JPEG、WebP の画像を指していません。",
+        "imageInvalid": "このリンクの画像を読み取れませんでした。",
+        "dimensionsTooLarge": "このリンクの画像は、一辺が 2048 ピクセルを超えています。",
+        "generic": "このリンクから画像を読み込めませんでした。もう一度試してください。"
+      }
+    },
+    "pathPrefix": {
+      "label": "パス（任意）",
+      "placeholder": "/deploy",
+      "help": "ドメインのこのパスだけをこのホストに転送します（例: /deploy）。空欄の場合はドメイン全体を配信します。",
+      "tlsOwner": "このドメインの HTTPS は、メインホスト {{name}} から取得されます。",
+      "missingProtections": "メインホストは {{list}} を使用していますが、このパスでは使用されないため、このパスへのリクエストはこれらのチェックを経由しません。",
+      "protection": {
+        "gateway": "サインインゲートウェイ",
+        "accessList": "アクセスリスト",
+        "blockExploits": "エクスプロイトのブロック",
+        "waf": "Web アプリケーションファイアウォール",
+        "securityHeaders": "セキュリティヘッダープロファイル"
+      },
+      "errorStart": "パスは / で始める必要があります。",
+      "errorChars": "パスには英数字と - . _ ~ ! $ & ' ( ) + , ; = : @ / のみ使用できます。",
+      "errorSegments": "パスに空の区間、. または .. を含めることはできません。",
+      "errorLength": "パスは256文字以内にしてください。",
+      "errorRecovery": "このパスは Charon の緊急リセット用に予約されています。"
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "プロキシホスト {{name}} の操作"
+    },
+    "duplicate": {
+      "action": "複製",
+      "copyName": "{{name}} (コピー)",
+      "created": "コピーを作成しました。オンにするまでオフのままです。",
+      "failed": "プロキシホストを複製できませんでした。",
+      "notice": "これは {{name}} のコピーです。オフになっており、ドメイン名は \"copy\" で始まります。使用するドメイン名を入力して保存し、一覧からオンにしてください。",
+      "certificateNotice": "このコピーは同じカスタム証明書を使用しています。入力するドメイン名を証明書がカバーしているか確認してください。"
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

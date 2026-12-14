@@ -25,31 +25,31 @@ func TestRedirectHandler_PreservePathPlaceholder(t *testing.T) {
 	assert.Equal(t, []string{"https://example.com{http.request.uri}"}, headers["Location"])
 }
 
-func TestDedupeAndTrackDomains_SingleDomain(t *testing.T) {
+func TestClaimRoutes_SingleDomain(t *testing.T) {
 	processed := make(map[string]bool)
-	domains, isIPOnly := dedupeAndTrackDomains("Example.com", processed, "redirection_host", "rh-1")
+	domains, isIPOnly := claimRoutes("Example.com", "", processed, "redirection_host", "rh-1")
 	assert.Equal(t, []string{"example.com"}, domains)
 	assert.False(t, isIPOnly)
 	assert.True(t, processed["example.com"])
 }
 
-func TestDedupeAndTrackDomains_MultiDomain(t *testing.T) {
+func TestClaimRoutes_MultiDomain(t *testing.T) {
 	processed := make(map[string]bool)
-	domains, isIPOnly := dedupeAndTrackDomains("a.example.com, B.example.com ,,c.example.com", processed, "proxy_host", "ph-1")
+	domains, isIPOnly := claimRoutes("a.example.com, B.example.com ,,c.example.com", "", processed, "proxy_host", "ph-1")
 	assert.Equal(t, []string{"a.example.com", "b.example.com", "c.example.com"}, domains)
 	assert.False(t, isIPOnly)
 }
 
-func TestDedupeAndTrackDomains_IPOnly(t *testing.T) {
+func TestClaimRoutes_IPOnly(t *testing.T) {
 	processed := make(map[string]bool)
-	domains, isIPOnly := dedupeAndTrackDomains("192.168.1.1", processed, "proxy_host", "ph-1")
+	domains, isIPOnly := claimRoutes("192.168.1.1", "", processed, "proxy_host", "ph-1")
 	assert.Equal(t, []string{"192.168.1.1"}, domains)
 	assert.True(t, isIPOnly)
 }
 
-func TestDedupeAndTrackDomains_GhostHostSkipsAlreadyClaimed(t *testing.T) {
+func TestClaimRoutes_GhostHostSkipsAlreadyClaimed(t *testing.T) {
 	processed := map[string]bool{"claimed.example.com": true}
-	domains, _ := dedupeAndTrackDomains("claimed.example.com,fresh.example.com", processed, "redirection_host", "rh-2")
+	domains, _ := claimRoutes("claimed.example.com,fresh.example.com", "", processed, "redirection_host", "rh-2")
 	assert.Equal(t, []string{"fresh.example.com"}, domains)
 }
 
@@ -219,4 +219,38 @@ func TestRedirectRoute_HeaderHandlersJSONRoundTrip(t *testing.T) {
 		set := response["set"].(map[string]any)
 		assert.Equal(t, []any{"max-age=31536000"}, set["Strict-Transport-Security"])
 	}
+}
+
+// A legacy entry with a trailing dot is normalized before it is validated, so it is served under its plain name (Section
+// 3.4.3 row 5) and claims that name.
+func TestClaimRoutes_TrailingDotEntryIsNormalizedAndClaimed(t *testing.T) {
+	processed := make(map[string]bool)
+	domains, isIPOnly := claimRoutes("Example.com.", "", processed, "proxy_host", "ph-1")
+	assert.Equal(t, []string{"example.com"}, domains)
+	assert.False(t, isIPOnly)
+	assert.True(t, processed["example.com"])
+}
+
+// A path route claims its own route key, so a host-only route for the same domain stays claimable, and a second path
+// route on the same key is skipped.
+func TestClaimRoutes_PathKeyClaimsOnlyItsOwnRoute(t *testing.T) {
+	processed := make(map[string]bool)
+	domains, _ := claimRoutes("app.example.com", "/deploy", processed, "proxy_host", "ph-1")
+	assert.Equal(t, []string{"app.example.com"}, domains)
+	assert.False(t, processed["app.example.com"], "a path claim must not claim the bare domain")
+	assert.True(t, processed["app.example.com|/deploy"])
+
+	hostOnly, _ := claimRoutes("app.example.com", "", processed, "proxy_host", "ph-2")
+	assert.Equal(t, []string{"app.example.com"}, hostOnly)
+
+	again, _ := claimRoutes("app.example.com", "/deploy", processed, "proxy_host", "ph-3")
+	assert.Empty(t, again, "the same route key is claimed once")
+}
+
+// An entry that is not a bare hostname is skipped before it claims a route key, for path routes as well.
+func TestClaimRoutes_InvalidEntryClaimsNoPathKey(t *testing.T) {
+	processed := make(map[string]bool)
+	domains, _ := claimRoutes("https://bad.example.com/x", "/deploy", processed, "proxy_host", "ph-1")
+	assert.Empty(t, domains)
+	assert.Empty(t, processed)
 }

@@ -26,7 +26,8 @@ export function compareHosts(a: ProxyHost, b: ProxyHost, sortColumn: SortColumn,
 
   if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1
   if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1
-  return 0
+  // Equal sort keys: the host-only host (empty path prefix) sorts before the path hosts on the same domain.
+  return (a.path_prefix ? 1 : 0) - (b.path_prefix ? 1 : 0)
 }
 
 export default compareHosts

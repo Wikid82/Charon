@@ -27,6 +27,7 @@ func TestUptimeMonitorInitialStatePending(t *testing.T) {
 	// Create handler with service
 	notificationService := services.NewNotificationService(db, nil)
 	uptimeService := services.NewUptimeService(db, notificationService)
+	t.Cleanup(uptimeService.Close)
 
 	// Test: Create a monitor via service
 	monitor, err := uptimeService.CreateMonitor(

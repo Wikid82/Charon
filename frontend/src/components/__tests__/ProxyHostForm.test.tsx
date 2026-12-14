@@ -149,6 +149,7 @@ vi.mock('../../hooks/useSecurity', () => ({
 }))
 
 vi.mock('../../api/proxyHosts', () => ({
+  getProxyHosts: vi.fn(() => Promise.resolve([])),
   testProxyHostConnection: vi.fn(),
 }))
 

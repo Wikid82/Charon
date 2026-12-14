@@ -25,6 +25,8 @@ export interface AssignedHost {
   uuid: string
   name: string
   domain_names: string
+  /** Path the host serves, when it has one. */
+  path_prefix?: string
 }
 
 export interface ChainEntry {

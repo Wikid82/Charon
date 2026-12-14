@@ -8,7 +8,7 @@ import {
   pointerWithin,
 } from '@dnd-kit/core'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, ExternalLink, AlertTriangle, Trash2, Globe, Settings, FolderOpen, GripVertical } from 'lucide-react'
+import { Loader2, ExternalLink, AlertTriangle, Trash2, Globe, Settings, FolderOpen, GripVertical, MoreVertical } from 'lucide-react'
 import { useState, useMemo, useCallback } from 'react'
 import { toast } from 'react-hot-toast'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +19,7 @@ import { getSettings } from '../api/settings'
 import { getMonitors, type UptimeMonitor } from '../api/uptime'
 import CertificateCleanupDialog from '../components/dialogs/CertificateCleanupDialog'
 import { GroupDropZone } from '../components/GroupDropZone'
+import HostIconGlyph from '../components/HostIconGlyph'
 import { PageShell } from '../components/layout/PageShell'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
 import { ManageGroupsDialog } from '../components/ManageGroupsDialog'
@@ -42,6 +43,11 @@ import {
   DialogTitle,
   DialogFooter,
   DialogDescription,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   type Column,
 } from '../components/ui'
 import { useAccessLists } from '../hooks/useAccessLists'
@@ -51,6 +57,7 @@ import { useDeleteProxyGroup, useProxyGroups } from '../hooks/useProxyGroups'
 import { useProxyHosts } from '../hooks/useProxyHosts'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import compareHosts from '../utils/compareHosts'
+import { hostRouteLabel, hostRoutesLabel } from '../utils/pathPrefix'
 import { formatSettingLabel, settingHelpText, applyBulkSettingsToHosts } from '../utils/proxyHostsHelpers'
 import { settingString } from '../utils/settingsMap'
 
@@ -58,15 +65,21 @@ import type { AccessList } from '../api/accessLists'
 import type { ProxyGroup } from '../api/proxyGroups'
 import type { ProxyHost } from '../api/proxyHosts'
 
+/** The name a host is listed and labelled by: its name, or its domain followed by the path it serves. */
+function hostLabel(host: ProxyHost): string {
+  return host.name || hostRoutesLabel(host.domain_names, host.path_prefix)
+}
 
 export default function ProxyHosts() {
   const { t } = useTranslation()
-  const { hosts, loading, isFetching, error, createHost, updateHost, deleteHost, bulkUpdateACL, bulkUpdateSecurityHeaders, bulkUpdateGroup, isBulkUpdating, isCreating, isUpdating, isDeleting } = useProxyHosts()
+  const { hosts, loading, isFetching, error, createHost, updateHost, deleteHost, bulkUpdateACL, bulkUpdateSecurityHeaders, bulkUpdateGroup, duplicateHost, isDuplicating, isBulkUpdating, isCreating, isUpdating, isDeleting } = useProxyHosts()
   const { certificates } = useCertificates()
   const { data: accessLists } = useAccessLists()
   const { data: securityProfiles } = useSecurityHeaderProfiles()
   const [showForm, setShowForm] = useState(false)
   const [editingHost, setEditingHost] = useState<ProxyHost | undefined>()
+  // Label of the host the open editor was duplicated from; set only for a fresh copy, so the editor shows its notice.
+  const [duplicatedFrom, setDuplicatedFrom] = useState<string | undefined>()
   const [selectedHosts, setSelectedHosts] = useState<Set<string>>(new Set())
   const [showBulkACLModal, setShowBulkACLModal] = useState(false)
   const [showBulkApplyModal, setShowBulkApplyModal] = useState(false)
@@ -191,19 +204,33 @@ export default function ProxyHosts() {
 
   const handleAdd = () => {
     setEditingHost(undefined)
+    setDuplicatedFrom(undefined)
     setShowForm(true)
   }
 
   const handleEdit = (host: ProxyHost) => {
     setEditingHost(host)
+    setDuplicatedFrom(undefined)
     setShowForm(true)
   }
 
-  const handleSubmit = async (data: Partial<ProxyHost>) => {
-    await (editingHost ? updateHost(editingHost.uuid, data) : createHost(data));
-    setShowForm(false)
-    setEditingHost(undefined)
+  // The server saves the copy disabled, so the editor opens on it with a notice and the user changes its domain next.
+  const handleDuplicate = async (host: ProxyHost) => {
+    const name = host.name ? t('proxyHosts.duplicate.copyName', { name: host.name }) : undefined
+    try {
+      const copy = await duplicateHost(host.uuid, name)
+      toast.success(t('proxyHosts.duplicate.created'))
+      setDuplicatedFrom(hostLabel(host))
+      setEditingHost(copy)
+      setShowForm(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('proxyHosts.duplicate.failed'))
+    }
   }
+
+  // The form closes itself once its icon step has run, so it is not unmounted before a staged icon is saved.
+  const handleSubmit = (data: Partial<ProxyHost>): Promise<ProxyHost> =>
+    editingHost ? updateHost(editingHost.uuid, data) : createHost(data);
 
   const handleDeleteClick = (host: ProxyHost) => {
     setHostToDelete(host)
@@ -238,7 +265,7 @@ export default function ProxyHosts() {
     if (orphanedCerts.length > 0) {
       setCertCleanupData({
         hostUUIDs: [host.uuid],
-        hostNames: [host.name || host.domain_names],
+        hostNames: [hostLabel(host)],
         certificates: orphanedCerts,
         isBulk: false
       })
@@ -428,7 +455,7 @@ export default function ProxyHosts() {
       if (certsToConsider.size > 0) {
         const hostNames = hostUUIDs.map(uuid => {
           const host = hosts.find(h => h.uuid === uuid)
-          return host?.name || host?.domain_names || 'Unnamed'
+          return (host && hostLabel(host)) || 'Unnamed'
         })
 
         setCertCleanupData({
@@ -503,10 +530,17 @@ export default function ProxyHosts() {
   // DataTable columns definition
   const flatColumns: Column<ProxyHost>[] = [
     {
+      key: 'icon',
+      header: t('proxyHosts.columnIcon'),
+      srOnlyHeader: true,
+      width: '6%',
+      cell: (host) => <HostIconGlyph icon={host.icon} size={32} fallback={null} />,
+    },
+    {
       key: 'name',
       header: t('proxyHosts.columnName'),
       sortable: true,
-      width: '14%',
+      width: '13%',
       cell: (host) => (
         <div className="text-sm font-medium text-content-primary truncate">
           {host.name || <span className="text-content-muted italic">{t('proxyHosts.unnamed')}</span>}
@@ -517,12 +551,12 @@ export default function ProxyHosts() {
       key: 'domain',
       header: t('proxyHosts.columnDomain'),
       sortable: true,
-      width: '18%',
+      width: '16%',
       cell: (host) => (
         <div className="text-sm font-medium text-content-primary">
           {host.domain_names.split(',').map((domain, i) => {
-            const d = domain.trim()
-            const url = `${host.ssl_forced ? 'https' : 'http'}://${d}`
+            const label = hostRouteLabel(domain.trim(), host.path_prefix)
+            const url = `${host.ssl_forced ? 'https' : 'http'}://${label}`
             return (
               <div key={i} className="flex items-center gap-1">
                 <a
@@ -534,7 +568,7 @@ export default function ProxyHosts() {
                   className="hover:text-brand-400 hover:underline flex items-center gap-1 truncate"
                   style={{ maxWidth: '100%' }}
                 >
-                  <span className="truncate max-w-[30ch]">{d}</span>
+                  <span className="truncate max-w-[30ch]">{label}</span>
                   <ExternalLink size={12} className="opacity-50 shrink-0" />
                 </a>
               </div>
@@ -547,7 +581,7 @@ export default function ProxyHosts() {
       key: 'forward',
       header: t('proxyHosts.columnForwardTo'),
       sortable: true,
-      width: '14%',
+      width: '13%',
       cell: (host) => (
         <div className="flex flex-col gap-0.5">
           <div className="text-sm text-content-secondary">
@@ -614,7 +648,7 @@ export default function ProxyHosts() {
       cell: (host) => (
         <Switch
           checked={host.enabled}
-          aria-label={`${host.enabled ? 'Disable' : 'Enable'} proxy host ${host.name || host.domain_names}`}
+          aria-label={`${host.enabled ? 'Disable' : 'Enable'} proxy host ${hostLabel(host)}`}
           onCheckedChange={(checked) => updateHost(host.uuid, { enabled: checked })}
         />
       ),
@@ -623,13 +657,13 @@ export default function ProxyHosts() {
       key: 'actions',
       header: t('proxyHosts.columnActions'),
       width: '9%',
-      minWidth: '140px',
+      minWidth: '110px',
       cell: (host) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="sm"
-            aria-label={`Edit proxy host ${host.name || host.domain_names}`}
+            aria-label={`Edit proxy host ${hostLabel(host)}`}
             onClick={(e) => {
               e.stopPropagation()
               handleEdit(host)
@@ -637,18 +671,35 @@ export default function ProxyHosts() {
           >
             {t('common.edit')}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-error hover:text-error hover:bg-error/10"
-            aria-label={`Delete proxy host ${host.name || host.domain_names}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleDelete(host.uuid)
-            }}
-          >
-            {t('common.delete')}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                aria-label={t('proxyHosts.rowActionsMenu.ariaLabel', { name: hostLabel(host) })}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <MoreVertical className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            {/* Portalled menu clicks bubble through the React tree; keep them away from any row-level click handler. */}
+            <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
+              <DropdownMenuItem
+                disabled={isDuplicating}
+                onSelect={() => void handleDuplicate(host)}
+              >
+                {t('proxyHosts.duplicate.action')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="danger"
+                onSelect={() => handleDelete(host.uuid)}
+              >
+                {t('common.delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ),
     },
@@ -660,8 +711,8 @@ export default function ProxyHosts() {
   const groupedColumns: Column<ProxyHost>[] = flatColumns
     .filter((col) => col.key !== 'group')
     .map((col) => {
-      if (col.key === 'domain') return { ...col, width: '22%' }
-      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '140px' }
+      if (col.key === 'domain') return { ...col, width: '20%' }
+      if (col.key === 'actions') return { ...col, width: '13%', minWidth: '110px' }
       return col
     })
 
@@ -918,10 +969,12 @@ export default function ProxyHosts() {
         {showForm && (
           <ProxyHostForm
             host={editingHost}
+            duplicatedFrom={duplicatedFrom}
             onSubmit={handleSubmit}
             onCancel={() => {
               setShowForm(false)
               setEditingHost(undefined)
+              setDuplicatedFrom(undefined)
             }}
           />
         )}
@@ -932,7 +985,7 @@ export default function ProxyHosts() {
             <DialogHeader>
               <DialogTitle>{t('proxyHosts.deleteConfirmTitle')}</DialogTitle>
               <DialogDescription>
-                {t('proxyHosts.deleteConfirmMessage', { name: hostToDelete?.name || hostToDelete?.domain_names }).split('<strong>').map((part, i) => {
+                {t('proxyHosts.deleteConfirmMessage', { name: hostToDelete ? hostLabel(hostToDelete) : undefined }).split('<strong>').map((part, i) => {
                   if (i === 0) return part
                   const [strongText, rest] = part.split('</strong>')
                   return (
@@ -1414,7 +1467,7 @@ export default function ProxyHosts() {
                     <li key={uuid} className="text-sm text-content-primary flex items-center gap-2">
                       <span className="text-error">•</span>
                       <span className="font-medium">{host?.name || t('proxyHosts.unnamed')}</span>
-                      <span className="text-content-muted">({host?.domain_names})</span>
+                      <span className="text-content-muted">({host ? hostRoutesLabel(host.domain_names, host.path_prefix) : ''})</span>
                     </li>
                   )
                 })}

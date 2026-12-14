@@ -64,6 +64,12 @@ type UptimeService struct {
 	// one copy of the http/tcp/orthrus switch). Used by the inline check path
 	// here and reused by the worker pool (spec §3.1.5 / N3).
 	checker *uptimeChecker
+
+	// checksInFlight counts the background checks started by the Go* helpers. closeMu guards closed, so no check
+	// starts after Close has begun waiting.
+	checksInFlight sync.WaitGroup
+	closeMu        sync.Mutex
+	closed         bool
 }
 
 // ErrIntervalTooLow is returned by UpdateMonitor when a caller tries to set a
@@ -226,18 +232,8 @@ func (s *UptimeService) SyncMonitors() error {
 		var monitor models.UptimeMonitor
 		err := s.DB.Where("proxy_host_id = ?", host.ID).First(&monitor).Error
 
-		domains := strings.Split(host.DomainNames, ",")
-		firstDomain := ""
-		if len(domains) > 0 {
-			firstDomain = strings.TrimSpace(domains[0])
-		}
-
-		// Construct the public URL
-		scheme := "http"
-		if host.SSLForced {
-			scheme = "https"
-		}
-		publicURL := fmt.Sprintf("%s://%s", scheme, firstDomain)
+		firstDomain := host.FirstDomain()
+		publicURL := host.PublicURL(firstDomain)
 		internalURL := net.JoinHostPort(host.ForwardHost, strconv.Itoa(host.ForwardPort))
 
 		// The upstream host for grouping is the ForwardHost
@@ -246,10 +242,7 @@ func (s *UptimeService) SyncMonitors() error {
 		switch err {
 		case gorm.ErrRecordNotFound:
 			// Create new monitor
-			name := host.Name
-			if name == "" {
-				name = firstDomain
-			}
+			name := host.DisplayName(firstDomain)
 
 			// Find or create UptimeHost
 			uptimeHostID := s.ensureUptimeHost(upstreamHost, name)
@@ -270,10 +263,7 @@ func (s *UptimeService) SyncMonitors() error {
 			}
 		case nil:
 			// Always sync the name from proxy host
-			newName := host.Name
-			if newName == "" {
-				newName = firstDomain
-			}
+			newName := host.DisplayName(firstDomain)
 			needsSave := false
 
 			if monitor.Name != newName {
@@ -908,6 +898,39 @@ func (s *UptimeService) sendHostDownNotification(host *models.UptimeHost, downMo
 	logger.Log().WithField("host_name", host.Name).WithField("service_count", len(downMonitors)).Info("Sent consolidated DOWN notification")
 }
 
+// GoCheckMonitor runs CheckMonitor in a background goroutine that Close waits for.
+func (s *UptimeService) GoCheckMonitor(monitor models.UptimeMonitor) {
+	s.Go(func() { s.CheckMonitor(monitor) })
+}
+
+// GoSyncAndCheckForHost runs SyncAndCheckForHost in a background goroutine that Close waits for.
+func (s *UptimeService) GoSyncAndCheckForHost(hostID uint) {
+	s.Go(func() { s.SyncAndCheckForHost(hostID) })
+}
+
+// Close stops accepting background checks and waits for the ones already running to finish. Call it before the
+// database the service uses is closed. It is idempotent.
+func (s *UptimeService) Close() {
+	s.closeMu.Lock()
+	s.closed = true
+	s.closeMu.Unlock()
+	s.checksInFlight.Wait()
+}
+
+// Go starts fn in a goroutine that Close waits for. After Close it does nothing.
+func (s *UptimeService) Go(fn func()) {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
+	if s.closed {
+		return
+	}
+	s.checksInFlight.Add(1)
+	go func() {
+		defer s.checksInFlight.Done()
+		fn()
+	}()
+}
+
 // CheckMonitor runs one monitor check. When a live worker pool is wired
 // (production, C5 onward) the check is enqueued onto the bounded pool; otherwise
 // it runs inline via checkMonitor. Callers use it as a fire-and-forget trigger.
@@ -1179,24 +1202,9 @@ func (s *UptimeService) SyncMonitorForHost(hostID uint) error {
 	}
 
 	// Update monitor fields based on current proxy host values
-	domains := strings.Split(host.DomainNames, ",")
-	firstDomain := ""
-	if len(domains) > 0 {
-		firstDomain = strings.TrimSpace(domains[0])
-	}
-
-	scheme := "http"
-	if host.SSLForced {
-		scheme = "https"
-	}
-
-	newName := host.Name
-	if newName == "" {
-		newName = firstDomain
-	}
-
-	monitor.Name = newName
-	monitor.URL = fmt.Sprintf("%s://%s", scheme, firstDomain)
+	firstDomain := host.FirstDomain()
+	monitor.Name = host.DisplayName(firstDomain)
+	monitor.URL = host.PublicURL(firstDomain)
 	monitor.UpstreamHost = host.ForwardHost
 
 	return s.DB.Save(&monitor).Error
@@ -1443,8 +1451,8 @@ func (s *UptimeService) purgeLinkedMonitors(whereClause string, arg any) error {
 // doesn't already exist) and immediately triggers a health check in a
 // background goroutine. It is safe to call from any goroutine.
 //
-// Designed to be called as `go svc.SyncAndCheckForHost(hostID)` so it
-// does not block the API response.
+// Callers run it through GoSyncAndCheckForHost so it does not block the API
+// response and Close waits for it.
 func (s *UptimeService) SyncAndCheckForHost(hostID uint) {
 	// Check feature flag — bail if uptime is disabled
 	if !s.uptimeFeatureEnabled() {
@@ -1469,23 +1477,11 @@ func (s *UptimeService) SyncAndCheckForHost(hostID uint) {
 	var monitor models.UptimeMonitor
 	err := s.DB.Where("proxy_host_id = ?", host.ID).First(&monitor).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		domains := strings.Split(host.DomainNames, ",")
-		firstDomain := ""
-		if len(domains) > 0 {
-			firstDomain = strings.TrimSpace(domains[0])
-		}
-
-		scheme := "http"
-		if host.SSLForced {
-			scheme = "https"
-		}
-		publicURL := fmt.Sprintf("%s://%s", scheme, firstDomain)
+		firstDomain := host.FirstDomain()
+		publicURL := host.PublicURL(firstDomain)
 		upstreamHost := host.ForwardHost
 
-		name := host.Name
-		if name == "" {
-			name = firstDomain
-		}
+		name := host.DisplayName(firstDomain)
 
 		uptimeHostID := s.ensureUptimeHost(upstreamHost, name)
 
@@ -1534,7 +1530,8 @@ func (s *UptimeService) checkOrEnqueue(monitor models.UptimeMonitor) {
 // SyncAndCheckForRemoteServer ensures an uptime monitor exists for the given
 // remote server (creating it with the admin-configured default interval if
 // missing) and triggers an immediate check. Mirrors SyncAndCheckForHost.
-// Designed to be called as `go svc.SyncAndCheckForRemoteServer(id)`.
+// Callers run it through uptimeService.Go so it does not block the API response
+// and Close waits for it.
 //
 // Orthrus remote servers whose agent UUID has not yet bound return silently
 // with no monitor row (mirrors SyncMonitors' existing `continue`); the

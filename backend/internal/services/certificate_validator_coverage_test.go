@@ -35,7 +35,7 @@ func TestParsePFXInput(t *testing.T) {
 	})
 
 	t.Run("PFX with chain", func(t *testing.T) {
-		caKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		caKey, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		caTmpl := &x509.Certificate{
 			SerialNumber:          big.NewInt(100),
@@ -185,7 +185,7 @@ func TestConvertPFXToPEM(t *testing.T) {
 	})
 
 	t.Run("PFX with chain", func(t *testing.T) {
-		caKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		caKey, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		caTmpl := &x509.Certificate{
 			SerialNumber:          big.NewInt(200),
@@ -222,7 +222,7 @@ func TestConvertPFXToPEM(t *testing.T) {
 
 func TestEncodeKeyToPEM(t *testing.T) {
 	t.Run("RSA key", func(t *testing.T) {
-		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		priv, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 		pemStr, err := encodeKeyToPEM(priv)
 		require.NoError(t, err)
@@ -276,7 +276,7 @@ func TestDetectKeyType_P384(t *testing.T) {
 // --- parsePEMPrivateKey additional formats ---
 
 func TestParsePEMPrivateKey_PKCS1(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)})
 

@@ -37,6 +37,7 @@ type ProxyHostResponse struct {
 	UUID                    string                        `json:"uuid"`
 	Name                    string                        `json:"name"`
 	DomainNames             string                        `json:"domain_names"`
+	PathPrefix              string                        `json:"path_prefix"`
 	ForwardScheme           string                        `json:"forward_scheme"`
 	ForwardHost             string                        `json:"forward_host"`
 	ForwardPort             int                           `json:"forward_port"`
@@ -111,6 +112,7 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		UUID:                    host.UUID,
 		Name:                    host.Name,
 		DomainNames:             host.DomainNames,
+		PathPrefix:              host.PathPrefix,
 		ForwardScheme:           host.ForwardScheme,
 		ForwardHost:             host.ForwardHost,
 		ForwardPort:             host.ForwardPort,
@@ -170,7 +172,7 @@ func generateForwardHostWarnings(forwardHost string) []ProxyHostWarning {
 // tests substitute a recorder.
 type hostMonitorSync interface {
 	SyncMonitorForHost(hostID uint) error
-	SyncAndCheckForHost(hostID uint)
+	GoSyncAndCheckForHost(hostID uint)
 	RemoveForHost(proxyHostID uint, deleteParent func() error) error
 }
 
@@ -181,6 +183,7 @@ type ProxyHostHandler struct {
 	caddyManager        hostConfigApplier
 	notificationService *services.NotificationService
 	uptime              hostMonitorSync
+	hostIcons           *services.HostIconService
 	connectionTestGate
 }
 
@@ -437,6 +440,7 @@ func NewProxyHostHandler(db *gorm.DB, caddyManager *caddy.Manager, ns *services.
 		caddyManager:        nilIfTypedNil[hostConfigApplier](caddyManager),
 		notificationService: ns,
 		uptime:              nilIfTypedNil[hostMonitorSync](uptimeService),
+		hostIcons:           services.NewHostIconService(db),
 	}
 }
 
@@ -466,6 +470,7 @@ func (h *ProxyHostHandler) RegisterRoutes(router *gin.RouterGroup) {
 	router.PUT("/proxy-hosts/bulk-update-acl", body, h.BulkUpdateACL)
 	router.PUT("/proxy-hosts/bulk-update-group", body, h.BulkUpdateGroup)
 	router.PUT("/proxy-hosts/bulk-update-security-headers", body, h.BulkUpdateSecurityHeaders)
+	router.POST("/proxy-hosts/:uuid/duplicate", body, h.Duplicate)
 }
 
 // leftOutHosts returns the host UUIDs the last apply left out, or nil when no manager is wired.
@@ -484,7 +489,44 @@ func (h *ProxyHostHandler) List(c *gin.Context) {
 		return
 	}
 
-	jsonListForRoleWithFlags(c, http.StatusOK, hosts, proxyHostRedactedFields, proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)))
+	ids := make([]uint, 0, len(hosts))
+	for i := range hosts {
+		ids = append(ids, hosts[i].ID)
+	}
+	icons, err := h.hostIcons.Views(c.Request.Context(), ids)
+	if err != nil {
+		respondInternalError(c, "Could not load the proxy hosts.", err)
+		return
+	}
+
+	flags := proxyHostListFlagsWith(proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)), icons)
+	jsonListForRoleWithFlags(c, http.StatusOK, hosts, proxyHostRedactedFields, flags)
+}
+
+// proxyHostListFlagsWith extends base with the host's icon under "icon". Hosts without an icon get
+// null, so the key is always present in the list response.
+func proxyHostListFlagsWith(base func(models.ProxyHost) map[string]any, icons map[uint]services.IconView) func(models.ProxyHost) map[string]any {
+	return func(host models.ProxyHost) map[string]any {
+		flags := base(host)
+		var icon *services.IconView
+		if view, ok := icons[host.ID]; ok {
+			icon = &view
+		}
+		flags["icon"] = icon
+		return flags
+	}
+}
+
+// proxyHostCreatedEventData is the template data of the "proxy_host" created notification. The keys are template
+// variables. "Path" is always present, empty when the host has no path prefix, and templates that do not use it ignore
+// it.
+func proxyHostCreatedEventData(host *models.ProxyHost) map[string]any {
+	return map[string]any{
+		"Name":    util.SanitizeForLog(host.Name),
+		"Domains": util.SanitizeForLog(host.DomainNames),
+		"Path":    util.SanitizeForLog(host.PathPrefix),
+		"Action":  "created",
+	}
 }
 
 // Create creates a new proxy host.
@@ -609,17 +651,13 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 			"proxy_host",
 			"Proxy Host Created",
 			"A new proxy host was successfully created.",
-			map[string]any{
-				"Name":    util.SanitizeForLog(host.Name),
-				"Domains": util.SanitizeForLog(host.DomainNames),
-				"Action":  "created",
-			},
+			proxyHostCreatedEventData(&host),
 		)
 	}
 
 	// Trigger immediate uptime monitor creation + health check (non-blocking)
 	if h.uptime != nil {
-		go h.uptime.SyncAndCheckForHost(host.ID)
+		h.uptime.GoSyncAndCheckForHost(host.ID)
 	}
 
 	// Generate advisory warnings for private/Docker IPs
@@ -669,6 +707,14 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	}
 	if v, ok := payload["domain_names"].(string); ok {
 		host.DomainNames = strings.TrimSpace(v)
+	}
+	if raw, ok := payload["path_prefix"]; ok {
+		prefix, isString := raw.(string)
+		if !isString {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "path_prefix must be a string"})
+			return
+		}
+		host.PathPrefix = prefix
 	}
 	if v, ok := payload["forward_scheme"].(string); ok {
 		host.ForwardScheme = v
@@ -878,7 +924,7 @@ func (h *ProxyHostHandler) Delete(c *gin.Context) {
 	//      proxy_hosts.id (ON DELETE NO ACTION), so the monitor rows MUST be
 	//      gone before the parent row is deleted or SQLite raises FOREIGN KEY
 	//      constraint failed.
-	//   2. Race safety — Create fires `go SyncAndCheckForHost(id)`; the lock
+	//   2. Race safety — Create fires `GoSyncAndCheckForHost(id)`; the lock
 	//      waits out any in-flight sync (the purge then removes the monitor it
 	//      created), and a sync that takes the lock after the row is gone hits
 	//      its "proxy host not found" guard and creates nothing.
@@ -908,7 +954,7 @@ func (h *ProxyHostHandler) Delete(c *gin.Context) {
 		}
 		// The purge removed the host's monitor; a fresh one is created for the restored host. Its check history is lost.
 		if h.uptime != nil {
-			go h.uptime.SyncAndCheckForHost(host.ID)
+			h.uptime.GoSyncAndCheckForHost(host.ID)
 		}
 		return nil
 	}); applyErr != nil {

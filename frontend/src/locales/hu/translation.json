@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Nincs az aktív konfigurációban",
-    "notInActiveConfigHint": "Átirányítási célja nem engedélyezett, és másik címre van szüksége."
+    "notInActiveConfigHint": "Átirányítási célja nem engedélyezett, és másik címre van szüksége.",
+    "icon": {
+      "linkLabel": "Vagy importáljon képet hivatkozásból",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "A Charon letölti a képet, hogy keretezhesd. Csak a https linkek működnek.",
+      "linkEmpty": "Előbb illesszen be egy képhivatkozást.",
+      "linkNotHttps": "A hivatkozásnak https://-sel kell kezdődnie.",
+      "linkUse": "Ez a kép használata",
+      "cropTitle": "Keretezd be az ikonodat",
+      "cropInstructions": "Húzd a képet, vagy mozgasd a nyilak segítségével, a nagyítással pedig illeszd a kívánt részt a négyzetbe.",
+      "cropAreaLabel": "Ikonkeretező terület",
+      "cropZoom": "Nagyítás",
+      "cropLoading": "A kép betöltése erről a linkről…",
+      "cropRetry": "Próbáld újra",
+      "cropFailed": "A képet nem sikerült kivágni. Próbáld újra, vagy válassz másik képet.",
+      "uploadDecodeFailed": "Ez a kép nem nyitható meg. Válassz PNG, JPEG vagy WebP fájlt.",
+      "uploadDimensionsTooLarge": "Az ikonképek egyik oldala sem lehet nagyobb 2048 pixelnél.",
+      "linkErrors": {
+        "invalid": "Ez a link nem használható. Nyilvános https:// címnek kell lennie.",
+        "downloadFailed": "A Charon nem tudta letölteni a képet erről a linkről. Ellenőrizd a linket, és próbáld újra.",
+        "tooLarge": "A link alatti kép nagyobb, mint 512 KB.",
+        "typeUnsupported": "A link nem PNG, JPEG vagy WebP képre mutat.",
+        "imageInvalid": "A link alatti képet nem sikerült beolvasni.",
+        "dimensionsTooLarge": "A link alatti kép egyik oldala nagyobb, mint 2048 pixel.",
+        "generic": "A képet nem sikerült betölteni erről a linkről. Próbáld újra."
+      }
+    },
+    "pathPrefix": {
+      "label": "Útvonal (opcionális)",
+      "placeholder": "/deploy",
+      "help": "Csak a domain ezen útvonalát küldi ennek a gazdagépnek, pl. /deploy. Üresen hagyva a teljes domaint kiszolgálja.",
+      "tlsOwner": "Ennek a domainnek a HTTPS-beállítását a főgazdagép ({{name}}) adja.",
+      "missingProtections": "A főgazdagép ezeket használja: {{list}}. Ez az útvonal nem, ezért a hozzá érkező kérések átugorják ezeket az ellenőrzéseket.",
+      "protection": {
+        "gateway": "a bejelentkezési átjárót",
+        "accessList": "egy hozzáférési listát",
+        "blockExploits": "a kihasználások blokkolását",
+        "waf": "a webalkalmazás-tűzfalat",
+        "securityHeaders": "egy biztonsági fejléc-profilt"
+      },
+      "errorStart": "Az útvonalnak / karakterrel kell kezdődnie.",
+      "errorChars": "Az útvonal csak betűket, számjegyeket és a - . _ ~ ! $ & ' ( ) + , ; = : @ / karaktereket tartalmazhat.",
+      "errorSegments": "Az útvonal nem tartalmazhat üres, . vagy .. szakaszt.",
+      "errorLength": "Az útvonal legfeljebb 256 karakter lehet.",
+      "errorRecovery": "Ez az útvonal a Charon vészhelyzeti visszaállításához van fenntartva."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Műveletek a(z) {{name}} proxy gazdagéphez"
+    },
+    "duplicate": {
+      "action": "Duplikálás",
+      "copyName": "{{name}} (másolat)",
+      "created": "A másolat elkészült. Ki van kapcsolva, amíg be nem kapcsolja.",
+      "failed": "A proxy gazdagépet nem sikerült duplikálni.",
+      "notice": "Ez a(z) {{name}} másolata. Ki van kapcsolva, a tartománynevei pedig \"copy\"-val kezdődnek. Adja meg a használandó tartományneveket, mentse, majd kapcsolja be a listából.",
+      "certificateNotice": "Ez a másolat ugyanazt az egyéni tanúsítványt használja. Ellenőrizze, hogy a tanúsítvány lefedi-e a megadott tartományneveket."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

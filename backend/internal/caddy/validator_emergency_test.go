@@ -42,7 +42,7 @@ func TestValidate_EmergencyPlusMainPattern(t *testing.T) {
 			expectError: false,
 		},
 		{
-			name: "Reverse Order: Main+Emergency (ALLOWED)",
+			name: "Reverse Order: Main+Emergency (REJECTED)",
 			routes: []*Route{
 				{
 					// Main route WITHOUT paths (comes first)
@@ -64,6 +64,31 @@ func TestValidate_EmergencyPlusMainPattern(t *testing.T) {
 					},
 				},
 			},
+			expectError: true,
+			errorText:   "path route for host example.com follows its catch-all route",
+		},
+		{
+			name: "Different Paths On Same Host (ALLOWED)",
+			routes: []*Route{
+				{
+					Match: []Match{{
+						Host: []string{"test.com"},
+						Path: []string{"/api/*"},
+					}},
+					Handle: []Handler{
+						ReverseProxyHandler("app1:8080", "none", true),
+					},
+				},
+				{
+					Match: []Match{{
+						Host: []string{"test.com"},
+						Path: []string{"/admin/*"}, // Distinct path set on the same host
+					}},
+					Handle: []Handler{
+						ReverseProxyHandler("app2:8080", "none", true),
+					},
+				},
+			},
 			expectError: false,
 		},
 		{
@@ -81,7 +106,7 @@ func TestValidate_EmergencyPlusMainPattern(t *testing.T) {
 				{
 					Match: []Match{{
 						Host: []string{"test.com"},
-						Path: []string{"/admin/*"}, // Different paths, but both have paths
+						Path: []string{"/api/*"}, // Identical host+path matcher
 					}},
 					Handle: []Handler{
 						ReverseProxyHandler("app2:8080", "none", true),
@@ -89,7 +114,7 @@ func TestValidate_EmergencyPlusMainPattern(t *testing.T) {
 				},
 			},
 			expectError: true,
-			errorText:   "duplicate host with paths",
+			errorText:   "duplicate route for host test.com",
 		},
 		{
 			name: "Duplicate Hosts Without Paths (REJECTED)",
@@ -112,7 +137,7 @@ func TestValidate_EmergencyPlusMainPattern(t *testing.T) {
 				},
 			},
 			expectError: true,
-			errorText:   "duplicate host without paths",
+			errorText:   "duplicate route for host test.com",
 		},
 	}
 

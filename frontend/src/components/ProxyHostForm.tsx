@@ -16,13 +16,17 @@ import { useDocker } from '../hooks/useDocker'
 import { useDockerStatus } from '../hooks/useDockerStatus'
 import { useDomains } from '../hooks/useDomains'
 import { useForwardAuthStatus } from '../hooks/useForwardAuth'
+import { useHostIconMutations } from '../hooks/useHostIcon'
+import { useProxyHosts } from '../hooks/useProxyHosts'
 import { useRemoteServers } from '../hooks/useRemoteServers'
 import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import { forwardAuthProblemMessage } from '../utils/forwardAuthProblems'
+import { findMainHost, hasPathPrefix, pathPrefixError } from '../utils/pathPrefix'
 import { isLikelyDockerContainerIP, isPrivateOrDockerIP } from '../utils/validation'
 import AccessListSelector from './AccessListSelector'
 import { DNSDetectionResult } from './DNSDetectionResult'
 import DNSProviderSelector from './DNSProviderSelector'
+import HostIconPicker, { type PendingIcon } from './HostIconPicker'
 import ProxyGroupSelector from './ProxyGroupSelector'
 import { SecurityScoreDisplay } from './SecurityScoreDisplay'
 import { Alert } from './ui/Alert'
@@ -120,9 +124,49 @@ function withoutAdminOnlyFields(payload: Partial<ProxyHost>): Partial<ProxyHost>
 // Presets whose Caddy snippet needs WebSocket support enabled.
 const WEBSOCKET_PRESETS: readonly ApplicationPreset[] = ['plex', 'jellyfin', 'emby', 'homeassistant', 'vaultwarden']
 
-interface ProxyHostFormProps {
+/**
+ * Protection settings that a path host can inherit from the main host on its domain. A path host with no matching
+ * setting skips the check, so the form prefills these on create and notes any the user leaves off.
+ */
+type ProtectionField = 'forward_auth_enabled' | 'access_list_id' | 'block_exploits' | 'waf_disabled' | 'security_header_profile_id'
+
+interface ProtectionValues {
+  forward_auth_enabled: boolean
+  access_list_id: number | string | null
+  block_exploits: boolean
+  waf_disabled: boolean
+  security_header_profile_id: number | string | null
+}
+
+/** Reads a host's protection settings in the form's shape. */
+function protectionValuesOf(host: ProxyHost): ProtectionValues {
+  return {
+    forward_auth_enabled: host.forward_auth_enabled ?? false,
+    access_list_id: host.access_list?.uuid ?? host.access_list_id ?? null,
+    block_exploits: host.block_exploits,
+    waf_disabled: host.waf_disabled ?? false,
+    security_header_profile_id: host.security_header_profile?.uuid ?? host.security_header_profile_id ?? null,
+  }
+}
+
+/** Translation keys (under `proxyHosts.pathPrefix.protection`) for the protections the main host has but the form lacks. */
+function missingProtectionKeys(main: ProxyHost, form: ProtectionValues): string[] {
+  const mainValues = protectionValuesOf(main)
+  const missing: string[] = []
+  if (mainValues.forward_auth_enabled && !form.forward_auth_enabled) missing.push('gateway')
+  if (mainValues.access_list_id && !form.access_list_id) missing.push('accessList')
+  if (mainValues.block_exploits && !form.block_exploits) missing.push('blockExploits')
+  if (!mainValues.waf_disabled && form.waf_disabled) missing.push('waf')
+  if (mainValues.security_header_profile_id && !form.security_header_profile_id) missing.push('securityHeaders')
+  return missing
+}
+
+export interface ProxyHostFormProps {
   host?: ProxyHost
-  onSubmit: (data: Partial<ProxyHost>) => Promise<void>
+  /** Name of the host this one was duplicated from. Set only while the editor opens on a fresh copy. */
+  duplicatedFrom?: string
+  /** Saves the host. Resolves with the saved host, whose UUID the icon call needs on create. */
+  onSubmit: (data: Partial<ProxyHost>) => Promise<Pick<ProxyHost, 'uuid'> | void>
   onCancel: () => void
 }
 
@@ -135,6 +179,7 @@ function buildInitialFormData(host?: ProxyHost): Omit<Partial<ProxyHost>, 'proxy
   return {
     name: host?.name || '',
     domain_names: host?.domain_names || '',
+    path_prefix: host?.path_prefix || '',
     forward_scheme: host?.forward_scheme || 'http',
     forward_host: host?.forward_host || '',
     forward_port: host?.forward_port || 80,
@@ -146,6 +191,7 @@ function buildInitialFormData(host?: ProxyHost): Omit<Partial<ProxyHost>, 'proxy
     websocket_support: host?.websocket_support ?? true,
     enable_standard_headers: host?.enable_standard_headers ?? true,
     forward_auth_enabled: host?.forward_auth_enabled ?? false,
+    waf_disabled: host?.waf_disabled ?? false,
     application: (host?.application || 'none') as ApplicationPreset,
     advanced_config: host?.advanced_config || '',
     enabled: host?.enabled ?? true,
@@ -290,8 +336,8 @@ function readDontAskDomainPreference(): boolean {
   return stored === 'true'
 }
 
-export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFormProps) {
-  const { t } = useTranslation()
+export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel }: ProxyHostFormProps) {
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   // Standard users can edit the rest of a host but not its DNS provider or advanced Caddy config.
   const isAdmin = user?.role === 'admin'
@@ -315,13 +361,25 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
     uptimeMaxRetries?: number
   }
   const [formData, setFormData] = useState<ProxyHostFormState>(buildInitialFormData(host))
+  // The Path field's error shows once the field has lost focus or a save was attempted.
+  const [pathPrefixBlurred, setPathPrefixBlurred] = useState(false)
+  const pathPrefixInputRef = useRef<HTMLInputElement>(null)
+  // Protections the user changed by hand, which the create-time prefill from the main host leaves alone.
+  const [touchedProtections, setTouchedProtections] = useState<ReadonlySet<ProtectionField>>(() => new Set())
+  // The prefill runs once per form, on the first path prefix that finds a main host.
+  const [protectionsPrefilled, setProtectionsPrefilled] = useState(false)
 
   // Re-seed when the edited host changes (adjust-during-render, replacing an effect).
   const [seededHostUuid, setSeededHostUuid] = useState(host?.uuid)
   if (seededHostUuid !== host?.uuid) {
     setSeededHostUuid(host?.uuid)
     setFormData(buildInitialFormData(host))
+    setPathPrefixBlurred(false)
+    setTouchedProtections(new Set())
+    setProtectionsPrefilled(false)
   }
+
+  const { hosts } = useProxyHosts()
 
   // Charon internal IP for config helpers (previously CPMP internal IP)
   const [charonInternalIP, setCharonInternalIP] = useState<string>('')
@@ -445,14 +503,15 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   // Readiness is an administrator-only read; for other users the toggle stays disabled with the admin note.
   const forwardAuth = useForwardAuthStatus({ enabled: isAdmin })
   const forwardAuthReady = forwardAuth.data?.ready === true
+  const firstForwardAuthProblem = forwardAuth.data?.problems?.[0]
   const forwardAuthNotice = !isAdmin
     ? t('proxyHosts.forwardAuth.adminOnly')
     : forwardAuthReady
       ? null
       : forwardAuth.data || forwardAuth.isError
         ? t('proxyHosts.forwardAuth.notReadyPrefix', {
-            reason: forwardAuth.data?.problems[0]
-              ? forwardAuthProblemMessage(forwardAuth.data.problems[0], t)
+            reason: firstForwardAuthProblem
+              ? forwardAuthProblemMessage(firstForwardAuthProblem, t)
               : t('proxyHosts.forwardAuth.errors.notReady'),
           })
         : null
@@ -592,14 +651,81 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
   const [addUptime, setAddUptime] = useState(true)
   const [uptimeInterval, setUptimeInterval] = useState(60)
   const [uptimeMaxRetries, setUptimeMaxRetries] = useState(3)
+  // The icon is staged here and saved after the host, so a host save never waits on the icon choice.
+  const [pendingIcon, setPendingIcon] = useState<PendingIcon | null>(null)
+  // Set when the host saved but its icon did not. The form stays open and the next Save only retries the icon,
+  // so a retry never creates the host a second time.
+  const [iconRetryUuid, setIconRetryUuid] = useState<string | null>(null)
+  const hostIcons = useHostIconMutations()
 
   // Wildcard domain detection for DNS-01 challenge requirement
   const hasWildcardDomain = formData.domain_names
     ?.split(',')
     .some(d => d.trim().startsWith('*'))
 
+  // A path host shares its domain with a host-only "main" host, which owns the HTTPS settings and protections.
+  const pathPrefixValue = formData.path_prefix ?? ''
+  const pathPrefixKey = pathPrefixError(pathPrefixValue)
+  const pathPrefixSet = hasPathPrefix(pathPrefixValue)
+  const mainHost = pathPrefixSet ? findMainHost(hosts, (formData.domain_names ?? '').split(','), host?.uuid) : null
+  const formProtections: ProtectionValues = {
+    forward_auth_enabled: formData.forward_auth_enabled ?? false,
+    access_list_id: formData.access_list_id ?? null,
+    block_exploits: formData.block_exploits ?? false,
+    waf_disabled: formData.waf_disabled ?? false,
+    security_header_profile_id: formData.security_header_profile_id ?? null,
+  }
+  const missingMainProtections = mainHost ? missingProtectionKeys(mainHost, formProtections) : []
+
+  /** Records a protection the user changed by hand, so the create-time prefill does not overwrite it. */
+  const markProtectionTouched = (field: ProtectionField) => {
+    setTouchedProtections(prev => new Set(prev).add(field))
+  }
+
+  // Create-time prefill, run while rendering (the adjust-during-render pattern, as for the re-seed above). It fires on
+  // the first render where a prefix and a main host both exist, so a paste, a one-shot fill, a short path, or a
+  // Domain Names edit made after the path all prefill. Existing hosts never prefill, and touched protections stay put.
+  if (!host && !protectionsPrefilled && mainHost) {
+    const mainValues = protectionValuesOf(mainHost)
+    setProtectionsPrefilled(true)
+    setFormData(prev => {
+      const next = { ...prev }
+      if (!touchedProtections.has('forward_auth_enabled')) next.forward_auth_enabled = mainValues.forward_auth_enabled
+      if (!touchedProtections.has('access_list_id')) next.access_list_id = mainValues.access_list_id
+      if (!touchedProtections.has('block_exploits')) next.block_exploits = mainValues.block_exploits
+      if (!touchedProtections.has('waf_disabled')) next.waf_disabled = mainValues.waf_disabled
+      if (!touchedProtections.has('security_header_profile_id')) {
+        next.security_header_profile_id = mainValues.security_header_profile_id
+      }
+      return next
+    })
+  }
+
+  /** Saves a staged icon for a saved host. On a new host there is no icon to remove, so a removal is a no-op. */
+  const applyPendingIcon = async (uuid: string, icon: PendingIcon, isNewHost: boolean): Promise<void> => {
+    switch (icon.kind) {
+      case 'set':
+        await hostIcons.setIcon({ uuid, request: icon.request })
+        return
+      case 'upload':
+        await hostIcons.uploadIcon({ uuid, file: icon.file })
+        return
+      case 'remove':
+        if (!isNewHost) {
+          await hostIcons.removeIcon(uuid)
+        }
+        return
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+
+    setPathPrefixBlurred(true)
+    if (pathPrefixKey) {
+      pathPrefixInputRef.current?.focus()
+      return
+    }
 
     if (!formData.forward_port) {
       portInputRef.current?.setCustomValidity('Port is required')
@@ -630,11 +756,31 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
 
       const submitPayload: Partial<ProxyHost> = {
         ...payloadWithoutUptime,
+        // Always a string: an empty string clears the prefix, and the server rejects null on update.
+        path_prefix: (payloadWithoutUptime.path_prefix ?? '').trim(),
         access_list_id: normalizeReferenceID(payloadWithoutUptime.access_list_id),
         security_header_profile_id: normalizeReferenceID(payloadWithoutUptime.security_header_profile_id),
         certificate_id: normalizeReferenceID(payloadWithoutUptime.certificate_id),
       }
-      const res = await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
+      // A create retry must not send the host again, or it would be created twice. An edit is an idempotent update,
+      // so it is always sent, which keeps host-field changes made during the retry window.
+      const isCreateIconRetry = iconRetryUuid !== null && !host
+      const res = isCreateIconRetry
+        ? undefined
+        : await onSubmit(isAdmin ? submitPayload : withoutAdminOnlyFields(submitPayload))
+
+      // The host is already saved, so an icon failure keeps it and leaves the form open with the icon still staged.
+      const savedUuid = iconRetryUuid ?? (res ? res.uuid : host?.uuid)
+      if (pendingIcon && savedUuid) {
+        try {
+          await applyPendingIcon(savedUuid, pendingIcon, !host)
+        } catch (iconErr: unknown) {
+          const reason = iconErr instanceof Error ? iconErr.message : String(iconErr)
+          toast.error(t('proxyHosts.icon.saveFailedHostSaved', { error: reason }))
+          setIconRetryUuid(savedUuid)
+          return
+        }
+      }
 
       // if user asked to add uptime, request server to sync monitors (never for standard users)
       if (showUptimeOption && addUptime) {
@@ -774,8 +920,15 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {duplicatedFrom && (
+            <Alert variant="info" role="status">
+              <p>{t('proxyHosts.duplicate.notice', { name: duplicatedFrom })}</p>
+              {host?.certificate_id != null && <p className="mt-2">{t('proxyHosts.duplicate.certificateNotice')}</p>}
+            </Alert>
+          )}
+
           {error && (
-            <div className="bg-red-900/20 border border-red-500 text-red-400 px-4 py-3 rounded">
+            <div role="alert" className="bg-red-900/20 border border-red-500 text-red-400 px-4 py-3 rounded">
               {error}
             </div>
           )}
@@ -809,6 +962,18 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
               </p>
             )}
           </div>
+
+          <HostIconPicker
+            hostUuid={host?.uuid}
+            hostName={formData.name ?? ''}
+            pending={pendingIcon}
+            onPendingChange={setPendingIcon}
+          />
+          {iconRetryUuid && !host && (
+            <p role="status" className="text-sm text-amber-300 -mt-4">
+              {t('proxyHosts.icon.retryCreateNote')}
+            </p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Docker Container Quick Select */}
@@ -936,6 +1101,47 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
                 placeholder="example.com, www.example.com"
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+            </div>
+            <div>
+              <label htmlFor="path-prefix" className="block text-sm font-medium text-gray-300 mb-2">
+                {t('proxyHosts.pathPrefix.label')}
+              </label>
+              <input
+                ref={pathPrefixInputRef}
+                id="path-prefix"
+                type="text"
+                value={pathPrefixValue}
+                onChange={e => setFormData(prev => ({ ...prev, path_prefix: e.target.value }))}
+                onBlur={() => setPathPrefixBlurred(true)}
+                placeholder={t('proxyHosts.pathPrefix.placeholder')}
+                aria-invalid={pathPrefixBlurred && pathPrefixKey ? true : undefined}
+                aria-describedby="path-prefix-help"
+                className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <p id="path-prefix-help" className="text-xs text-gray-500 mt-1">
+                {t('proxyHosts.pathPrefix.help')}
+              </p>
+              {pathPrefixBlurred && pathPrefixKey && (
+                <p role="alert" className="text-xs text-red-400 mt-1">
+                  {t(`proxyHosts.pathPrefix.${pathPrefixKey}`)}
+                </p>
+              )}
+              {mainHost && (
+                <>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {t('proxyHosts.pathPrefix.tlsOwner', { name: mainHost.name || mainHost.domain_names })}
+                  </p>
+                  {missingMainProtections.length > 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      {t('proxyHosts.pathPrefix.missingProtections', {
+                        list: new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(
+                          missingMainProtections.map(key => t(`proxyHosts.pathPrefix.protection.${key}`)),
+                        ),
+                      })}
+                    </p>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -1072,7 +1278,10 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
           {/* Access Control List */}
           <AccessListSelector
             value={formData.access_list_id ?? null}
-            onChange={id => setFormData(prev => ({ ...prev, access_list_id: id }))}
+            onChange={id => {
+              markProtectionTouched('access_list_id')
+              setFormData(prev => ({ ...prev, access_list_id: id }))
+            }}
           />
 
           {/* Proxy Group */}
@@ -1100,6 +1309,7 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
             <Select
               value={resolveSelectToken(formData.security_header_profile_id as number | string | null | undefined)}
               onValueChange={(value) => {
+                markProtectionTouched('security_header_profile_id')
                 setFormData(prev => ({
                   ...prev,
                   security_header_profile_id: resolveTokenToFormValue(value),
@@ -1435,7 +1645,10 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
               <input
                 type="checkbox"
                 checked={formData.block_exploits}
-                onChange={e => setFormData(prev => ({ ...prev, block_exploits: e.target.checked }))}
+                onChange={e => {
+                  markProtectionTouched('block_exploits')
+                  setFormData(prev => ({ ...prev, block_exploits: e.target.checked }))
+                }}
                 className="w-4 h-4 text-blue-600 bg-gray-900 border-gray-700 rounded focus:ring-blue-500"
               />
               <span className="text-sm text-gray-300">Block Exploits</span>
@@ -1474,7 +1687,10 @@ export default function ProxyHostForm({ host, onSubmit, onCancel }: ProxyHostFor
                   data-testid="forward-auth-toggle"
                   checked={formData.forward_auth_enabled ?? false}
                   disabled={!isAdmin || !forwardAuthReady}
-                  onChange={e => setFormData(prev => ({ ...prev, forward_auth_enabled: e.target.checked }))}
+                  onChange={e => {
+                    markProtectionTouched('forward_auth_enabled')
+                    setFormData(prev => ({ ...prev, forward_auth_enabled: e.target.checked }))
+                  }}
                   className="w-4 h-4 text-blue-600 bg-gray-900 border-gray-700 rounded focus:ring-blue-500 disabled:opacity-50"
                 />
                 <span className="text-sm text-gray-300">{t('proxyHosts.forwardAuth.toggleLabel')}</span>

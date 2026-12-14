@@ -8,6 +8,12 @@
 #   - JoinPath only appends individually escaped path segments to a validated
 #     base URL (dot segments, separators, and control characters are rejected),
 #     so the scheme and host of the result always come from that base.
+#   - security.ValidateIconLink takes no options and applies the strict external
+#     policy: HTTPS only, embedded credentials rejected, hosts DNS-resolved, and
+#     any resolved address in a private, loopback, link-local, or reserved range
+#     refused. It returns the normalized URL string. Because the policy is fixed,
+#     the barrier is unconditional and safe. Relaxed-option callers of
+#     ValidateExternalURL are deliberately not modeled.
 # The dialer inside safehttp.NewClient re-validates every connection address
 # and is the authoritative control; these barriers only tell the query where
 # validation has already happened.
@@ -19,3 +25,4 @@ extensions:
       - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "ValidateURLSyntax", "", "", "ReturnValue[0]", "request-forgery", "manual"]
       - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "ValidateURL", "", "", "ReturnValue[0]", "request-forgery", "manual"]
       - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "JoinPath", "", "", "ReturnValue[0]", "request-forgery", "manual"]
+      - ["github.com/Wikid82/charon/backend/internal/security", "", False, "ValidateIconLink", "", "", "ReturnValue[0]", "request-forgery", "manual"]

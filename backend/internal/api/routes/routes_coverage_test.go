@@ -40,7 +40,7 @@ func TestRegister_NotifyOnlyProviderMigrationErrorReturns(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	err = Register(ctx, router, db, cfg)
+	_, err = Register(ctx, router, db, cfg)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "notify-only provider migration")
 }
@@ -70,8 +70,9 @@ func TestRegister_LegacyMigrationErrorIsNonFatal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	err = Register(ctx, router, db, cfg)
+	reg, err := Register(ctx, router, db, cfg)
 	require.NoError(t, err)
+	cancelAndWaitOnCleanup(t, cancel, reg)
 
 	hasHealth := false
 	for _, r := range router.Routes() {
@@ -108,7 +109,7 @@ func TestRegister_UptimeFeatureFlagDefaultErrorIsNonFatal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	err = Register(ctx, router, db, cfg)
+	_, err = Register(ctx, router, db, cfg)
 	require.NoError(t, err)
 }
 
@@ -172,6 +173,6 @@ func TestRegister_SecurityHeaderPresetInitErrorIsNonFatal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	err = Register(ctx, router, db, cfg)
+	_, err = Register(ctx, router, db, cfg)
 	require.NoError(t, err)
 }

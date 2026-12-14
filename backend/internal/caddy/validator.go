@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -20,9 +21,8 @@ func Validate(cfg *Config) error {
 		return nil // Empty config is valid
 	}
 
-	// Track seen hosts with their path configuration
-	// Value: "with_paths" or "without_paths"
-	seenHosts := make(map[string]string)
+	// Track seen host+path matchers (see matcherKey) across all servers
+	seenMatchers := make(map[string]struct{})
 
 	for serverName, server := range cfg.Apps.HTTP.Servers {
 		if len(server.Listen) == 0 {
@@ -36,9 +36,12 @@ func Validate(cfg *Config) error {
 			}
 		}
 
+		// Catch-all hosts are tracked per server: routes only shadow each other within one server
+		catchAllHosts := make(map[string]struct{})
+
 		// Validate routes
 		for i, route := range server.Routes {
-			if err := validateRoute(route, seenHosts); err != nil {
+			if err := validateRoute(route, seenMatchers, catchAllHosts); err != nil {
 				return fmt.Errorf("invalid route %d in server %s: %w", i, serverName, err)
 			}
 		}
@@ -84,48 +87,51 @@ func validateListenAddr(addr string) error {
 	return nil
 }
 
-func validateRoute(route *Route, seenHosts map[string]string) error {
+// matcherKey identifies a route matcher by its host and path restriction.
+// Paths are case-folded and sorted, so order and case cannot hide a duplicate.
+// A matcher without paths keys on the bare host.
+func matcherKey(host string, paths []string) string {
+	if len(paths) == 0 {
+		return host
+	}
+	normalized := make([]string, len(paths))
+	for i, p := range paths {
+		normalized[i] = strings.ToLower(p)
+	}
+	sort.Strings(normalized)
+	// NUL cannot appear in a hostname, so host and paths never collide
+	return host + "\x00" + strings.Join(normalized, "\x00")
+}
+
+// validateRoute rejects a route whose host+path matcher was already seen, and
+// a path route for a host whose catch-all (no-path) route came earlier in the
+// same server. Distinct path sets on one host are allowed (several Locations,
+// the emergency+main pattern, and recovery routes ahead of the main route).
+func validateRoute(route *Route, seenMatchers, catchAllHosts map[string]struct{}) error {
 	if len(route.Handle) == 0 {
 		return fmt.Errorf("route has no handlers")
 	}
 
-	// Check for duplicate host matchers with incompatible path configurations
-	// Allow emergency+main pattern: one route with paths, one without
 	for _, match := range route.Match {
-		hasPaths := len(match.Path) > 0
-		pathConfig := "without_paths"
-		if hasPaths {
-			pathConfig = "with_paths"
-		}
-
 		for _, host := range match.Host {
-			logger.Log().WithFields(map[string]any{
-				"host":        host,
-				"has_paths":   hasPaths,
-				"paths":       match.Path,
-				"path_config": pathConfig,
-			}).Debug("[VALIDATOR] Checking host matcher")
-
-			if existingConfig, seen := seenHosts[host]; seen {
-				// Host already seen - check if path configs are compatible
-				if existingConfig == pathConfig {
-					// Same path configuration = true duplicate
-					if pathConfig == "with_paths" {
-						logger.Log().WithField("host", host).Error("[VALIDATOR] Duplicate host with paths")
-						return fmt.Errorf("duplicate host with paths: %s", host)
-					}
-					logger.Log().WithField("host", host).Error("[VALIDATOR] Duplicate host without paths")
-					return fmt.Errorf("duplicate host without paths: %s", host)
-				}
-				// Different path configuration = emergency+main pattern (ALLOWED)
+			key := matcherKey(host, match.Path)
+			if _, seen := seenMatchers[key]; seen {
 				logger.Log().WithFields(map[string]any{
-					"host":            host,
-					"existing_config": existingConfig,
-					"new_config":      pathConfig,
-				}).Debug("[VALIDATOR] Allowing emergency+main pattern")
+					"host":  host,
+					"paths": match.Path,
+				}).Error("[VALIDATOR] Duplicate route for host")
+				return fmt.Errorf("duplicate route for host %s", host)
+			}
+			seenMatchers[key] = struct{}{}
+
+			if len(match.Path) == 0 {
+				catchAllHosts[host] = struct{}{}
 				continue
 			}
-			seenHosts[host] = pathConfig
+			if _, afterCatchAll := catchAllHosts[host]; afterCatchAll {
+				logger.Log().WithField("host", host).Error("[VALIDATOR] Path route follows catch-all route")
+				return fmt.Errorf("path route for host %s follows its catch-all route", host)
+			}
 		}
 	}
 

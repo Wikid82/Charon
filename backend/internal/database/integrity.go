@@ -14,13 +14,14 @@ import (
 	"github.com/Wikid82/charon/backend/internal/logger"
 )
 
-// Table names of the 12 declared references (see ReferenceRules).
+// Table names of the 13 declared references (see ReferenceRules).
 const (
 	TableBackupRecords          = "backup_records"
 	TableBackupRemoteCopies     = "backup_remote_copies"
 	TableDNSProviders           = "dns_providers"
 	TableLocations              = "locations"
 	TableProxyHosts             = "proxy_hosts"
+	TableProxyHostIcons         = "proxy_host_icons"
 	TableProxyGroups            = "proxy_groups"
 	TableRedirectionHosts       = "redirection_hosts"
 	TableRemoteStorageTargets   = "remote_storage_targets"
@@ -73,6 +74,7 @@ var ReferenceRules = []ReferenceRule{
 	{Child: TableBackupRemoteCopies, Column: "remote_target_id", Parent: TableRemoteStorageTargets, ParentColumn: "id", Action: RepairDeleteRow},
 	{Child: "dns_provider_credentials", Column: "dns_provider_id", Parent: TableDNSProviders, ParentColumn: "id", Action: RepairDeleteRow},
 	{Child: TableLocations, Column: "proxy_host_id", Parent: TableProxyHosts, ParentColumn: "id", Action: RepairDeleteRow},
+	{Child: TableProxyHostIcons, Column: "proxy_host_id", Parent: TableProxyHosts, ParentColumn: "id", Action: RepairDeleteRow},
 	{Child: TableProxyHosts, Column: "certificate_id", Parent: TableSSLCertificates, ParentColumn: "id", Action: RepairClear},
 	{Child: TableProxyHosts, Column: "proxy_group_id", Parent: TableProxyGroups, ParentColumn: "id", Action: RepairClear},
 	{Child: TableProxyHosts, Column: "dns_provider_id", Parent: TableDNSProviders, ParentColumn: "id", Action: RepairClear,

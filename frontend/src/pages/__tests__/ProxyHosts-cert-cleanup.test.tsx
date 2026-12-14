@@ -71,6 +71,21 @@ const renderWithProviders = (ui: React.ReactNode) => {
 
 const baseHost = (overrides: Partial<ProxyHost> = {}) => createMockProxyHost(overrides)
 
+/** Opens the (single) row's kebab menu and clicks "Delete" (the menu is portalled outside the row). */
+const openRowDeleteMenuItem = async (): Promise<void> => {
+  const kebab = screen.getByRole('button', { name: /^Actions for proxy host/ })
+  await userEvent.click(kebab)
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+}
+
+/** Opens the kebab menu for the row containing `hostName` and clicks "Delete". */
+const deleteHostRow = async (hostName: string): Promise<void> => {
+  const row = screen.getAllByRole('row').find((candidate) => candidate.textContent?.includes(hostName))
+  if (!row) throw new Error(`no row for ${hostName}`)
+  await userEvent.click(within(row).getByRole('button', { name: /^Actions for proxy host/ }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+}
+
 /** Selects every row, runs the toolbar bulk delete, and confirms the host deletion modal. */
 const bulkDeleteAllHostsAndConfirmCerts = async () => {
   await userEvent.click(screen.getByLabelText('Select all rows'))
@@ -127,8 +142,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     expect(await screen.findByText('Host1')).toBeTruthy()
 
     // Click row delete button
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // First dialog appears - "Delete Proxy Host?" confirmation
     await waitFor(() => {
@@ -182,8 +196,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Host1')).toBeTruthy()
 
-    const deleteButtons = screen.getAllByRole('button', { name: /delete/i })
-    await userEvent.click(deleteButtons[0])
+    await deleteHostRow('Host1')
 
     // Should show standard confirmation dialog (not cert cleanup)
     await waitFor(() => {
@@ -221,8 +234,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Host1')).toBeTruthy()
 
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // Should show standard confirmation dialog (not cert cleanup with orphan checkbox)
     await waitFor(() => {
@@ -261,8 +273,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     expect(await screen.findByText('Host1')).toBeTruthy()
 
     // Click row delete button
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // First dialog appears - "Delete Proxy Host?" confirmation
     await waitFor(() => {
@@ -310,8 +321,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     expect(await screen.findByText('Host1')).toBeTruthy()
 
     // Click row delete button
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // First dialog appears
     expect(await screen.findByText('Delete Proxy Host?')).toBeTruthy()
@@ -532,8 +542,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     renderWithProviders(<ProxyHosts />)
     expect(await screen.findByText('Host1')).toBeTruthy()
 
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // Certificate cleanup dialog appears
     expect(await screen.findByText('Delete Proxy Host?')).toBeTruthy()
@@ -569,8 +578,7 @@ describe('ProxyHosts - Certificate Cleanup Prompts', () => {
     expect(await screen.findByText('Host1')).toBeTruthy()
 
     // Click row delete button
-    const deleteBtn = screen.getByRole('button', { name: /delete/i })
-    await userEvent.click(deleteBtn)
+    await openRowDeleteMenuItem()
 
     // First dialog appears
     expect(await screen.findByText('Delete Proxy Host?')).toBeTruthy()

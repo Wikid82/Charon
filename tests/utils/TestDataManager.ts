@@ -100,6 +100,11 @@ export interface ProxyHostData {
   name?: string;
   scheme?: 'http' | 'https';
   websocketSupport?: boolean;
+  /**
+   * Optional path prefix (for example `/deploy`) that limits the host to that path. Omit it for a
+   * host-only proxy host. The prefix is sent as-is; the domain is not namespaced.
+   */
+  pathPrefix?: string;
 }
 
 /**
@@ -376,6 +381,11 @@ export class TestDataManager {
     // Include name if provided (required for UI edits)
     if (data.name) {
       payload.name = data.name;
+    }
+
+    // Include the path prefix only when provided, so host-only creation sends the same payload as before
+    if (data.pathPrefix !== undefined) {
+      payload.path_prefix = data.pathPrefix;
     }
 
     try {

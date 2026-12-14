@@ -209,6 +209,7 @@ graph TB
 │   │   │   └── data/changelog.json     # Build-time generated changelog data (see "Release Workflow")
 │   │   ├── network/            # Outbound address rules: guarded dialers, safe HTTP clients, upstream name answerer
 │   │   │   └── upstreamdns/            # Loopback DNS answerer for forward target names (filters each answer)
+│   │   ├── hosticon/           # Proxy host icon pipeline: decode/re-encode to PNG, selfh.st library fetch, Lucide/emoji validation
 │   │   ├── security/           # Shared security helpers (client address, trusted proxies, self-hop)
 │   │   │   ├── forwardauth/            # Sign-in gateway identifiers: cookie name, token audience, signing-key label
 │   │   │   └── selfhop/                # Verified Caddy-to-Charon self-hop secret and request origin
@@ -646,7 +647,7 @@ check.
   - **Allow lists without rules:** An enabled allow list with no rules, or rules that cannot be read, becomes a 403 deny handler with one Warn per apply. A block list with no rules is left out, since it blocks nobody.
 - **WAF (Web Application Firewall):** Coraza engine with user-provided rule sets (CRS-compatible)
 - **CrowdSec:** Behavior-based threat detection with global intelligence
-- **Rate Limiter:** Opt-in per-client API throttling (shared `internal/ratelimit` component)
+- **Rate Limiter:** Two opt-in limits behind one Rate Limiting switch: the per-site proxy limit (Caddy, per-window requests) and the management API limit (per-client token bucket over every `/api/v1` call, shared `internal/ratelimit` component; exempts password-signed-in admin control-plane paths and the three sign-in recovery routes `POST /api/v1/auth/login`, `GET /api/v1/auth/me` and `GET /api/v1/setup` by exact method and route, never API keys)
 - **Login Protection:** Always-on per-client throttle in front of `/api/v1/auth/*` and every password-verifying route, plus a per-account budget for signed-in password checks, independent of Cerberus settings
 
 **Integration Points:**
@@ -840,6 +841,17 @@ Caddy processes routes in order, so the recovery route (when present) is evaluat
 - Manual migrations for complex data transformations
 - Rollback support via backup restoration
 
+**Proxy host icons:**
+
+- `proxy_host_icons` holds at most one row per proxy host (`proxy_host_id` unique, `ON DELETE CASCADE`), shown on
+  the pass-through launcher and on uptime monitor cards. A `source` column (`selfhst`/`upload`/`lucide`/`emoji`)
+  selects which of the row's columns are populated; the other columns stay empty. Image sources (`selfhst`,
+  `upload`) store a BLOB that is always a PNG Charon decoded and re-encoded itself, never the original uploaded or
+  downloaded bytes, so stored/served content can't carry anything the source image did. The two glyph sources
+  (`lucide`, `emoji`) store only a short text reference, drawn client-side with no stored bytes at all. Backups
+  carry icons automatically, since the table is part of the regular SQLite snapshot; a refused proxy-host delete
+  restores its icon alongside the host. Declared in `database.ReferenceRules` like every other foreign key.
+
 **Data lifecycle:**
 
 - `uptime_heartbeats` rows are hard-deleted on a rolling window
@@ -932,10 +944,10 @@ Charon's own interface (`/api/v1`) is no longer checked against proxy-host lists
 **Implementation:**
 
 - Opt-in per-client token bucket in the Go layer (`internal/cerberus/rate_limit.go`), built on the shared `internal/ratelimit` component (`golang.org/x/time/rate`)
-- Defaults: 100 requests per 60 s, burst 20; overridable through settings or `CHARON_SECURITY_RATELIMIT_{REQUESTS,WINDOW}`
+- Management API limit defaults: 100 requests per 60 s, burst 20. Resolution order is saved setting, then `CHARON_SECURITY_RATELIMIT_{REQUESTS,WINDOW,BURST}`, then the defaults. The proxy limit uses its own stored numbers (requests and window only)
 - Bounded memory (default 10,000 tracked clients) and no background goroutines
 - HTTP 429 with a `Retry-After` header when the limit is exceeded
-- Validated administrator requests to the security, settings and config control-plane paths are exempt (identity established by `OptionalAuth`, never by a raw `Authorization` header)
+- The limit counts every `/api/v1` call per client address. Validated administrator requests to the security, settings and config control-plane paths are exempt (identity established by `OptionalAuth`, never by a raw `Authorization` header), and so are the three sign-in recovery routes (`POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `GET /api/v1/setup`) matched by exact method and route template (`internal/api/routes/api_budget_exempt.go`). An API key is never exempt, so a spent limit cannot lock an administrator out of signing in to change it
 - Valid emergency bypass requests are never limited
 
 Sign-in protection is a separate, always-on limiter described under "Management API Authentication & Authorization".
@@ -1110,7 +1122,14 @@ pin (the stage already carries ~40 such pins).
   The always-blocked cloud instance list (`network/safeclient.go`) is checked
   before any allow rule. Probes dial through `services.NewProbeDialer`.
   DNS provider plugins, which cannot import `internal/`, use the
-  public `backend/pkg/safehttp` facade over the same checks. `network.NewSafeHTTPClient` disables HTTP keep-alives by default;
+  public `backend/pkg/safehttp` facade over the same checks. The proxy host icon picker's selfh.st library
+  (`internal/hosticon`) is the only subsystem that fetches from a fixed third-party origin (a single hard-coded
+  jsDelivr base URL), and only when an admin searches or picks a library icon; it goes through
+  `network.NewSafeHTTPClient` like everything else, and a download is allowed only for a reference already present
+  in the cached index. The icon picker's link preview (`POST /host-icons/link-preview`) is the only icon fetch to a
+  user-chosen address. It accepts only URLs that pass `security.ValidateIconLink` (https, public addresses only),
+  downloads through `network.NewSafeHTTPClient` with a 512 KiB cap, and returns a re-encoded PNG without storing
+  anything. `network.NewSafeHTTPClient` disables HTTP keep-alives by default;
   the uptime worker pool opts into a pooled variant via
   `network.WithKeepAlive(100, 4, 30s)`, where `safeDialer` still re-validates
   every new connection and the 30 s idle timeout bounds how long a reused

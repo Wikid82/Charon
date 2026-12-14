@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Wikid82/charon/backend/internal/domainname"
 	"github.com/Wikid82/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
@@ -38,6 +39,9 @@ func (s *RedirectionHostService) validateRedirectionHost(host *models.Redirectio
 	if host.DomainNames == "" {
 		return errors.New("domain names is required")
 	}
+	if err := validateDomainNames(host.DomainNames); err != nil {
+		return err
+	}
 
 	if host.TargetURL == "" {
 		return errors.New("target_url is required")
@@ -56,7 +60,7 @@ func (s *RedirectionHostService) validateRedirectionHost(host *models.Redirectio
 		return errors.New("status_code must be one of 301, 302, 307, 308")
 	}
 
-	if splitDomains(host.DomainNames)[normalizeDomain(parsed.Hostname())] {
+	if splitDomains(host.DomainNames)[domainname.NormalizeDomain(parsed.Hostname())] {
 		return errors.New("redirect target cannot point back to one of this host's own domains")
 	}
 

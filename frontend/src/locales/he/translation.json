@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "לא בתצורה הפעילה",
-    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת."
+    "notInActiveConfigHint": "יעד ההעברה שלו אינו מותר ודורש כתובת אחרת.",
+    "icon": {
+      "linkLabel": "או ייבאו תמונה מקישור",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon מוריד את התמונה כדי שתוכלו למסגר אותה. רק קישורי https פועלים.",
+      "linkEmpty": "הדביקו קודם קישור לתמונה.",
+      "linkNotHttps": "הקישור חייב להתחיל ב-https://.",
+      "linkUse": "השתמש בתמונה זו",
+      "cropTitle": "מסגרו את הסמל שלכם",
+      "cropInstructions": "גררו את התמונה או השתמשו במקשי החצים כדי להזיז אותה, והשתמשו בהגדלה כדי להתאים את החלק הרצוי לתוך הריבוע.",
+      "cropAreaLabel": "אזור מסגור הסמל",
+      "cropZoom": "הגדלה",
+      "cropLoading": "מתבצעת טעינת התמונה מהקישור…",
+      "cropRetry": "נסו שוב",
+      "cropFailed": "לא ניתן לחתוך את התמונה. נסו שוב או בחרו תמונה אחרת.",
+      "uploadDecodeFailed": "לא ניתן לפתוח את התמונה הזאת. בחרו קובץ מסוג PNG, JPEG או WebP.",
+      "uploadDimensionsTooLarge": "תמונות סמל חייבות להיות עד 2048 פיקסלים בכל צד.",
+      "linkErrors": {
+        "invalid": "לא ניתן להשתמש בקישור הזה. הוא חייב להיות כתובת https:// ציבורית.",
+        "downloadFailed": "Charon לא הצליח להוריד תמונה מהקישור הזה. בדקו את הקישור ונסו שוב.",
+        "tooLarge": "התמונה בקישור הזה גדולה מ-512 KB.",
+        "typeUnsupported": "הקישור אינו מצביע על תמונת PNG, JPEG או WebP.",
+        "imageInvalid": "לא ניתן לקרוא את התמונה בקישור הזה.",
+        "dimensionsTooLarge": "התמונה בקישור הזה גדולה מ-2048 פיקסלים בצד אחד.",
+        "generic": "לא ניתן לטעון את התמונה מהקישור הזה. נסו שוב."
+      }
+    },
+    "pathPrefix": {
+      "label": "נתיב (אופציונלי)",
+      "placeholder": "/deploy",
+      "help": "שולח למארח הזה רק את הנתיב הזה של הדומיין, למשל /deploy. השאירו ריק כדי להציג את כל הדומיין.",
+      "tlsOwner": "ה-HTTPS של הדומיין הזה נלקח מהמארח הראשי, {{name}}.",
+      "missingProtections": "המארח הראשי משתמש ב-{{list}}. הנתיב הזה לא, ולכן בקשות אליו מדלגות על הבדיקות האלה.",
+      "protection": {
+        "gateway": "שער הכניסה",
+        "accessList": "רשימת גישה",
+        "blockExploits": "חסימת ניצול",
+        "waf": "חומת האש ליישומי רשת",
+        "securityHeaders": "פרופיל כותרות אבטחה"
+      },
+      "errorStart": "הנתיב חייב להתחיל ב-/.",
+      "errorChars": "הנתיב יכול להכיל רק אותיות, ספרות והתווים - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "הנתיב לא יכול להכיל חלקים ריקים, . או ..",
+      "errorLength": "הנתיב חייב להכיל 256 תווים או פחות.",
+      "errorRecovery": "הנתיב הזה שמור לאיפוס החירום של Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "פעולות עבור מארח פרוקסי {{name}}"
+    },
+    "duplicate": {
+      "action": "שכפל",
+      "copyName": "{{name}} (עותק)",
+      "created": "העותק נוצר. הוא כבוי עד שתפעיל אותו.",
+      "failed": "לא ניתן לשכפל את מארח הפרוקסי.",
+      "notice": "זהו עותק של {{name}}. הוא כבוי, ושמות הדומיין שלו מתחילים ב-\"copy\". הזן את שמות הדומיין שהוא צריך להשתמש בהם, שמור, ואז הפעל אותו מהרשימה.",
+      "certificateNotice": "עותק זה משתמש באותו אישור מותאם אישית. ודא שהאישור מכסה את שמות הדומיין שאתה מזין."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

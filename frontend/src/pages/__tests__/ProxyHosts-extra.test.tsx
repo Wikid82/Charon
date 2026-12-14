@@ -59,6 +59,8 @@ const createProxyHostsHookValue = (overrides: Partial<ProxyHostsHookValue> = {})
   isBulkUpdating: false,
   bulkUpdateGroup: vi.fn() as unknown as ProxyHostsHookValue['bulkUpdateGroup'],
   isBulkUpdatingGroup: false,
+  duplicateHost: vi.fn() as unknown as ProxyHostsHookValue['duplicateHost'],
+  isDuplicating: false,
   ...overrides,
 })
 
@@ -173,8 +175,8 @@ describe('ProxyHosts page extra tests', () => {
     renderWithProviders(<ProxyHosts />)
 
     expect(await screen.findByText('DelHost')).toBeInTheDocument()
-    const deleteBtn = screen.getByRole('button', { name: 'Delete proxy host DelHost' })
-    await userEvent.click(deleteBtn)
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for proxy host DelHost' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
 
     // Confirm deletion in the dialog
     expect(await screen.findByRole('heading', { name: /Delete Proxy Host/i })).toBeInTheDocument()

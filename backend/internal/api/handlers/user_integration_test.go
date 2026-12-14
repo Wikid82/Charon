@@ -31,7 +31,7 @@ func TestUserLoginAfterEmailChange(t *testing.T) {
 	cfg := config.Config{}
 	authService := services.NewAuthService(db, cfg)
 	authHandler := NewAuthHandler(authService, nil)
-	userHandler := NewUserHandler(db, nil)
+	userHandler := newUserHandlerForTest(t, db, nil)
 	userHandler.SetPasswordAttemptGuard(allowAllPasswordGuard{})
 
 	// Setup Router

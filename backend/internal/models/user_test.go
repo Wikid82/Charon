@@ -274,3 +274,18 @@ func TestUser_HasPendingInvite_RefusesPasswordSet(t *testing.T) {
 	withPassword := &User{InviteTokenHash: "t", InviteStatus: InviteStatusPending, InviteExpires: &future, PasswordHash: "hash"}
 	assert.False(t, withPassword.HasPendingInvite())
 }
+
+func TestPermissionModeIsValid(t *testing.T) {
+	assert.True(t, PermissionModeAllowAll.IsValid())
+	assert.True(t, PermissionModeDenyAll.IsValid())
+	assert.False(t, PermissionMode("").IsValid())
+	assert.False(t, PermissionMode("foo").IsValid())
+	assert.False(t, PermissionMode("ALLOW_ALL").IsValid())
+}
+
+func TestDefaultPermissionMode(t *testing.T) {
+	assert.Equal(t, PermissionModeDenyAll, DefaultPermissionMode(RolePassthrough))
+	assert.Equal(t, PermissionModeAllowAll, DefaultPermissionMode(RoleAdmin))
+	assert.Equal(t, PermissionModeAllowAll, DefaultPermissionMode(RoleUser))
+	assert.Equal(t, PermissionModeAllowAll, DefaultPermissionMode(UserRole("unknown")))
+}

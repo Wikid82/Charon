@@ -126,6 +126,7 @@
     "sslForced": "Forzar SSL",
     "columnName": "Nombre",
     "columnDomain": "Dominio",
+    "columnIcon": "Icono",
     "columnForwardTo": "Reenviar a",
     "columnSSL": "SSL",
     "columnFeatures": "Características",
@@ -198,6 +199,96 @@
         "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
         "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
       }
+    },
+    "icon": {
+      "label": "Icono",
+      "help": "Opcional. Se muestra junto al nombre del host en la página de aplicaciones y en la de uptime.",
+      "change": "Cambiar icono",
+      "remove": "Quitar icono",
+      "dialogTitle": "Elige un icono",
+      "tabs": {
+        "library": "Biblioteca",
+        "upload": "Subir",
+        "symbol": "Símbolo",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Buscar en la biblioteca de iconos",
+      "searching": "Buscando…",
+      "noResults": "Ningún icono coincide con la búsqueda.",
+      "suggested": "Sugerido",
+      "libraryUnavailable": "La biblioteca de iconos no se puede consultar en este momento. Puedes subir una imagen o elegir un símbolo o un emoji.",
+      "attributionFrom": "Iconos de",
+      "attributionLicense": "licencia {{license}}",
+      "uploadLabel": "Subir una imagen (PNG, JPEG o WebP)",
+      "uploadType": "Los iconos deben ser imágenes PNG, JPEG o WebP.",
+      "uploadTooLarge": "Los archivos de icono deben pesar 512 KB o menos.",
+      "uploadReadFailed": "No se pudo leer el archivo seleccionado. Vuelva a elegirlo.",
+      "searchSymbols": "Buscar símbolos",
+      "symbolPrompt": "Escribe una palabra para buscar en el conjunto de símbolos.",
+      "symbolNoMatch": "Ningún símbolo coincide con «{{query}}».",
+      "symbolLimit": "Mostrando los primeros {{count}} resultados. Escribe más para reducir la lista.",
+      "foreground": "Color de primer plano",
+      "background": "Color de fondo",
+      "contrastHint": "Es posible que estos colores sean difíciles de distinguir.",
+      "useThisIcon": "Usar este icono",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Escribe o pega un emoji. También funciona el teclado de emoji de tu sistema.",
+      "saveFailedHostSaved": "El host proxy se guardó, pero su icono no se pudo guardar: {{error}}",
+      "retryCreateNote": "Host guardado. Guardar solo reintenta el icono.",
+      "linkLabel": "O importa una imagen desde un enlace",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon obtiene la imagen para que puedas encuadrarla. Solo funcionan los enlaces https.",
+      "linkEmpty": "Pega primero un enlace a una imagen.",
+      "linkNotHttps": "El enlace debe empezar por https://.",
+      "linkUse": "Usar esta imagen",
+      "cropTitle": "Enmarca tu icono",
+      "cropInstructions": "Arrastra la imagen o usa las flechas del teclado para moverla, y usa Zoom para ajustar la parte que quieras dentro del cuadrado.",
+      "cropAreaLabel": "Área de encuadre del icono",
+      "cropZoom": "Zoom",
+      "cropLoading": "Obteniendo la imagen de ese enlace…",
+      "cropRetry": "Intentar de nuevo",
+      "cropFailed": "No se pudo recortar la imagen. Inténtalo de nuevo o elige otra imagen.",
+      "uploadDecodeFailed": "No se pudo abrir esta imagen. Elige un archivo PNG, JPEG o WebP.",
+      "uploadDimensionsTooLarge": "Las imágenes de icono deben tener 2048 píxeles como máximo en cada lado.",
+      "linkErrors": {
+        "invalid": "No se puede usar ese enlace. Debe ser una dirección pública https://.",
+        "downloadFailed": "Charon no pudo descargar una imagen de ese enlace. Revisa el enlace e inténtalo de nuevo.",
+        "tooLarge": "La imagen de ese enlace supera los 512 KB.",
+        "typeUnsupported": "El enlace no apunta a una imagen PNG, JPEG o WebP.",
+        "imageInvalid": "No se pudo leer la imagen de ese enlace.",
+        "dimensionsTooLarge": "La imagen de ese enlace supera los 2048 píxeles en un lado.",
+        "generic": "No se pudo cargar la imagen de ese enlace. Inténtalo de nuevo."
+      }
+    },
+    "pathPrefix": {
+      "label": "Ruta (opcional)",
+      "placeholder": "/deploy",
+      "help": "Envía solo esta ruta del dominio a este host, por ejemplo /deploy. Déjalo vacío para servir todo el dominio.",
+      "tlsOwner": "El HTTPS de este dominio se toma del host principal, {{name}}.",
+      "missingProtections": "El host principal usa {{list}}. Esta ruta no, así que las peticiones a ella omiten esas comprobaciones.",
+      "protection": {
+        "gateway": "la pasarela de inicio de sesión",
+        "accessList": "una lista de acceso",
+        "blockExploits": "el bloqueo de explotaciones",
+        "waf": "el firewall de aplicaciones web",
+        "securityHeaders": "un perfil de cabeceras de seguridad"
+      },
+      "errorStart": "La ruta debe empezar por /.",
+      "errorChars": "La ruta solo puede contener letras, dígitos y - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "La ruta no puede contener segmentos vacíos, . ni ..",
+      "errorLength": "La ruta debe tener 256 caracteres o menos.",
+      "errorRecovery": "Esta ruta está reservada para el restablecimiento de emergencia de Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Acciones para el host proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplicar",
+      "copyName": "{{name}} (copia)",
+      "created": "Copia creada. Está desactivada hasta que la actives.",
+      "failed": "No se pudo duplicar el host proxy.",
+      "notice": "Esta es una copia de {{name}}. Está desactivada y sus nombres de dominio empiezan por \"copy\". Introduce los nombres de dominio que debe usar, guarda y después actívala desde la lista.",
+      "certificateNotice": "Esta copia usa el mismo certificado personalizado. Comprueba que el certificado cubre los nombres de dominio que introduzcas."
     }
   },
   "redirectionHosts": {
@@ -850,19 +941,42 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "Límite de la API de administración",
+    "description": "Limita con qué frecuencia cada dirección IP de cliente puede llamar a la API de administración. El interruptor de limitación de tasa de arriba activa este límite junto con el límite del proxy.",
+    "disabledNote": "La limitación de tasa está desactivada, así que este límite no se aplica. Activa el interruptor de arriba para aplicarlo.",
+    "requests": "Solicitudes",
+    "window": "Ventana (segundos)",
+    "burst": "Ráfaga",
+    "range": "Permitido: de 1 a {{max}}",
+    "useDefault": "Usar valor predeterminado",
+    "useDefaultFor": "Usar valor predeterminado de {{field}}",
+    "pendingDefault": "Predeterminado tras guardar",
+    "sources": {
+      "default": "Predeterminado",
+      "environment": "Entorno",
+      "setting": "Ajuste guardado"
+    },
+    "save": "Guardar límite de la API de administración",
+    "saved": "Límite de la API de administración actualizado",
+    "saveFailed": "No se pudo guardar el límite de la API de administración",
+    "invalidValue": "Introduce un número entero.",
+    "lowRateWarning": "Este presupuesto es inferior a 1 solicitud por segundo de media. La propia interfaz web hace muchas llamadas a la API, así que podría limitarse. Las páginas de administración están exentas, así que siempre puedes cambiarlo aquí.",
+    "loadError": "No se pudo cargar el límite de la API de administración."
+  },
   "rateLimiting": {
     "title": "Configuración de Limitación de Tasa",
     "description": "Controla las tasas de solicitudes para proteger tus servicios del abuso",
     "aboutTitle": "Sobre la Limitación de Tasa",
     "aboutDescription": "La limitación de tasa ayuda a proteger tus servicios del abuso, ataques de fuerza bruta y consumo excesivo de recursos. Configura límites por dirección IP del cliente.",
     "currentlyActive": "Actualmente Activo",
-    "currentConfig": "{{requests}} solicitudes/seg • Ráfaga: {{burst}} • Ventana: {{window}}s",
     "enableRateLimiting": "Habilitar Limitación de Tasa",
     "enabledMessage": "La limitación de tasa está activa y protegiendo tus servicios",
     "disabledMessage": "Habilita para comenzar a limitar las tasas de solicitudes",
-    "configuration": "Configuración",
-    "requestsPerSecond": "Solicitudes por Segundo",
-    "requestsPerSecondHelper": "Máximo de solicitudes permitidas por segundo por cliente",
+    "proxyLimitTitle": "Límite de tasa del proxy (por sitio)",
+    "requestsPerWindow": "Solicitudes por ventana",
+    "requestsPerWindowHelper": "Máximo de solicitudes que puede hacer un cliente en cada ventana de tiempo",
+    "currentConfigWindow": "{{requests}} solicitudes por {{window}} s • Ráfaga: {{burst}}",
     "burst": "Ráfaga",
     "burstHelper": "Permitir ráfagas cortas por encima del límite de tasa",
     "windowSeconds": "Ventana (segundos)",
@@ -1158,6 +1272,9 @@
     "denyAllWhitelist": "Denegar Todo (Lista Blanca)",
     "allowAllDescription": "El usuario puede acceder a todos los hosts EXCEPTO los seleccionados abajo",
     "denyAllDescription": "El usuario SOLO puede acceder a los hosts seleccionados abajo",
+    "grantMeaningHelp": "Con «Requerir inicio de sesión en Charon» activado, esta lista decide quién puede abrir la aplicación. Con la opción desactivada, la aplicación sigue siendo accesible para cualquiera que conozca su dirección, y esta lista solo decide si aparece en la página de aplicaciones de la persona.",
+    "grantEnforced": "Inicio de sesión requerido",
+    "grantListedOnly": "Solo listada",
     "blockedHosts": "Hosts Bloqueados",
     "allowedHosts": "Hosts Permitidos",
     "noProxyHosts": "No hay proxy hosts configurados",
@@ -2440,9 +2557,12 @@
     }
   },
   "passthrough": {
-    "title": "Bienvenido",
-    "description": "Su cuenta tiene acceso passthrough. Puede acceder a sus servicios asignados directamente — no hay interfaz de gestión disponible.",
-    "noAccessToManagement": "No tiene acceso a la interfaz de gestión."
+    "title": "Sus aplicaciones",
+    "loading": "Cargando sus aplicaciones",
+    "loadError": "No se pudieron cargar sus aplicaciones.",
+    "retry": "Intentar de nuevo",
+    "emptyTitle": "Aún no hay aplicaciones",
+    "empty": "Todavía no se ha compartido ninguna aplicación con usted. Pregunte a la persona que administra este servidor."
   },
   "hecate": {
     "page": {

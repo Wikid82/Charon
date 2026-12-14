@@ -3,9 +3,10 @@ import { Gauge, Info } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { STANDARD_RATE_LIMIT } from '../api/security'
+import { RATE_LIMIT_MAX, STANDARD_RATE_LIMIT } from '../api/security'
 import { updateSetting } from '../api/settings'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
+import { ApiRateLimitCard } from '../components/security/ApiRateLimitCard'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
@@ -161,7 +162,7 @@ export default function RateLimiting() {
               <div>
                 <h3 className="text-sm font-semibold text-green-300">{t('rateLimiting.currentlyActive')}</h3>
                 <p className="text-sm text-green-200/90">
-                  {t('rateLimiting.currentConfig', {
+                  {t('rateLimiting.currentConfigWindow', {
                     requests: config.rate_limit_requests,
                     burst: config.rate_limit_burst,
                     window: config.rate_limit_window_sec
@@ -201,17 +202,17 @@ export default function RateLimiting() {
         {/* Configuration Section - Only visible when enabled */}
         {enabled && (
           <Card>
-            <h2 className="text-lg font-semibold text-white mb-4">{t('rateLimiting.configuration')}</h2>
+            <h2 className="text-lg font-semibold text-white mb-4">{t('rateLimiting.proxyLimitTitle')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Input
-                label={t('rateLimiting.requestsPerSecond')}
+                label={t('rateLimiting.requestsPerWindow')}
                 type="number"
                 min={1}
-                max={1000}
+                max={RATE_LIMIT_MAX.requests}
                 value={fields.requests}
                 placeholder={String(STANDARD_RATE_LIMIT.requests)}
                 onChange={(e) => updateField('requests', e.target.value)}
-                helperText={t('rateLimiting.requestsPerSecondHelper')}
+                helperText={t('rateLimiting.requestsPerWindowHelper')}
                 error={fieldErrors.requests}
                 errorTestId="rate-limit-rps-error"
                 data-testid="rate-limit-rps"
@@ -220,7 +221,7 @@ export default function RateLimiting() {
                 label={t('rateLimiting.burst')}
                 type="number"
                 min={1}
-                max={100}
+                max={RATE_LIMIT_MAX.burst}
                 value={fields.burst}
                 placeholder={String(STANDARD_RATE_LIMIT.burst)}
                 onChange={(e) => updateField('burst', e.target.value)}
@@ -233,7 +234,7 @@ export default function RateLimiting() {
                 label={t('rateLimiting.windowSeconds')}
                 type="number"
                 min={1}
-                max={3600}
+                max={RATE_LIMIT_MAX.windowSec}
                 value={fields.window}
                 placeholder={String(STANDARD_RATE_LIMIT.windowSec)}
                 onChange={(e) => updateField('window', e.target.value)}
@@ -267,6 +268,8 @@ export default function RateLimiting() {
             </div>
           </Card>
         )}
+
+        <ApiRateLimitCard />
       </div>
     </>
   )

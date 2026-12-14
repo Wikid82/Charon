@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,7 +81,7 @@ func TestStartUptimePipeline_EachGoroutineWaitsForTheGate(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			done := startUptimePipeline(ctx, gate, probe.starters())
+			done := startUptimePipeline(ctx, gate, new(sync.WaitGroup), probe.starters())
 
 			time.Sleep(60 * time.Millisecond)
 			for name := range probe.started {
@@ -108,7 +109,7 @@ func TestStartUptimePipeline_StartsAtOnceOnAnIdleOrNilGate(t *testing.T) {
 	for name, gate := range map[string]*dbmaint.Gate{"idle": dbmaint.NewGate(), "nil": nil} {
 		t.Run(name, func(t *testing.T) {
 			probe := newPipelineProbe()
-			startUptimePipeline(context.Background(), gate, probe.starters())
+			startUptimePipeline(context.Background(), gate, new(sync.WaitGroup), probe.starters())
 			probe.awaitAll(t)
 		})
 	}
@@ -120,7 +121,7 @@ func TestStartUptimePipeline_ShutdownWhileDeferredStartsNothingAndStillClosesIng
 	probe := newPipelineProbe()
 	ctx, cancel := context.WithCancel(context.Background())
 
-	done := startUptimePipeline(ctx, gate, probe.starters())
+	done := startUptimePipeline(ctx, gate, new(sync.WaitGroup), probe.starters())
 	cancel()
 
 	select {

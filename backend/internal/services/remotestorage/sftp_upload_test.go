@@ -34,7 +34,7 @@ const (
 func startFullFakeSFTPServer(t *testing.T) (addr, hostKeyFingerprint string) {
 	t.Helper()
 
-	hostKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	hostKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(hostKey)
 	require.NoError(t, err)
@@ -350,7 +350,7 @@ func TestSftpAuthMethods_InvalidPrivateKey(t *testing.T) {
 }
 
 func TestSftpAuthMethods_PrivateKeyWithWrongPassphrase(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("correct-passphrase"))
@@ -367,7 +367,7 @@ func TestSftpAuthMethods_PrivateKeyWithWrongPassphrase(t *testing.T) {
 // for an encrypted private key: the correct passphrase yields a usable
 // ssh.PublicKeys auth method.
 func TestSftpAuthMethods_PrivateKeyWithCorrectPassphrase(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("correct-passphrase"))

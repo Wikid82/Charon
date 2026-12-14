@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { connectionTestErrorMessage, permissionsErrorMessage } from '../api/errorBody';
 import { updateMonitor, deleteMonitor, checkMonitor, createMonitor, syncMonitors, type UptimeMonitor, type MonitorSummary, type BeatDTO } from '../api/uptime';
+import HostIconGlyph from '../components/HostIconGlyph';
 import { useAuth } from '../hooks/useAuth';
 import { useUptimeSummary } from '../hooks/useUptimeSummary';
 
@@ -111,7 +112,16 @@ const MonitorCard: FC<MonitorCardProps> = ({ monitor, onEdit, t, canManage }) =>
     <div className={`bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 border-l-4 ${effectiveStatus === 'paused' ? 'border-l-yellow-400' : effectiveStatus === 'pending' ? 'border-l-amber-500' : effectiveStatus === 'up' ? 'border-l-green-500' : 'border-l-red-500'}`} data-testid="monitor-card">
       {/* Top Row: Name (left), Badge (center-right), Settings (right) */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-lg text-gray-900 dark:text-white flex-1 min-w-0 truncate">{monitor.name}</h3>
+        {monitor.icon ? (
+          <div className="flex items-center gap-2 flex-1 min-w-0" data-testid="monitor-name-with-icon">
+            <span aria-hidden="true" className="flex shrink-0 items-center">
+              <HostIconGlyph icon={monitor.icon} size={24} fallback={null} />
+            </span>
+            <h3 className="font-semibold text-lg text-gray-900 dark:text-white min-w-0 truncate" title={monitor.name}>{monitor.name}</h3>
+          </div>
+        ) : (
+          <h3 className="font-semibold text-lg text-gray-900 dark:text-white flex-1 min-w-0 truncate">{monitor.name}</h3>
+        )}
         <div className="flex items-center gap-2 shrink-0">
           <div className={`flex items-center justify-center px-3 py-1 rounded-full text-sm font-medium min-w-[90px] ${
             effectiveStatus === 'paused'

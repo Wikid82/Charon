@@ -6,6 +6,8 @@ import client, { setAuthToken, setAuthErrorHandler } from '../../api/client'
 import { useAuth } from '../../hooks/useAuth'
 import { AuthProvider } from '../AuthContext'
 
+import type { User } from '../AuthContextValue'
+
 const TOKEN_KEY = 'charon_auth_token'
 
 vi.mock('react-hot-toast', () => ({
@@ -119,8 +121,8 @@ describe('<AuthProvider /> session validation on mount (page reload)', () => {
   it('dismisses the session-expired toast when login succeeds', async () => {
     mockClient.get.mockResolvedValue({ data: sessionUser, status: 200 })
 
-    let loginFn: ((token?: string) => Promise<void>) | undefined
-    const LoginProbe = ({ onLogin }: { onLogin: (login: (token?: string) => Promise<void>) => void }) => {
+    let loginFn: ((token?: string) => Promise<User | null>) | undefined
+    const LoginProbe = ({ onLogin }: { onLogin: (login: (token?: string) => Promise<User | null>) => void }) => {
       const { login } = useAuth()
       onLogin(login)
       return null
@@ -141,5 +143,33 @@ describe('<AuthProvider /> session validation on mount (page reload)', () => {
 
     expect(mockToast.dismiss).toHaveBeenCalledWith('auth-session-expired')
     expect(screen.getByTestId('authenticated').textContent).toBe('true')
+  })
+
+  it('resolves login with the signed-in user so callers can read the role immediately', async () => {
+    const passthroughUser = { user_id: 7, role: 'passthrough' as const, name: 'Guest', email: 'g@example.com' }
+    mockClient.get.mockResolvedValue({ data: sessionUser, status: 200 })
+
+    const loginCalls: Array<(token?: string) => Promise<User | null>> = []
+    const LoginProbe = ({ onLogin }: { onLogin: (login: (token?: string) => Promise<User | null>) => void }) => {
+      const { login } = useAuth()
+      onLogin(login)
+      return null
+    }
+
+    render(
+      <AuthProvider>
+        <LoginProbe onLogin={login => loginCalls.push(login)} />
+        <AuthStateProbe />
+      </AuthProvider>
+    )
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
+
+    mockClient.get.mockResolvedValueOnce({ data: passthroughUser, status: 200 })
+    const results: Array<User | null> = []
+    await act(async () => {
+      results.push(await loginCalls[0]('new-token'))
+    })
+
+    expect(results).toEqual([passthroughUser])
   })
 })

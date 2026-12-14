@@ -74,17 +74,14 @@ test.describe('Backups Page - Creation and List', () => {
       await expect(createButton).toBeEnabled();
     });
 
-    test('should hide Create Backup button for guest users', async ({ page, guestUser }) => {
+    test('redirects guest (passthrough) users away from the backups page', async ({ page, guestUser }) => {
       await loginUser(page, guestUser);
       await page.goto('/tasks/backups');
-      await waitForLoadingComplete(page);
 
-      // Sanity check: ensure guest can access the backups page
-      await expect(page).toHaveURL(/\/tasks\/backups/);
-
-      // Guest users should not see any Create Backup button
-      const createButton = page.locator(SELECTORS.createBackupButton);
-      await expect(createButton).toHaveCount(0, { timeout: 5000 });
+      // Passthrough accounts never see the admin shell (GitHub #2201): the role guard on the
+      // admin layout route sends them to their own launcher page from any admin URL, including
+      // /tasks/backups, rather than rendering a restricted view of it.
+      await expect(page).toHaveURL(/\/passthrough$/);
     });
   });
 

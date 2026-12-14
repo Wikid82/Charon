@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Není v aktivní konfiguraci",
-    "notInActiveConfigHint": "Jeho cíl přesměrování není povolen a potřebuje jinou adresu."
+    "notInActiveConfigHint": "Jeho cíl přesměrování není povolen a potřebuje jinou adresu.",
+    "icon": {
+      "linkLabel": "Nebo importujte obrázek z odkazu",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon obrázek stáhne, abyste ho mohli zarámovat. Fungují pouze odkazy https.",
+      "linkEmpty": "Nejprve vložte odkaz na obrázek.",
+      "linkNotHttps": "Odkaz musí začínat na https://.",
+      "linkUse": "Použít tento obrázek",
+      "cropTitle": "Zarámujte ikonu",
+      "cropInstructions": "Přetažením posuňte obrázek nebo ho posuňte šipkami a pomocí přiblížení nastavte část, která se má vejít do čtverce.",
+      "cropAreaLabel": "Oblast pro výřez ikony",
+      "cropZoom": "Přiblížení",
+      "cropLoading": "Načítání obrázku z tohoto odkazu…",
+      "cropRetry": "Zkusit znovu",
+      "cropFailed": "Obrázek nelze oříznout. Zkuste to znovu nebo vyberte jiný obrázek.",
+      "uploadDecodeFailed": "Tento obrázek nelze otevřít. Vyberte soubor PNG, JPEG nebo WebP.",
+      "uploadDimensionsTooLarge": "Obrázky ikon mohou mít nejvýše 2048 pixelů na každou stranu.",
+      "linkErrors": {
+        "invalid": "Tento odkaz nelze použít. Musí to být veřejná adresa https://.",
+        "downloadFailed": "Charon z tohoto odkazu nemohl stáhnout obrázek. Zkontrolujte odkaz a zkuste to znovu.",
+        "tooLarge": "Obrázek na tomto odkazu je větší než 512 KB.",
+        "typeUnsupported": "Odkaz nevede na obrázek PNG, JPEG nebo WebP.",
+        "imageInvalid": "Obrázek na tomto odkazu nelze přečíst.",
+        "dimensionsTooLarge": "Obrázek na tomto odkazu má některou stranu větší než 2048 pixelů.",
+        "generic": "Obrázek z tohoto odkazu nelze načíst. Zkuste to znovu."
+      }
+    },
+    "pathPrefix": {
+      "label": "Cesta (volitelné)",
+      "placeholder": "/deploy",
+      "help": "Odesílá na tohoto hostitele jen tuto cestu domény, například /deploy. Nechte prázdné pro celou doménu.",
+      "tlsOwner": "HTTPS pro tuto doménu se převezme z hlavního hostitele {{name}}.",
+      "missingProtections": "Hlavní hostitel používá {{list}}. Tato cesta ne, takže požadavky na ni tyto kontroly přeskočí.",
+      "protection": {
+        "gateway": "přihlašovací bránu",
+        "accessList": "seznam přístupu",
+        "blockExploits": "blokování zneužití",
+        "waf": "webový aplikační firewall",
+        "securityHeaders": "profil bezpečnostních hlaviček"
+      },
+      "errorStart": "Cesta musí začínat znakem /.",
+      "errorChars": "Cesta smí obsahovat jen písmena, číslice a znaky - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Cesta nesmí obsahovat prázdné části, . nebo ..",
+      "errorLength": "Cesta smí mít nejvýše 256 znaků.",
+      "errorRecovery": "Tato cesta je vyhrazena pro nouzové obnovení Charonu."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Akce pro proxy hostitele {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplikovat",
+      "copyName": "{{name}} (kopie)",
+      "created": "Kopie byla vytvořena. Je vypnutá, dokud ji nezapnete.",
+      "failed": "Proxy hostitele se nepodařilo duplikovat.",
+      "notice": "Toto je kopie hostitele {{name}}. Je vypnutá a názvy její domény začínají na \"copy\". Zadejte názvy domén, které má používat, uložte a pak ji zapněte v seznamu.",
+      "certificateNotice": "Tato kopie používá stejný vlastní certifikát. Zkontrolujte, zda certifikát pokrývá názvy domén, které zadáte."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

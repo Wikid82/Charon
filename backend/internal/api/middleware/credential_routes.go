@@ -32,7 +32,8 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"GET /api/v1/auth/verify":                CredentialAPIKeyOK, // public: gateway check reads the gateway cookie only
 	"GET /api/v1/auth/me":                    CredentialAPIKeyOK,
 	"GET /api/v1/auth/accessible-hosts":      CredentialAPIKeyOK,
-	"GET /api/v1/auth/check-host/:hostId":    CredentialAPIKeyOK,
+	"GET /api/v1/auth/check-host/:uuid":      CredentialAPIKeyOK,
+	"GET /api/v1/auth/host-icons/:uuid":      CredentialAPIKeyOK,
 	"POST /api/v1/auth/change-password":      CredentialSessionOnly,
 	"POST /api/v1/auth/refresh":              CredentialSessionOnly,
 	"POST /api/v1/auth/logout":               CredentialSessionOnly,
@@ -116,9 +117,17 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"PUT /api/v1/proxy-hosts/bulk-update-group":            CredentialAPIKeyOK,
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers": CredentialSessionOnly, // judged: changes security headers on many hosts
 
+	"POST /api/v1/proxy-hosts/:uuid/duplicate": CredentialSessionOnly, // judged: copies a host's full configuration, including raw config and per-user gateway permissions
+
 	"GET /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
 	"PUT /api/v1/proxy-hosts/:uuid":          CredentialAPIKeyOK,
 	"DELETE /api/v1/proxy-hosts/:uuid":       CredentialAPIKeyOK,
+	"GET /api/v1/proxy-hosts/:uuid/icon":     CredentialAPIKeyOK,
+	"PUT /api/v1/proxy-hosts/:uuid/icon":     CredentialAPIKeyOK,
+	"POST /api/v1/proxy-hosts/:uuid/icon":    CredentialAPIKeyOK,
+	"DELETE /api/v1/proxy-hosts/:uuid/icon":  CredentialAPIKeyOK,
+	"GET /api/v1/host-icons/library":         CredentialAPIKeyOK,
+	"POST /api/v1/host-icons/link-preview":   CredentialAPIKeyOK,
 	"GET /api/v1/proxy-groups":               CredentialAPIKeyOK,
 	"POST /api/v1/proxy-groups":              CredentialAPIKeyOK,
 	"GET /api/v1/proxy-groups/:uuid":         CredentialAPIKeyOK,
@@ -226,6 +235,8 @@ var credentialRouteClasses = map[string]CredentialPolicy{
 	"PUT /api/v1/security/management-access":          CredentialSessionOnly,
 	"GET /api/v1/security/notifications/settings":     CredentialAPIKeyOK,
 	"PUT /api/v1/security/notifications/settings":     CredentialSessionOnly,
+	"GET /api/v1/security/api-rate-limit":             CredentialAPIKeyOK,
+	"PUT /api/v1/security/api-rate-limit":             CredentialSessionOnly,
 	"GET /api/v1/security/rate-limit/presets":         CredentialAPIKeyOK,
 	"PATCH /api/v1/security/rate-limit":               CredentialSessionOnly,
 	"POST /api/v1/security/rate-limit/disable":        CredentialSessionOnly,

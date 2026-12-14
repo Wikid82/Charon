@@ -1,100 +1,90 @@
-# QA Report: Docs Batch, Management Guard GeoIP Wiring and Signed Build Provenance
+# QA Report: Duplicate Proxy Host
 
-- Branch: `chore/docs-batch-2152` (12 commits on `development`, head `ec3012a7a`)
-- Date: 2026-12-05
-- Spec: `docs/plans/current_spec.md` (#1289, #2066, #2149 docs items, #2188, #2152)
-- Scope: docs, Go test cleanups, `AccessListForm` `aria-describedby` fix, GeoIP wiring into the management
-  lock-out guard (#2188), SLSA build provenance in `docker-build.yml` and `scripts/ci/cosign-ci.sh`.
+- Branch: `feat/duplicate-proxy-host` (8 commits on `origin/development`, head `4b13dc010`)
+- Date: 2026-12-10
+- Scope: new `POST /api/v1/proxy-hosts/:uuid/duplicate` endpoint, Duplicate action in the proxy host list, docs, plus the background-goroutine lifecycle fix (commits 7 and 8)
+- Verdict: **NOT READY**. Two blocking items: the CodeQL JS findings gate fails, and the local patch coverage preflight is below its strict 90% overall threshold.
 
-## Verdict
+## Definition of Done results
 
-**Approved.** Every Definition of Done gate passes. QA added one test to cover the single uncovered changed line
-(left uncommitted). There are no blocking findings. The low-severity notes below are informational.
+| # | Gate | Result | Detail |
+|---|---|---|---|
+| 1 | Targeted E2E (`tests/core/proxy-host-duplicate.spec.ts`, firefox) | PASS | 9/9 (setup + E-1..E-8), after rebuilding the E2E image on head `4b13dc010` |
+| 1.5 | GORM security scan (`--check`) | PASS | 0 critical, 0 high, 0 medium, 3 info (missing FK index suggestions, including `ProxyHostIcon.ProxyHostID`) |
+| 2 | Local patch coverage preflight | **FAIL** | Overall 88.6% vs 90.0% strict threshold. Backend 87.6% (pass, 85), frontend 100%, agent n/a |
+| 3a | CodeQL Go | PASS | 1 result, suppressed by an existing reviewed exception; 0 blocking |
+| 3b | CodeQL JS | **FAIL** | 1 blocking: `js/automatic-semicolon-insertion` at `frontend/src/api/proxyHosts.ts:273` (see F-1) |
+| 3c | Trivy fs (vuln, secret, misconfig; HIGH and CRITICAL) | PASS for this branch | 0 vulns in `backend/go.mod`, `frontend/package-lock.json`, `agent/go.mod`, `plugins/powerdns/go.mod`. Other hits are local-only or pre-existing (see "Informational") |
+| 4 | `lefthook run pre-commit --all-files` | PASS | 23/23 hooks, including semgrep, golangci-lint-fast, locales lint, current-spec citation guard. Tree unchanged afterwards |
+| 5 | `make lint-backend` (full config with gosec) | PASS | 0 issues. `agent/` and `plugins/` unchanged, so `lint-agent`/`lint-plugins` not required |
+| 6a | Backend coverage (`scripts/go-test-coverage.sh`), full suite | PASS | All 54 packages ok, 0 failures. Statement 94.3%, line 93.3% (gate 87%) |
+| 6b | Frontend coverage (`scripts/frontend-test-coverage.sh`), full suite | PASS | 419 files, 5219 passed, 2 todo, 0 failures. Lines 93.28%, statements 92.09%, branches 87.22% |
+| 7 | `npm run type-check` | PASS | |
+| 8 | Builds (`go build ./...`, `npm run build`) | PASS | Chunk check passed |
+| 9 | Full test suites | PASS | No failing tests anywhere, pre-existing or new |
+| 10 | Cleanup | PASS with one note | No `fmt.Print`, `console.log`, `debugger`, `.only`, skips or TODOs added. One unreachable branch (F-3) |
 
-## Gate Results
+## Blocking findings
 
-| Gate | Result | Evidence |
-| --- | --- | --- |
-| E2E | Not run (by scope) | No UI flow change; the `aria-describedby` fix is covered by a Vitest test. |
-| GORM scan | Not run (by scope) | No model, query or migration changes. |
-| bats: `cosign-ci.bats`, `docker-build-provenance.bats` | Pass | `1..57`, 0 `not ok` |
-| bats: all 34 suites in `scripts/tests/` | Pass | `1..528`, 0 `not ok` |
-| actionlint `docker-build.yml` (`timeout 120`) | Pass | exit 0 |
-| Local patch report | Pass | Overall 96.3% (26/27), backend 96.3%, frontend 100% (no executable changed lines) |
-| Scoped backend tests (handlers, routes, middleware, services) | Pass | `api/handlers` passed in isolation (211.8s); see L1 |
-| Backend coverage (`scripts/go-test-coverage.sh`) | Pass | Statements 94.3%, lines 93.3% (gate 87%) |
-| Frontend coverage (`scripts/frontend-test-coverage.sh`) | Pass | 379 files, 4755 tests; statements 92.09%, lines 92.94% |
-| `npm run type-check` | Pass | exit 0 |
-| `npm run build` / `go build ./...` | Pass | both exit 0 |
-| `lefthook run pre-commit --all-files` | Pass | all 21 hooks passed |
-| CodeQL (`lefthook run codeql`, CLI 2.27.6) | Pass | Go: 0 blocking (1 suppressed); JS: 0 findings; parity check passed |
-| Trivy fs, suppressions disabled | Pass | 0 vulnerabilities (any severity) in `agent`, `backend`, `plugins/powerdns` `go.mod`, `frontend/package-lock.json`, `docs-site/requirements.txt` |
-| Docs (`sync-docs.sh` + `zensical build --strict`) | Pass | 82 pages synced, "No issues found" |
-| `make lint-backend` (full config, gosec) | Pass | `0 issues.` (run after the last QA edit) |
-| `make lint-fast` | Pass | `0 issues.` |
+### F-1: CodeQL JS gate fails on `frontend/src/api/proxyHosts.ts` (caused by this branch)
 
-The suppression audit was not triggered. The `SECURITY.md` change rewords the provenance paragraph and does not
-touch "Known Vulnerabilities", `.trivyignore`, `.grype.yaml` or `audit-ci.json`.
+- Rule `js/automatic-semicolon-insertion` (note level), reported at line 273: "90% of all statements in the enclosing script have an explicit semicolon".
+- The flagged code (`bulkUpdateGroup`, lines 264-273) predates this branch. The branch added 13 statements with semicolons (97 to 110), which pushed the file over the rule's 90% threshold. The local gate (`scripts/pre-commit-hooks/codeql-check-findings.sh`) is the shared findings gate used by CI (parity check confirms), so CI will block too.
+- Fix: make the file consistent. Add `;` at line 142 (`const url = ...`), line 271 (`);`), line 272 (`return data;`) and line 273 (`};`, the closing brace of the `bulkUpdateGroup` arrow const). Re-run `lefthook run codeql`.
 
-## Review: #2188 GeoIP Wiring into the Management Lock-out Guard
+### F-2: Patch coverage below the strict local threshold
 
-- **Every caller passes the service.** All 8 production `newManagementGuard` call sites pass a GeoIP service:
-  `settings_handler.go:66` (through `managementGuard()`), `security_management_handler.go:78`,
-  `management_guard.go:140`, `access_list_handler.go:370`, `security_handler.go:375` and `:1154`, and
-  `security_trust_handler.go:233`. `refuseAdminAllowList` now takes a guard, so it cannot build one without
-  GeoIP.
-- **`routes.go` wires every handler.** `settingsHandler`, `securityHandler`, `trustedProxyHandler`,
-  `managementAccessHandler` and `accessListHandler` all get `SetGeoIPService(geoipSvc)`.
-- **Nil stays fail-open.** `accessService()` always calls `SetGeoIPService(g.geoip)`. A nil `*GeoIPService`
-  becomes a non-nil `countryLookup` interface, but `countryAvailable()` calls `GeoIPService.Available()`,
-  which is nil-receiver safe and returns false. `evaluateCountry` then fails open before `LookupCountry` is
-  reached, so there is no nil dereference. Tested by the "without GeoIP" subtests.
-- **Security posture.** The fix tightens behaviour: country lists that the proxy enforces are now also
-  enforced by the guard that prevents self-lock-out. Error paths keep returning 500 with a generic message.
+Overall changed lines: 421, covered 373 (88.6%). Reaching 90% needs about 6 more covered lines (or fewer uncovered lines). Uncovered changed lines:
 
-## Review: Signed Build Provenance (workflow)
+| File | Lines | What is uncovered |
+|---|---|---|
+| `backend/internal/services/proxyhost_duplicate.go` (83.9%, 30 lines) | 71 | `continue` on an empty entry in `validateDuplicateSource` (source `domain_names` with a blank entry, e.g. `"a.example, ,b.example"`) |
+| | 89 | Same `continue` in `placeholderDomains` |
+| | 165-166 | `copyHostPermissions`: `user_permitted_hosts` table absent |
+| | 169-170 | `copyHostPermissions`: Find error |
+| | 178-179 | `copyHostPermissions`: Create error |
+| | 201-202 | Non-`errPlaceholderTooLong` error from `placeholderDomains`: unreachable, see F-3 |
+| | 205-206 | `routeClaimFree` error in `chooseDuplicateDomains` |
+| | 245-246 | Locked re-read error (source deleted between preflight and lock; `duplicatePreflightHook` can delete it) |
+| | 266-267, 269-270 | `AllDefaultColumns` / `CreateKeepingSent` error for the host |
+| | 274-275, 279-280 | Same for locations (source must have locations) |
+| | 285-286 | `readHostIcon` error |
+| | 291-292, 294-295 | Icon `AllDefaultColumns` / `CreateKeepingSent` error (source must have an icon) |
+| | 299-300 | `copyHostPermissions` error propagated |
+| `backend/internal/api/handlers/proxy_host_duplicate.go` (91.9%) | 73-75 | `GetByUUID` failure after a successful duplicate (500 path) |
+| `backend/internal/services/host_restore.go` (60%) | 181-182 | `deleteHostPermissions` error in `RemoveCreated` |
+| | 316-317 | `deleteHostPermissions` Delete error |
+| `backend/internal/api/routes/migrate.go` (69.2%) | 35-36 | `AutoMigrate` error return |
+| | 40-41 | `keepManagementCountryListsExcludingLocal` error return |
+| `backend/internal/services/security_service.go` (80%) | 302-303 | Synchronous `persistAuditWithRetry` error after a failed enqueue |
+| | 319 | `tryEnqueueAudit` `default:` (queue full) |
+| `backend/internal/services/uptime_service.go` (88.2%) | 903, 908 | Bodies of `GoCheckMonitor` and `GoSyncAndCheckForHost` (handler tests use a fake `hostMonitorSync`, so the real wrappers never run) |
+| `backend/internal/api/handlers/remote_server_handler.go` (75%) | 149 | Warn log when `SyncMonitorForRemoteServer` fails inside `uptimeService.Go` |
+| `backend/internal/api/routes/routes.go` (98%) | 1094 | `bootstrapUptime` returning on `ctx.Done()` before the 30 s delay |
 
-- **Same pinned action.** Both new steps use `actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2`,
-  the same pin as the SBOM attestation.
-- **Same `if` guard.** `env.TRIGGER_EVENT != 'pull_request' && needs.setup.outputs.is_feature_push != 'true'`
-  is used on the attest and verify steps. `TRIGGER_EVENT` resolves `workflow_run` to the originating event, so
-  PR-triggered Docker Lint runs also skip. The retry step is gated on `steps.attest-provenance.outcome ==
-  'failure'`, which can only happen when the first step ran.
-- **Permissions.** No new permissions. `id-token: write` and `attestations: write` already existed on
-  `merge-and-publish`; only the comments changed. Workflow-level permissions stay `contents: read`.
-- **Verification.** The verify step uses `cosign-ci.sh verify-attestation --type slsaprovenance1
-  --predicate-type https://slsa.dev/provenance/v1` with the shared propagation deadline and
-  `SIGNER_IDENTITY`. Values pass through `env:`, with no `${{ }}` interpolation inside `run:`.
-- **Docs claims.** Docker Hub gets no provenance, as documented. "The nightly image does not have one" holds:
-  nightly images come from `nightly-build.yml`, which has no build-provenance step. Pushes to `development`
-  also get provenance under the same guard; the wording ("release images") understates this, which is harmless.
+Cheapest route to 90%: remove the dead branch (F-3), cover the handler 500 path (3 lines), the two `GoCheckMonitor`/`GoSyncAndCheckForHost` bodies, the blank-entry `continue`s, and the `copyHostPermissions` error paths (a GORM callback that fails on `user_permitted_hosts` or a dropped table covers several lines at once). Codecov's CI patch target is 87% ±1%, so CI would pass at 88.6%, but the local strict gate exits 1.
 
-## Test Added by QA
+## Non-blocking notes
 
-`backend/internal/api/handlers/security_trust_handler.go:49` (`TrustedProxyHandler.SetGeoIPService`) was the only
-uncovered changed line. I added `TestTrustChange_CountryListUsesGeoIP` to
-`backend/internal/api/handlers/management_guard_test.go`. With GeoIP, a trust change from a caller outside the
-country management list returns 403 `management_access_would_lock_out`. Without GeoIP, the list fails open (200).
-Both subtests pass.
+### F-3: Unreachable branch in `chooseDuplicateDomains`
 
-## Findings
+`backend/internal/services/proxyhost_duplicate.go:200-202`: `placeholderDomains` only returns `nil` or `errPlaceholderTooLong`, and the `errors.Is` check above already handles the latter, so `if err != nil { return "", err }` can never run. Per CLAUDE.md "CLEAN", remove it (or fold it into the `errors.Is` branch). This also removes 2 uncovered lines from F-2.
 
-No critical, high or medium findings.
+### Security review of the new endpoint
 
-- **L1 (low, test reliability).** The first scoped run of `./internal/api/handlers/...` reported `FAIL`
-  while it ran alongside the full coverage script. The failing test name was lost to output truncation. The
-  package passed on its own (211.8s) and inside the coverage run. This suggests a test that depends on timing
-  under CPU load. It cannot be reproduced on demand; watch CI for recurrence before filing.
-- **L2 (low, local tooling).** With a stale local CodeQL CLI (2.26.4, repo pin v2.27.6), the Go/JS scans
-  failed on query-pack data extensions. `codeql-check-findings.sh` then evaluated old SARIF files from
-  Oct 18 and Sep 8 and reported 30 "new" quality warnings in files this branch does not touch. Running
-  `scripts/install-codeql.sh` fixed it. Two follow-ups:
-  - The findings gate could delete old SARIF output before scanning.
-  - `CLAUDE.md` still names `v2.26.0` as the pin in "Troubleshooting CodeQL".
-- **L3 (low, formatting).** `gofmt -l` lists 3 pre-existing unformatted test files: the
-  `user_handler_changelog_seeding_test.go`, `user_handler_invite_test.go` and `user_handler_lifecycle_test.go`
-  files in `backend/internal/api/handlers/`. Neither `backend/.golangci.yml` nor the fast profile enables a
-  gofmt formatter, so CI does not flag them. They are left unchanged per the dispatch instructions.
-- **L4 (low, test gap).** `routes/management_guard_wiring_test.go` proves only the management-access route's
-  wiring end to end. The settings, security and trusted-proxy wiring in `routes.go` is covered at the handler
-  level only.
+- Mounted on the `management` group like Create, and classified `CredentialSessionOnly` in `credential_routes.go` (API keys refused), which fits an action that copies raw config and per-user permissions.
+- Runs the same `checkHostWrite` gate as Create with `excludeID = 0`, so a non-admin cannot copy admin-only fields (advanced config, DNS provider): `ensureAdminOnlyFieldsUnchanged` compares against a zero stored row.
+- Single write-locked transaction, re-read under lock with a forward-name equality check against the DNS preflight (TOCTOU guarded), copy is always disabled, and apply failure removes the copy through `RemoveCreated`.
+- Error texts name no stored domain values. No secrets, tokens or Gotify values in the new docs, tests or API examples.
+- No new security findings.
+
+### Informational (not caused by this branch, no action for this PR)
+
+- `backend/internal/api/routes/keys/hecate-ca.key`: Trivy secret hit on an untracked, git-ignored file dated 2026-04-27 (a leftover from an old local run, not regenerated by today's suite). Not shipped. The owner may delete it locally.
+- `agent/Dockerfile` DS-0002 (no `USER`): pre-existing and documented in the Dockerfile as a deliberate design. `agent/` is untouched here.
+- `.claude/worktrees/fix-banner-image` and `fix-renovate-gin-lookup` are stale local worktrees with older `go.mod`/lockfiles (7 and 17 HIGH vulns). They are not part of this branch and not tracked. Removing them would keep future local Trivy runs clean.
+- Already-filed follow-ups acknowledged, not re-filed: #2235, #2236, #2240.
+
+## Commands run (all foreground)
+
+`scripts/go-test-coverage.sh`, `scripts/frontend-test-coverage.sh`, `scripts/local-patch-report.sh`, `scripts/scan-gorm-security.sh --check`, `make lint-backend`, `lefthook run pre-commit --all-files`, `lefthook run codeql`, `skill-runner.sh security-scan-trivy vuln,secret,misconfig` (HIGH, CRITICAL), `npm run type-check`, `go build ./...`, `npm run build`, `skill-runner.sh docker-rebuild-e2e`, `npx playwright test tests/core/proxy-host-duplicate.spec.ts --project=firefox`.

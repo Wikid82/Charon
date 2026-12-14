@@ -63,7 +63,7 @@ func TestInviteUser_ConcurrentDuplicateAnswersConflict(t *testing.T) {
 	const concurrency = 8
 
 	db := openDuplicateInviteDB(t)
-	r := adminInviteRouter(NewUserHandler(db, nil))
+	r := adminInviteRouter(newUserHandlerForTest(t, db, nil))
 
 	start := make(chan struct{})
 	results := make([]*httptest.ResponseRecorder, concurrency)
@@ -100,7 +100,7 @@ func TestInviteUser_ConcurrentDuplicateAnswersConflict(t *testing.T) {
 
 func TestInviteUser_InsertFailureHidesStorageDetail(t *testing.T) {
 	db := openDuplicateInviteDB(t)
-	r := adminInviteRouter(NewUserHandler(db, nil))
+	r := adminInviteRouter(newUserHandlerForTest(t, db, nil))
 	require.NoError(t, db.Migrator().DropTable(&models.User{}))
 
 	w := postInviteUser(r, "storage-invite@example.com")

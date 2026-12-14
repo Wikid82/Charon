@@ -100,6 +100,7 @@ func TestAPIKey_SessionOnlyRoutesAnswer403SessionRequired(t *testing.T) {
 		{http.MethodPost, "/api/v1/auth/refresh"},
 		{http.MethodPost, "/api/v1/auth/logout"},
 		{http.MethodPost, "/api/v1/auth/forward-auth/session"},
+		{http.MethodPost, "/api/v1/proxy-hosts/00000000-0000-0000-0000-000000000000/duplicate"},
 	} {
 		w := f.request(route.method, route.path, key, "")
 		assert.Equal(t, http.StatusForbidden, w.Code, "%s %s", route.method, route.path)

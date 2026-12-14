@@ -65,11 +65,11 @@ func TestRedirectTargetIsLiteral(t *testing.T) {
 		assert.NotContains(t, out, "{http.request.header.Cookie}")
 	})
 
-	t.Run("domain matchers are literal", func(t *testing.T) {
+	t.Run("domain matchers never carry user braces", func(t *testing.T) {
+		// A brace is not a hostname character, so the entry is skipped rather than encoded into a matcher or an ACME subject.
 		routes, _ := BuildRedirectRoutes([]models.RedirectionHost{{
 			UUID: "rh-4", DomainNames: "{env.HOST}.example.com", TargetURL: "https://new.example.com", StatusCode: 301, Enabled: true,
 		}}, map[string]bool{})
-		require.Len(t, routes, 1)
-		assert.Equal(t, []string{"%7Benv.host%7D.example.com"}, routes[0].Match[0].Host)
+		assert.Empty(t, routes)
 	})
 }

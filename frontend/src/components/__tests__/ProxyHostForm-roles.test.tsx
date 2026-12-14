@@ -85,6 +85,7 @@ vi.mock('../../hooks/useDNSDetection', () => ({
 }))
 
 vi.mock('../../api/proxyHosts', () => ({
+  getProxyHosts: vi.fn(() => Promise.resolve([])),
   testProxyHostConnection: vi.fn(),
 }))
 

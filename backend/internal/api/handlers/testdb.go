@@ -31,6 +31,7 @@ func initTemplateDB() {
 	templateErr = templateDB.AutoMigrate(
 		&models.User{},
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.RemoteServer{},
 		&models.Notification{},
@@ -131,6 +132,7 @@ func OpenTestDBWithMigrations(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(
 		&models.User{},
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.RemoteServer{},
 		&models.Notification{},

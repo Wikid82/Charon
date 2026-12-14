@@ -83,6 +83,14 @@ func NewUserHandler(db *gorm.DB, authService *services.AuthService) *UserHandler
 	}
 }
 
+// Close stops the audit worker the handler owns and waits for its queued audits to be written. Call it before the
+// database the handler uses is closed; the handler must not log further audits afterwards.
+func (h *UserHandler) Close() {
+	if h.securitySvc != nil {
+		h.securitySvc.Close()
+	}
+}
+
 // SetPasswordAttemptGuard charges email-change password checks to the sign-in budget.
 func (h *UserHandler) SetPasswordAttemptGuard(g PasswordAttemptGuard) {
 	h.passwordGuard = g
@@ -592,6 +600,17 @@ type CreateUserRequest struct {
 	permittedHostsRequest
 }
 
+// resolveNewUserPermissionMode picks the permission mode for an account created by an admin. An empty request
+// gets the role's default (pass-through accounts start with nothing granted). A supplied value must be a
+// recognised mode; ok is false otherwise so callers can answer 400 rather than store an unknown mode.
+func resolveNewUserPermissionMode(role models.UserRole, requested string) (mode models.PermissionMode, ok bool) {
+	if requested == "" {
+		return models.DefaultPermissionMode(role), true
+	}
+	mode = models.PermissionMode(requested)
+	return mode, mode.IsValid()
+}
+
 // CreateUser creates a new user with a password (admin only).
 func (h *UserHandler) CreateUser(c *gin.Context) {
 	if !requireAdmin(c) {
@@ -613,9 +632,10 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		return
 	}
 
-	// Default permission mode to "allow_all"
-	if req.PermissionMode == "" {
-		req.PermissionMode = "allow_all"
+	permissionMode, ok := resolveNewUserPermissionMode(models.UserRole(req.Role), req.PermissionMode)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid permission mode"})
+		return
 	}
 
 	hostUUIDs, hostErr := req.normalizedHostUUIDs()
@@ -640,7 +660,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		Name:            req.Name,
 		Role:            models.UserRole(req.Role),
 		Enabled:         true,
-		PermissionMode:  models.PermissionMode(req.PermissionMode),
+		PermissionMode:  permissionMode,
 		LastSeenVersion: seedLastSeenVersion(),
 	}
 
@@ -723,9 +743,10 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 		return
 	}
 
-	// Default permission mode to "allow_all"
-	if req.PermissionMode == "" {
-		req.PermissionMode = "allow_all"
+	permissionMode, ok := resolveNewUserPermissionMode(models.UserRole(req.Role), req.PermissionMode)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid permission mode"})
+		return
 	}
 
 	hostUUIDs, hostErr := req.normalizedHostUUIDs()
@@ -756,7 +777,7 @@ func (h *UserHandler) InviteUser(c *gin.Context) {
 		Email:           strings.ToLower(req.Email),
 		Role:            models.UserRole(req.Role),
 		Enabled:         false, // Disabled until invite is accepted
-		PermissionMode:  models.PermissionMode(req.PermissionMode),
+		PermissionMode:  permissionMode,
 		InviteTokenHash: util.HashInviteToken(inviteToken),
 		InviteExpires:   &inviteExpires,
 		InvitedAt:       &invitedAt,

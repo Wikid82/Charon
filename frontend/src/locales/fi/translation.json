@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Ei ole aktiivisessa määrityksessä",
-    "notInActiveConfigHint": "Sen välityskohde ei ole sallittu, ja se tarvitsee toisen osoitteen."
+    "notInActiveConfigHint": "Sen välityskohde ei ole sallittu, ja se tarvitsee toisen osoitteen.",
+    "icon": {
+      "linkLabel": "Tai tuo kuva linkistä",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon hakee kuvan, jotta voit rajata sen. Vain https-linkit toimivat.",
+      "linkEmpty": "Liitä ensin linkki kuvaan.",
+      "linkNotHttps": "Linkin on alettava https://.",
+      "linkUse": "Käytä tätä kuvaa",
+      "cropTitle": "Rajaa kuvake",
+      "cropInstructions": "Siirrä kuvaa vetämällä tai nuolinäppäimillä, ja sovita haluamasi osa neliöön zoomin avulla.",
+      "cropAreaLabel": "Kuvakkeen rajausalue",
+      "cropZoom": "Zoom",
+      "cropLoading": "Haetaan kuvaa tästä linkistä…",
+      "cropRetry": "Yritä uudelleen",
+      "cropFailed": "Kuvaa ei voitu rajata. Yritä uudelleen tai valitse toinen kuva.",
+      "uploadDecodeFailed": "Tätä kuvaa ei voitu avata. Valitse PNG-, JPEG- tai WebP-tiedosto.",
+      "uploadDimensionsTooLarge": "Kuvakkeiden kuvien on oltava enintään 2048 pikseliä kummallakin sivulla.",
+      "linkErrors": {
+        "invalid": "Tätä linkkiä ei voi käyttää. Sen on oltava julkinen https://-osoite.",
+        "downloadFailed": "Charon ei voinut ladata kuvaa tästä linkistä. Tarkista linkki ja yritä uudelleen.",
+        "tooLarge": "Tämän linkin kuva on yli 512 KB.",
+        "typeUnsupported": "Linkki ei osoita PNG-, JPEG- tai WebP-kuvaan.",
+        "imageInvalid": "Tämän linkin kuvaa ei voitu lukea.",
+        "dimensionsTooLarge": "Tämän linkin kuva on yli 2048 pikseliä yhdellä sivulla.",
+        "generic": "Kuvaa ei voitu ladata tästä linkistä. Yritä uudelleen."
+      }
+    },
+    "pathPrefix": {
+      "label": "Polku (valinnainen)",
+      "placeholder": "/deploy",
+      "help": "Lähettää tälle isännälle vain tämän verkkotunnuksen polun, esim. /deploy. Jätä tyhjäksi, jos haluat palvella koko verkkotunnuksen.",
+      "tlsOwner": "Tämän verkkotunnuksen HTTPS otetaan pääisännältä {{name}}.",
+      "missingProtections": "Pääisäntä käyttää: {{list}}. Tämä polku ei, joten sen pyynnöt ohittavat nämä tarkistukset.",
+      "protection": {
+        "gateway": "kirjautumisyhdyskäytävä",
+        "accessList": "käyttöluettelo",
+        "blockExploits": "hyökkäysten esto",
+        "waf": "web-sovelluspalomuuri",
+        "securityHeaders": "suojausotsikkoprofiili"
+      },
+      "errorStart": "Polun on alettava merkillä /.",
+      "errorChars": "Polku voi sisältää vain kirjaimia, numeroita ja merkit - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Polku ei saa sisältää tyhjiä osia, . tai ..",
+      "errorLength": "Polun enimmäispituus on 256 merkkiä.",
+      "errorRecovery": "Tämä polku on varattu Charonin hätäpalautukseen."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Välityspalvelimen isännän toiminnot {{name}}"
+    },
+    "duplicate": {
+      "action": "Kopioi",
+      "copyName": "{{name}} (kopio)",
+      "created": "Kopio luotiin. Se on pois päältä, kunnes kytket sen päälle.",
+      "failed": "Välityspalvelimen isännän kopiointi epäonnistui.",
+      "notice": "Tämä on kopio kohteesta {{name}}. Se on pois päältä, ja sen verkkotunnukset alkavat sanalla \"copy\". Anna verkkotunnukset, joita sen tulee käyttää, tallenna ja kytke se sitten päälle listasta.",
+      "certificateNotice": "Tämä kopio käyttää samaa mukautettua varmennetta. Tarkista, että varmenne kattaa syöttämäsi verkkotunnukset."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

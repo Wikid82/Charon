@@ -25,7 +25,7 @@ func newRecordingMonitors() *recordingMonitors {
 
 func (m *recordingMonitors) SyncMonitorForHost(uint) error { return nil }
 
-func (m *recordingMonitors) SyncAndCheckForHost(hostID uint) { m.synced <- hostID }
+func (m *recordingMonitors) GoSyncAndCheckForHost(hostID uint) { m.synced <- hostID }
 
 func (m *recordingMonitors) RemoveForHost(_ uint, deleteParent func() error) error {
 	return deleteParent()

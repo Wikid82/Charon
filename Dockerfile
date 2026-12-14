@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-7d29a7bf5ae3a6a4
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:8c8032f41bff83bca8afe854c75437ff70cb2626b9ae51f9454bccdd2c142e42
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-d315fef1d9bea8ce
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:388869708973c3e591aa1ec3e29c4de86d373567295129ca2399d0fc12b25f75
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -31,7 +31,7 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 
 # ---- Pinned Toolchain Versions ----
 # renovate: datasource=docker depName=golang versioning=docker
-ARG GOLANG_IMAGE=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
 
 # renovate: datasource=docker depName=alpine versioning=docker
 ARG ALPINE_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
@@ -75,29 +75,33 @@ ARG BUSYBOX_VERSION=1.38.0
 
 # ---- Shared CrowdSec Version ----
 # renovate: datasource=github-releases depName=crowdsecurity/crowdsec
-ARG CROWDSEC_VERSION=1.8.3-rc2
+ARG CROWDSEC_VERSION=1.8.3
 
 # ---- Shared Go Security Patches ----
 # renovate: datasource=github-tags depName=expr-lang/expr extractVersion=^v(?<version>.+)$
 ARG EXPR_LANG_VERSION=1.17.8
 # renovate: datasource=go depName=golang.org/x/net
-ARG XNET_VERSION=0.63.0
+ARG XNET_VERSION=0.65.0
 # Shared golang.org/x/crypto pin — consumed by BOTH the caddy-builder and the
 # crowdsec-builder stages so the two never drift. v0.56.0 also carries the
 # golang.org/x/crypto/ssh channel-flood deadlock DoS fixes (GO-2026-6354, GO-2026-6355).
 # renovate: datasource=go depName=golang.org/x/crypto
-ARG XCRYPTO_VERSION=0.60.0
+ARG XCRYPTO_VERSION=0.61.0
 # Shared golang.org/x/mod pin (GOSUMDB tile-verification bypass, CVE-2026-56864 / CVE-2026-56865;
 # fixed in v0.40.0). Must be >= the x/mod that the pinned x/net and x/crypto require (v0.41.0):
 # `go get golang.org/x/mod@<older>` is a downgrade and its cascade drags x/net, x/crypto and
 # x/text back down with it, silently undoing the pins above.
 # renovate: datasource=go depName=golang.org/x/mod
-ARG XMOD_VERSION=0.43.0
+ARG XMOD_VERSION=0.44.0
 # klauspost/compress DoS/resource-exhaustion fix, matching how golang.org/x/crypto
 # is patched above: pinned here so the CrowdSec/cscli and Caddy binaries (which
 # pull it in transitively) are patched immediately, ahead of upstream releases.
 # renovate: datasource=go depName=github.com/klauspost/compress
 ARG KLAUSPOST_COMPRESS_VERSION=1.20.5
+# Shared buger/jsonparser pin — consumed by BOTH the caddy-builder and the
+# crowdsec-builder stages so the two never drift (GHSA-6g7g-w4f8-9c9x).
+# renovate: datasource=go depName=github.com/buger/jsonparser
+ARG JSONPARSER_VERSION=1.7.0
 # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS fix (CVE-2026-84304), matching how
 # golang.org/x/crypto and klauspost/compress are patched above: pinned here so the Caddy
 # and CrowdSec/cscli binaries (which pull it in transitively) are patched immediately,
@@ -124,7 +128,7 @@ ARG CADDY_PATCH_SCENARIO=B
 # renovate: datasource=go depName=github.com/greenpau/caddy-security
 ARG CADDY_SECURITY_VERSION=1.8.1
 # renovate: datasource=go depName=github.com/corazawaf/coraza-caddy/v2
-ARG CORAZA_CADDY_VERSION=2.6.2
+ARG CORAZA_CADDY_VERSION=2.7.0
 # coraza WAF override: coraza-caddy v2.6.1 requires coraza v3.7.0, which carries a CVE
 # fixed in v3.8.1. Pinned in the Stage 2 patch block; drop once coraza-caddy requires >=3.8.1.
 # renovate: datasource=go depName=github.com/corazawaf/coraza/v3
@@ -172,7 +176,7 @@ ARG CADDY_DNS_VULTR_VERSION=0.0.0-20250723121531-55bf3e9768be
 # renovate: datasource=go depName=github.com/caddy-dns/dnsimple
 ARG CADDY_DNS_DNSIMPLE_VERSION=0.0.0-20260303131243-0433343c5610
 # renovate: datasource=go depName=github.com/caddy-dns/ovh
-ARG CADDY_DNS_OVH_VERSION=1.1.0
+ARG CADDY_DNS_OVH_VERSION=1.1.1
 # renovate: datasource=go depName=github.com/caddy-dns/gandi
 ARG CADDY_DNS_GANDI_VERSION=1.2.1
 # renovate: datasource=go depName=github.com/caddy-dns/linode
@@ -313,7 +317,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # ---- Frontend Builder ----
 # Build the frontend using the BUILDPLATFORM to avoid arm64 musl Rollup native issues
 # renovate: datasource=docker depName=node
-FROM --platform=$BUILDPLATFORM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-builder
 RUN npm install -g npm@${NPM_VERSION} && npm cache clean --force
 WORKDIR /app/frontend
 
@@ -544,6 +548,7 @@ ARG XNET_VERSION
 ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
+ARG JSONPARSER_VERSION
 ARG GRPC_VERSION
 ARG CROWDSEC_VERSION
 
@@ -703,8 +708,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         _retry go get github.com/smallstep/certificates@v0.30.2; \
         # renovate: datasource=go depName=github.com/Azure/go-ntlmssp
         _retry go get github.com/Azure/go-ntlmssp@v0.1.1; \
-        # renovate: datasource=go depName=github.com/buger/jsonparser
-        _retry go get github.com/buger/jsonparser@v1.6.1; \
+        _retry go get github.com/buger/jsonparser@v${JSONPARSER_VERSION}; \
         # CVE-2026-44982 (GHSA-rw47-hm26-6wr7): CrowdSec AppSec silently drops HTTP request
         # body for chunked/HTTP-2 requests, bypassing WAF body inspection rules.
         # caddy-crowdsec-bouncer@v0.12.1 was built against crowdsec v1.6.3 whose
@@ -859,6 +863,7 @@ ARG XNET_VERSION
 ARG XCRYPTO_VERSION
 ARG XMOD_VERSION
 ARG KLAUSPOST_COMPRESS_VERSION
+ARG JSONPARSER_VERSION
 ARG GRPC_VERSION
 
 # hadolint ignore=DL3018
@@ -918,9 +923,9 @@ RUN set -e; \
     _retry go get go.opentelemetry.io/otel@v1.48.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
-    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.29; \
+    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.30; \
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs
-    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.92.5; \
+    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.93.1; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/kinesis@v1.43.7; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/s3@v1.102.1; \
     # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
@@ -929,8 +934,7 @@ RUN set -e; \
     _retry go get github.com/Azure/go-ntlmssp@v0.1.1; \
     # renovate: datasource=go depName=github.com/quic-go/quic-go
     _retry go get github.com/quic-go/quic-go@v0.66.0; \
-    # renovate: datasource=go depName=github.com/buger/jsonparser
-    _retry go get github.com/buger/jsonparser@v1.6.1; \
+    _retry go get github.com/buger/jsonparser@v${JSONPARSER_VERSION}; \
     _retry go get github.com/getkin/kin-openapi@v0.153.0; \
     # CVE-2026-56864 / CVE-2026-56865: golang.org/x/mod/sumdb GOSUMDB tile-verification bypass
     # (a colluding GOPROXY+GOSUMDB pair could forge sumdb tiles / serve module content outside
@@ -1090,7 +1094,7 @@ SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 # /app/geoip/.missing so the runtime can report it. The database lives in /app/geoip, outside the data volume, so a
 # volume mounted over /app/data does not hide it. Operators can place a newer copy in /app/data/geoip, which takes
 # precedence. The build does not fail: the image then ships without a database and country access lists refuse requests.
-ARG GEOLITE2_COUNTRY_SHA256=6d0ac0a7716a1c1487b9fe4a4aeae9069bc3c19ba9bdae73999cc5342f71c50f
+ARG GEOLITE2_COUNTRY_SHA256=1d68d040664933d2282fa9acecdb972a88e1eb9bb88944043f14a9d8b3951f59
 RUN mkdir -p /app/geoip && \
     db=/app/geoip/GeoLite2-Country.mmdb && \
     if [ "$CI" = "true" ] || [ "$CI" = "1" ]; then \
@@ -1253,7 +1257,8 @@ ENV CHARON_ENV=production \
     CHARON_PLUGINS_DIR=/app/plugins
 # Create necessary directories
 RUN mkdir -p /app/data /app/data/caddy /app/data/run /config /app/data/crowdsec && \
-    chmod 700 /app/data/run
+    chmod 700 /app/data/run && \
+    chmod 700 /app/data/caddy
 
 # Security: Create plugins directory with secure permissions
 # Mode 0755: owner rwx, group rx, other rx (NOT world-writable)

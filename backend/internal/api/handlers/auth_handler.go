@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
@@ -420,42 +419,24 @@ func (h *AuthHandler) GetAccessibleHosts(c *gin.Context) {
 		return
 	}
 
-	// Get all enabled proxy hosts
-	var allHosts []models.ProxyHost
-	if err := h.db.Where("enabled = ?", true).Find(&allHosts).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch hosts"})
+	// Launcher view: enabled, non-wildcard hosts the user may open, with launch URL and icon (R6, R7).
+	hosts, err := services.LauncherHosts(c.Request.Context(), h.db, services.NewHostIconService(h.db), &user)
+	if err != nil {
+		respondInternalError(c, "Failed to fetch hosts", err)
 		return
 	}
 
-	// Filter to accessible hosts
-	accessibleHosts := make([]gin.H, 0)
-	for _, host := range allHosts {
-		if user.CanAccessHost(host.ID) {
-			accessibleHosts = append(accessibleHosts, gin.H{
-				"id":           host.ID,
-				"name":         host.Name,
-				"domain_names": host.DomainNames,
-			})
-		}
-	}
-
 	c.JSON(http.StatusOK, gin.H{
-		"hosts":           accessibleHosts,
+		"hosts":           hosts,
 		"permission_mode": user.PermissionMode,
 	})
 }
 
-// CheckHostAccess checks if the current user can access a specific host.
+// CheckHostAccess reports whether the current user can access the proxy host identified by its UUID.
+// An unknown UUID is 404 in every permission mode: the host must exist before its access is evaluated.
 func (h *AuthHandler) CheckHostAccess(c *gin.Context) {
 	userID, ok := requireUserID(c)
 	if !ok {
-		return
-	}
-
-	hostIDStr := c.Param("hostId")
-	hostID, err := strconv.ParseUint(hostIDStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid host ID"})
 		return
 	}
 
@@ -471,10 +452,18 @@ func (h *AuthHandler) CheckHostAccess(c *gin.Context) {
 		return
 	}
 
-	canAccess := user.CanAccessHost(uint(hostID))
+	var host models.ProxyHost
+	if err := h.db.Where("uuid = ?", c.Param("uuid")).First(&host).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Proxy host not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch host"})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"host_id":    hostID,
-		"can_access": canAccess,
+		"host_uuid":  host.UUID,
+		"can_access": user.CanAccessHost(host.ID),
 	})
 }

@@ -42,6 +42,20 @@ it.
 
 ---
 
+## What Sharing Means
+
+In **Settings → Users**, each app shows a badge that says what its access list does.
+
+- **Sign-in required** (Require Charon sign-in is on): the list decides who can open
+  the app. Anyone not on the list sees "Access denied."
+- **Listed only** (Require Charon sign-in is off): the app stays reachable by anyone
+  who has its address. The list only decides whether the app appears on a
+  passthrough person's **Your apps** page. Turn on sign-in if the list must also
+  keep people out.
+
+See [User Accounts & Roles](user-accounts.md#passthrough-accounts-your-apps-page)
+for the **Your apps** page.
+
 ## Set It Up
 
 There are two steps. Do them in this order. Only administrators can change these

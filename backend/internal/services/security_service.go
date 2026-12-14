@@ -293,16 +293,30 @@ func (s *SecurityService) LogAudit(a *models.SecurityAudit) error {
 	// audit being accepted and the worker picking it up.
 	s.pendingAudits.Add(1)
 
-	// Non-blocking send to avoid blocking main operations
+	if s.tryEnqueueAudit(a) {
+		return nil
+	}
+	// The queue is full or the service is closed: persist on the caller's goroutine.
+	defer s.pendingAudits.Add(-1)
+	if err := s.persistAuditWithRetry(a); err != nil {
+		return fmt.Errorf("persist audit synchronously: %w", err)
+	}
+	return nil
+}
+
+// tryEnqueueAudit makes a non-blocking send to the audit worker. It reports false when the queue is full or the
+// service is closed. The lock keeps a send from racing Close, which closes auditChan; a send after Close would panic.
+func (s *SecurityService) tryEnqueueAudit(a *models.SecurityAudit) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return false
+	}
 	select {
 	case s.auditChan <- a:
-		return nil
+		return true
 	default:
-		defer s.pendingAudits.Add(-1)
-		if err := s.persistAuditWithRetry(a); err != nil {
-			return fmt.Errorf("persist audit synchronously: %w", err)
-		}
-		return nil
+		return false
 	}
 }
 

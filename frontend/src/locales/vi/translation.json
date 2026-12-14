@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Không có trong cấu hình đang hoạt động",
-    "notInActiveConfigHint": "Đích chuyển tiếp của mục này không được phép và cần một địa chỉ khác."
+    "notInActiveConfigHint": "Đích chuyển tiếp của mục này không được phép và cần một địa chỉ khác.",
+    "icon": {
+      "linkLabel": "Hoặc nhập ảnh từ liên kết",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon tải ảnh để bạn có thể căn khung. Chỉ liên kết https hoạt động.",
+      "linkEmpty": "Hãy dán liên kết ảnh trước.",
+      "linkNotHttps": "Liên kết phải bắt đầu bằng https://.",
+      "linkUse": "Dùng ảnh này",
+      "cropTitle": "Căn khung biểu tượng",
+      "cropInstructions": "Kéo ảnh hoặc dùng phím mũi tên để di chuyển, và dùng Thu phóng để đưa phần mong muốn vào trong hình vuông.",
+      "cropAreaLabel": "Vùng căn khung biểu tượng",
+      "cropZoom": "Thu phóng",
+      "cropLoading": "Đang lấy ảnh từ liên kết này…",
+      "cropRetry": "Thử lại",
+      "cropFailed": "Không thể cắt ảnh. Hãy thử lại hoặc chọn ảnh khác.",
+      "uploadDecodeFailed": "Không thể mở ảnh này. Hãy chọn tệp PNG, JPEG hoặc WebP.",
+      "uploadDimensionsTooLarge": "Ảnh biểu tượng phải có kích thước tối đa 2048 pixel mỗi cạnh.",
+      "linkErrors": {
+        "invalid": "Không thể dùng liên kết này. Liên kết phải là địa chỉ https:// công khai.",
+        "downloadFailed": "Charon không thể tải ảnh từ liên kết này. Hãy kiểm tra liên kết và thử lại.",
+        "tooLarge": "Ảnh ở liên kết này lớn hơn 512 KB.",
+        "typeUnsupported": "Liên kết không trỏ đến ảnh PNG, JPEG hoặc WebP.",
+        "imageInvalid": "Không thể đọc ảnh ở liên kết này.",
+        "dimensionsTooLarge": "Ảnh ở liên kết này có một cạnh lớn hơn 2048 pixel.",
+        "generic": "Không thể tải ảnh từ liên kết này. Hãy thử lại."
+      }
+    },
+    "pathPrefix": {
+      "label": "Đường dẫn (tùy chọn)",
+      "placeholder": "/deploy",
+      "help": "Chỉ chuyển đường dẫn này của tên miền tới máy chủ này, ví dụ /deploy. Để trống để phục vụ toàn bộ tên miền.",
+      "tlsOwner": "HTTPS cho tên miền này được lấy từ máy chủ chính {{name}}.",
+      "missingProtections": "Máy chủ chính đang dùng {{list}}. Đường dẫn này thì không, nên các yêu cầu tới đây sẽ bỏ qua những kiểm tra đó.",
+      "protection": {
+        "gateway": "cổng đăng nhập",
+        "accessList": "danh sách truy cập",
+        "blockExploits": "chặn khai thác lỗ hổng",
+        "waf": "tường lửa ứng dụng web",
+        "securityHeaders": "hồ sơ tiêu đề bảo mật"
+      },
+      "errorStart": "Đường dẫn phải bắt đầu bằng /.",
+      "errorChars": "Đường dẫn chỉ được chứa chữ cái, chữ số và các ký tự - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Đường dẫn không được chứa phần rỗng, . hoặc ..",
+      "errorLength": "Đường dẫn tối đa 256 ký tự.",
+      "errorRecovery": "Đường dẫn này được dành riêng cho việc đặt lại khẩn cấp của Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Thao tác cho máy chủ proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Nhân bản",
+      "copyName": "{{name}} (bản sao)",
+      "created": "Đã tạo bản sao. Bản sao tắt cho đến khi bạn bật nó.",
+      "failed": "Không thể nhân bản máy chủ proxy.",
+      "notice": "Đây là bản sao của {{name}}. Bản sao đang tắt và tên miền của nó bắt đầu bằng \"copy\". Nhập tên miền bản sao sẽ dùng, lưu, rồi bật lại từ danh sách.",
+      "certificateNotice": "Bản sao này dùng cùng chứng chỉ tùy chỉnh. Hãy kiểm tra chứng chỉ có bao phủ các tên miền bạn nhập không."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

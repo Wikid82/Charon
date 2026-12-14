@@ -37,7 +37,7 @@ func TestValidateKeyMatch_ECDSA_Success(t *testing.T) {
 
 func TestValidateKeyMatch_ECDSA_WrongKeyType(t *testing.T) {
 	cert, _ := makeECDSACertAndKey(t, "ecdsa-wrong.test")
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	err = ValidateKeyMatch(cert, rsaKey)
@@ -65,7 +65,7 @@ func TestValidateKeyMatch_Ed25519_Mismatch(t *testing.T) {
 
 func TestValidateKeyMatch_Ed25519_WrongKeyType(t *testing.T) {
 	cert, _ := makeEd25519CertAndKey(t, "ed25519-wrong.test")
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	err = ValidateKeyMatch(cert, rsaKey)
@@ -76,7 +76,7 @@ func TestValidateKeyMatch_Ed25519_WrongKeyType(t *testing.T) {
 func TestValidateKeyMatch_UnsupportedKeyType(t *testing.T) {
 	// Create a cert with a nil public key type to trigger the default branch
 	cert := &x509.Certificate{PublicKey: "not-a-real-key"}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	err = ValidateKeyMatch(cert, key)
@@ -174,7 +174,7 @@ func TestExtractCertificateMetadata_Valid(t *testing.T) {
 }
 
 func TestExtractCertificateMetadata_WithSANs(t *testing.T) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(42),

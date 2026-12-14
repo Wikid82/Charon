@@ -210,6 +210,15 @@ func WithAllowResolvedLoopback() ValidationOption {
 	return func(c *ValidationConfig) { c.AllowResolvedLoopback = true }
 }
 
+// ValidateIconLink validates an icon-link URL with the strictest external policy: HTTPS only, DNS-resolved before
+// use, and no private, loopback, link-local, or reserved targets. It takes no options, so every caller gets the same
+// fixed policy. That is what makes it safe to model as an unconditional CodeQL request-forgery barrier.
+//
+// Returns: normalized URL string, error
+func ValidateIconLink(rawURL string) (string, error) {
+	return ValidateExternalURL(rawURL)
+}
+
 // ValidateExternalURL validates a URL for external HTTP requests with comprehensive SSRF protection.
 // This function provides defense-in-depth against Server-Side Request Forgery attacks by:
 // 1. Validating URL format and scheme

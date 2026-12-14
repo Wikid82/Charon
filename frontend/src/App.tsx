@@ -67,9 +67,11 @@ export default function App() {
         <Route path="/" element={
           <SetupGuard>
             <RequireAuth>
-              <Layout>
-                <Outlet />
-              </Layout>
+              <RequireRole allowed={['admin', 'user']}>
+                <Layout>
+                  <Outlet />
+                </Layout>
+              </RequireRole>
             </RequireAuth>
           </SetupGuard>
         }>
@@ -118,7 +120,7 @@ export default function App() {
             <Route path="import" element={<Navigate to="/tasks/import/caddyfile" replace />} />
 
             {/* Settings Routes */}
-            <Route path="settings" element={<RequireRole allowed={['admin', 'user']}><Settings /></RequireRole>}>
+            <Route path="settings" element={<Settings />}>
               <Route index element={<SystemSettings />} />
               <Route path="system" element={<SystemSettings />} />
               <Route path="notifications" element={<Notifications />} />

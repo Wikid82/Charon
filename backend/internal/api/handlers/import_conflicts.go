@@ -31,10 +31,15 @@ func listExistingHostsForImport(c *gin.Context, svc proxyHostLister) ([]models.P
 	return hosts, true
 }
 
-// findOverlappingHost returns the first existing proxy host that shares at
-// least one (canonicalized) domain with domainNames.
+// findOverlappingHost returns the first existing host without a path prefix that shares at
+// least one (canonicalized) domain with domainNames. Only host-only hosts are candidates: imported hosts never carry a
+// prefix, so an overwrite must target the domain's main host. A prefixed host is skipped, because overwriting it would
+// reset its prefix to "" and collide with the main host.
 func findOverlappingHost(existing []models.ProxyHost, domainNames string) (models.ProxyHost, bool) {
 	for _, eh := range existing {
+		if eh.HasPathPrefix() {
+			continue
+		}
 		if services.DomainsShareAny(eh.DomainNames, domainNames) {
 			return eh, true
 		}

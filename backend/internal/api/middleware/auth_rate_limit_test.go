@@ -138,7 +138,7 @@ func TestAuthRouteClass(t *testing.T) {
 		{http.MethodGet, "/api/v1/auth/me"},
 		{http.MethodPost, "/api/v1/auth/logout"},
 		{http.MethodGet, "/api/v1/auth/accessible-hosts"},
-		{http.MethodGet, "/api/v1/auth/check-host/:hostId"},
+		{http.MethodGet, "/api/v1/auth/check-host/:uuid"},
 	} {
 		assert.Equal(t, AuthRateLimitExempt, AuthRouteClass(r[0], r[1]), r[1])
 	}
@@ -204,7 +204,7 @@ func TestAuthRateLimiter_ExemptRoutesNeverThrottled(t *testing.T) {
 		{http.MethodGet, "/api/v1/auth/me"},
 		{http.MethodPost, "/api/v1/auth/logout"},
 		{http.MethodGet, "/api/v1/auth/accessible-hosts"},
-		{http.MethodGet, "/api/v1/auth/check-host/42"},
+		{http.MethodGet, "/api/v1/auth/check-host/6f1c8a2e-0000-4000-8000-000000000001"},
 	} {
 		for i := 0; i < 20; i++ {
 			assert.Equal(t, http.StatusOK, h.do(r[0], r[1], peerA, nil).Code, r[1])

@@ -11,6 +11,35 @@ import (
 	"gorm.io/gorm/schema"
 )
 
+// restorableDefault reports whether a schema field is a defaulted column that the create helpers may write back. It has a
+// default value and a column name, and it is not a primary key, an auto-increment column or an auto-timestamp: the
+// database or GORM assigns those on insert, so they must never be written back.
+func restorableDefault(field *schema.Field) bool {
+	if !field.HasDefaultValue || field.DBName == "" {
+		return false
+	}
+	return !field.PrimaryKey && !field.AutoIncrement && field.AutoCreateTime == 0 && field.AutoUpdateTime == 0
+}
+
+// AllDefaultColumns returns the DB names of the columns of model that carry a default value GORM would substitute for
+// a zero value on insert, so a value copy can be inserted with CreateKeepingSent and keep its zero values
+// (false, "", nil) instead of the defaults. It never returns a primary-key, auto-increment, autoCreateTime or
+// autoUpdateTime column. Every schema field is read, so a field tagged json:"-" is covered too.
+func AllDefaultColumns(tx *gorm.DB, model any) ([]string, error) {
+	stmt := &gorm.Statement{DB: tx}
+	if err := stmt.Parse(model); err != nil {
+		return nil, fmt.Errorf("parse schema: %w", err)
+	}
+
+	var columns []string
+	for _, field := range stmt.Schema.Fields {
+		if restorableDefault(field) {
+			columns = append(columns, field.DBName)
+		}
+	}
+	return columns, nil
+}
+
 // SentDefaultColumns returns the database columns of model's fields that carry a default tag and whose JSON name is one
 // of sentJSONKeys (the keys the client sent). When kinds is given, a field is kept only if its Go kind is one of them.
 // The schema is read from model, so a defaulted field added later needs no change here.
@@ -22,7 +51,7 @@ func SentDefaultColumns(tx *gorm.DB, model any, sentJSONKeys []string, kinds ...
 
 	var columns []string
 	for _, field := range stmt.Schema.Fields {
-		if !field.HasDefaultValue || field.DBName == "" {
+		if !restorableDefault(field) {
 			continue
 		}
 		if !slices.Contains(sentJSONKeys, jsonFieldName(field)) {

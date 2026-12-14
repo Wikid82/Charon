@@ -939,4 +939,65 @@ test.describe('Uptime Monitoring Page', () => {
       await expect(page.getByText('Database')).toBeVisible();
     });
   });
+
+  test.describe('Proxy host icon on monitor cards', () => {
+    test('an uptime card shows its proxy host icon, and a card without one is unchanged', async ({
+      page,
+    }) => {
+      await stubSession(page);
+      const withIcon = { ...mockMonitors[0], proxy_host_id: 1 };
+      const withoutIcon = { ...mockMonitors[1], proxy_host_id: undefined };
+      await setupMonitorsWithHistory(page, [withIcon, withoutIcon]);
+
+      // Registered after setupMonitorsWithHistory so it wins: only the summary carries the icon field (§3.3.5).
+      await page.route('**/api/v1/uptime/monitors/summary*', async (route) => {
+        await route.fulfill({
+          status: 200,
+          json: [
+            {
+              ...toSummaryRow(withIcon),
+              icon: { source: 'upload', url: '/api/v1/auth/host-icons/1f0c2a4e-0000-4000-8000-000000000001?v=3fa9c2d1' },
+            },
+            { ...toSummaryRow(withoutIcon), icon: null },
+          ],
+        });
+      });
+
+      // Serve the icon bytes too: HostIconGlyph drops an image that fails to load, which would remove the <img>.
+      await page.route('**/api/v1/auth/host-icons/**', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+            'base64',
+          ),
+        });
+      });
+
+      await page.goto('/uptime');
+      await waitForLoadingComplete(page);
+
+      const iconCard = page.locator(SELECTORS.monitorCard).filter({ hasText: 'API Server' });
+      const plainCard = page.locator(SELECTORS.monitorCard).filter({ hasText: 'Database' });
+
+      await test.step('the card with a host icon shows the icon at the left of the name', async () => {
+        const icon = iconCard.locator('img');
+        await expect(icon).toHaveAttribute('src', /^\/api\/v1\/auth\/host-icons\//);
+
+        const iconBox = await icon.boundingBox();
+        const nameBox = await iconCard.getByRole('heading', { name: 'API Server' }).boundingBox();
+        expect(iconBox && nameBox && iconBox.x < nameBox.x).toBe(true);
+        // 24 px icon sits inside the 28 px line box of text-lg, so the header row does not grow (§3.5.8).
+        expect(iconBox && iconBox.height <= 28).toBe(true);
+      });
+
+      await test.step('the card without a host icon renders no icon and keeps its name row', async () => {
+        await expect(plainCard.locator('img')).toHaveCount(0);
+        await expect(plainCard.getByRole('heading', { name: 'Database' })).toMatchAriaSnapshot(
+          `- heading "Database" [level=3]`,
+        );
+      });
+    });
+  });
 });

@@ -1476,6 +1476,117 @@ DELETE /proxy-hosts/:uuid
 }
 ```
 
+#### Duplicate Proxy Host
+
+```http
+POST /proxy-hosts/:uuid/duplicate
+Content-Type: application/json
+```
+
+Creates a copy of an existing host. The source host is not changed.
+
+- The copy is **turned off** (`enabled: false`).
+- Its domain names are **placeholders**: each one gets a `copy.` label in front, so `app.example.com` becomes `copy.app.example.com`. If that name is taken, Charon tries `copy-2.`, `copy-3.`, and so on, up to `copy-50.`.
+- The copy keeps the same upstream, path prefix, certificate choice, access lists, security headers, sign-in gateway settings and per-user gateway permissions, locations, and icon.
+- The uptime monitor is not copied, and the advanced config backup is cleared on the copy.
+- Only a signed-in session can call this endpoint. API keys receive `403` with `error_code: "session_required"`.
+
+**Parameters:**
+
+- `uuid` (path) - Source proxy host UUID
+
+**Request Body:** (optional)
+
+The body may be left out, sent empty, or sent as `null` or `{}`. The only accepted field is `name`:
+
+```json
+{
+  "name": "Plex (copy)"
+}
+```
+
+- `name` - Optional display name for the copy. Must be a string. Any other field is refused with `400`.
+
+**Response 201:**
+
+Returns the new host in the same shape as [Get Proxy Host](#get-proxy-host), with a new `uuid`, `enabled: false`, and the placeholder domain.
+
+```json
+{
+  "uuid": "550e8400-e29b-41d4-a716-446655440002",
+  "name": "Plex (copy)",
+  "domain": "copy.plex.example.com",
+  "forward_scheme": "http",
+  "forward_host": "localhost",
+  "forward_port": 32400,
+  "path_prefix": "/web",
+  "enabled": false,
+  "created_at": "2025-01-18T10:20:00Z",
+  "updated_at": "2025-01-18T10:20:00Z"
+}
+```
+
+Before you can use the copy, change its domain to a real one with `PUT /proxy-hosts/:uuid`, then enable it.
+
+**Error responses:**
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "...", "error_code": "invalid_request", "fields": [...]}` | Malformed JSON, `name` is not a string, an unknown field is sent, or extra data follows the JSON |
+| `403` | `{"error_code": "session_required"}` | Called with an API key |
+| `403` | Admin-only error | A non-admin duplicates a host that uses a DNS provider, a DNS challenge, or advanced config |
+| `404` | `{"error": "proxy host not found"}` | No host has that UUID |
+| `409` | See below | The copy cannot be made (three codes) |
+| `413` | Body-too-large error | The request body is over 1 MiB |
+| `5xx` | Proxy apply-failed error | Charon could not apply the new configuration. The copy is removed again, so nothing is left behind |
+
+Other `4xx` errors are the same ones `POST /proxy-hosts` returns for that problem, such as a refused forward target. The copy is never created with protection settings removed to get around them.
+
+**`409` error codes:**
+
+- `duplicate_name_unavailable` - Charon could not find a free `copy`, `copy-2`, ... `copy-50` name for the domain. Rename or delete earlier copies (hosts whose domain names start with `copy`) and try again. Nothing is created.
+
+  ```json
+  {
+    "error": "Could not find a free name for the copy. Rename or delete earlier copies (hosts whose domain names start with \"copy\") and try again.",
+    "error_code": "duplicate_name_unavailable"
+  }
+  ```
+
+- `duplicate_source_domain_invalid` - One of the source host's domain names is not a valid domain name, or is too long to add a `copy` label to. Fix the source host's domain names and try again. Nothing is created.
+- `duplicate_source_changed` - The source host was changed while the copy was being made. Try again.
+
+---
+
+#### Proxy Host Icon
+
+Each proxy host has at most one icon, shown on the pass-through launcher and on uptime cards. Admins and users may manage icons (the same access as the proxy host itself). Image icons are stored as a PNG that Charon re-encodes, so the uploaded or downloaded bytes are never kept. Responses name the proxy host by `host_uuid`, never by the icon's own identifier.
+
+| Method and path | Body | Success | Errors |
+| --- | --- | --- | --- |
+| `GET /host-icons/library?q=<text>&limit=<n>` | none | `200` `{"icons":[{"reference","name","preview_url"}],"attribution":{"text","license":"CC BY 4.0","url"}}` | `400` `icon_query_invalid` (empty after trimming, over 64 characters, or with control characters); `503` `icon_library_unavailable` |
+| `POST /host-icons/link-preview` | JSON `{"url":"https://example.com/icon.png"}` | `200` `{"data_url":"data:image/png;base64,..."}` with `Cache-Control: no-store`; nothing is stored | `400` `icon_link_invalid` (bad body, missing, malformed, not `https`, or a private, loopback or reserved target); `413` `request_too_large`; `502` `icon_download_failed`; `413` `icon_too_large`; `400` `icon_type_unsupported`; `400` `icon_image_invalid`; `400` `icon_dimensions_too_large`; `429` when the API rate budget is enabled and spent |
+| `GET /proxy-hosts/:uuid/icon` | none | `200` `{"host_uuid","icon","updated_at"}` | `404` `icon_not_found`; `404` host not found |
+| `PUT /proxy-hosts/:uuid/icon` | JSON, tagged on `source`: `{"source":"selfhst","reference":"jellyfin"}` \| `{"source":"lucide","lucide_name":"gift","fg_color":"#ffffff","bg_color":"#7c3aed"}` \| `{"source":"emoji","emoji":"🎁"}` | `200`, same as GET | `400` `icon_source_invalid` (missing, `upload`, unknown, or fields of another source present); selfhst: `400` `icon_reference_invalid`, `502` `icon_download_failed`, `400` `icon_image_invalid`, `400` `icon_type_unsupported`, `503` `icon_library_unavailable`; lucide: `400` `icon_lucide_name_invalid`, `400` `icon_color_invalid`; emoji: `400` `icon_emoji_invalid` |
+| `POST /proxy-hosts/:uuid/icon` | multipart, file field `icon` | `200`, same as GET | `413` `icon_too_large` (file over 512 KiB); `400` `icon_missing`; `400` `icon_type_unsupported` (SVG and other types are refused); `400` `icon_dimensions_too_large`; `400` `icon_image_invalid` |
+| `DELETE /proxy-hosts/:uuid/icon` | none | `200` `{"message":"Icon removed"}` (also when there was no icon) | `404` host not found |
+
+**Accepted uploads:** PNG, JPEG or WebP, detected from the file's content. At most 512 KiB, at most 2048 pixels on each side and 4 million pixels in total. Larger images are scaled down to fit 256 × 256. The picker crops every upload to a square before sending it. The server still checks and re-encodes whatever it receives, so the crop is a convenience, not a trust boundary.
+
+**Link icons:** The picker calls `POST /host-icons/link-preview` to show a linked picture in its square cropper. `url` must be an absolute `https://` address with a public host; `http` and other schemes are refused before any request is made. Charon downloads the image once through its SSRF-safe client (no redirects, private and loopback addresses refused, 10 second timeout, body capped at 512 KiB), checks and re-encodes it like an upload, and returns the PNG as a `data:` URL without storing anything. Every refused address gets the same `icon_link_invalid` response, whatever the reason. The reason is written only to the server log and is never returned, on purpose, so the endpoint cannot be used to learn what is on your private network. The picker crops the picture to a square in the browser, and the cropped result is uploaded through `POST /proxy-hosts/:uuid/icon` when the host is saved. A link icon is therefore an ordinary upload icon from the server's point of view: the link itself is never kept or fetched again. When the API rate budget is enabled, each preview call counts against it.
+
+**Lucide icons:** `lucide_name` is a lowercase, hyphenated Lucide icon name (shape checked only; the client validates it against the bundled icon set and falls back to a letter avatar on an unknown name). `fg_color`/`bg_color` are `#rrggbb` hex, case-insensitive on input and stored lowercase.
+
+**Emoji icons:** `emoji` must be exactly one grapheme cluster (so multi-codepoint emoji such as flags and ZWJ sequences are accepted as a single icon, not rejected as "too long"), at most 64 bytes, with surrounding whitespace trimmed. Control and bidi-override characters are rejected.
+
+Any successful `PUT`/`POST` replaces the whole icon row: switching a host from an image source to Lucide or emoji (or back) clears every column of the source it replaces.
+
+**`IconView`:** the `icon` object is `{"source": ..., ...}` with only the fields of its source. `selfhst` and `upload` carry `url` (a same-origin path such as `/api/v1/auth/host-icons/<uuid>?v=<8 hex characters>`); `selfhst` on the management routes also carries `source_ref`; `lucide` carries `lucide_name`, `fg_color`, `bg_color`; `emoji` carries `emoji`. Lucide and emoji icons have no `url` — `GET /api/v1/auth/host-icons/:uuid` 404s for them, since there are no image bytes to serve.
+
+**Search ranking** for `library`: exact name or reference first, then prefixes, then substring matches in name, reference or tags. `limit` defaults to 24 and is clamped to 1 to 50.
+
+Selfh.st icons are downloaded only from the fixed selfh.st CDN address, and only for a reference that is in the library index.
+
 ---
 
 ### Remote Servers
@@ -2134,6 +2245,87 @@ DELETE /import/cancel?session_uuid=770e8400-e29b-41d4-a716-446655440000
 
 ---
 
+## Launcher Access Checks
+
+Both routes identify proxy hosts by their **UUID**, never by a numeric ID. They are available to every signed-in role, and API keys may call them.
+
+### `GET /auth/accessible-hosts`
+
+Lists the proxy hosts the caller may open from the app launcher: enabled hosts with at least one non-wildcard domain that the caller's permission mode allows. Sorted by name, case-insensitively.
+
+**Response 200:**
+
+```json
+{
+  "hosts": [
+    {
+      "uuid": "6f1c8a2e-0000-4000-8000-000000000001",
+      "name": "Audiobooks",
+      "url": "https://audiobooks.example.com",
+      "icon": { "source": "selfhst", "url": "/api/v1/auth/host-icons/6f1c8a2e-0000-4000-8000-000000000001?v=3fa9c2d1" }
+    },
+    {
+      "uuid": "2d7a9c10-0000-4000-8000-000000000002",
+      "name": "Gift manager",
+      "url": "https://gifts.example.com",
+      "icon": { "source": "lucide", "lucide_name": "gift", "fg_color": "#ffffff", "bg_color": "#7c3aed" }
+    },
+    {
+      "uuid": "51c0e7b4-0000-4000-8000-000000000003",
+      "name": "Recipes",
+      "url": "http://recipes.lan",
+      "icon": { "source": "emoji", "emoji": "🍲" }
+    },
+    {
+      "uuid": "9b2e4f60-0000-4000-8000-000000000004",
+      "name": "Notes",
+      "url": "http://notes.lan",
+      "icon": null
+    }
+  ],
+  "permission_mode": "deny_all"
+}
+```
+
+- Each host carries `uuid`, `name`, `url` and `icon`. `url` is `https://` when the host forces SSL and `http://` otherwise, followed by the host's first non-wildcard domain. `name` is the host name, or that domain when the host name is blank.
+- `icon` is `null` when the host has no icon. Otherwise it has a `source` and only that source's fields:
+  - `selfhst` and `upload`: `url`, a same-origin path that serves the picture (`GET /auth/host-icons/:uuid`). The `?v=` value changes whenever the picture changes.
+  - `lucide`: `lucide_name`, `fg_color` and `bg_color` (both `#rrggbb`). The browser draws the icon; no request is made.
+  - `emoji`: `emoji`, one emoji character.
+- The numeric `id` and `domain_names` were removed in v0 with no deprecation window.
+
+### `GET /auth/check-host/:uuid`
+
+Reports whether the caller may open one proxy host.
+
+**Path Parameters:**
+
+- `uuid` - The proxy host UUID
+
+**Response 200:**
+
+```json
+{ "host_uuid": "6f1c8a2e-0000-4000-8000-000000000001", "can_access": true }
+```
+
+**Response 404:** `{"error": "Proxy host not found"}` when no host has that UUID. This applies in every permission mode, so an unknown UUID never answers `can_access: true`.
+
+The `host_id` field from earlier versions was removed.
+
+### `GET /auth/host-icons/:uuid`
+
+Serves the stored PNG icon of one proxy host. `:uuid` is the proxy host UUID. A `<img>` tag on the launcher requests this URL with the sign-in cookie.
+
+**Response 200:** the PNG bytes, with `Content-Type: image/png`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, max-age=86400` and `ETag: "<sha256>"`. A matching `If-None-Match` gets `304`.
+
+**Response 404:** `{"error": "Icon not found", "error_code": "icon_not_found"}`. The same response is returned when the host does not exist, when a passthrough account may not open it (not granted, or disabled), when the host has no image icon, and when its icon is a Lucide or emoji icon. A caller therefore cannot tell these cases apart.
+
+Admin and user roles may read any host's icon. A passthrough account may read only the icons of enabled hosts that are granted to it.
+
+This route is not throttled by the sign-in limiter. When the opt-in API rate limit is on, each image request counts against the budget. That is accepted on purpose: icons are cached by the browser for a day, so a repeat visit sends no icon requests.
+
+---
+
 ## Rate Limiting
 
 Two independent limiters can answer `429 Too Many Requests`. Both use the same response:
@@ -2158,7 +2350,7 @@ A per-client token bucket in front of `/api/v1/auth/*` and every route that veri
 
 Budgets are set with `CHARON_AUTH_RATELIMIT_APIKEY_REQUESTS` (default `600`) and `CHARON_AUTH_RATELIMIT_APIKEY_WINDOW` (default `60` seconds).
 
-All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts` and `GET /auth/check-host/:hostId` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
+All password verifications from one client share the `login` bucket. A signed-in caller's password checks also draw on a separate per-account bucket with the same numbers. That bucket follows the account to any address and is never shared between accounts. A break-glass request that carries no code is not charged. `GET /auth/me`, `POST /auth/logout`, `GET /auth/accessible-hosts`, `GET /auth/check-host/:uuid` and `GET /auth/host-icons/:uuid` are not throttled. `GET /auth/verify` (the sign-in gateway check) is not charged for a valid cookie, but a cookie that fails verification is charged to the `session` budget (see [Require Charon Sign-In](#require-charon-sign-in-sign-in-gateway)). Valid emergency bypass requests, `/api/v1/emergency/*` and the Tier-2 server are never throttled.
 
 Password checks answer `429` with `Retry-After` once their bucket is spent. A password-checking route that has no sign-in protection configured answers `503` with `{"error": "Sign-in protection is unavailable"}` instead of checking the password. This does not happen in a normal install. `POST /security/enable` answers `409` with `error_code: security_config_changed` if the stored break-glass setting changed while the code was being checked. Retry the request.
 
@@ -2166,11 +2358,72 @@ Clients are identified by the resolved client address (IPv4 per address, IPv6 pe
 
 ### API rate limiter (opt-in)
 
-The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. Validated administrator requests to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config` are exempt.
+The Cerberus rate limiter, off by default, defaults to 100 requests per 60 s with a burst of 20 per client when enabled. It is turned on and off with the Rate Limiting switch, together with the proxy limit. It counts every `/api/v1` call per client address, with or without a credential. These calls are exempt:
 
-- **Saved numbers are checked.** `security.rate_limit.requests`, `security.rate_limit.window` and `security.rate_limit.burst` are checked when they are saved through `POST /api/v1/settings` or `PATCH /api/v1/config`. Each must be a whole number from 1 up to its maximum: requests 100000, window 86400 (seconds), burst 10000. An empty value means "not set" and is allowed. A value outside those limits is refused with `400` and `"error_code": "invalid_rate_limit_setting"`.
+- Requests from an administrator signed in with a password to `/api/v1/security`, `/api/v1/settings` and `/api/v1/config`.
+- Exactly three routes, matched by method and route, for callers that do not present an API key: `POST /api/v1/auth/login` (counted by the `login` budget above), `GET /api/v1/auth/me` (the session check after sign-in) and `GET /api/v1/setup` (the setup status). A spent limit therefore cannot lock an administrator out of signing in to change it.
+
+API keys are never exempt. `/api/v1/auth/verify` and every other route are counted.
+
+The numbers can be read and saved with the endpoints below. Each value is taken from a saved setting, then from the `CHARON_SECURITY_RATELIMIT_REQUESTS`, `CHARON_SECURITY_RATELIMIT_WINDOW` and `CHARON_SECURITY_RATELIMIT_BURST` environment variables, then from the defaults.
+
+- **Saved numbers are checked.** `security.rate_limit.requests`, `security.rate_limit.window` and `security.rate_limit.burst` are checked when they are saved through `POST /api/v1/settings`, `PATCH /api/v1/config` or `PUT /api/v1/security/api-rate-limit`. Each must be a whole number from 1 up to its maximum: requests 100000, window 86400 (seconds), burst 10000. An empty value means "not set" and is allowed. A value outside those limits is refused with `400` and `"error_code": "invalid_rate_limit_setting"`.
 - **A saved budget that cannot be applied falls back to the defaults.** The limiter then uses 100 requests per 60 s with a burst of 20 and keeps limiting. If even those defaults cannot be applied, the request answers `503` with `{"error": "Rate limiting is unavailable"}`. It is never passed through without a limit.
 - **Clients dropped at the cap are counted.** The limiter tracks up to 10,000 clients. Each client dropped to make room increments `charon_ratelimit_evictions_total` with the label `limiter="api"` (see [Metrics](#metrics-prometheus)).
+
+### Management API limit settings
+
+These endpoints read and save the numbers behind the Management API limit card. Only administrators can use them.
+
+#### Read the limit
+
+```http
+GET /api/v1/security/api-rate-limit
+```
+
+API keys can call this endpoint. Example response:
+
+```json
+{
+  "enabled": true,
+  "requests": 100,
+  "window_sec": 60,
+  "burst": 20,
+  "sources": {"requests": "default", "window_sec": "default", "burst": "default"},
+  "bounds": {"max_requests": 100000, "max_window_sec": 86400, "max_burst": 10000}
+}
+```
+
+- `enabled`: whether the Rate Limiting switch is on.
+- `requests`, `window_sec`, `burst`: the values in force now.
+- `sources`: where each value comes from. `setting` is a saved value, `environment` is a `CHARON_SECURITY_RATELIMIT_*` variable, and `default` is the built-in value.
+- `bounds`: the largest value each field accepts. The smallest is `1`.
+
+#### Save the limit
+
+```http
+PUT /api/v1/security/api-rate-limit
+Content-Type: application/json
+
+{"requests": 200, "window_sec": null, "burst": 40}
+```
+
+Each field works the same way:
+
+- **Left out**: unchanged.
+- **`null`**: the saved value is removed, so the value falls back to the environment variable or the default.
+- **A whole number** from `1` up to the bound: saved.
+
+The whole body is checked before anything is saved. A success returns the same object as the GET call.
+
+Sign-in with a password is required. An API key is refused with `403` and the code `session_required`.
+
+Errors:
+
+- `400` with `"error_code": "invalid_rate_limit_setting"`: a number is outside its bounds. Nothing is saved.
+- `400` with `"error_code": "invalid_rate_limit_setting"` and a message that the setting must be a whole number: a field is not a number, such as text or `true`. Nothing is saved.
+
+Each saved change is recorded in the audit log.
 
 ### Login protection status
 

@@ -815,10 +815,11 @@ test.describe('PR-3: Passthrough User Access Restriction (F4)', () => {
       }).toPass({ timeout: 60000 });
     });
 
-    await test.step('PassthroughLanding displays welcome heading and no-access message', async () => {
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await test.step('PassthroughLanding displays the launcher heading and empty state', async () => {
+      // The user has no granted apps, so the launcher shows its empty state instead of tiles.
+      await expect(page.getByRole('heading', { level: 1, name: /your apps/i })).toBeVisible();
       await expect(
-        page.getByText(/do not have access to the management interface/i)
+        page.getByText(/no apps have been shared with you yet/i)
       ).toBeVisible();
     });
 

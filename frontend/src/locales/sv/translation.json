@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Inte i den aktiva konfigurationen",
-    "notInActiveConfigHint": "Dess vidarebefordringsmål är inte tillåtet och behöver en annan adress."
+    "notInActiveConfigHint": "Dess vidarebefordringsmål är inte tillåtet och behöver en annan adress.",
+    "icon": {
+      "linkLabel": "Eller importera en bild från en länk",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon hämtar bilden så att du kan rama in den. Endast https-länkar fungerar.",
+      "linkEmpty": "Klistra först in en länk till en bild.",
+      "linkNotHttps": "Länken måste börja med https://.",
+      "linkUse": "Använd den här bilden",
+      "cropTitle": "Rama in din ikon",
+      "cropInstructions": "Dra i bilden eller använd piltangenterna för att flytta den, och använd zoomen för att passa in den del du vill ha i kvadraten.",
+      "cropAreaLabel": "Beskärningsområde för ikonen",
+      "cropZoom": "Zoom",
+      "cropLoading": "Hämtar bilden från länken…",
+      "cropRetry": "Försök igen",
+      "cropFailed": "Bilden kunde inte beskäras. Försök igen eller välj en annan bild.",
+      "uploadDecodeFailed": "Den här bilden kunde inte öppnas. Välj en PNG-, JPEG- eller WebP-fil.",
+      "uploadDimensionsTooLarge": "Ikonbilder får vara högst 2048 pixlar på varje sida.",
+      "linkErrors": {
+        "invalid": "Länken kan inte användas. Den måste vara en offentlig https://-adress.",
+        "downloadFailed": "Charon kunde inte hämta någon bild från länken. Kontrollera länken och försök igen.",
+        "tooLarge": "Bilden på länken är större än 512 KB.",
+        "typeUnsupported": "Länken pekar inte på en PNG-, JPEG- eller WebP-bild.",
+        "imageInvalid": "Bilden på länken kunde inte läsas.",
+        "dimensionsTooLarge": "Bilden på länken är större än 2048 pixlar på en sida.",
+        "generic": "Bilden kunde inte läsas in från länken. Försök igen."
+      }
+    },
+    "pathPrefix": {
+      "label": "Sökväg (valfri)",
+      "placeholder": "/deploy",
+      "help": "Skickar bara den här sökvägen för domänen till den här värden, t.ex. /deploy. Lämna tomt för att servera hela domänen.",
+      "tlsOwner": "HTTPS för den här domänen hämtas från huvudvärden {{name}}.",
+      "missingProtections": "Huvudvärden använder {{list}}. Den här sökvägen gör inte det, så förfrågningar dit hoppar över dessa kontroller.",
+      "protection": {
+        "gateway": "inloggningsgatewayen",
+        "accessList": "en åtkomstlista",
+        "blockExploits": "blockering av exploater",
+        "waf": "brandväggen för webbappar",
+        "securityHeaders": "en profil för säkerhetshuvuden"
+      },
+      "errorStart": "Sökvägen måste börja med /.",
+      "errorChars": "Sökvägen får bara innehålla bokstäver, siffror och tecknen - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Sökvägen får inte innehålla tomma delar, . eller ..",
+      "errorLength": "Sökvägen får vara högst 256 tecken.",
+      "errorRecovery": "Den här sökvägen är reserverad för Charons nödåterställning."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Åtgärder för proxyvärden {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplicera",
+      "copyName": "{{name}} (kopia)",
+      "created": "Kopian skapades. Den är avstängd tills du slår på den.",
+      "failed": "Proxyvärden kunde inte dupliceras.",
+      "notice": "Detta är en kopia av {{name}}. Den är avstängd och dess domännamn börjar med \"copy\". Ange de domännamn den ska använda, spara och slå sedan på den från listan.",
+      "certificateNotice": "Den här kopian använder samma anpassade certifikat. Kontrollera att certifikatet täcker de domännamn du anger."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

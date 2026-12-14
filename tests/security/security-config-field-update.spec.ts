@@ -225,9 +225,10 @@ test.describe('Security config save applies only the fields in the request', () 
     });
 
     await test.step('Enter new rate-limit numbers and save', async () => {
-      await page.getByLabel(/requests per second/i).fill('20');
-      await page.getByLabel('Burst', { exact: true }).fill('4');
-      await page.getByLabel(/window \(seconds\)/i).fill('30');
+      // Test ids, not labels: the management API card on this page has its own Burst and Window fields.
+      await page.getByTestId('rate-limit-rps').fill('20');
+      await page.getByTestId('rate-limit-burst').fill('4');
+      await page.getByTestId('rate-limit-window').fill('30');
       // The button's translated label is not in the English catalogue, so it is located by its test id.
       await saveAndWait(page, page.getByTestId('save-rate-limit-btn'));
     });

@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Δεν βρίσκεται στην ενεργή διαμόρφωση",
-    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση."
+    "notInActiveConfigHint": "Ο προορισμός προώθησής του δεν επιτρέπεται και χρειάζεται άλλη διεύθυνση.",
+    "icon": {
+      "linkLabel": "Ή εισαγάγετε εικόνα από σύνδεσμο",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Το Charon κατεβάζει την εικόνα ώστε να μπορέσετε να την πλαισιώσετε. Λειτουργούν μόνο σύνδεσμοι https.",
+      "linkEmpty": "Επικολλήστε πρώτα έναν σύνδεσμο προς εικόνα.",
+      "linkNotHttps": "Ο σύνδεσμος πρέπει να ξεκινά με https://.",
+      "linkUse": "Χρήση αυτής της εικόνας",
+      "cropTitle": "Πλαισιώστε το εικονίδιό σας",
+      "cropInstructions": "Σύρετε την εικόνα ή χρησιμοποιήστε τα βελάκια για να τη μετακινήσετε, και χρησιμοποιήστε το ζουμ για να χωρέσει το τμήμα που θέλετε μέσα στο τετράγωνο.",
+      "cropAreaLabel": "Περιοχή πλαισίωσης εικονιδίου",
+      "cropZoom": "Ζουμ",
+      "cropLoading": "Λήψη της εικόνας από αυτόν τον σύνδεσμο…",
+      "cropRetry": "Δοκιμάστε ξανά",
+      "cropFailed": "Η εικόνα δεν μπόρεσε να περικοπεί. Δοκιμάστε ξανά ή επιλέξτε άλλη εικόνα.",
+      "uploadDecodeFailed": "Αυτή η εικόνα δεν μπόρεσε να ανοίξει. Επιλέξτε αρχείο PNG, JPEG ή WebP.",
+      "uploadDimensionsTooLarge": "Οι εικόνες εικονιδίων πρέπει να έχουν μέγιστο μέγεθος 2048 pixel σε κάθε πλευρά.",
+      "linkErrors": {
+        "invalid": "Αυτός ο σύνδεσμος δεν μπορεί να χρησιμοποιηθεί. Πρέπει να είναι δημόσια διεύθυνση https://.",
+        "downloadFailed": "Το Charon δεν μπόρεσε να κατεβάσει εικόνα από αυτόν τον σύνδεσμο. Ελέγξτε τον σύνδεσμο και δοκιμάστε ξανά.",
+        "tooLarge": "Η εικόνα σε αυτόν τον σύνδεσμο είναι μεγαλύτερη από 512 KB.",
+        "typeUnsupported": "Ο σύνδεσμος δεν οδηγεί σε εικόνα PNG, JPEG ή WebP.",
+        "imageInvalid": "Η εικόνα σε αυτόν τον σύνδεσμο δεν μπόρεσε να διαβαστεί.",
+        "dimensionsTooLarge": "Η εικόνα σε αυτόν τον σύνδεσμο είναι μεγαλύτερη από 2048 pixel σε μία πλευρά.",
+        "generic": "Η εικόνα δεν μπόρεσε να φορτωθεί από αυτόν τον σύνδεσμο. Δοκιμάστε ξανά."
+      }
+    },
+    "pathPrefix": {
+      "label": "Διαδρομή (προαιρετικό)",
+      "placeholder": "/deploy",
+      "help": "Στέλνει σε αυτόν τον κόμβο μόνο αυτή τη διαδρομή του τομέα, π.χ. /deploy. Αφήστε κενό για ολόκληρο τον τομέα.",
+      "tlsOwner": "Το HTTPS για αυτόν τον τομέα λαμβάνεται από τον κύριο κόμβο {{name}}.",
+      "missingProtections": "Ο κύριος κόμβος χρησιμοποιεί {{list}}. Αυτή η διαδρομή όχι, οπότε τα αιτήματα προς αυτήν παρακάμπτουν αυτούς τους ελέγχους.",
+      "protection": {
+        "gateway": "την πύλη σύνδεσης",
+        "accessList": "μια λίστα πρόσβασης",
+        "blockExploits": "τον αποκλεισμό εκμεταλλεύσεων",
+        "waf": "το τείχος προστασίας εφαρμογών ιστού",
+        "securityHeaders": "ένα προφίλ κεφαλίδων ασφαλείας"
+      },
+      "errorStart": "Η διαδρομή πρέπει να ξεκινά με /.",
+      "errorChars": "Η διαδρομή μπορεί να περιέχει μόνο γράμματα, αριθμούς και τους χαρακτήρες - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Η διαδρομή δεν μπορεί να περιέχει κενά τμήματα, . ή ..",
+      "errorLength": "Η διαδρομή πρέπει να έχει 256 χαρακτήρες ή λιγότερους.",
+      "errorRecovery": "Αυτή η διαδρομή είναι δεσμευμένη για την επαναφορά έκτακτης ανάγκης του Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Ενέργειες για τον διακομιστή μεσολάβησης {{name}}"
+    },
+    "duplicate": {
+      "action": "Δημιουργία αντιγράφου",
+      "copyName": "{{name}} (αντίγραφο)",
+      "created": "Το αντίγραφο δημιουργήθηκε. Είναι απενεργοποιημένο έως ότου το ενεργοποιήσετε.",
+      "failed": "Δεν ήταν δυνατή η δημιουργία αντιγράφου του διακομιστή μεσολάβησης.",
+      "notice": "Αυτό είναι αντίγραφο του {{name}}. Είναι απενεργοποιημένο και τα ονόματα τομέα του ξεκινούν με \"copy\". Εισαγάγετε τα ονόματα τομέα που πρέπει να χρησιμοποιεί, αποθηκεύστε και στη συνέχεια ενεργοποιήστε το από τη λίστα.",
+      "certificateNotice": "Αυτό το αντίγραφο χρησιμοποιεί το ίδιο προσαρμοσμένο πιστοποιητικό. Ελέγξτε ότι το πιστοποιητικό καλύπτει τα ονόματα τομέα που εισάγετε."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

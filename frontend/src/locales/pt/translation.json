@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Não está na configuração ativa",
-    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço."
+    "notInActiveConfigHint": "O destino de encaminhamento não é permitido e precisa de outro endereço.",
+    "icon": {
+      "linkLabel": "Ou importe uma imagem de um link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "O Charon busca a imagem para você enquadrá-la. Somente links https funcionam.",
+      "linkEmpty": "Cole primeiro um link para uma imagem.",
+      "linkNotHttps": "O link deve começar com https://.",
+      "linkUse": "Usar esta imagem",
+      "cropTitle": "Enquadre o seu ícone",
+      "cropInstructions": "Arraste a imagem ou use as setas do teclado para movê-la, e use o zoom para ajustar a parte que quiser dentro do quadrado.",
+      "cropAreaLabel": "Área de enquadramento do ícone",
+      "cropZoom": "Zoom",
+      "cropLoading": "Obtendo a imagem desse link…",
+      "cropRetry": "Tentar novamente",
+      "cropFailed": "Não foi possível recortar a imagem. Tente novamente ou escolha outra imagem.",
+      "uploadDecodeFailed": "Não foi possível abrir esta imagem. Escolha um arquivo PNG, JPEG ou WebP.",
+      "uploadDimensionsTooLarge": "As imagens de ícone devem ter no máximo 2048 pixels em cada lado.",
+      "linkErrors": {
+        "invalid": "Este link não pode ser usado. Ele precisa ser um endereço https:// público.",
+        "downloadFailed": "O Charon não conseguiu baixar uma imagem desse link. Verifique o link e tente novamente.",
+        "tooLarge": "A imagem desse link é maior que 512 KB.",
+        "typeUnsupported": "O link não aponta para uma imagem PNG, JPEG ou WebP.",
+        "imageInvalid": "Não foi possível ler a imagem desse link.",
+        "dimensionsTooLarge": "A imagem desse link tem mais de 2048 pixels em um dos lados.",
+        "generic": "Não foi possível carregar a imagem desse link. Tente novamente."
+      }
+    },
+    "pathPrefix": {
+      "label": "Caminho (opcional)",
+      "placeholder": "/deploy",
+      "help": "Envia apenas este caminho do domínio para este host, por exemplo /deploy. Deixe em branco para servir o domínio inteiro.",
+      "tlsOwner": "O HTTPS deste domínio é obtido do host principal, {{name}}.",
+      "missingProtections": "O host principal usa {{list}}. Este caminho não usa, então as requisições para ele ignoram essas verificações.",
+      "protection": {
+        "gateway": "o gateway de login",
+        "accessList": "uma lista de acesso",
+        "blockExploits": "o bloqueio de exploits",
+        "waf": "o firewall de aplicações web",
+        "securityHeaders": "um perfil de cabeçalhos de segurança"
+      },
+      "errorStart": "O caminho deve começar com /.",
+      "errorChars": "O caminho pode conter apenas letras, dígitos e os caracteres - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "O caminho não pode conter segmentos vazios, . ou ..",
+      "errorLength": "O caminho deve ter 256 caracteres ou menos.",
+      "errorRecovery": "Este caminho é reservado para a redefinição de emergência do Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Ações para o host proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplicar",
+      "copyName": "{{name}} (cópia)",
+      "created": "Cópia criada. Ela fica desativada até você ativá-la.",
+      "failed": "Não foi possível duplicar o host proxy.",
+      "notice": "Esta é uma cópia de {{name}}. Ela está desativada e os nomes de domínio começam com \"copy\". Informe os nomes de domínio que ela deve usar, salve e depois ative-a na lista.",
+      "certificateNotice": "Esta cópia usa o mesmo certificado personalizado. Verifique se o certificado cobre os nomes de domínio que você informar."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

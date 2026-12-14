@@ -89,9 +89,11 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
 
     try {
       const response = await fetchSessionUser();
-      if (authRequestVersionRef.current === requestVersion) {
-        setUser(response);
+      if (authRequestVersionRef.current !== requestVersion) {
+        return null;
       }
+      setUser(response);
+      return response;
     } catch (error) {
       if (authRequestVersionRef.current === requestVersion) {
         setUser(null);

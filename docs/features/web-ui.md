@@ -53,6 +53,10 @@ Creating a new proxy host takes seconds:
 
 If the proxy cannot apply a change to a proxy host, Charon keeps the previous settings and shows the error. The advanced Caddy configuration box accepts up to 256 KB of text.
 
+**Optional: give the app an icon.** Under the **Name** field, click **Change icon** to pick a
+picture for the app from the library, an upload, a simple symbol, or an emoji. The icon appears on
+the **Your apps** page and on uptime cards. See [App Icons](app-icons.md).
+
 ### Bulk Operations
 
 Manage multiple hosts efficiently:

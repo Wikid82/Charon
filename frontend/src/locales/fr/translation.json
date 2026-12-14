@@ -126,6 +126,7 @@
     "sslForced": "Forcer SSL",
     "columnName": "Nom",
     "columnDomain": "Domaine",
+    "columnIcon": "Icône",
     "columnForwardTo": "Transférer vers",
     "columnSSL": "SSL",
     "columnFeatures": "Fonctionnalités",
@@ -198,6 +199,96 @@
         "outsideCookieDomain": "Le domaine de cet hôte doit se trouver sous le domaine de cookies de la passerelle de connexion.",
         "selfUpstream": "Exiger une connexion à Charon ne peut pas protéger un hôte qui redirige vers Charon lui-même."
       }
+    },
+    "icon": {
+      "label": "Icône",
+      "help": "Facultatif. Affichée à côté du nom de l’hôte sur la page des applications et la page de disponibilité.",
+      "change": "Changer l’icône",
+      "remove": "Supprimer l’icône",
+      "dialogTitle": "Choisir une icône",
+      "tabs": {
+        "library": "Bibliothèque",
+        "upload": "Importer",
+        "symbol": "Symbole",
+        "emoji": "Emoji"
+      },
+      "searchLibrary": "Rechercher dans la bibliothèque d’icônes",
+      "searching": "Recherche en cours…",
+      "noResults": "Aucune icône ne correspond à cette recherche.",
+      "suggested": "Suggérée",
+      "libraryUnavailable": "La bibliothèque d’icônes est injoignable pour le moment. Vous pouvez importer une image ou choisir un symbole ou un emoji.",
+      "attributionFrom": "Icônes de",
+      "attributionLicense": "sous licence {{license}}",
+      "uploadLabel": "Importer une image (PNG, JPEG ou WebP)",
+      "uploadType": "Les icônes doivent être des images PNG, JPEG ou WebP.",
+      "uploadTooLarge": "Les fichiers d’icône doivent faire 512 Ko au maximum.",
+      "uploadReadFailed": "Le fichier sélectionné n’a pas pu être lu. Choisissez-le à nouveau.",
+      "searchSymbols": "Rechercher des symboles",
+      "symbolPrompt": "Saisissez un mot pour rechercher dans la collection de symboles.",
+      "symbolNoMatch": "Aucun symbole ne correspond à « {{query}} ».",
+      "symbolLimit": "Affichage des {{count}} premiers résultats. Saisissez davantage de texte pour affiner la liste.",
+      "foreground": "Couleur de premier plan",
+      "background": "Couleur d’arrière-plan",
+      "contrastHint": "Ces couleurs peuvent être difficiles à distinguer.",
+      "useThisIcon": "Utiliser cette icône",
+      "emojiLabel": "Emoji",
+      "emojiHint": "Saisissez ou collez un emoji. Le clavier d’emoji de votre système fonctionne aussi.",
+      "saveFailedHostSaved": "L’hôte proxy a été enregistré, mais son icône n’a pas pu l’être : {{error}}",
+      "retryCreateNote": "Hôte enregistré. Enregistrer ne relance que l’icône.",
+      "linkLabel": "Ou importer une image depuis un lien",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon récupère l'image pour que vous puissiez la cadrer. Seuls les liens https fonctionnent.",
+      "linkEmpty": "Collez d'abord un lien vers une image.",
+      "linkNotHttps": "Le lien doit commencer par https://.",
+      "linkUse": "Utiliser cette image",
+      "cropTitle": "Cadrez votre icône",
+      "cropInstructions": "Faites glisser l'image ou utilisez les flèches pour la déplacer, et utilisez le zoom pour faire tenir la partie voulue dans le carré.",
+      "cropAreaLabel": "Zone de cadrage de l'icône",
+      "cropZoom": "Zoom",
+      "cropLoading": "Récupération de l'image depuis ce lien…",
+      "cropRetry": "Réessayer",
+      "cropFailed": "L'image n'a pas pu être recadrée. Réessayez ou choisissez une autre image.",
+      "uploadDecodeFailed": "Cette image n'a pas pu être ouverte. Choisissez un fichier PNG, JPEG ou WebP.",
+      "uploadDimensionsTooLarge": "Les images d'icône doivent faire au plus 2048 pixels de chaque côté.",
+      "linkErrors": {
+        "invalid": "Ce lien ne peut pas être utilisé. Il doit s'agir d'une adresse https:// publique.",
+        "downloadFailed": "Charon n'a pas pu télécharger d'image depuis ce lien. Vérifiez le lien et réessayez.",
+        "tooLarge": "L'image à ce lien dépasse 512 Ko.",
+        "typeUnsupported": "Le lien ne pointe pas vers une image PNG, JPEG ou WebP.",
+        "imageInvalid": "L'image à ce lien n'a pas pu être lue.",
+        "dimensionsTooLarge": "L'image à ce lien dépasse 2048 pixels sur un côté.",
+        "generic": "L'image n'a pas pu être chargée depuis ce lien. Réessayez."
+      }
+    },
+    "pathPrefix": {
+      "label": "Chemin (facultatif)",
+      "placeholder": "/deploy",
+      "help": "N'envoie à cet hôte que ce chemin du domaine, par exemple /deploy. Laissez vide pour servir tout le domaine.",
+      "tlsOwner": "Le HTTPS de ce domaine est repris de l'hôte principal, {{name}}.",
+      "missingProtections": "L'hôte principal utilise {{list}}. Ce chemin non, donc les requêtes qui y arrivent contournent ces contrôles.",
+      "protection": {
+        "gateway": "la passerelle de connexion",
+        "accessList": "une liste d'accès",
+        "blockExploits": "le blocage des exploits",
+        "waf": "le pare-feu applicatif web",
+        "securityHeaders": "un profil d'en-têtes de sécurité"
+      },
+      "errorStart": "Le chemin doit commencer par /.",
+      "errorChars": "Le chemin ne peut contenir que des lettres, des chiffres et les caractères - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Le chemin ne peut pas contenir de segments vides, . ou ..",
+      "errorLength": "Le chemin doit comporter 256 caractères maximum.",
+      "errorRecovery": "Ce chemin est réservé à la réinitialisation d'urgence de Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Actions pour l'hôte proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Dupliquer",
+      "copyName": "{{name}} (copie)",
+      "created": "Copie créée. Elle est désactivée tant que vous ne l'activez pas.",
+      "failed": "Impossible de dupliquer l'hôte proxy.",
+      "notice": "Ceci est une copie de {{name}}. Elle est désactivée et ses noms de domaine commencent par \"copy\". Saisissez les noms de domaine qu'elle doit utiliser, enregistrez, puis activez-la depuis la liste.",
+      "certificateNotice": "Cette copie utilise le même certificat personnalisé. Vérifiez que le certificat couvre les noms de domaine que vous saisissez."
     }
   },
   "redirectionHosts": {
@@ -850,19 +941,42 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "Limite de l'API d'administration",
+    "description": "Limite la fréquence à laquelle chaque adresse IP client peut appeler l'API d'administration. L'interrupteur de limitation de débit ci-dessus active cette limite en même temps que la limite du proxy.",
+    "disabledNote": "La limitation de débit est désactivée, donc cette limite n'est pas appliquée. Activez l'interrupteur ci-dessus pour l'appliquer.",
+    "requests": "Requêtes",
+    "window": "Fenêtre (secondes)",
+    "burst": "Rafale",
+    "range": "Autorisé : de 1 à {{max}}",
+    "useDefault": "Utiliser la valeur par défaut",
+    "useDefaultFor": "Utiliser la valeur par défaut pour {{field}}",
+    "pendingDefault": "Valeur par défaut après enregistrement",
+    "sources": {
+      "default": "Par défaut",
+      "environment": "Environnement",
+      "setting": "Paramètre enregistré"
+    },
+    "save": "Enregistrer la limite de l'API d'administration",
+    "saved": "Limite de l'API d'administration mise à jour",
+    "saveFailed": "Échec de l'enregistrement de la limite de l'API d'administration",
+    "invalidValue": "Saisissez un nombre entier.",
+    "lowRateWarning": "Ce budget est inférieur à 1 requête par seconde en moyenne. L'interface web elle-même effectue de nombreux appels à l'API et peut donc être limitée. Les pages d'administration sont exemptées, vous pouvez donc toujours le modifier ici.",
+    "loadError": "Impossible de charger la limite de l'API d'administration."
+  },
   "rateLimiting": {
     "title": "Configuration de la Limitation de Débit",
     "description": "Contrôlez les taux de requêtes pour protéger vos services contre les abus",
     "aboutTitle": "À Propos de la Limitation de Débit",
     "aboutDescription": "La limitation de débit aide à protéger vos services contre les abus, les attaques par force brute et la consommation excessive de ressources. Configurez des limites par adresse IP client.",
     "currentlyActive": "Actuellement Actif",
-    "currentConfig": "{{requests}} requêtes/sec • Rafale: {{burst}} • Fenêtre: {{window}}s",
     "enableRateLimiting": "Activer la Limitation de Débit",
     "enabledMessage": "La limitation de débit est active et protège vos services",
     "disabledMessage": "Activez pour commencer à limiter les taux de requêtes",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requêtes par Seconde",
-    "requestsPerSecondHelper": "Maximum de requêtes autorisées par seconde par client",
+    "proxyLimitTitle": "Limite de débit du proxy (par site)",
+    "requestsPerWindow": "Requêtes par fenêtre",
+    "requestsPerWindowHelper": "Nombre maximal de requêtes par client dans chaque fenêtre de temps",
+    "currentConfigWindow": "{{requests}} requêtes par fenêtre de {{window}} s • Rafale : {{burst}}",
     "burst": "Rafale",
     "burstHelper": "Autoriser de courtes rafales au-dessus de la limite de débit",
     "windowSeconds": "Fenêtre (secondes)",
@@ -1158,6 +1272,9 @@
     "denyAllWhitelist": "Tout Refuser (Liste Blanche)",
     "allowAllDescription": "L'utilisateur peut accéder à tous les hôtes SAUF ceux sélectionnés ci-dessous",
     "denyAllDescription": "L'utilisateur peut UNIQUEMENT accéder aux hôtes sélectionnés ci-dessous",
+    "grantMeaningHelp": "Lorsque « Exiger une connexion à Charon » est activé, cette liste détermine qui peut ouvrir l'application. Lorsqu'il est désactivé, l'application reste accessible à quiconque connaît son adresse, et cette liste détermine seulement si elle apparaît sur la page d'applications de la personne.",
+    "grantEnforced": "Connexion requise",
+    "grantListedOnly": "Listée uniquement",
     "blockedHosts": "Hôtes Bloqués",
     "allowedHosts": "Hôtes Autorisés",
     "noProxyHosts": "Aucun hôte proxy configuré",
@@ -2440,9 +2557,12 @@
     }
   },
   "passthrough": {
-    "title": "Bienvenue",
-    "description": "Votre compte a un accès passthrough. Vous pouvez accéder directement à vos services assignés — aucune interface de gestion n'est disponible.",
-    "noAccessToManagement": "Vous n'avez pas accès à l'interface de gestion."
+    "title": "Vos applications",
+    "loading": "Chargement de vos applications",
+    "loadError": "Impossible de charger vos applications.",
+    "retry": "Réessayer",
+    "emptyTitle": "Aucune application pour le moment",
+    "empty": "Aucune application ne vous a encore été partagée. Demandez à la personne qui gère ce serveur."
   },
   "hecate": {
     "page": {

@@ -236,7 +236,7 @@ func (h *UptimeHandler) CheckMonitor(c *gin.Context) {
 	}
 
 	// Trigger immediate check in background
-	go h.service.CheckMonitor(*monitor)
+	h.service.GoCheckMonitor(*monitor)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Check triggered"})
 }

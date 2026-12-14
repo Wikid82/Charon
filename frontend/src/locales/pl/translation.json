@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Brak w aktywnej konfiguracji",
-    "notInActiveConfigHint": "Jego cel przekierowania jest niedozwolony i wymaga innego adresu."
+    "notInActiveConfigHint": "Jego cel przekierowania jest niedozwolony i wymaga innego adresu.",
+    "icon": {
+      "linkLabel": "Lub zaimportuj obraz z linku",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon pobiera obraz, abyś mógł go wykadrować. Działają tylko linki https.",
+      "linkEmpty": "Najpierw wklej link do obrazu.",
+      "linkNotHttps": "Link musi zaczynać się od https://.",
+      "linkUse": "Użyj tego obrazu",
+      "cropTitle": "Wykadruj ikonę",
+      "cropInstructions": "Przeciągnij obraz lub przesuń go strzałkami, a suwakiem powiększenia dopasuj fragment, który ma się znaleźć w kwadracie.",
+      "cropAreaLabel": "Obszar kadrowania ikony",
+      "cropZoom": "Powiększenie",
+      "cropLoading": "Pobieranie obrazu z tego linku…",
+      "cropRetry": "Spróbuj ponownie",
+      "cropFailed": "Nie udało się przyciąć obrazu. Spróbuj ponownie lub wybierz inny obraz.",
+      "uploadDecodeFailed": "Nie udało się otworzyć tego obrazu. Wybierz plik PNG, JPEG lub WebP.",
+      "uploadDimensionsTooLarge": "Obrazy ikon muszą mieć co najwyżej 2048 pikseli po każdym boku.",
+      "linkErrors": {
+        "invalid": "Tego linku nie można użyć. Musi to być publiczny adres https://.",
+        "downloadFailed": "Charon nie mógł pobrać obrazu z tego linku. Sprawdź link i spróbuj ponownie.",
+        "tooLarge": "Obraz pod tym linkiem jest większy niż 512 KB.",
+        "typeUnsupported": "Link nie wskazuje na obraz PNG, JPEG ani WebP.",
+        "imageInvalid": "Nie udało się odczytać obrazu z tego linku.",
+        "dimensionsTooLarge": "Obraz pod tym linkiem ma bok większy niż 2048 pikseli.",
+        "generic": "Nie udało się wczytać obrazu z tego linku. Spróbuj ponownie."
+      }
+    },
+    "pathPrefix": {
+      "label": "Ścieżka (opcjonalnie)",
+      "placeholder": "/deploy",
+      "help": "Przekazuje do tego hosta tylko tę ścieżkę domeny, np. /deploy. Pozostaw puste, aby obsługiwać całą domenę.",
+      "tlsOwner": "HTTPS dla tej domeny jest pobierany z hosta głównego {{name}}.",
+      "missingProtections": "Host główny używa: {{list}}. Ta ścieżka nie, więc żądania do niej pomijają te kontrole.",
+      "protection": {
+        "gateway": "bramka logowania",
+        "accessList": "lista dostępu",
+        "blockExploits": "blokowanie exploitów",
+        "waf": "zapora aplikacji webowych",
+        "securityHeaders": "profil nagłówków bezpieczeństwa"
+      },
+      "errorStart": "Ścieżka musi zaczynać się od /.",
+      "errorChars": "Ścieżka może zawierać tylko litery, cyfry oraz znaki - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Ścieżka nie może zawierać pustych segmentów, . ani ..",
+      "errorLength": "Ścieżka może mieć najwyżej 256 znaków.",
+      "errorRecovery": "Ta ścieżka jest zarezerwowana dla awaryjnego resetu Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Akcje dla hosta proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplikuj",
+      "copyName": "{{name}} (kopia)",
+      "created": "Utworzono kopię. Jest wyłączona, dopóki jej nie włączysz.",
+      "failed": "Nie udało się zduplikować hosta proxy.",
+      "notice": "To kopia hosta {{name}}. Jest wyłączona, a jej nazwy domen zaczynają się od \"copy\". Wpisz nazwy domen, których ma używać, zapisz, a następnie włącz ją na liście.",
+      "certificateNotice": "Ta kopia używa tego samego certyfikatu niestandardowego. Sprawdź, czy certyfikat obejmuje nazwy domen, które wpisujesz."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

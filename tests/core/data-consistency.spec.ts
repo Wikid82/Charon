@@ -130,8 +130,8 @@ test.describe('Data Consistency', () => {
       const proxyRow = page.getByText(testProxy.domain);
       if (await proxyRow.isVisible().catch(() => false)) {
         const row = proxyRow.locator('xpath=ancestor::tr');
-        const deleteButton = row.getByRole('button', { name: /delete/i });
-        await deleteButton.click();
+        await row.getByRole('button', { name: /^Actions for proxy host/ }).click();
+        await page.getByRole('menuitem', { name: /delete/i }).click();
 
         const confirmButton = page.getByRole('dialog').getByRole('button', { name: /confirm|delete/i });
         if (await confirmButton.isVisible().catch(() => false)) {

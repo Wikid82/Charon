@@ -1,15 +1,20 @@
 package models
 
 import (
+	"fmt"
+	"strings"
 	"time"
 )
 
 // ProxyHost represents a reverse proxy configuration.
 type ProxyHost struct {
-	ID                   uint            `json:"-" gorm:"primaryKey"`
-	UUID                 string          `json:"uuid" gorm:"uniqueIndex;not null"`
-	Name                 string          `json:"name" gorm:"index"`
-	DomainNames          string          `json:"domain_names" gorm:"not null;index"` // Comma-separated list
+	ID          uint   `json:"-" gorm:"primaryKey"`
+	UUID        string `json:"uuid" gorm:"uniqueIndex;not null"`
+	Name        string `json:"name" gorm:"index"`
+	DomainNames string `json:"domain_names" gorm:"not null;index"` // Comma-separated list
+	// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
+	// "/deploy/..."). Empty means every path. Stored as normalized by the service.
+	PathPrefix           string          `json:"path_prefix" gorm:"not null;default:''"`
 	ForwardScheme        string          `json:"forward_scheme" gorm:"default:http"`
 	ForwardHost          string          `json:"forward_host" gorm:"not null;index"`
 	ForwardPort          int             `json:"forward_port" gorm:"not null"`
@@ -64,4 +69,51 @@ type ProxyHost struct {
 
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// domainList splits DomainNames into trimmed entries. Entries may be blank.
+func (h *ProxyHost) domainList() []string {
+	parts := strings.Split(h.DomainNames, ",")
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	return parts
+}
+
+// FirstDomain returns the first trimmed domain ("" when none).
+func (h *ProxyHost) FirstDomain() string {
+	return h.domainList()[0]
+}
+
+// LaunchDomain returns the first domain that is not a wildcard, or "" when every domain is a wildcard or blank.
+func (h *ProxyHost) LaunchDomain() string {
+	for _, domain := range h.domainList() {
+		if domain != "" && !strings.HasPrefix(domain, "*") {
+			return domain
+		}
+	}
+	return ""
+}
+
+// HasPathPrefix reports whether the host is limited to a path prefix rather than every path.
+func (h *ProxyHost) HasPathPrefix() bool {
+	return h.PathPrefix != ""
+}
+
+// PublicURL returns scheme://domain+PathPrefix for the given domain: https when SSLForced, else http.
+func (h *ProxyHost) PublicURL(domain string) string {
+	scheme := "http"
+	if h.SSLForced {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://%s%s", scheme, domain, h.PathPrefix)
+}
+
+// DisplayName returns Name, or domain+PathPrefix when Name is empty, so two hosts on one domain stay distinct.
+// Callers pass the fallback domain they want: uptime uses FirstDomain and the launcher uses LaunchDomain.
+func (h *ProxyHost) DisplayName(domain string) string {
+	if h.Name == "" {
+		return domain + h.PathPrefix
+	}
+	return h.Name
 }

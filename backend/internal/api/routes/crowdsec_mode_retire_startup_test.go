@@ -2,7 +2,6 @@ package routes
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"testing"
 
@@ -42,12 +41,7 @@ func TestRegisterWithDeps_RetireFailureDoesNotStopStartup(t *testing.T) {
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-
-	_, err = RegisterWithDeps(ctx, router, db, cfg, caddyManager, cerb, dbmaint.NewGate(), nil)
-
-	require.NoError(t, err, "a failed second carry-over pass must not stop registration")
+	RegisterWithDepsForTest(t, router, db, cfg, caddyManager, cerb, dbmaint.NewGate(), nil)
 	assert.Contains(t, logs.String(), "Failed to retire CrowdSec mode setting")
 	assert.True(t, db.Migrator().HasTable(&models.Setting{}))
 	var modeRows int64

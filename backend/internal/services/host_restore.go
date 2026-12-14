@@ -18,11 +18,41 @@ import (
 // refused request wrote: a newer change was kept.
 var ErrRestoreSuperseded = errors.New("a newer change was kept")
 
-// ProxyHostSnapshot is a proxy host and its location rows as stored at one point. Host carries no preloaded
-// associations.
+// ProxyHostSnapshot is a proxy host, its location rows and its icon row as stored at one point. Host carries no
+// preloaded associations. Icon is filled only by DeleteSnapshot: it keeps the icon (with its image bytes) so a
+// refused delete can put it back. Icon state is not part of a host's configuration, so storedStateOf clears it.
 type ProxyHostSnapshot struct {
 	Host      models.ProxyHost
 	Locations []models.Location
+	Icon      *models.ProxyHostIcon
+}
+
+// readHostIcon reads the icon row of a proxy host through tx, or nil when the host has none. It returns nil without
+// reading when the icon table is absent, as in a database built before the table existed.
+func readHostIcon(tx *gorm.DB, hostID uint) (*models.ProxyHostIcon, error) {
+	if !tx.Migrator().HasTable(&models.ProxyHostIcon{}) {
+		return nil, nil
+	}
+	var icon models.ProxyHostIcon
+	err := tx.Where("proxy_host_id = ?", hostID).First(&icon).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read icon of proxy host %d: %w", hostID, err)
+	}
+	return &icon, nil
+}
+
+// deleteHostIcon removes the icon row of a proxy host through tx, if any. A host's icon must go before the host row.
+func deleteHostIcon(tx *gorm.DB, hostID uint) error {
+	if !tx.Migrator().HasTable(&models.ProxyHostIcon{}) {
+		return nil
+	}
+	if err := tx.Where("proxy_host_id = ?", hostID).Delete(&models.ProxyHostIcon{}).Error; err != nil {
+		return fmt.Errorf("delete icon of proxy host %d: %w", hostID, err)
+	}
+	return nil
 }
 
 // readProxyHostSnapshot reads the stored row and its locations through tx.
@@ -121,8 +151,8 @@ func (s *ProxyHostService) RestoreUpdated(snap, written ProxyHostSnapshot) error
 	return nil
 }
 
-// RemoveCreated deletes the host and its locations while they still hold what the refused create stored
-// (written). A host edited since is kept and ErrRestoreSuperseded is returned.
+// RemoveCreated deletes the host, its locations, monitors, icon and permission rows while they still hold what the
+// refused create stored (written). A host edited since is kept and ErrRestoreSuperseded is returned.
 func (s *ProxyHostService) RemoveCreated(written ProxyHostSnapshot) error {
 	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
 		current, err := readProxyHostSnapshot(tx, written.Host.ID)
@@ -142,6 +172,14 @@ func (s *ProxyHostService) RemoveCreated(written ProxyHostSnapshot) error {
 		if err := deleteHostMonitors(tx, written.Host.ID); err != nil {
 			return err
 		}
+		// An icon set between the create and this refusal goes with the host too.
+		if err := deleteHostIcon(tx, written.Host.ID); err != nil {
+			return err
+		}
+		// Permission rows are removed through the model, so the gateway decision cache is invalidated.
+		if err := deleteHostPermissions(tx, written.Host.ID); err != nil {
+			return err
+		}
 		if err := tx.Delete(&models.ProxyHost{}, written.Host.ID).Error; err != nil {
 			return fmt.Errorf("remove proxy host %d: %w", written.Host.ID, err)
 		}
@@ -155,7 +193,8 @@ func (s *ProxyHostService) RemoveCreated(written ProxyHostSnapshot) error {
 }
 
 // ReinsertDeleted puts a deleted host back with its original ids and locations. It is skipped, with
-// ErrRestoreSuperseded, when a host with the same UUID exists or a domain of the host is now claimed.
+// ErrRestoreSuperseded, when a host with the same UUID exists or a route of the host (a domain with its path prefix, or
+// a location path) is now claimed by another proxy host.
 func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
 		var taken int64
@@ -167,7 +206,10 @@ func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 		if taken > 0 {
 			return fmt.Errorf("%w: the host exists again", ErrRestoreSuperseded)
 		}
-		if err := checkSameTableDomainConflict(tx, snap.Host.DomainNames, &models.ProxyHost{}, 0); err != nil {
+		if err := checkSameTableRouteConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, 0); err != nil {
+			return fmt.Errorf("%w: %w", ErrRestoreSuperseded, err)
+		}
+		if err := checkLocationPathConflict(tx, snap.Host.DomainNames, snap.Host.PathPrefix, snap.Locations, 0); err != nil {
 			return fmt.Errorf("%w: %w", ErrRestoreSuperseded, err)
 		}
 		if err := checkCrossTableDomainConflict(tx, snap.Host.DomainNames, &models.RedirectionHost{}); err != nil {
@@ -185,7 +227,21 @@ func (s *ProxyHostService) ReinsertDeleted(snap ProxyHostSnapshot) error {
 		if err := insertKeepingValues(tx, &host); err != nil {
 			return fmt.Errorf("re-insert proxy host %d: %w", snap.Host.ID, err)
 		}
-		return insertProxyHostLocations(tx, snap.Locations)
+		if err := insertProxyHostLocations(tx, snap.Locations); err != nil {
+			return err
+		}
+		// The icon is put back exactly as the delete read it: same id, UUID, image bytes and timestamps.
+		if err := deleteHostIcon(tx, snap.Host.ID); err != nil {
+			return err
+		}
+		if snap.Icon == nil {
+			return nil
+		}
+		icon := *snap.Icon
+		if err := insertKeepingValues(tx, &icon); err != nil {
+			return fmt.Errorf("re-insert icon of proxy host %d: %w", snap.Host.ID, err)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
@@ -246,6 +302,18 @@ func (s *ProxyHostService) RestoreColumn(column string, changes []ColumnChange) 
 	s.invalidateCertCache()
 	if kept > 0 {
 		return fmt.Errorf("%d host(s) changed since the write: %w", kept, ErrRestoreSuperseded)
+	}
+	return nil
+}
+
+// deleteHostPermissions removes every user_permitted_hosts row of a host through tx. The delete goes through the model so
+// the gateway decision cache hook sees the table. A host's permission rows must go before the host row.
+func deleteHostPermissions(tx *gorm.DB, hostID uint) error {
+	if !tx.Migrator().HasTable(&models.UserPermittedHost{}) {
+		return nil
+	}
+	if err := tx.Where("proxy_host_id = ?", hostID).Delete(&models.UserPermittedHost{}).Error; err != nil {
+		return fmt.Errorf("delete permissions of proxy host %d: %w", hostID, err)
 	}
 	return nil
 }

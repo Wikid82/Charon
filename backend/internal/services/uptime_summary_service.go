@@ -60,6 +60,7 @@ type MonitorSummary struct {
 	RemoteServerID *uint      `json:"remote_server_id"`
 	Uptime24h      *float64   `json:"uptime_24h"`
 	RecentBeats    []BeatDTO  `json:"recent_beats"`
+	Icon           *IconView  `json:"icon"` // linked proxy host icon (launcher view); null when none
 }
 
 // uptimeSummaryCache holds the last computed summary (always at
@@ -87,11 +88,13 @@ func (c *uptimeSummaryCache) set(v []MonitorSummary, ttl time.Duration) {
 	c.expiresAt = time.Now().Add(ttl)
 }
 
-// UptimeSummaryService answers the batch summary endpoint with exactly three
-// SQL queries regardless of monitor count, behind a 30s TTL cache.
+// UptimeSummaryService answers the batch summary endpoint with exactly four
+// SQL queries regardless of monitor count (the fourth reads host icons, and is
+// skipped when no monitor links a host), behind a 30s TTL cache.
 type UptimeSummaryService struct {
 	db    *gorm.DB
 	cache uptimeSummaryCache
+	icons *HostIconService
 
 	// now is an injectable clock (test seam, matches uptimeConfig.now). It
 	// defines the trailing-24h window edge.
@@ -101,7 +104,7 @@ type UptimeSummaryService struct {
 // NewUptimeSummaryService builds the service bound to db. It only needs a DB
 // handle, so it takes one directly (siblings that need pool state take *pool).
 func NewUptimeSummaryService(db *gorm.DB) *UptimeSummaryService {
-	return &UptimeSummaryService{db: db, now: time.Now}
+	return &UptimeSummaryService{db: db, icons: NewHostIconService(db), now: time.Now}
 }
 
 // clampBeats forces the requested sparkline length into [1, uptimeSummaryMaxBeats].
@@ -143,7 +146,13 @@ func (s *UptimeSummaryService) GetSummary(ctx context.Context, beats int) ([]Mon
 		return nil, fmt.Errorf("GetSummary: load 24h uptime: %w", err)
 	}
 
+	icons, err := s.loadIcons(ctx, monitors)
+	if err != nil {
+		return nil, fmt.Errorf("GetSummary: load host icons: %w", err)
+	}
+
 	full := assembleSummaries(monitors, beatsByMonitor, uptimeByMonitor)
+	attachIcons(full, icons)
 	s.cache.set(full, uptimeSummaryCacheTTL)
 	return sliceSummaries(full, beats), nil
 }
@@ -247,6 +256,35 @@ func (s *UptimeSummaryService) loadUptime24h(ctx context.Context, windowStart ti
 		out[r.MonitorID] = float64(r.Up) * 100.0 / float64(r.Total)
 	}
 	return out, nil
+}
+
+// loadIcons runs query 4/4: the launcher-style icon of each distinct proxy host the monitors link
+// to. Views issues no query for an empty host list, so unlinked fleets skip it.
+func (s *UptimeSummaryService) loadIcons(ctx context.Context, monitors []models.UptimeMonitor) (map[uint]IconView, error) {
+	seen := make(map[uint]bool, len(monitors))
+	hostIDs := make([]uint, 0, len(monitors))
+	for i := range monitors {
+		id := monitors[i].ProxyHostID
+		if id == nil || seen[*id] {
+			continue
+		}
+		seen[*id] = true
+		hostIDs = append(hostIDs, *id)
+	}
+	return s.icons.Views(ctx, hostIDs)
+}
+
+// attachIcons sets each summary's Icon from views, keyed by proxy host id. Unlinked monitors and
+// hosts without an icon keep a nil Icon.
+func attachIcons(summaries []MonitorSummary, views map[uint]IconView) {
+	for i := range summaries {
+		if summaries[i].ProxyHostID == nil {
+			continue
+		}
+		if view, ok := views[*summaries[i].ProxyHostID]; ok {
+			summaries[i].Icon = &view
+		}
+	}
 }
 
 // assembleSummaries joins the three result sets in Go on monitor_id. Monitors

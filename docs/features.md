@@ -23,6 +23,22 @@ Each app can be reached over plain HTTP or over HTTPS. When you choose HTTPS, Ch
 
 ---
 
+### 🏠 App Launcher for Family & Friends
+
+People you share apps with don't need to learn Charon. Each passthrough account signs in to a "Your apps" page with one tile per app it may open, and a click opens the app. Admins choose which apps each account sees.
+
+→ [Learn More](features/user-accounts.md#passthrough-accounts-your-apps-page)
+
+---
+
+### 🖼️ App Icons
+
+Give each app a picture so it's easy to spot. Choose from a library of self-hosted app icons, upload your own image or bring one in from a link and frame it in a square, pick a simple symbol with two colors, or use an emoji.
+
+→ [Learn More](features/app-icons.md)
+
+---
+
 ### 🗂️ Proxy Host Groups
 
 Keep a large list of sites tidy by organizing your proxy hosts into groups. Drag and drop hosts between groups on the Proxy Hosts page, assign a group to several hosts at once, or just pick a group right from a host's create/edit form — whichever is quickest in the moment.
@@ -34,6 +50,22 @@ Keep a large list of sites tidy by organizing your proxy hosts into groups. Drag
 Moved your site to a new domain, or retired an old one? Set up a Redirection Host to send visitors from an old address straight to the new one, with a proper HTTP redirect — no backend server, no dead links. Pick a status code (301, 302, 307, or 308), decide whether the original page/path should carry over, and Charon handles the SSL certificate for the old domain just like it would for a Proxy Host.
 
 → [Learn More](features/redirection-hosts.md)
+
+---
+
+### 🛤️ Path Routing
+
+Run several apps on one domain. Add a Path such as `/deploy` to a proxy host, and only that part of your domain goes to that app. Everything else on the domain keeps going to your main host.
+
+→ [Learn More](features/path-routing.md)
+
+---
+
+### 📑 Duplicate a Proxy Host
+
+Setting up a similar site? Click **Duplicate** on any host to copy all its settings in one go. The copy starts turned off on a placeholder address like `copy.app.example.com`, so change it to your real domain before you turn it on. If the original uses a custom certificate, check that it covers your new domain, since it may not.
+
+→ [Learn More](features/duplicate-proxy-host.md)
 
 ---
 
@@ -108,7 +140,7 @@ Control your security modules with a single click. The Security Dashboard provid
 
 - **ACL Toggle** — Enable/disable Access Control Lists without editing config files
 - **WAF Toggle** — Turn the Web Application Firewall on/off in real-time
-- **Rate Limiting Toggle** — Activate or deactivate request rate limits instantly
+- **Rate Limiting Toggle** — Turn on request speed limits for your sites and Charon's management interface instantly
 
 **Key Features:**
 
@@ -179,7 +211,7 @@ Stop common attacks like SQL injection, cross-site scripting (XSS), and path tra
 
 ### ⏱️ Rate Limiting
 
-Prevent abuse by limiting how many requests a user or IP address can make. Stop brute-force attacks, API abuse, and resource exhaustion with simple, configurable limits.
+Prevent abuse by limiting how many requests a visitor or program can make, to your sites and to Charon's management interface. Stop brute-force attacks, API abuse, and resource exhaustion with simple, configurable limits.
 
 → [Learn More](features/rate-limiting.md)
 

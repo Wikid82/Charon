@@ -928,10 +928,11 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
 
         if (deleteCount > 0) {
           // Find delete button in table row (not bulk delete)
-          const rowDeleteButton = page.locator('tbody').getByRole('button', { name: /delete/i }).first();
+          const rowActionsButton = page.locator('tbody').getByRole('button', { name: /^Actions for proxy host/ }).first();
 
-          if (await rowDeleteButton.isVisible().catch(() => false)) {
-            await rowDeleteButton.click();
+          if (await rowActionsButton.isVisible().catch(() => false)) {
+            await rowActionsButton.click();
+            await page.getByRole('menuitem', { name: /delete/i }).click();
             await waitForDialog(page); // Wait for confirmation dialog
 
             // Confirmation dialog should appear
@@ -956,10 +957,11 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
 
     test('should cancel delete when confirmation dismissed', async ({ page }) => {
       await test.step('Trigger delete and cancel', async () => {
-        const rowDeleteButton = page.locator('tbody').getByRole('button', { name: /delete/i }).first();
+        const rowActionsButton = page.locator('tbody').getByRole('button', { name: /^Actions for proxy host/ }).first();
 
-        if (await rowDeleteButton.isVisible().catch(() => false)) {
-          await rowDeleteButton.click();
+        if (await rowActionsButton.isVisible().catch(() => false)) {
+          await rowActionsButton.click();
+          await page.getByRole('menuitem', { name: /delete/i }).click();
           await waitForDialog(page); // Wait for confirmation dialog
 
           const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
@@ -982,10 +984,11 @@ test.describe('Proxy Hosts - CRUD Operations', () => {
 
     test('should show delete confirmation with host name', async ({ page }) => {
       await test.step('Verify confirmation message includes host info', async () => {
-        const rowDeleteButton = page.locator('tbody').getByRole('button', { name: /delete/i }).first();
+        const rowActionsButton = page.locator('tbody').getByRole('button', { name: /^Actions for proxy host/ }).first();
 
-        if (await rowDeleteButton.isVisible().catch(() => false)) {
-          await rowDeleteButton.click();
+        if (await rowActionsButton.isVisible().catch(() => false)) {
+          await rowActionsButton.click();
+          await page.getByRole('menuitem', { name: /delete/i }).click();
           await waitForDialog(page); // Wait for confirmation dialog
 
           const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));

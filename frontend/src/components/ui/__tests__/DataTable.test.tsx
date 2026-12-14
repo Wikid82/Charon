@@ -513,4 +513,17 @@ describe('DataTable', () => {
       expect(onRowClick).not.toHaveBeenCalled()
     })
   })
+
+  describe('srOnlyHeader', () => {
+    it('visually hides the header text of a column flagged srOnlyHeader', () => {
+      const columns: Column<TestRow>[] = [
+        { key: 'name', header: 'Name', cell: (row) => row.name },
+        { key: 'status', header: 'Status Icon', srOnlyHeader: true, cell: (row) => row.status },
+      ]
+      render(<DataTable data={mockData} columns={columns} rowKey={(row) => row.id} />)
+
+      expect(screen.getByText('Status Icon').className).toContain('sr-only')
+      expect(screen.getByText('Name').className).not.toContain('sr-only')
+    })
+  })
 })

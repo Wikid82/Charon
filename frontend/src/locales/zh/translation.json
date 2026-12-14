@@ -126,6 +126,7 @@
     "sslForced": "强制SSL",
     "columnName": "名称",
     "columnDomain": "域名",
+    "columnIcon": "图标",
     "columnForwardTo": "转发至",
     "columnSSL": "SSL",
     "columnFeatures": "功能",
@@ -198,6 +199,96 @@
         "outsideCookieDomain": "此主机的域名必须位于登录网关的 Cookie 域之下。",
         "selfUpstream": "“需要 Charon 登录”无法保护转发到 Charon 自身的主机。"
       }
+    },
+    "icon": {
+      "label": "图标",
+      "help": "可选。显示在应用页面和运行时间页面的主机名称旁。",
+      "change": "更改图标",
+      "remove": "移除图标",
+      "dialogTitle": "选择图标",
+      "tabs": {
+        "library": "图标库",
+        "upload": "上传",
+        "symbol": "符号",
+        "emoji": "表情"
+      },
+      "searchLibrary": "搜索图标库",
+      "searching": "正在搜索…",
+      "noResults": "没有与此搜索匹配的图标。",
+      "suggested": "推荐",
+      "libraryUnavailable": "暂时无法连接图标库。您可以上传图片，或选择符号或表情。",
+      "attributionFrom": "图标来自",
+      "attributionLicense": "许可证 {{license}}",
+      "uploadLabel": "上传图片（PNG、JPEG 或 WebP）",
+      "uploadType": "图标必须是 PNG、JPEG 或 WebP 图片。",
+      "uploadTooLarge": "图标文件不能超过 512 KB。",
+      "uploadReadFailed": "无法读取所选文件,请重新选择。",
+      "searchSymbols": "搜索符号",
+      "symbolPrompt": "输入一个词以搜索符号集。",
+      "symbolNoMatch": "没有与“{{query}}”匹配的符号。",
+      "symbolLimit": "正在显示前 {{count}} 个结果。输入更多内容可缩小范围。",
+      "foreground": "前景色",
+      "background": "背景色",
+      "contrastHint": "这些颜色可能不易区分。",
+      "useThisIcon": "使用此图标",
+      "emojiLabel": "表情",
+      "emojiHint": "输入或粘贴一个表情。也可以使用系统的表情键盘。",
+      "saveFailedHostSaved": "代理主机已保存，但其图标未能保存：{{error}}",
+      "retryCreateNote": "主机已保存。保存仅重试图标。",
+      "linkLabel": "或从链接导入图片",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon 会获取图片，方便你进行裁剪。仅支持 https 链接。",
+      "linkEmpty": "请先粘贴图片链接。",
+      "linkNotHttps": "链接必须以 https:// 开头。",
+      "linkUse": "使用此图片",
+      "cropTitle": "裁剪图标",
+      "cropInstructions": "拖动图片或使用方向键移动，并使用缩放让想要的部分适配正方形区域。",
+      "cropAreaLabel": "图标裁剪区域",
+      "cropZoom": "缩放",
+      "cropLoading": "正在从该链接获取图片…",
+      "cropRetry": "重试",
+      "cropFailed": "无法裁剪图片。请重试或选择其他图片。",
+      "uploadDecodeFailed": "无法打开此图片。请选择 PNG、JPEG 或 WebP 格式的文件。",
+      "uploadDimensionsTooLarge": "图标图片的每条边必须不超过 2048 像素。",
+      "linkErrors": {
+        "invalid": "无法使用该链接。它必须是公开的 https:// 地址。",
+        "downloadFailed": "Charon 无法从该链接下载图片。请检查链接后重试。",
+        "tooLarge": "该链接的图片超过 512 KB。",
+        "typeUnsupported": "该链接指向的不是 PNG、JPEG 或 WebP 图片。",
+        "imageInvalid": "无法读取该链接的图片。",
+        "dimensionsTooLarge": "该链接的图片有一条边超过 2048 像素。",
+        "generic": "无法从该链接加载图片。请重试。"
+      }
+    },
+    "pathPrefix": {
+      "label": "路径（可选）",
+      "placeholder": "/deploy",
+      "help": "仅将该域名的此路径转发到此主机，例如 /deploy。留空则提供整个域名。",
+      "tlsOwner": "该域名的 HTTPS 设置取自主主机 {{name}}。",
+      "missingProtections": "主主机使用了{{list}}，而此路径没有，因此发往此路径的请求会跳过这些检查。",
+      "protection": {
+        "gateway": "登录网关",
+        "accessList": "访问列表",
+        "blockExploits": "漏洞利用拦截",
+        "waf": "Web 应用防火墙",
+        "securityHeaders": "安全响应头配置"
+      },
+      "errorStart": "路径必须以 / 开头。",
+      "errorChars": "路径只能包含字母、数字以及 - . _ ~ ! $ & ' ( ) + , ; = : @ / 字符。",
+      "errorSegments": "路径不能包含空段、. 或 ..。",
+      "errorLength": "路径不能超过 256 个字符。",
+      "errorRecovery": "此路径保留给 Charon 的紧急重置使用。"
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "代理主机 {{name}} 的操作"
+    },
+    "duplicate": {
+      "action": "复制",
+      "copyName": "{{name}}（副本）",
+      "created": "副本已创建。在您开启之前处于关闭状态。",
+      "failed": "无法复制代理主机。",
+      "notice": "这是 {{name}} 的副本。它已关闭，其域名以 \"copy\" 开头。请输入它要使用的域名，保存后在列表中开启。",
+      "certificateNotice": "此副本使用相同的自定义证书。请确认该证书涵盖您输入的域名。"
     }
   },
   "redirectionHosts": {
@@ -850,19 +941,42 @@
       }
     }
   },
+  "apiRateLimit": {
+    "title": "管理 API 限制",
+    "description": "限制每个客户端 IP 地址调用管理 API 的频率。上方的速率限制开关会同时启用此限制和代理限制。",
+    "disabledNote": "速率限制已关闭，因此不会应用此限制。请打开上方的开关以应用。",
+    "requests": "请求数",
+    "window": "时间窗口（秒）",
+    "burst": "突发",
+    "range": "允许范围：1 至 {{max}}",
+    "useDefault": "使用默认值",
+    "useDefaultFor": "为{{field}}使用默认值",
+    "pendingDefault": "保存后使用默认值",
+    "sources": {
+      "default": "默认",
+      "environment": "环境变量",
+      "setting": "已保存的设置"
+    },
+    "save": "保存管理 API 限制",
+    "saved": "管理 API 限制已更新",
+    "saveFailed": "保存管理 API 限制失败",
+    "invalidValue": "请输入整数。",
+    "lowRateWarning": "该预算平均低于每秒 1 个请求。Web 界面本身会发出大量 API 调用，因此可能会被限速。管理页面不受限制，因此您始终可以在此处进行更改。",
+    "loadError": "无法加载管理 API 限制。"
+  },
   "rateLimiting": {
     "title": "速率限制配置",
     "description": "控制请求速率以保护您的服务免受滥用",
     "aboutTitle": "关于速率限制",
     "aboutDescription": "速率限制帮助保护您的服务免受滥用、暴力攻击和过度资源消耗。按客户端IP地址配置限制。",
     "currentlyActive": "当前活动",
-    "currentConfig": "{{requests}} 请求/秒 • 突发: {{burst}} • 窗口: {{window}}秒",
     "enableRateLimiting": "启用速率限制",
     "enabledMessage": "速率限制已激活并保护您的服务",
     "disabledMessage": "启用以开始限制请求速率",
-    "configuration": "配置",
-    "requestsPerSecond": "每秒请求数",
-    "requestsPerSecondHelper": "每个客户端每秒允许的最大请求数",
+    "proxyLimitTitle": "代理速率限制（按站点）",
+    "requestsPerWindow": "每个时间窗口的请求数",
+    "requestsPerWindowHelper": "每个客户端在每个时间窗口内允许的最大请求数",
+    "currentConfigWindow": "每 {{window}} 秒 {{requests}} 个请求 • 突发：{{burst}}",
     "burst": "突发",
     "burstHelper": "允许短暂超过速率限制的突发",
     "windowSeconds": "窗口（秒）",
@@ -1158,6 +1272,9 @@
     "denyAllWhitelist": "拒绝所有（白名单）",
     "allowAllDescription": "用户可以访问所有主机，除了下面选择的",
     "denyAllDescription": "用户只能访问下面选择的主机",
+    "grantMeaningHelp": "开启“需要 Charon 登录”时，此列表决定谁可以打开应用。关闭时，任何知道应用地址的人都能访问该应用，此列表只决定它是否出现在该用户的应用页面中。",
+    "grantEnforced": "需要登录",
+    "grantListedOnly": "仅列出",
     "blockedHosts": "被阻止的主机",
     "allowedHosts": "允许的主机",
     "noProxyHosts": "未配置代理主机",
@@ -2440,9 +2557,12 @@
     }
   },
   "passthrough": {
-    "title": "欢迎",
-    "description": "您的账户拥有 Passthrough 访问权限。您可以直接访问分配给您的服务 — 无管理界面可用。",
-    "noAccessToManagement": "您无权访问管理界面。"
+    "title": "您的应用",
+    "loading": "正在加载您的应用",
+    "loadError": "无法加载您的应用。",
+    "retry": "重试",
+    "emptyTitle": "暂无应用",
+    "empty": "尚未与您共享任何应用。请询问管理此服务器的人员。"
   },
   "hecate": {
     "page": {

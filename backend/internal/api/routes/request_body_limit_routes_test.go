@@ -1,7 +1,6 @@
 package routes_test
 
 import (
-	"context"
 	"reflect"
 	"runtime"
 	"strings"
@@ -26,6 +25,7 @@ var bodyLimitedRoutes = []string{
 	"PUT /api/v1/proxy-hosts/bulk-update-acl",
 	"PUT /api/v1/proxy-hosts/bulk-update-group",
 	"PUT /api/v1/proxy-hosts/bulk-update-security-headers",
+	"POST /api/v1/proxy-hosts/:uuid/duplicate",
 	"POST /api/v1/redirection-hosts",
 	"PUT /api/v1/redirection-hosts/:uuid",
 	"POST /api/v1/settings/validate-url",
@@ -87,8 +87,8 @@ func TestRegister_BodyLimitIsAttachedToEveryBodyRoute(t *testing.T) {
 	require.NoError(t, err)
 
 	router := gin.New()
-	require.NoError(t, routes.Register(context.Background(), router, db, config.Config{JWTSecret: "test-secret"}))
-	routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil)
+	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil).Close)
 	chains := routeHandlerChains(router)
 
 	for _, route := range bodyLimitedRoutes {

@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Није у активној конфигурацији",
-    "notInActiveConfigHint": "Његово одредиште прослеђивања није дозвољено и потребна му је друга адреса."
+    "notInActiveConfigHint": "Његово одредиште прослеђивања није дозвољено и потребна му је друга адреса.",
+    "icon": {
+      "linkLabel": "Или увезите слику са везе",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon преузима слику да бисте је уоквирили. Раде само https везе.",
+      "linkEmpty": "Прво налепите везу до слике.",
+      "linkNotHttps": "Веза мора почињати са https://.",
+      "linkUse": "Користи ову слику",
+      "cropTitle": "Уоквирите своју иконицу",
+      "cropInstructions": "Превуците слику или користите тастере са стрелицама да је померите, а зумом уклопите део који желите у квадрат.",
+      "cropAreaLabel": "Област за уоквиравање иконице",
+      "cropZoom": "Зум",
+      "cropLoading": "Преузимање слике са те везе…",
+      "cropRetry": "Пробајте поново",
+      "cropFailed": "Слика није могла да се исече. Пробајте поново или изаберите другу слику.",
+      "uploadDecodeFailed": "Ова слика није могла да се отвори. Изаберите PNG, JPEG или WebP датотеку.",
+      "uploadDimensionsTooLarge": "Слике иконица морају бити до 2048 пиксела са сваке стране.",
+      "linkErrors": {
+        "invalid": "Ова веза не може да се користи. Мора бити јавна https:// адреса.",
+        "downloadFailed": "Charon не може да преузме слику са те везе. Проверите везу и пробајте поново.",
+        "tooLarge": "Слика на тој вези већа је од 512 KB.",
+        "typeUnsupported": "Веза не води до PNG, JPEG или WebP слике.",
+        "imageInvalid": "Слика на тој вези не може да се прочита.",
+        "dimensionsTooLarge": "Слика на тој вези већа је од 2048 пиксела са једне стране.",
+        "generic": "Слика не може да се учита са те везе. Пробајте поново."
+      }
+    },
+    "pathPrefix": {
+      "label": "Putanja (opciono)",
+      "placeholder": "/deploy",
+      "help": "Šalje ovom hostu samo ovu putanju domena, na primer /deploy. Ostavite prazno da biste služili ceo domen.",
+      "tlsOwner": "HTTPS za ovaj domen preuzima se sa glavnog hosta {{name}}.",
+      "missingProtections": "Glavni host koristi: {{list}}. Ova putanja ne koristi, pa zahtevi ka njoj preskaču ove provere.",
+      "protection": {
+        "gateway": "prijavni gateway",
+        "accessList": "lista pristupa",
+        "blockExploits": "blokiranje eksploata",
+        "waf": "vatrozid za veb aplikacije",
+        "securityHeaders": "profil bezbednosnih zaglavlja"
+      },
+      "errorStart": "Putanja mora početi znakom /.",
+      "errorChars": "Putanja može sadržati samo slova, cifre i znakove - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Putanja ne sme sadržati prazne delove, . ili ..",
+      "errorLength": "Putanja sme imati najviše 256 znakova.",
+      "errorRecovery": "Ova putanja je rezervisana za hitno vraćanje Charon-a."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Radnje za proxy host {{name}}"
+    },
+    "duplicate": {
+      "action": "Dupliraj",
+      "copyName": "{{name}} (kopija)",
+      "created": "Kopija je napravljena. Isključena je dok je ne uključite.",
+      "failed": "Proxy host nije moguće duplirati.",
+      "notice": "Ovo je kopija hosta {{name}}. Isključena je, a nazivi njenih domena počinju sa \"copy\". Unesite nazive domena koje treba da koristi, sačuvajte, zatim je uključite sa liste.",
+      "certificateNotice": "Ova kopija koristi isti prilagođeni sertifikat. Proverite da sertifikat pokriva nazive domena koje unesete."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

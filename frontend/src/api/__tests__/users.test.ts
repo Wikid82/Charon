@@ -11,6 +11,7 @@ import {
   updateUserPermissions,
   validateInvite,
   acceptInvite,
+  defaultPermissionMode,
 } from '../users'
 
 vi.mock('../client', () => ({
@@ -186,5 +187,15 @@ describe('users api', () => {
         import('../users').then(m => m.previewInviteURL('test@example.com'))
       ).rejects.toThrow('Network error')
     })
+  })
+})
+
+describe('defaultPermissionMode', () => {
+  it('starts pass-through accounts with nothing granted', () => {
+    expect(defaultPermissionMode('passthrough')).toBe('deny_all')
+  })
+
+  it.each(['admin', 'user'] as const)('keeps allow_all for %s accounts', (role) => {
+    expect(defaultPermissionMode(role)).toBe('allow_all')
   })
 })

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 
 import client from '../api/client'
 import { getSetupStatus } from '../api/setup'
@@ -11,14 +11,17 @@ import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { TRUSTED_PROXIES_DOCS_URL } from '../constants/docs'
+import { type User } from '../context/AuthContextValue'
 import { useAuth } from '../hooks/useAuth'
 import { useStartForwardAuthSession } from '../hooks/useForwardAuth'
+import { postLoginPath } from '../utils/postLoginPath'
 import { rateLimitMessage } from '../utils/rateLimit'
 import { toast } from '../utils/toast'
 
 export default function Login() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -29,13 +32,16 @@ export default function Login() {
   // The page the user asked for before signing in (rd), set by the sign-in gateway redirect.
   const [searchParams] = useSearchParams()
   const rd = searchParams.get('rd') ?? ''
+  // The internal page RequireAuth was protecting when it sent the user here (react-router state.from).
+  const from: unknown = (location.state as { from?: unknown } | null)?.from
   const { mutateAsync: startGatewaySession } = useStartForwardAuthSession()
   // Set once the page starts leaving, so the submit path and the already-signed-in path never both run.
   const leavingRef = useRef(false)
 
   // Leaves the sign-in page. With a valid rd the gateway issues its cookie and the browser goes to the URL it
-  // returned; a foreign or rejected rd is ignored and the user lands on the dashboard.
-  const finishSignIn = useCallback(async () => {
+  // returned; a foreign or rejected rd is ignored and the user goes to the page they first asked for, or to
+  // their role's home page.
+  const finishSignIn = useCallback(async (signedInUser: User | null) => {
     if (leavingRef.current) return
     leavingRef.current = true
     if (rd) {
@@ -48,13 +54,13 @@ export default function Login() {
         return
       }
     }
-    navigate('/')
-  }, [rd, navigate, startGatewaySession])
+    navigate(postLoginPath(from, signedInUser?.role ?? user?.role), { replace: true })
+  }, [rd, from, user, navigate, startGatewaySession])
 
   // A user who is already signed in and arrives with rd is sent on without seeing the form.
   useEffect(() => {
     if (rd && user) {
-      void finishSignIn()
+      void finishSignIn(user)
     }
   }, [rd, user, finishSignIn])
 
@@ -89,10 +95,10 @@ export default function Login() {
     try {
       const res = await client.post('/auth/login', { email, password })
       const token = (res.data as { token?: string }).token
-      await login(token)
+      const signedInUser = await login(token)
       await queryClient.invalidateQueries({ queryKey: ['setupStatus'] })
       toast.success(t('auth.loginSuccess'))
-      await finishSignIn()
+      await finishSignIn(signedInUser)
     } catch (err) {
       const throttled = rateLimitMessage(t, err)
       if (throttled) {

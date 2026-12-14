@@ -22,6 +22,7 @@ func poolBackedUptimeRouter(t *testing.T) (*gin.Engine, *services.UptimeService)
 	require.NoError(t, db.AutoMigrate(&models.UptimeMonitor{}, &models.UptimeHeartbeat{}, &models.UptimeHost{}, &models.RemoteServer{}, &models.NotificationProvider{}, &models.Notification{}))
 
 	svc := services.NewUptimeService(db, services.NewNotificationService(db, nil))
+	t.Cleanup(svc.Close)
 	svc.Pool = services.NewUptimeWorkerPool(svc)
 
 	h := handlers.NewUptimeHandler(svc)

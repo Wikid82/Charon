@@ -37,6 +37,7 @@ func setupHostPermsRouter(t *testing.T) *hostPermsRouter {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
+		&models.ProxyHostIcon{},
 		&models.Location{},
 		&models.SecurityHeaderProfile{},
 		&models.Notification{},

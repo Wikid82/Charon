@@ -11,6 +11,8 @@ export interface Column<T> {
   sortable?: boolean
   width?: string
   minWidth?: string
+  /** Keeps the header for screen readers only (e.g. a purely visual icon column). */
+  srOnlyHeader?: boolean
 }
 
 export interface DataTableProps<T> extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -155,7 +157,7 @@ export function DataTable<T>({
                   }
                 >
                   <div className="flex items-center gap-1">
-                    <span>{col.header}</span>
+                    <span className={cn(col.srOnlyHeader && 'sr-only')}>{col.header}</span>
                     {col.sortable && (
                       <span className="text-content-muted">
                         {sortConfig?.key === col.key ? (

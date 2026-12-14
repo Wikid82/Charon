@@ -21,7 +21,7 @@ import (
 func startFakeSSHServer(t *testing.T) (addr string, authAttempted func() bool) {
 	t.Helper()
 
-	hostKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	hostKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(hostKey)
 	require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestDiscoverSFTPHostKey_RequiresHost(t *testing.T) {
 // accepts only an exact match — this is the pinning half of the
 // discovery/verified split (spec §3.7).
 func TestFingerprintPinnedHostKeyCallback_RejectsMismatch(t *testing.T) {
-	hostKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	hostKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 	signer, err := ssh.NewSignerFromKey(hostKey)
 	require.NoError(t, err)

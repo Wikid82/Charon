@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Nu este în configurația activă",
-    "notInActiveConfigHint": "Ținta de redirecționare nu este permisă și are nevoie de o altă adresă."
+    "notInActiveConfigHint": "Ținta de redirecționare nu este permisă și are nevoie de o altă adresă.",
+    "icon": {
+      "linkLabel": "Sau importați o imagine dintr-un link",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon preia imaginea ca s-o poți încadra. Funcționează doar linkurile https.",
+      "linkEmpty": "Lipiți mai întâi un link către o imagine.",
+      "linkNotHttps": "Linkul trebuie să înceapă cu https://.",
+      "linkUse": "Folosește această imagine",
+      "cropTitle": "Încadrează pictograma",
+      "cropInstructions": "Trage imaginea sau folosește tastele cu săgeți ca s-o miști, iar zoomul pentru a încadra partea dorită în pătrat.",
+      "cropAreaLabel": "Zona de încadrare a pictogramei",
+      "cropZoom": "Zoom",
+      "cropLoading": "Se preia imaginea de la acest link…",
+      "cropRetry": "Încearcă din nou",
+      "cropFailed": "Imaginea nu a putut fi decupată. Încearcă din nou sau alege altă imagine.",
+      "uploadDecodeFailed": "Această imagine nu a putut fi deschisă. Alege un fișier PNG, JPEG sau WebP.",
+      "uploadDimensionsTooLarge": "Imaginile pentru pictograme trebuie să aibă cel mult 2048 de pixeli pe fiecare latură.",
+      "linkErrors": {
+        "invalid": "Acest link nu poate fi folosit. Trebuie să fie o adresă https:// publică.",
+        "downloadFailed": "Charon nu a putut descărca o imagine de la acest link. Verifică linkul și încearcă din nou.",
+        "tooLarge": "Imaginea de la acest link depășește 512 KB.",
+        "typeUnsupported": "Linkul nu indică o imagine PNG, JPEG sau WebP.",
+        "imageInvalid": "Imaginea de la acest link nu a putut fi citită.",
+        "dimensionsTooLarge": "Imaginea de la acest link depășește 2048 de pixeli pe o latură.",
+        "generic": "Imaginea nu a putut fi încărcată de la acest link. Încearcă din nou."
+      }
+    },
+    "pathPrefix": {
+      "label": "Cale (opțional)",
+      "placeholder": "/deploy",
+      "help": "Trimite către acest host doar această cale a domeniului, de exemplu /deploy. Lăsați gol pentru a servi întregul domeniu.",
+      "tlsOwner": "HTTPS pentru acest domeniu este preluat de la gazda principală, {{name}}.",
+      "missingProtections": "Gazda principală folosește {{list}}. Această cale nu, deci cererile către ea ocolesc aceste verificări.",
+      "protection": {
+        "gateway": "poarta de autentificare",
+        "accessList": "o listă de acces",
+        "blockExploits": "blocarea exploatărilor",
+        "waf": "paravanul de protecție pentru aplicații web",
+        "securityHeaders": "un profil de anteturi de securitate"
+      },
+      "errorStart": "Calea trebuie să înceapă cu /.",
+      "errorChars": "Calea poate conține doar litere, cifre și caracterele - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Calea nu poate conține segmente goale, . sau ..",
+      "errorLength": "Calea poate avea cel mult 256 de caractere.",
+      "errorRecovery": "Această cale este rezervată pentru resetarea de urgență a Charon."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Acțiuni pentru gazda proxy {{name}}"
+    },
+    "duplicate": {
+      "action": "Duplică",
+      "copyName": "{{name}} (copie)",
+      "created": "Copia a fost creată. Este dezactivată până o activezi.",
+      "failed": "Gazda proxy nu a putut fi duplicată.",
+      "notice": "Aceasta este o copie a {{name}}. Este dezactivată, iar numele ei de domeniu încep cu \"copy\". Introdu numele de domeniu pe care trebuie să le folosească, salvează, apoi activeaz-o din listă.",
+      "certificateNotice": "Această copie folosește același certificat personalizat. Verifică dacă certificatul acoperă numele de domeniu pe care le introduci."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

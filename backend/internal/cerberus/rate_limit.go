@@ -52,9 +52,9 @@ func (c *Cerberus) isAdminSecurityControlPlaneRequest(ctx *gin.Context) bool {
 	return false
 }
 
-// rateLimitEnabled applies the static mode, then lets the runtime setting
+// RateLimitEnabled applies the static mode, then lets the runtime setting
 // override it in either direction.
-func (c *Cerberus) rateLimitEnabled() bool {
+func (c *Cerberus) RateLimitEnabled() bool {
 	enabled := c.cfg.RateLimitMode == "enabled"
 	if v, ok := c.getSetting(models.SecurityRateLimitEnabledSettingKey); ok {
 		enabled = strings.EqualFold(v, "true")
@@ -75,31 +75,53 @@ func (c *Cerberus) positiveSetting(key string) (int, bool) {
 	return v, true
 }
 
-// effectiveRateLimit resolves the budget: built-in defaults, then positive
-// static config values, then positive runtime settings.
-func (c *Cerberus) effectiveRateLimit() (requests, windowSec, burst int) {
-	requests, windowSec, burst = models.StandardRateLimitRequests, models.StandardRateLimitWindowSec, models.StandardRateLimitBurst
+// Sources name where a budget value came from. "default" is the built-in value, "environment" a positive
+// static config value (set in the environment), and "setting" a positive runtime setting.
+const (
+	APIRateLimitSourceDefault     = "default"
+	APIRateLimitSourceEnvironment = "environment"
+	APIRateLimitSourceSetting     = "setting"
+)
 
-	if c.cfg.RateLimitRequests > 0 {
-		requests = c.cfg.RateLimitRequests
-	}
-	if c.cfg.RateLimitWindowSec > 0 {
-		windowSec = c.cfg.RateLimitWindowSec
-	}
-	if c.cfg.RateLimitBurst > 0 {
-		burst = c.cfg.RateLimitBurst
-	}
+// APIRateLimitSources names the source of each value in an APIRateLimitBudget.
+type APIRateLimitSources struct {
+	Requests  string `json:"requests"`
+	WindowSec string `json:"window_sec"`
+	Burst     string `json:"burst"`
+}
 
-	if v, ok := c.positiveSetting("security.rate_limit.requests"); ok {
-		requests = v
+// APIRateLimitBudget is the management API budget the limiter enforces, with the source of each value.
+type APIRateLimitBudget struct {
+	Requests  int                 `json:"requests"`
+	WindowSec int                 `json:"window_sec"`
+	Burst     int                 `json:"burst"`
+	Sources   APIRateLimitSources `json:"sources"`
+}
+
+// EffectiveAPIRateLimit resolves the budget: built-in defaults, then positive static config values, then positive
+// runtime settings. The limiter and the admin report both use this resolution.
+func (c *Cerberus) EffectiveAPIRateLimit() APIRateLimitBudget {
+	requests, requestsSource := c.resolveBudgetValue(models.StandardRateLimitRequests, c.cfg.RateLimitRequests, models.SecurityRateLimitRequestsSettingKey)
+	windowSec, windowSource := c.resolveBudgetValue(models.StandardRateLimitWindowSec, c.cfg.RateLimitWindowSec, models.SecurityRateLimitWindowSettingKey)
+	burst, burstSource := c.resolveBudgetValue(models.StandardRateLimitBurst, c.cfg.RateLimitBurst, models.SecurityRateLimitBurstSettingKey)
+	return APIRateLimitBudget{
+		Requests:  requests,
+		WindowSec: windowSec,
+		Burst:     burst,
+		Sources:   APIRateLimitSources{Requests: requestsSource, WindowSec: windowSource, Burst: burstSource},
 	}
-	if v, ok := c.positiveSetting("security.rate_limit.window"); ok {
-		windowSec = v
+}
+
+// resolveBudgetValue applies the precedence for one budget field and reports where the value came from.
+func (c *Cerberus) resolveBudgetValue(defaultValue, configValue int, settingKey string) (value int, source string) {
+	value, source = defaultValue, APIRateLimitSourceDefault
+	if configValue > 0 {
+		value, source = configValue, APIRateLimitSourceEnvironment
 	}
-	if v, ok := c.positiveSetting("security.rate_limit.burst"); ok {
-		burst = v
+	if v, ok := c.positiveSetting(settingKey); ok {
+		value, source = v, APIRateLimitSourceSetting
 	}
-	return requests, windowSec, burst
+	return value, source
 }
 
 // reconfigureLimiter applies a budget to the API limiter. It is a variable so tests can force a rejected budget.
@@ -111,12 +133,33 @@ func applyAPIBudget(limiter *ratelimit.KeyedLimiter, requests, windowSec, burst 
 	return reconfigureLimiter(limiter, rate.Limit(float64(requests)/float64(windowSec)), burst)
 }
 
+// RouteKey names one route by HTTP method and by the route template gin matched, for example
+// {Method: "POST", Path: "/api/v1/auth/login"}. Matching is exact: a URL prefix or a longer path never matches.
+type RouteKey struct {
+	Method string
+	Path   string
+}
+
+// isExemptRoute reports whether the request matches one of the exempt routes exactly. An API key is never exempt, so
+// a key presented to an exempt route stays under the API budget.
+func isExemptRoute(ctx *gin.Context, exempt map[RouteKey]struct{}) bool {
+	if len(exempt) == 0 || middleware.CallerCredential(ctx) == middleware.CredentialAPIKey {
+		return false
+	}
+	_, ok := exempt[RouteKey{Method: ctx.Request.Method, Path: ctx.FullPath()}]
+	return ok
+}
+
 // RateLimitMiddleware enforces the opt-in per-client API limit configured by
 // security config and settings. Each call returns an independent limiter.
 //
+// Requests to the exempt routes are not counted, so a caller can always reach them even when the budget is spent.
+// Callers must pass only routes that keep their own sign-in throttle or are trivial reads. Admin session requests
+// to the control plane are exempt as well.
+//
 // A budget the limiter rejects falls back to the built-in defaults, so a request is still limited. If
 // the defaults are rejected too, the request is refused with 503 rather than passed through unlimited.
-func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
+func (c *Cerberus) RateLimitMiddleware(exempt ...RouteKey) gin.HandlerFunc {
 	clock := func() time.Time { return c.now() }
 	r, b := ratelimit.PerWindow(models.StandardRateLimitRequests, models.StandardRateLimitWindowSec*time.Second)
 	limiter := ratelimit.MustNewKeyedLimiter(ratelimit.Config{
@@ -125,9 +168,14 @@ func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 		Now:     clock,
 		OnEvict: func() { metrics.IncRateLimitEviction(apiRateLimiterName) },
 	})
+	exemptRoutes := make(map[RouteKey]struct{}, len(exempt))
+	for _, route := range exempt {
+		exemptRoutes[route] = struct{}{}
+	}
 
 	return func(ctx *gin.Context) {
-		if middleware.IsEmergencyBypass(ctx) || c.isAdminSecurityControlPlaneRequest(ctx) || !c.rateLimitEnabled() {
+		if middleware.IsEmergencyBypass(ctx) || c.isAdminSecurityControlPlaneRequest(ctx) ||
+			isExemptRoute(ctx, exemptRoutes) || !c.RateLimitEnabled() {
 			ctx.Next()
 			return
 		}
@@ -153,8 +201,8 @@ func (c *Cerberus) RateLimitMiddleware() gin.HandlerFunc {
 // defaults are applied instead and the rejection is logged. It reports false only when the defaults are
 // rejected too.
 func (c *Cerberus) applyBudgetOrDefault(ctx *gin.Context, limiter *ratelimit.KeyedLimiter) bool {
-	requests, windowSec, burst := c.effectiveRateLimit()
-	err := applyAPIBudget(limiter, requests, windowSec, burst)
+	budget := c.EffectiveAPIRateLimit()
+	err := applyAPIBudget(limiter, budget.Requests, budget.WindowSec, budget.Burst)
 	if err == nil {
 		return true
 	}

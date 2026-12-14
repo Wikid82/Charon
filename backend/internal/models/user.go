@@ -193,6 +193,24 @@ func (u *User) CanAccessHost(hostID uint) bool {
 	}
 }
 
+// IsValid returns true when the mode is one of the recognised permission modes.
+func (m PermissionMode) IsValid() bool {
+	switch m {
+	case PermissionModeAllowAll, PermissionModeDenyAll:
+		return true
+	}
+	return false
+}
+
+// DefaultPermissionMode is the mode a new account gets when none is requested: pass-through accounts start with
+// nothing granted (GitHub #2201); other roles keep allow_all.
+func DefaultPermissionMode(role UserRole) PermissionMode {
+	if role == RolePassthrough {
+		return PermissionModeDenyAll
+	}
+	return PermissionModeAllowAll
+}
+
 // UserPermittedHost is the join table for the many-to-many relationship.
 // This is auto-created by GORM but defined here for clarity.
 type UserPermittedHost struct {

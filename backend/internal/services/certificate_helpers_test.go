@@ -11,7 +11,7 @@ import (
 )
 
 func generateSelfSignedCertPEM() (certPEM, keyPEM string, err error) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		return "", "", err
 	}

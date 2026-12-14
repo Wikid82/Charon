@@ -17,7 +17,7 @@ func setupProxyHostTestDB(t *testing.T) *gorm.DB {
 	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}))
+	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.ProxyHostIcon{}))
 	return db
 }
 
@@ -205,11 +205,11 @@ func TestProxyHostService_AdvancedConfig(t *testing.T) {
 		},
 	}
 
-	for _, tt := range tests {
+	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			host := &models.ProxyHost{
 				UUID:           fmt.Sprintf("uuid-%s", tt.name),
-				DomainNames:    fmt.Sprintf("test-%s.example.com", tt.name),
+				DomainNames:    fmt.Sprintf("advanced-%d.example.com", i),
 				ForwardHost:    "127.0.0.1",
 				ForwardPort:    8080,
 				AdvancedConfig: tt.advancedConfig,

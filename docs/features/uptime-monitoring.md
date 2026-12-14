@@ -7,6 +7,7 @@ Charon's uptime monitoring system continuously checks the availability of your p
 Uptime monitoring performs automated health checks on your proxy hosts at regular intervals, tracking:
 
 - **Host availability** (TCP connectivity)
+- **App icons** — each monitor card shows the icon of the app it watches, if you gave the app one (see [App Icons](app-icons.md))
 - **Response times** (latency measurements)
 - **Status history** (uptime/downtime tracking)
 - **Failure patterns** (debounced detection)

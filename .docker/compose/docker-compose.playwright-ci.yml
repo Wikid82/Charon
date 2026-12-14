@@ -149,6 +149,37 @@ services:
     networks:
       - playwright-network
 
+  # Upstreams for tests/core/proxy-host-path-prefix.spec.ts (GitHub #2222). Each host of a path-prefix test forwards
+  # to one of these by name. Every path answers 200 with the upstream's marker text, so the spec can tell which
+  # host served a request. httpd cannot serve an arbitrary path, so a busybox nc listener answers each connection.
+  # Nothing is published to the host.
+  upstream-main:
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    container_name: charon-playwright-upstream-main
+    restart: "no"
+    networks:
+      - playwright-network
+    # Persistent listener: busybox nc forks one handler per connection, so concurrent requests are served.
+    command: ["nc", "-lk", "-p", "8080", "-e", "sh", "-c", "printf 'HTTP/1.1 200 OK\\r\\nContent-Type: text/plain\\r\\nContent-Length: 13\\r\\nConnection: close\\r\\n\\r\\nupstream-main'"]
+
+  upstream-deploy:
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    container_name: charon-playwright-upstream-deploy
+    restart: "no"
+    networks:
+      - playwright-network
+    # Persistent listener: busybox nc forks one handler per connection, so concurrent requests are served.
+    command: ["nc", "-lk", "-p", "8080", "-e", "sh", "-c", "printf 'HTTP/1.1 200 OK\\r\\nContent-Type: text/plain\\r\\nContent-Length: 15\\r\\nConnection: close\\r\\n\\r\\nupstream-deploy'"]
+
+  upstream-oauth:
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    container_name: charon-playwright-upstream-oauth
+    restart: "no"
+    networks:
+      - playwright-network
+    # Persistent listener: busybox nc forks one handler per connection, so concurrent requests are served.
+    command: ["nc", "-lk", "-p", "8080", "-e", "sh", "-c", "printf 'HTTP/1.1 200 OK\\r\\nContent-Type: text/plain\\r\\nContent-Length: 14\\r\\nConnection: close\\r\\n\\r\\nupstream-oauth'"]
+
   # =============================================================================
   # CrowdSec - Security Testing Service (Optional Profile)
   # =============================================================================

@@ -67,7 +67,7 @@ func generateTestCert(t *testing.T, domain string, expiry time.Time) []byte {
 }
 
 func generateTestCertAndKey(t *testing.T, domain string, expiry time.Time) (certPEM, keyPEM []byte) {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		t.Fatalf("Failed to generate private key: %v", err)
 	}
@@ -1077,7 +1077,7 @@ hI6GH4twrbDJCR2Bwy/XWXgqgGRzAgMBAAECgYBYWVtLze8R+KrZdHj0hLjZEPnl
 
 	t.Run("certificate with no subject and no SANs", func(t *testing.T) {
 		// Create cert with empty subject and no SANs (edge case)
-		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		priv, err := rsa.GenerateKey(rand.Reader, 3072)
 		require.NoError(t, err)
 
 		template := x509.Certificate{
@@ -1343,7 +1343,7 @@ func TestCertificateService_ListCertificates_CacheBehavior(t *testing.T) {
 
 // generateTestCertWithSANs generates a test certificate with Subject Alternative Names
 func generateTestCertWithSANs(t *testing.T, cn string, sans []string, expiry time.Time) []byte {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		t.Fatalf("Failed to generate private key: %v", err)
 	}

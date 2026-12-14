@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,9 +48,9 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	sqlDB.SetMaxOpenConns(1)
 	router := gin.New()
 	require.NoError(t, router.SetTrustedProxies(nil))
-	require.NoError(t, Register(context.Background(), router, db, cfg))
+	RegisterForTest(t, router, db, cfg)
 	// The import routes are mounted outside Register (cmd/api); mount them so the key refusal test covers them too.
-	RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil))
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
 	return &throttledApp{t: t, router: router, db: db, auth: services.NewAuthService(db, cfg)}
 }
 
@@ -213,7 +212,7 @@ func TestRegister_ExemptAuthRoutesNeverThrottled(t *testing.T) {
 		{http.MethodGet, "/api/v1/auth/me"},
 		{http.MethodGet, "/api/v1/auth/verify"},
 		{http.MethodGet, "/api/v1/auth/accessible-hosts"},
-		{http.MethodGet, "/api/v1/auth/check-host/1"},
+		{http.MethodGet, "/api/v1/auth/check-host/" + uuid.NewString()},
 	} {
 		for i := 0; i < 15; i++ {
 			assert.NotEqual(t, http.StatusTooManyRequests, app.do(r[0], r[1], token, "", nil).Code, r[1])

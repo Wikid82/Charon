@@ -121,6 +121,7 @@
     "sslForced": "Force SSL",
     "columnName": "Name",
     "columnDomain": "Domain",
+    "columnIcon": "Icon",
     "columnForwardTo": "Forward To",
     "columnSSL": "SSL",
     "columnFeatures": "Features",
@@ -179,7 +180,63 @@
     "noSecurityProfile": "None (Remove Profile)",
     "removeSecurityHeadersWarning": "This will remove the security header profile from all selected hosts, potentially reducing their security posture.",
     "notInActiveConfig": "Ikke i den aktive konfigurasjonen",
-    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse."
+    "notInActiveConfigHint": "Videresendingsmålet er ikke tillatt og trenger en annen adresse.",
+    "icon": {
+      "linkLabel": "Eller importer et bilde fra en lenke",
+      "linkPlaceholder": "https://example.com/icon.png",
+      "linkHint": "Charon henter bildet slik at du kan tilpasse utsnittet. Bare https-lenker fungerer.",
+      "linkEmpty": "Lim inn en lenke til et bilde først.",
+      "linkNotHttps": "Lenken må starte med https://.",
+      "linkUse": "Bruk dette bildet",
+      "cropTitle": "Tilpass ikonet ditt",
+      "cropInstructions": "Dra bildet eller bruk piltastene for å flytte det, og bruk zoom for å få den delen du vil ha inn i firkanten.",
+      "cropAreaLabel": "Utsnittsområde for ikonet",
+      "cropZoom": "Zoom",
+      "cropLoading": "Henter bildet fra lenken…",
+      "cropRetry": "Prøv igjen",
+      "cropFailed": "Bildet kunne ikke beskjæres. Prøv igjen, eller velg et annet bilde.",
+      "uploadDecodeFailed": "Dette bildet kunne ikke åpnes. Velg en PNG-, JPEG- eller WebP-fil.",
+      "uploadDimensionsTooLarge": "Ikonbilder kan være høyst 2048 piksler på hver side.",
+      "linkErrors": {
+        "invalid": "Lenken kan ikke brukes. Den må være en offentlig https://-adresse.",
+        "downloadFailed": "Charon kunne ikke laste ned et bilde fra lenken. Sjekk lenken og prøv igjen.",
+        "tooLarge": "Bildet på lenken er større enn 512 KB.",
+        "typeUnsupported": "Lenken peker ikke til et PNG-, JPEG- eller WebP-bilde.",
+        "imageInvalid": "Bildet på lenken kunne ikke leses.",
+        "dimensionsTooLarge": "Bildet på lenken er større enn 2048 piksler på en side.",
+        "generic": "Bildet kunne ikke lastes fra lenken. Prøv igjen."
+      }
+    },
+    "pathPrefix": {
+      "label": "Sti (valgfri)",
+      "placeholder": "/deploy",
+      "help": "Sender bare denne stien av domenet til denne verten, f.eks. /deploy. La stå tomt for å tjene hele domenet.",
+      "tlsOwner": "HTTPS for dette domenet hentes fra hovedverten {{name}}.",
+      "missingProtections": "Hovedverten bruker {{list}}. Denne stien gjør ikke det, så forespørsler til den hopper over disse kontrollene.",
+      "protection": {
+        "gateway": "innloggingsporten",
+        "accessList": "en tilgangsliste",
+        "blockExploits": "blokkering av utnyttelser",
+        "waf": "brannmuren for webapplikasjoner",
+        "securityHeaders": "en profil for sikkerhetshoder"
+      },
+      "errorStart": "Stien må begynne med /.",
+      "errorChars": "Stien kan bare inneholde bokstaver, tall og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
+      "errorSegments": "Stien kan ikke inneholde tomme deler, . eller ..",
+      "errorLength": "Stien kan være maks 256 tegn.",
+      "errorRecovery": "Denne stien er reservert for Charons nødtilbakestilling."
+    },
+    "rowActionsMenu": {
+      "ariaLabel": "Handlinger for proxyvert {{name}}"
+    },
+    "duplicate": {
+      "action": "Dupliser",
+      "copyName": "{{name}} (kopi)",
+      "created": "Kopien er opprettet. Den er av til du slår den på.",
+      "failed": "Proxyverten kunne ikke dupliseres.",
+      "notice": "Dette er en kopi av {{name}}. Den er av, og domenenavnene starter med \"copy\". Skriv inn domenenavnene den skal bruke, lagre, og slå den deretter på fra listen.",
+      "certificateNotice": "Denne kopien bruker det samme egendefinerte sertifikatet. Kontroller at sertifikatet dekker domenenavnene du skriver inn."
+    }
   },
   "redirectionHosts": {
     "title": "Redirection Hosts",
@@ -788,13 +845,9 @@
     "aboutTitle": "About Rate Limiting",
     "aboutDescription": "Rate limiting helps protect your services from abuse, brute-force attacks, and excessive resource consumption. Configure limits per client IP address.",
     "currentlyActive": "Currently Active",
-    "currentConfig": "{{requests}} requests/sec • Burst: {{burst}} • Window: {{window}}s",
     "enableRateLimiting": "Enable Rate Limiting",
     "enabledMessage": "Rate limiting is active and protecting your services",
     "disabledMessage": "Enable to start limiting request rates",
-    "configuration": "Configuration",
-    "requestsPerSecond": "Requests per Second",
-    "requestsPerSecondHelper": "Maximum requests allowed per second per client",
     "burst": "Burst",
     "burstHelper": "Allow short bursts above the rate limit",
     "windowSeconds": "Window (seconds)",

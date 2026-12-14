@@ -58,7 +58,7 @@ func TestMain(m *testing.M) {
 func initializeTestCAForSuite() {
 	testCAOnce.Do(func() {
 		var err error
-		testCAKey, err = rsa.GenerateKey(rand.Reader, 2048)
+		testCAKey, err = rsa.GenerateKey(rand.Reader, 3072)
 		if err != nil {
 			panic("GenerateKey failed: " + err.Error())
 		}
@@ -861,7 +861,7 @@ func newTestTLSConfigShared(t *testing.T) *tls.Config {
 	initTestCA(t)
 
 	// Generate leaf certificate signed by shared CA
-	leafKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	leafKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	leafTemplate := &x509.Certificate{
@@ -1138,7 +1138,7 @@ func TestSanitizeAndNormalizeHTMLBody_HTMLEscaping(t *testing.T) {
 func newTestTLSConfig(t *testing.T) (cfg *tls.Config, caPEM []byte) {
 	t.Helper()
 
-	caKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	caKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	caTemplate := &x509.Certificate{
@@ -1157,7 +1157,7 @@ func newTestTLSConfig(t *testing.T) (cfg *tls.Config, caPEM []byte) {
 	require.NoError(t, err)
 	caPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
 
-	leafKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	leafKey, err := rsa.GenerateKey(rand.Reader, 3072)
 	require.NoError(t, err)
 
 	leafTemplate := &x509.Certificate{
