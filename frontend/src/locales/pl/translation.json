@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Włączone",
+    "disabled": "Wyłączone",
+    "passwordPrompt": "Monit o hasło",
+    "accessList": "Lista dostępu",
+    "charonSignIn": "Logowanie Charon",
+    "sharedWith": "Te zaimportowane witryny odpowiadają temu samemu istniejącemu hostowi: {{domains}}. Każda, która go zastępuje, zmienia go po kolei, a wygrywa ostatnia.",
+    "replaceNoChanges": "Zastąpienie zmienia miejsce, do którego trafia ruch. Ustawienia ochrony tego hosta pozostają bez zmian.",
+    "replaceWithChanges": "Zastąpienie zmienia miejsce, do którego trafia ruch, i wprowadza te zmiany:",
+    "changeBasicAuthAdded": "Monit o hasło z pliku zostanie dodany do tego hosta.",
+    "changeBasicAuthReplaced": "Monit o hasło tego hosta zostanie zastąpiony monitem z pliku.",
+    "changeBasicAuthNotAppliedSignIn": "Ten host używa logowania Charon, dlatego monit o hasło z pliku nie zostanie dodany.",
+    "changeHostSwitchedOff": "Ten host został wyłączony, ponieważ nie udało się zaimportować monitu o hasło z pliku.",
+    "warningsLabel": "Ostrzeżenia importu dla {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

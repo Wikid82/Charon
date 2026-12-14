@@ -1693,6 +1693,21 @@
     "parseAndReview": "Analizar y revisar",
     "multiSiteImport": "Importación multi-sitio"
   },
+  "importReview": {
+    "enabled": "Activado",
+    "disabled": "Desactivado",
+    "passwordPrompt": "Solicitud de contraseña",
+    "accessList": "Lista de acceso",
+    "charonSignIn": "Inicio de sesión de Charon",
+    "sharedWith": "Estos sitios importados coinciden con el mismo host existente: {{domains}}. Cada uno que lo reemplace lo cambia por turno, y gana el último.",
+    "replaceNoChanges": "Reemplazar actualiza hacia dónde va el tráfico. La configuración de protección de este host se mantiene igual.",
+    "replaceWithChanges": "Reemplazar actualiza hacia dónde va el tráfico y hace estos cambios:",
+    "changeBasicAuthAdded": "La solicitud de contraseña del archivo se añade a este host.",
+    "changeBasicAuthReplaced": "La solicitud de contraseña de este host se reemplaza por la del archivo.",
+    "changeBasicAuthNotAppliedSignIn": "Este host usa el inicio de sesión de Charon, así que no se añade la solicitud de contraseña del archivo.",
+    "changeHostSwitchedOff": "Este host se ha desactivado porque no se pudo importar la solicitud de contraseña del archivo.",
+    "warningsLabel": "Advertencias de importación para {{domain}}"
+  },
   "importCrowdSec": {
     "title": "Paquetes de Configuración de CrowdSec",
     "description": "Suba un paquete tar.gz. Se crea una copia de seguridad antes de importar para que pueda revertir si es necesario. Exporte el paquete actual desde el panel de Cerberus o la página de configuración de CrowdSec.",

@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Activat",
+    "disabled": "Desactivat",
+    "passwordPrompt": "Sol·licitud de contrasenya",
+    "accessList": "Llista d'accés",
+    "charonSignIn": "Inici de sessió de Charon",
+    "sharedWith": "Aquests llocs importats coincideixen amb el mateix amfitrió existent: {{domains}}. Cadascun que el substitueixi el canvia per torn, i guanya l'últim.",
+    "replaceNoChanges": "Substituir actualitza on van les peticions. La configuració de protecció d'aquest amfitrió es manté tal com és.",
+    "replaceWithChanges": "Substituir actualitza on van les peticions i fa aquests canvis:",
+    "changeBasicAuthAdded": "La sol·licitud de contrasenya del fitxer s'afegeix a aquest amfitrió.",
+    "changeBasicAuthReplaced": "La sol·licitud de contrasenya d'aquest amfitrió se substitueix per la del fitxer.",
+    "changeBasicAuthNotAppliedSignIn": "Aquest amfitrió utilitza l'inici de sessió de Charon, així que no s'afegeix la sol·licitud de contrasenya del fitxer.",
+    "changeHostSwitchedOff": "Aquest amfitrió s'ha desactivat perquè no s'ha pogut importar la sol·licitud de contrasenya del fitxer.",
+    "warningsLabel": "Avisos d'importació per a {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

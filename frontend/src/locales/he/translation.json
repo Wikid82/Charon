@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "מופעל",
+    "disabled": "מושבת",
+    "passwordPrompt": "בקשת סיסמה",
+    "accessList": "רשימת גישה",
+    "charonSignIn": "כניסה ל-Charon",
+    "sharedWith": "אתרים מיובאים אלה תואמים לאותו מארח קיים: {{domains}}. כל אחד מהם שמחליף אותו משנה אותו בתורו, והאחרון הוא שקובע.",
+    "replaceNoChanges": "החלפה משנה את יעד התעבורה. הגדרות ההגנה של מארח זה נשארות כפי שהן.",
+    "replaceWithChanges": "החלפה משנה את יעד התעבורה ומבצעת את השינויים הבאים:",
+    "changeBasicAuthAdded": "בקשת הסיסמה מהקובץ נוספת למארח זה.",
+    "changeBasicAuthReplaced": "בקשת הסיסמה של מארח זה מוחלפת בזו שבקובץ.",
+    "changeBasicAuthNotAppliedSignIn": "מארח זה משתמש בכניסה ל-Charon, ולכן בקשת הסיסמה מהקובץ אינה נוספת.",
+    "changeHostSwitchedOff": "מארח זה כבוי מפני שלא ניתן היה לייבא את בקשת הסיסמה מהקובץ.",
+    "warningsLabel": "אזהרות ייבוא עבור {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

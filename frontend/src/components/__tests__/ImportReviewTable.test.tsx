@@ -443,9 +443,19 @@ describe('ImportReviewTable protection changes and names', () => {
 
     expect(
       screen.getByText(
-        'These imported sites match the same existing host: c.example.com, d.example.com; the last one replaces it.'
+        'These imported sites match the same existing host: c.example.com, d.example.com. Each one set to replace it changes it in turn, and the last one wins.'
       )
     ).toBeInTheDocument()
+  })
+
+  it('does not describe the imported host status, which Replace leaves as stored', async () => {
+    renderReview({ 'a.example.com': buildDetail() })
+
+    await userEvent.click(screen.getByText('▶'))
+
+    expect(screen.getByText('Imported Configuration')).toBeInTheDocument()
+    expect(screen.queryByText('(Imported hosts are disabled by default)')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Status:')).toHaveLength(1)
   })
 
   it('does not show a shared-host notice when shared_with is absent or empty', () => {

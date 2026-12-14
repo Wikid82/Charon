@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Ενεργό",
+    "disabled": "Ανενεργό",
+    "passwordPrompt": "Αίτημα κωδικού πρόσβασης",
+    "accessList": "Λίστα πρόσβασης",
+    "charonSignIn": "Είσοδος Charon",
+    "sharedWith": "Αυτοί οι εισαχθέντες ιστότοποι αντιστοιχούν στον ίδιο υπάρχοντα κεντρικό υπολογιστή: {{domains}}. Καθένας που τον αντικαθιστά τον αλλάζει με τη σειρά του, και ισχύει ο τελευταίος.",
+    "replaceNoChanges": "Η αντικατάσταση αλλάζει τον προορισμό της κίνησης. Οι ρυθμίσεις προστασίας αυτού του κεντρικού υπολογιστή παραμένουν ως έχουν.",
+    "replaceWithChanges": "Η αντικατάσταση αλλάζει τον προορισμό της κίνησης και κάνει αυτές τις αλλαγές:",
+    "changeBasicAuthAdded": "Το αίτημα κωδικού πρόσβασης από το αρχείο προστίθεται σε αυτόν τον κεντρικό υπολογιστή.",
+    "changeBasicAuthReplaced": "Το αίτημα κωδικού πρόσβασης αυτού του κεντρικού υπολογιστή αντικαθίσταται με εκείνο από το αρχείο.",
+    "changeBasicAuthNotAppliedSignIn": "Αυτός ο κεντρικός υπολογιστής χρησιμοποιεί είσοδο Charon, οπότε δεν προστίθεται το αίτημα κωδικού πρόσβασης από το αρχείο.",
+    "changeHostSwitchedOff": "Αυτός ο κεντρικός υπολογιστής απενεργοποιήθηκε επειδή δεν ήταν δυνατή η εισαγωγή του αιτήματος κωδικού πρόσβασης από το αρχείο.",
+    "warningsLabel": "Προειδοποιήσεις εισαγωγής για {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

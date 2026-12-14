@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "사용",
+    "disabled": "사용 안 함",
+    "passwordPrompt": "비밀번호 입력",
+    "accessList": "접근 목록",
+    "charonSignIn": "Charon 로그인",
+    "sharedWith": "같은 기존 호스트와 일치하는 가져온 사이트: {{domains}}. 이 호스트를 대체하도록 설정된 각 사이트가 차례로 변경하며, 마지막 사이트의 설정이 적용됩니다.",
+    "replaceNoChanges": "대체하면 트래픽이 전달되는 대상이 업데이트됩니다. 이 호스트의 보호 설정은 그대로 유지됩니다.",
+    "replaceWithChanges": "대체하면 트래픽이 전달되는 대상이 업데이트되며 다음 변경이 적용됩니다:",
+    "changeBasicAuthAdded": "파일의 비밀번호 입력이 이 호스트에 추가됩니다.",
+    "changeBasicAuthReplaced": "이 호스트의 비밀번호 입력이 파일의 것으로 대체됩니다.",
+    "changeBasicAuthNotAppliedSignIn": "이 호스트는 Charon 로그인을 사용하므로 파일의 비밀번호 입력은 추가되지 않습니다.",
+    "changeHostSwitchedOff": "파일의 비밀번호 입력을 가져올 수 없어 이 호스트가 꺼집니다.",
+    "warningsLabel": "{{domain}}의 가져오기 경고"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",
