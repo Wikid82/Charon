@@ -6,8 +6,8 @@
  * (`basic_auth` handler, bcrypt hash), and Charon never returns the password or its hash in any API
  * response. Caddyfile imports keep an imported `basic_auth` block (GitHub #2258).
  *
- * Scenarios E1-E10 are written as `test.fixme` until the feature lands. Commit 8 of the feature flips
- * them to `test`. Specs under tests/core/ run under --project=firefox.
+ * Scenarios E1-E10 run as real tests against the implemented feature. Specs under tests/core/ run under
+ * --project=firefox.
  *
  * Traffic runs through an APIRequestContext aimed at the Caddy proxy origin with an explicit Host
  * header and redirects disabled, as in proxy-host-forward-auth.spec.ts. The browser is used only on
@@ -30,7 +30,7 @@ import {
   createUserViaApi,
   getAuthTokenFromPage,
 } from "../utils/api-helpers";
-import { waitForLoadingComplete } from "../utils/wait-helpers";
+import { dismissNewDomainPromptIfPresent, waitForLoadingComplete } from "../utils/wait-helpers";
 
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
 
@@ -254,7 +254,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     await proxyApi.dispose();
   });
 
-  test.fixme("E1: novice flow saves the gate and never returns the password", async ({ page, adminUser }) => {
+  test("E1: novice flow saves the gate and never returns the password", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
@@ -262,16 +262,21 @@ test.describe("Per-host basic auth gate (#2247)", () => {
       await page.goto("/proxy-hosts");
       await waitForLoadingComplete(page);
       await page.getByRole("button", { name: /add proxy host/i }).click();
+      // Name is required, and a blank required field makes Save a silent no-op.
+      await page.getByLabel(/^Name/).fill(`Basic auth ${fixtures.run}`);
       await page.getByLabel(/domain names/i).fill(fixtures.domain);
-      await page.getByLabel(/forward host/i).fill(UPSTREAM_NAME);
-      await page.getByLabel(/forward port/i).fill(String(UPSTREAM_PORT));
+      await page.getByLabel("Host", { exact: true }).fill(UPSTREAM_NAME);
+      await page.getByLabel("Port", { exact: true }).fill(String(UPSTREAM_PORT));
+      // Leaving Domain Names opens "New Base Domain Detected" for an unseen base domain, and its backdrop blocks the form.
+      await dismissNewDomainPromptIfPresent(page);
       await setBasicAuthGate(page, {
         enabled: true,
         username: NOVICE_USERNAME,
         password: NOVICE_PASSWORD,
       });
       await page.getByRole("button", { name: /^save$/i }).click();
-      await expect(page.getByTestId("toast-success")).toBeVisible();
+      // A saved host closes the form; the list and API checks below prove what was stored.
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
 
     const host = await findHostByDomain(management, fixtures.domain);
@@ -315,35 +320,36 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E2: a request without credentials is challenged with 401", async () => {
+  test("E2: a request without credentials is challenged with 401", async () => {
     const response = await proxyRequest(proxyApi, fixtures.domain, ECHO_PATH);
     expect(response.status()).toBe(401);
     expect(response.headers()["www-authenticate"] ?? "").toMatch(/^Basic realm="Restricted"/);
   });
 
-  test.fixme("E3: a wrong password gets 401", async () => {
+  test("E3: a wrong password gets 401", async () => {
     const response = await proxyRequest(proxyApi, fixtures.domain, ECHO_PATH, {
       Authorization: basicAuthorization(NOVICE_USERNAME, "not-the-password"),
     });
     expect(response.status()).toBe(401);
   });
 
-  test.fixme("E4: correct credentials reach the upstream and Authorization is stripped", async () => {
+  test("E4: correct credentials reach the upstream and Authorization is stripped", async () => {
     const echo = await fetchEcho(proxyApi, fixtures.domain, {
       Authorization: basicAuthorization(NOVICE_USERNAME, NOVICE_PASSWORD),
     });
     expect(echo.headers).not.toHaveProperty("HTTP_AUTHORIZATION");
   });
 
-  test.fixme("E5: editing only the display name keeps the stored password", async ({ page, adminUser }) => {
+  test("E5: editing only the display name keeps the stored password", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
     await test.step("Save the host with a new name and a blank password field", async () => {
       await openEditForm(page, fixtures.domain);
-      await page.getByLabel(/^name$/i).fill(`Basic auth renamed ${fixtures.run}`);
+      await page.getByLabel(/^Name/).fill(`Basic auth renamed ${fixtures.run}`);
       await page.getByRole("button", { name: /^save$/i }).click();
-      await expect(page.getByTestId("toast-success")).toBeVisible();
+      // A saved host closes the form; the list and API checks below prove what was stored.
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
 
     await test.step("The previous credentials still get 200", async () => {
@@ -354,7 +360,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E6: setting a new password replaces the old one", async ({ page, adminUser }) => {
+  test("E6: setting a new password replaces the old one", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
@@ -362,7 +368,8 @@ test.describe("Per-host basic auth gate (#2247)", () => {
       await openEditForm(page, fixtures.domain);
       await setBasicAuthGate(page, { enabled: true, password: REPLACEMENT_PASSWORD });
       await page.getByRole("button", { name: /^save$/i }).click();
-      await expect(page.getByTestId("toast-success")).toBeVisible();
+      // A saved host closes the form; the list and API checks below prove what was stored.
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
 
     await test.step("Old credentials are refused with 401", async () => {
@@ -379,7 +386,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E7: unticking Require a password removes the gate", async ({ page, adminUser }) => {
+  test("E7: unticking Require a password removes the gate", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
@@ -387,7 +394,8 @@ test.describe("Per-host basic auth gate (#2247)", () => {
       await openEditForm(page, fixtures.domain);
       await setBasicAuthGate(page, { enabled: false });
       await page.getByRole("button", { name: /^save$/i }).click();
-      await expect(page.getByTestId("toast-success")).toBeVisible();
+      // A saved host closes the form; the list and API checks below prove what was stored.
+      await expect(page.getByRole("dialog")).toBeHidden();
     });
 
     await test.step("A request without credentials reaches the upstream with 200", async () => {
@@ -395,7 +403,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E8: a password shorter than 8 characters is rejected in the form without a save request", async ({
+  test("E8: a password shorter than 8 characters is rejected in the form without a save request", async ({
     page,
     adminUser,
   }) => {
@@ -427,7 +435,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E9: basic auth and Charon sign-in are mutually exclusive", async ({ page, adminUser }) => {
+  test("E9: basic auth and Charon sign-in are mutually exclusive", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
@@ -452,7 +460,7 @@ test.describe("Per-host basic auth gate (#2247)", () => {
     });
   });
 
-  test.fixme("E10: a Caddyfile import keeps basic_auth and never previews the hash (#2258)", async () => {
+  test("E10: a Caddyfile import keeps basic_auth and never previews the hash (#2258)", async () => {
     const caddyfile = [
       `${fixtures.importDomain} {`,
       "\tbasic_auth {",
@@ -479,8 +487,9 @@ test.describe("Per-host basic auth gate (#2247)", () => {
       expect(previewText).not.toContain("basic_auth_password_hash");
       expect(previewText).not.toContain(IMPORT_PASSWORD_HASH);
 
-      const previewBody = JSON.parse(previewText) as { hosts?: ProxyHostSummary[] };
-      const previewHost = previewBody.hosts?.find((host) =>
+      // The preview is wrapped: { caddyfile_content, preview: { hosts }, session }.
+      const previewBody = JSON.parse(previewText) as { preview?: { hosts?: ProxyHostSummary[] } };
+      const previewHost = previewBody.preview?.hosts?.find((host) =>
         host.domain_names.split(",").includes(fixtures.importDomain),
       );
       expect(previewHost?.basic_auth_enabled).toBe(true);
@@ -488,7 +497,8 @@ test.describe("Per-host basic auth gate (#2247)", () => {
 
     await test.step("Commit the import", async () => {
       const commit = await management.post("/api/v1/import/commit", {
-        data: { session_uuid: sessionUuid, resolutions: { [fixtures.importDomain]: "keep" } },
+        // No resolution for a new domain: "keep" means keep the existing host and skips the import.
+        data: { session_uuid: sessionUuid, resolutions: {} },
       });
       expect(commit.ok()).toBeTruthy();
     });
