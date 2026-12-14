@@ -791,8 +791,6 @@ func safeJoin(baseDir, userPath string) (string, error) {
 
 // Commit finalizes the import with user's conflict resolutions.
 func (h *ImportHandler) Commit(c *gin.Context) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	if !requireAdmin(c) {
 		return
 	}
@@ -848,70 +846,11 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 		}
 	}
 
-	// Convert parsed hosts to ProxyHost models
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
-	middleware.GetRequestLogger(c).WithField("parsed_hosts", len(result.Hosts)).WithField("proxy_hosts", len(proxyHosts)).Info("Import Commit: Parsed and converted hosts")
+	middleware.GetRequestLogger(c).WithField("parsed_hosts", len(result.Hosts)).Info("Import Commit: Parsed hosts")
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	// Get existing hosts to check for overwrites
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, req.Resolutions, req.Names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := req.Resolutions[host.DomainNames]
-
-		// Apply custom name from user input
-		if customName, ok := req.Names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		// "keep" means keep existing (don't import), same as "skip"
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		// Handle overwrite: preserve existing ID, UUID, and certificate
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID // Preserve certificate association
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
-					errors = append(errors, errMsg)
-					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error (update)")
-				} else {
-					updated++
-					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).Info("Import Commit Success: Updated host")
-				}
-				continue
-			}
-			// If "overwrite" but doesn't exist, fall through to create
-		}
-
-		// Create new host
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
-			errors = append(errors, errMsg)
-			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error")
-		} else {
-			created++
-			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).Info("Import Commit Success: Created host")
-		}
 	}
 
 	// Persist an import session record now that user confirmed
@@ -936,18 +875,18 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 
 	// Enforce the committed hosts in Caddy. The rows are kept on a failed apply, so the answer carries the counts and
 	// the session stays committed; the next successful apply picks the hosts up.
-	if created+updated > 0 {
+	if commit.Created+commit.Updated > 0 {
 		if applyErr := applyOrRestore(c.Request.Context(), h.caddyManager, func() error { return nil }); applyErr != nil {
-			respondProxyApplyFailed(c, applyErr, gin.H{"created": created, "updated": updated, "skipped": skipped, "errors": errors})
+			respondProxyApplyFailed(c, applyErr, gin.H{"created": commit.Created, "updated": commit.Updated, "skipped": commit.Skipped, "errors": commit.Errors})
 			return
 		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
