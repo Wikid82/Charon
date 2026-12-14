@@ -220,3 +220,49 @@ func TestCommitImportedHosts_PromptNotImportedIsPassedToOverwrite(t *testing.T) 
 	require.Len(t, svc.overwritten, 1)
 	assert.True(t, svc.overwritten[0].upd.PromptNotImported)
 }
+
+func TestCommitImportedHosts_RenameWithStoredNameUsesDefaultName(t *testing.T) {
+	existing := models.ProxyHost{ID: 7, UUID: "existing-app", DomainNames: "app.example.com", Name: "Existing App"}
+	svc := &commitFakeService{hosts: []models.ProxyHost{existing}}
+	c, _ := newCommitTestContext(t)
+
+	res, ok := commitImportedHosts(c, svc, []caddy.ParsedHost{parsedHost("app.example.com", "a")},
+		map[string]string{"app.example.com": "rename"},
+		map[string]string{"app.example.com": "Existing App"})
+
+	require.True(t, ok)
+	assert.Equal(t, 1, res.Created)
+	require.Len(t, svc.created, 1)
+	assert.Equal(t, "app.example.com-imported", svc.created[0].DomainNames)
+	assert.Equal(t, "app.example.com", svc.created[0].Name, "the pre-filled stored name is not sent, so the default name applies")
+}
+
+func TestCommitImportedHosts_RenameWithDifferentNameIsHonored(t *testing.T) {
+	existing := models.ProxyHost{ID: 7, UUID: "existing-app", DomainNames: "app.example.com", Name: "Existing App"}
+	svc := &commitFakeService{hosts: []models.ProxyHost{existing}}
+	c, _ := newCommitTestContext(t)
+
+	res, ok := commitImportedHosts(c, svc, []caddy.ParsedHost{parsedHost("app.example.com", "a")},
+		map[string]string{"app.example.com": "rename"},
+		map[string]string{"app.example.com": "Renamed App"})
+
+	require.True(t, ok)
+	assert.Equal(t, 1, res.Created)
+	require.Len(t, svc.created, 1)
+	assert.Equal(t, "Renamed App", svc.created[0].Name)
+}
+
+func TestCommitImportedHosts_OverwriteKeepsSentName(t *testing.T) {
+	existing := models.ProxyHost{ID: 7, UUID: "existing-app", DomainNames: "app.example.com", Name: "Existing App"}
+	svc := &commitFakeService{hosts: []models.ProxyHost{existing}}
+	c, _ := newCommitTestContext(t)
+
+	res, ok := commitImportedHosts(c, svc, []caddy.ParsedHost{parsedHost("app.example.com", "a")},
+		map[string]string{"app.example.com": "overwrite"},
+		map[string]string{"app.example.com": "Existing App"})
+
+	require.True(t, ok)
+	assert.Equal(t, 1, res.Updated)
+	require.Len(t, svc.overwritten, 1)
+	assert.Equal(t, "Existing App", svc.overwritten[0].upd.Name)
+}

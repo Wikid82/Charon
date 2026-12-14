@@ -72,6 +72,14 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 			// If "overwrite" but doesn't exist, fall through to create
 		}
 
+		// A rename whose name equals the overlapping host's stored name is the pre-filled default, not a choice. It is
+		// not sent, so the renamed host keeps the default name instead of sharing one with the existing host.
+		if action == "rename" && customName != "" {
+			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found && customName == existing.Name {
+				customName = ""
+			}
+		}
+
 		// Create new host
 		if customName != "" {
 			host.Name = customName
