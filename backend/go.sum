@@ -179,8 +179,8 @@ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+
 github.com/stretchr/objx v0.4.0/go.mod h1:YvHI0jy2hoMjB+UWwv71VJQ9isScKT/TqJzVSSt89Yw=
 github.com/stretchr/objx v0.5.0/go.mod h1:Yh+to48EsGEfYuaHDzXPcE3xhTkx73EhmCGUpEOglKo=
 github.com/stretchr/objx v0.5.2/go.mod h1:FRsXN1f5AsAjCGJKqEizvkpNtU+EGNCLh3NxZ/8L+MA=
-github.com/stretchr/objx v0.8.0 h1:rm9oMkeprG/wHifkZP4EuDww9S0mvEaQ/p9cXTNT4cw=
-github.com/stretchr/objx v0.8.0/go.mod h1:xSzHnPHkdEv7vtgdQej8atlCuU1mdX+ELge8bn0hCsE=
+github.com/stretchr/objx v0.9.0 h1:+EFflNBnOG5nNwSw4GXXVbVnfc0zU09GwtoV+orkgOc=
+github.com/stretchr/objx v0.9.0/go.mod h1:xSzHnPHkdEv7vtgdQej8atlCuU1mdX+ELge8bn0hCsE=
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.7.1/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO+kdMU+MU=
@@ -197,8 +197,8 @@ github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS
 github.com/twitchyliquid64/golang-asm v0.15.1/go.mod h1:a1lVb/DtPvCB8fslRZhAngC2+aY1QWCk3Cedj/Gdt08=
 github.com/ugorji/go/codec v1.3.2 h1:zkEASHHyEClGeURfgNT9PJZVfAbs9oEX9QXggwWNJbc=
 github.com/ugorji/go/codec v1.3.2/go.mod h1:pRBVtBSKl77K30Bv8R2P+cLSGaTtex6fsA2Wjqmfxj4=
-github.com/zeebo/xxh3 v1.2.0 h1:J5D9epA3pBi041LR569/d9Adg8FoKMDlRPkipmnvPBg=
-github.com/zeebo/xxh3 v1.2.0/go.mod h1:Ixz7D6573Znr/qeF4abgw0rLO/D2WsgAjKl9Z1IwJak=
+github.com/zeebo/xxh3 v1.2.1 h1:67W18w/+gLuaatnXntsbCnNXSPlVvsZ3IA1psG2Yea8=
+github.com/zeebo/xxh3 v1.2.1/go.mod h1:Ixz7D6573Znr/qeF4abgw0rLO/D2WsgAjKl9Z1IwJak=
 go.mongodb.org/mongo-driver/v2 v2.11.0 h1:phnmiCQ98UlYgwhH+xKdK6db6LOnYo4zFDJ0hrfRtiw=
 go.mongodb.org/mongo-driver/v2 v2.11.0/go.mod h1:EfSUvHutRLXJCQhZWwMUvYmzyMcrD3ml1onMeskjhpA=
 go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9AEE=
