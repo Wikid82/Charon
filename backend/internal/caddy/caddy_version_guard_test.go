@@ -20,7 +20,7 @@ var caddyVersionArg = regexp.MustCompile(`(?m)^ARG CADDY_VERSION=(\S+)$`)
 // minLiteralVarsRegexpCaddy. It also checks that the inline toolchain builds that same pinned module version and
 // verifies it, so the prebuilt and inline images are built from one Caddy version.
 func TestCaddyVersionSupportsLiteralVarsRegexp(t *testing.T) {
-	dockerfile := filepath.Join(repoRoot(t), "Dockerfile")
+	dockerfile := filepath.Clean(filepath.Join(repoRoot(t), "Dockerfile"))
 	raw, err := os.ReadFile(dockerfile)
 	require.NoError(t, err)
 	content := string(raw)
