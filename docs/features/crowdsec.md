@@ -169,6 +169,8 @@ View active blocks in real-time:
    - Duration remaining
    - Option to manually unban
 
+Requests refused by the [request filter](request-filtering.md) can count toward CrowdSec's detection, so a false positive can lead to a ban. Switch the app to Monitor to stop those refusals.
+
 ### Banning and Unbanning
 
 You can block an address by hand from the Live Decisions page.

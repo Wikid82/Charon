@@ -22,6 +22,10 @@ Your passwords and API keys are stored as one-way scrambles, so they can't be re
 
 CrowdSec is like a neighborhood watch for the internet. It recognizes the tell-tale signs of an attacker — someone guessing passwords, scanning for weaknesses, and so on — and automatically blocks them. Because it shares threat information with a global community of other CrowdSec users, Charon often blocks an attacker before they've even tried anything against *your* server.
 
+### 🧹 A Filter for Common Attack Patterns (Request Filtering)
+
+Charon can check each request to an app for common attack patterns, such as attempts to reach hidden files or to run commands through a web address. Matching requests are refused with a plain `403 Forbidden` answer, or only recorded if you prefer to watch first. It is on by default for new apps, and you can switch it off or to monitor-only for any app. [Learn more](request-filtering.md).
+
 ### 🚪 A Bouncer at Charon's Own Door (Login Protection)
 
 Charon slows down anyone who tries to sign in too many times, too fast, so guessing passwords gets nowhere. It is on by default, and emergency recovery access is never slowed down. If you reach Charon through another proxy, tell Charon which one to trust so it can see your visitors' real addresses. [Learn more](login-protection.md).

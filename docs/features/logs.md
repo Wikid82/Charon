@@ -12,7 +12,7 @@ Watch requests flow through your proxy in real-time. Filter by domain, status co
 Charon provides real-time log streaming via WebSocket, giving you instant visibility into all proxy traffic and security events. The logging system includes two main views:
 
 - **Access Logs**: All HTTP requests flowing through Caddy
-- **Security Logs**: Cerberus Dashboard showing requests Charon refused itself, such as WAF, CrowdSec, rate limit and access list blocks. A response your own app sends, even a `403` or `429`, is not counted as a blocked request.
+- **Security Logs**: Cerberus Dashboard showing requests Charon refused itself, such as WAF, CrowdSec, rate limit, access list and request filter blocks. A response your own app sends, even a `403` or `429`, is not counted as a blocked request. Requests that a request filter set to Monitor only recorded are marked **Would block** and are not counted as blocked. See [Request Filtering](request-filtering.md).
 
 Logs stream directly to your browser with minimal latency, eliminating the need to SSH into containers or parse log files manually.
 

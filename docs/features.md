@@ -217,6 +217,14 @@ Stop common attacks like SQL injection, cross-site scripting (XSS), and path tra
 
 ---
 
+### 🧹 Request Filtering
+
+Check each request to an app for common attack patterns, such as attempts to reach hidden files or to run commands through a web address. Choose **Block** to refuse matching requests, **Monitor** to only record them, or **Off** per app. New apps start on Block.
+
+→ [Learn More](features/request-filtering.md)
+
+---
+
 ### ⏱️ Rate Limiting
 
 Prevent abuse by limiting how many requests a visitor or program can make, to your sites and to Charon's management interface. Stop brute-force attacks, API abuse, and resource exhaustion with simple, configurable limits.
