@@ -56,6 +56,11 @@ A false positive is a normal request that the filter wrongly flags. These are th
 - **Literal `%00` text**: a web address that contains the text `%00` as data.
 - **Sync and Git apps**: file-sync apps and Git web viewers that keep their own files in hidden dot-folders near the top of the address.
 - **Scanner-like names**: the Zenmap scanner front end, whose browser identity contains the word `nmap`.
+- **Pipes and semicolons in search text**: a search or tag list with a `|` or `;` followed by a common command word and a space, such as a tag list like `rock|cat videos`.
+- **Shell paths in queries**: terminal-style apps that pass a shell path such as `/bin/zsh` in a query.
+- **Text that starts with an angle bracket**: an address that begins with `<` followed by a word such as `object` or `embedded`, such as `<objects` or `<mathematics>` in code-search text.
+
+If one of these affects an app you use, set that app to **Monitor (log only)** or **Off** (see [Switch an App to Monitor or Off](#switch-an-app-to-monitor-or-off)).
 
 **What to do:** if a normal app misbehaves on Block, open **Proxy Hosts**, click **Edit**, and choose **Monitor (log only)**. If the app works again, you have found a false positive. Leave the app on Monitor, or set it to **Off** if you prefer, and keep the rest of your apps on Block.
 
