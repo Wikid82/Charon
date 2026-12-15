@@ -33,15 +33,18 @@ describe('proxyHostsHelpers', () => {
 
   describe('settingHelpText', () => {
     it('returns correct help text for known keys', () => {
-      expect(settingHelpText('ssl_forced')).toContain('Redirect all HTTP traffic')
-      expect(settingHelpText('http2_support')).toContain('Enable HTTP/2')
+      expect(settingHelpText('ssl_forced', t)).toContain('Redirect all HTTP traffic')
+      expect(settingHelpText('http2_support', t)).toContain('Enable HTTP/2')
       expect(settingHelpText('block_exploits', t)).toBe('proxyHosts.blockExploitsHelp')
     })
-    it('returns no text for the request filter without a translator', () => {
-      expect(settingHelpText('block_exploits')).toBe('')
+    it('translates the request filter help through the supplied translator', () => {
+      const translate = vi.fn((key: string) => `translated:${key}`)
+      const translator = translate as unknown as TFunction
+      expect(settingHelpText('block_exploits', translator)).toBe('translated:proxyHosts.blockExploitsHelp')
+      expect(translate).toHaveBeenCalledWith('proxyHosts.blockExploitsHelp')
     })
     it('returns empty string for unknown keys', () => {
-      expect(settingHelpText('unknown_key')).toBe('')
+      expect(settingHelpText('unknown_key', t)).toBe('')
     })
   })
 

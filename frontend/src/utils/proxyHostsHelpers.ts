@@ -55,7 +55,7 @@ export function formatSettingLabel(key: string) {
   }
 }
 
-export function settingHelpText(key: string, t?: TFunction) {
+export function settingHelpText(key: string, t: TFunction) {
   switch (key) {
     case 'ssl_forced':
       return 'Redirect all HTTP traffic to HTTPS.'
@@ -66,7 +66,7 @@ export function settingHelpText(key: string, t?: TFunction) {
     case 'hsts_subdomains':
       return 'Include subdomains in HSTS policy.'
     case 'block_exploits':
-      return t ? t('proxyHosts.blockExploitsHelp') : ''
+      return t('proxyHosts.blockExploitsHelp')
     case 'websocket_support':
       return 'Enable websocket proxying support.'
     case 'enable_standard_headers':
