@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS aktiviert",
     "hstsSubdomains": "HSTS-Subdomains",
     "blockExploits": "Exploits blockieren",
+    "blockExploitsHelp": "Prüft jede Anfrage auf gängige Angriffsmuster, etwa Versuche, versteckte Dateien aufzurufen oder Datenbank- oder Skriptbefehle in eine Web-Adresse zu setzen. Blockieren beantwortet passende Anfragen mit 403 Forbidden. Überwachen lässt sie durch und protokolliert sie im Sicherheitslog, das zeigt, was Blockieren für diese App stoppen würde. Aus überspringt die Prüfung.",
+    "requestFilterOff": "Aus",
+    "requestFilterMonitor": "Überwachen (nur protokollieren)",
+    "requestFilterBlock": "Blockieren",
     "websocketSupport": "WebSocket-Unterstützung",
     "apply": "Anwenden",
     "applyCount": "Anwenden ({{count}})",
@@ -293,6 +297,7 @@
         "gateway": "das Anmeldegateway",
         "accessList": "eine Zugriffsliste",
         "blockExploits": "das Blockieren von Exploits",
+        "requestFilterBlocking": "Blockieren von Anfragen, die gängigen Angriffsmustern entsprechen (dieser Pfad protokolliert sie nur)",
         "waf": "die Web-Application-Firewall",
         "securityHeaders": "ein Sicherheits-Header-Profil",
         "basicAuth": "die Passwortabfrage"
@@ -556,6 +561,7 @@
   },
   "security": {
     "title": "Sicherheit",
+    "liveLogFilterNote": "Hier erscheinen Anfragen, die der Anfragefilter gestoppt hat. Hosts auf Überwachen zeigen Anfragen, die gestoppt worden wären.",
     "description": "Sicherheitsebenen für Ihren Reverse-Proxy konfigurieren",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Aktiv",
@@ -1634,7 +1640,9 @@
     "columnPath": "Pfad",
     "columnIp": "IP",
     "columnLatency": "Latenz",
-    "columnMessage": "Nachricht"
+    "columnMessage": "Nachricht",
+    "sourceRequestFilter": "Anfragefilter",
+    "filterWouldBlock": "Würde blockieren"
   },
   "account": {
     "title": "Kontoeinstellungen",

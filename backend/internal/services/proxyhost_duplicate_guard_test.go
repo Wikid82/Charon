@@ -156,6 +156,7 @@ func TestCloneForDuplicate_FieldDispositions(t *testing.T) {
 		"HSTSEnabled":             copied(),
 		"HSTSSubdomains":          copied(),
 		"BlockExploits":           copied(),
+		"BlockExploitsMonitor":    copied(),
 		"WebsocketSupport":        copied(),
 		"Application":             copied(),
 		"CertificateID":           copied(),

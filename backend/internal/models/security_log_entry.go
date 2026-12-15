@@ -17,9 +17,10 @@ type SecurityLogEntry struct {
 	Size        int64          `json:"size"`
 	UserAgent   string         `json:"user_agent"`
 	Host        string         `json:"host"`
-	Source      string         `json:"source"`                 // "waf", "crowdsec", "ratelimit", "acl", "normal"
+	Source      string         `json:"source"`                 // "waf", "crowdsec", "ratelimit", "acl", "filter", "auth", "normal"
 	Blocked     bool           `json:"blocked"`                // True if request was blocked
 	BlockReason string         `json:"block_reason,omitempty"` // Reason for blocking
 	Stage       string         `json:"stage,omitempty"`        // charon_stage mark: which part of the route answered
+	WouldBlock  bool           `json:"would_block,omitempty"`  // Monitor mode: the request filter matched and let the request through
 	Details     map[string]any `json:"details,omitempty"`      // Additional metadata
 }

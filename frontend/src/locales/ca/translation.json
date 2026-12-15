@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Revisa cada sol·licitud per detectar patrons d'atac habituals, com intents d'accedir a fitxers ocults o d'afegir ordres de base de dades o de script en una adreça web. Bloquejar respon a les sol·licituds coincidents amb 403 Forbidden. Monitorar les deixa passar i les registra al registre de seguretat, que mostra què hauria aturat Bloquejar per a aquesta aplicació. Desactivat omet la revisió.",
+    "requestFilterOff": "Desactivat",
+    "requestFilterMonitor": "Monitorar (només registrar)",
+    "requestFilterBlock": "Bloquejar",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "la passarel·la d'inici de sessió",
         "accessList": "una llista d'accés",
         "blockExploits": "el bloqueig d'explotacions",
+        "requestFilterBlocking": "el bloqueig de sol·licituds que coincideixen amb patrons d'atac habituals (aquest camí només les registra)",
         "waf": "el tallafoc d'aplicacions web",
         "securityHeaders": "un perfil de capçaleres de seguretat",
         "basicAuth": "la sol·licitud de contrasenya"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Aquí apareixen les sol·licituds que ha aturat el filtre de sol·licituds. Els hosts en mode Monitorar mostren les que s'haurien aturat.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtre de sol·licituds",
+    "filterWouldBlock": "Bloquejaria"
   },
   "account": {
     "title": "Account Settings",

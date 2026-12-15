@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Her isteği yaygın saldırı kalıpları açısından denetler. Örneğin gizli dosyalara erişme veya bir web adresine veritabanı ya da betik komutları yerleştirme girişimlerini algılar. Engelle, eşleşen istekleri 403 Forbidden yanıtıyla reddeder. İzle, istekleri geçirir ve güvenlik günlüğüne kaydeder; bu günlükte Engelle modunun bu uygulama için durduracağı istekler görünür. Kapalı denetimi atlar.",
+    "requestFilterOff": "Kapalı",
+    "requestFilterMonitor": "İzle (yalnızca kaydet)",
+    "requestFilterBlock": "Engelle",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "oturum açma ağ geçidi",
         "accessList": "erişim listesi",
         "blockExploits": "istismar engelleme",
+        "requestFilterBlocking": "yaygın saldırı kalıplarıyla eşleşen isteklerin engellenmesi (bu yol bunları yalnızca kaydeder)",
         "waf": "web uygulama güvenlik duvarı",
         "securityHeaders": "güvenlik başlığı profili",
         "basicAuth": "parola istemi"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Burada istek filtresinin durdurduğu istekler görünür. İzle moduna alınmış sunucular durdurulmuş olacak istekleri gösterir.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "İstek filtresi",
+    "filterWouldBlock": "Engellenirdi"
   },
   "account": {
     "title": "Account Settings",

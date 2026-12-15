@@ -36,6 +36,7 @@ const mockHost: ProxyHost = {
   hsts_enabled: false,
   hsts_subdomains: false,
   block_exploits: false,
+  block_exploits_monitor: false,
   websocket_support: false,
   application: 'none',
   locations: [],

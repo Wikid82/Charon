@@ -29,10 +29,6 @@ func TestHandlers(t *testing.T) {
 	assert.NotContains(t, hs[0]["response"], "deferred")
 	assert.Equal(t, "headers", hs[1]["handler"])
 	assert.Equal(t, true, hs[1]["response"].(map[string]any)["deferred"])
-
-	// Test BlockExploitsHandler
-	h = BlockExploitsHandler()
-	assert.Equal(t, "vars", h["handler"])
 }
 
 func TestReverseProxyHandler_NoWebSocket(t *testing.T) {

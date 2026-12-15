@@ -3,6 +3,7 @@ package caddymatchtest
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"runtime"
 	"strings"
@@ -478,4 +479,317 @@ func TestHelperGuardsFailOnMalformedInput(t *testing.T) {
 		assert.Nil(t, listOf(t, nil, "value"))
 		assert.Equal(t, []any{"x"}, listOf(t, []any{"x"}, "value"))
 	})
+}
+
+// varsRegexpMatch builds a match set with one vars_regexp matcher for placeholder and pattern.
+func varsRegexpMatch(placeholder, pattern string) map[string]any {
+	return map[string]any{"vars_regexp": map[string]any{placeholder: map[string]any{"pattern": pattern}}}
+}
+
+// subroute builds a subroute handler from its routes.
+func subroute(routes ...map[string]any) map[string]any {
+	return map[string]any{"handler": "subroute", "routes": anyList(routes)}
+}
+
+func TestVarsRegexpMatchesRequestPlaceholders(t *testing.T) {
+	req := &ProbeRequest{
+		Method:     "POST",
+		RequestURI: "/a%2Fb/../x?id=1+union&q=%27",
+		Header:     http.Header{"X-Test": {"alpha", "beta"}},
+	}
+	tests := []struct {
+		name        string
+		placeholder string
+		pattern     string
+		request     *ProbeRequest
+		matches     bool
+	}{
+		{name: "orig_uri includes the raw query", placeholder: "{http.request.orig_uri}", pattern: `\?id=1\+union`, request: req, matches: true},
+		{name: "orig_uri keeps percent-encoding", placeholder: "{http.request.orig_uri}", pattern: `%2F`, request: req, matches: true},
+		{name: "orig_uri does not decode", placeholder: "{http.request.orig_uri}", pattern: `a/b`, request: req, matches: false},
+		{name: "path is decoded once and not cleaned", placeholder: "{http.request.orig_uri.path}", pattern: `^/a/b/\.\./x$`, request: req, matches: true},
+		{name: "path excludes the query", placeholder: "{http.request.orig_uri.path}", pattern: `\?`, request: req, matches: false},
+		{name: "query is raw", placeholder: "{http.request.orig_uri.query}", pattern: `q=%27$`, request: req, matches: true},
+		{name: "query is not decoded", placeholder: "{http.request.orig_uri.query}", pattern: `q='`, request: req, matches: false},
+		{name: "method", placeholder: "{http.request.method}", pattern: `^POST$`, request: req, matches: true},
+		{name: "header values are joined with commas", placeholder: "{http.request.header.X-Test}", pattern: `^alpha,beta$`, request: req, matches: true},
+		{name: "header name is case-insensitive", placeholder: "{http.request.header.x-TEST}", pattern: `^alpha`, request: req, matches: true},
+		{name: "missing header is empty", placeholder: "{http.request.header.X-Missing}", pattern: `^$`, request: req, matches: true},
+		{name: "empty value never matches a non-empty pattern", placeholder: "{http.request.header.X-Missing}", pattern: `.`, request: req, matches: false},
+		{name: "nil request resolves to empty", placeholder: "{http.request.orig_uri}", pattern: `^$`, request: nil, matches: true},
+		{name: "nil request has no content to match", placeholder: "{http.request.method}", pattern: `.`, request: nil, matches: false},
+		{name: "nil request resolves headers to empty", placeholder: "{http.request.header.X-Test}", pattern: `^$`, request: nil, matches: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			match := []any{varsRegexpMatch(tt.placeholder, tt.pattern)}
+			got := MatchesAny(t, match, Probe{Addr: addr("203.0.113.9"), Request: tt.request})
+			if got != tt.matches {
+				t.Fatalf("MatchesAny = %v, want %v", got, tt.matches)
+			}
+		})
+	}
+}
+
+func TestVarsRegexpValueIsNotExpanded(t *testing.T) {
+	// A request target that contains a placeholder-shaped sequence is matched literally. Expansion would turn it into GET.
+	req := &ProbeRequest{Method: "GET", RequestURI: "/{http.request.method}"}
+	literal := []any{varsRegexpMatch("{http.request.orig_uri}", `/\{http\.request\.method\}$`)}
+	assert.True(t, MatchesAny(t, literal, Probe{Addr: addr("203.0.113.9"), Request: req}))
+	expanded := []any{varsRegexpMatch("{http.request.orig_uri}", `/GET$`)}
+	assert.False(t, MatchesAny(t, expanded, Probe{Addr: addr("203.0.113.9"), Request: req}))
+}
+
+func TestVarsRegexpAcceptsNameField(t *testing.T) {
+	match := []any{map[string]any{"vars_regexp": map[string]any{
+		"{http.request.orig_uri.path}": map[string]any{"pattern": "^/x", "name": "path_check"},
+	}}}
+	req := &ProbeRequest{Method: "GET", RequestURI: "/x"}
+	assert.True(t, MatchesAny(t, match, Probe{Addr: addr("203.0.113.9"), Request: req}))
+}
+
+func TestVarsRegexpFailsOnUnmodelledShapes(t *testing.T) {
+	req := &ProbeRequest{Method: "GET", RequestURI: "/x"}
+	tests := []struct {
+		name    string
+		raw     any
+		probe   Probe
+		message string
+	}{
+		{
+			name:    "unknown placeholder",
+			raw:     map[string]any{"{http.vars.client_ip}": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: req},
+			message: "placeholder \"{http.vars.client_ip}\" is not classified",
+		},
+		{
+			name:    "two placeholder keys in one matcher",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"pattern": "."}, "{http.request.orig_uri}": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: req},
+			message: "takes one placeholder key per matcher, got 2",
+		},
+		{
+			name:    "field other than pattern and name",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"pattern": "GET", "ignore_case": true}},
+			probe:   Probe{Request: req},
+			message: "field \"ignore_case\" is not classified",
+		},
+		{
+			name:    "missing pattern",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"name": "method"}},
+			probe:   Probe{Request: req},
+			message: "needs a string pattern",
+		},
+		{
+			name:    "non-string pattern",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"pattern": 3}},
+			probe:   Probe{Request: req},
+			message: "needs a string pattern",
+		},
+		{
+			name:    "non-string name",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"pattern": "GET", "name": 3}},
+			probe:   Probe{Request: req},
+			message: "name is int",
+		},
+		{
+			name:    "pattern does not compile",
+			raw:     map[string]any{"{http.request.method}": map[string]any{"pattern": "("}},
+			probe:   Probe{Request: req},
+			message: "vars_regexp pattern \"(\"",
+		},
+		{
+			name:    "header placeholder with an empty name",
+			raw:     map[string]any{"{http.request.header.}": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: req},
+			message: "placeholder \"{http.request.header.}\" is not classified",
+		},
+		{
+			name:    "header placeholder with a space in the name",
+			raw:     map[string]any{"{http.request.header.X Y}": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: req},
+			message: "is not classified",
+		},
+		{
+			name:    "header placeholder without a closing brace",
+			raw:     map[string]any{"{http.request.header.X-Test": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: req},
+			message: "is not classified",
+		},
+		{
+			name:    "matcher is not an object",
+			raw:     "{http.request.method}",
+			probe:   Probe{Request: req},
+			message: "vars_regexp is string",
+		},
+		{
+			name:    "placeholder value is not an object",
+			raw:     map[string]any{"{http.request.method}": []any{}},
+			probe:   Probe{Request: req},
+			message: "vars_regexp {http.request.method} is []interface {}",
+		},
+		{
+			name:    "request target is not a valid URI",
+			raw:     map[string]any{"{http.request.orig_uri.path}": map[string]any{"pattern": "."}},
+			probe:   Probe{Request: &ProbeRequest{RequestURI: "no-leading-slash"}},
+			message: "probe request target \"no-leading-slash\"",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			match := []any{map[string]any{"vars_regexp": tt.raw}}
+			msg := expectFatal(t, func(tb testing.TB) {
+				MatchesAny(tb, match, tt.probe)
+			})
+			assert.Contains(t, msg, tt.message)
+		})
+	}
+}
+
+func TestHeaderNameParsesOnlyNamedHeaderPlaceholders(t *testing.T) {
+	name, ok := headerName("{http.request.header.X-Forwarded-For}")
+	assert.True(t, ok)
+	assert.Equal(t, "X-Forwarded-For", name)
+
+	for _, placeholder := range []string{
+		"{http.request.header.}",
+		"{http.request.header.a b}",
+		"{http.request.header.a{b}",
+		"{http.request.header.a",
+		"{http.request.orig_uri}",
+		"{http.request.header}",
+	} {
+		_, ok := headerName(placeholder)
+		assert.False(t, ok, "placeholder %q must not parse as a header", placeholder)
+	}
+}
+
+func TestCompiledPatternIsCachedByText(t *testing.T) {
+	first := compiledPattern(t, `^/cache-check$`)
+	second := compiledPattern(t, `^/cache-check$`)
+	assert.Same(t, first, second)
+}
+
+func TestSubrouteGroupFirstMatchWins(t *testing.T) {
+	probe := Probe{Addr: addr("203.0.113.9"), Request: &ProbeRequest{Method: "GET", RequestURI: "/a"}}
+	// The second route would refuse if it ran. Its path matcher is not a modelled matcher, so a fatal would also show it
+	// was evaluated; the walk must skip it without evaluating anything.
+	grouped := subroute(
+		map[string]any{
+			"group":  "charon_test",
+			"match":  []any{varsRegexpMatch("{http.request.orig_uri}", "^/a")},
+			"handle": []any{map[string]any{"handler": "vars"}},
+		},
+		map[string]any{
+			"group":    "charon_test",
+			"match":    []any{map[string]any{"path": []any{"/never-evaluated"}}},
+			"handle":   []any{deny403()},
+			"terminal": true,
+		},
+	)
+	assert.False(t, HandlerRefuses(t, handlerJSON(t, grouped), probe))
+}
+
+func TestSubrouteGroupRunsLaterRouteWhenEarlierDidNotMatch(t *testing.T) {
+	grouped := subroute(
+		map[string]any{
+			"group":  "charon_test",
+			"match":  []any{varsRegexpMatch("{http.request.orig_uri}", "^/b")},
+			"handle": []any{map[string]any{"handler": "vars"}},
+		},
+		map[string]any{
+			"group":    "charon_test",
+			"match":    []any{varsRegexpMatch("{http.request.orig_uri}", "^/a")},
+			"handle":   []any{deny403()},
+			"terminal": true,
+		},
+	)
+	probe := Probe{Addr: addr("203.0.113.9"), Request: &ProbeRequest{Method: "GET", RequestURI: "/a"}}
+	assert.True(t, HandlerRefuses(t, handlerJSON(t, grouped), probe))
+}
+
+func TestSubrouteUngroupedRoutesAllRun(t *testing.T) {
+	ungrouped := subroute(
+		map[string]any{
+			"match":  []any{varsRegexpMatch("{http.request.orig_uri}", "^/a")},
+			"handle": []any{map[string]any{"handler": "vars"}},
+		},
+		map[string]any{
+			"match":    []any{varsRegexpMatch("{http.request.orig_uri}", "^/a")},
+			"handle":   []any{deny403()},
+			"terminal": true,
+		},
+	)
+	probe := Probe{Addr: addr("203.0.113.9"), Request: &ProbeRequest{Method: "GET", RequestURI: "/a"}}
+	assert.True(t, HandlerRefuses(t, handlerJSON(t, ungrouped), probe))
+}
+
+func TestHostGroupStateSpansSubroutes(t *testing.T) {
+	// The first subroute runs a grouped route that matches and does not end the request. The second subroute's grouped
+	// route belongs to the same group, so it is skipped for this request.
+	firstSub := subroute(map[string]any{
+		"group":  "charon_test",
+		"handle": []any{map[string]any{"handler": "vars"}},
+	})
+	secondSub := func(group string) map[string]any {
+		route := map[string]any{
+			"match":    []any{map[string]any{"path": []any{"/never-evaluated"}}},
+			"handle":   []any{deny403()},
+			"terminal": true,
+		}
+		if group != "" {
+			route["group"] = group
+		}
+		return subroute(route)
+	}
+	probe := Probe{Addr: addr("203.0.113.9")}
+
+	grouped := hostConfig(t, firstSub, secondSub("charon_test"), map[string]any{"handler": "reverse_proxy"})
+	assert.False(t, HostRefuses(t, grouped, "app.example.com", probe))
+
+	ungrouped := hostConfig(t, firstSub, secondSub(""), map[string]any{"handler": "reverse_proxy"})
+	msg := expectFatal(t, func(tb testing.TB) {
+		HostRefuses(tb, ungrouped, "app.example.com", probe)
+	})
+	assert.Contains(t, msg, "matcher \"path\"")
+}
+
+func TestRouteKeysAndGroupShapesFailWhenUnmodelled(t *testing.T) {
+	probe := Probe{Addr: addr("203.0.113.9")}
+	tests := []struct {
+		name    string
+		route   map[string]any
+		message string
+	}{
+		{
+			name:    "unknown route key",
+			route:   map[string]any{"priority": 1, "handle": []any{map[string]any{"handler": "vars"}}},
+			message: "route key \"priority\" is not classified",
+		},
+		{
+			name:    "group is not a string",
+			route:   map[string]any{"group": 7, "handle": []any{map[string]any{"handler": "vars"}}},
+			message: "route group is float64, want a string",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := subroute(tt.route)
+			msg := expectFatal(t, func(tb testing.TB) {
+				HandlerRefuses(tb, handlerJSON(t, handler), probe)
+			})
+			assert.Contains(t, msg, tt.message)
+		})
+	}
+}
+
+func TestHostCatchAllRouteRejectsUnknownRouteKey(t *testing.T) {
+	cfg := []byte(`{"apps":{"http":{"servers":{"srv":{"routes":[{` +
+		`"match":[{"host":["app.example.com"]}],` +
+		`"handle":[{"handler":"reverse_proxy"}],` +
+		`"@id":"app"}]}}}}}`)
+	msg := expectFatal(t, func(tb testing.TB) {
+		HostRefuses(tb, cfg, "app.example.com", Probe{Addr: addr("203.0.113.9")})
+	})
+	assert.Contains(t, msg, "route key \"@id\" is not classified")
 }

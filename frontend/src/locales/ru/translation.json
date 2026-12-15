@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Проверяет каждый запрос на распространённые шаблоны атак, например попытки обратиться к скрытым файлам или вставить команды базы данных или скрипта в веб-адрес. «Блокировать» отвечает на подходящие запросы кодом 403 Forbidden. «Мониторинг (только журнал)» пропускает их и записывает в журнал безопасности, где видно, что «Блокировать» остановило бы для этого приложения. «Выкл.» пропускает проверку.",
+    "requestFilterOff": "Выкл.",
+    "requestFilterMonitor": "Мониторинг (только журнал)",
+    "requestFilterBlock": "Блокировать",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "шлюз входа",
         "accessList": "список доступа",
         "blockExploits": "блокировка эксплойтов",
+        "requestFilterBlocking": "блокировка запросов, совпадающих с распространёнными шаблонами атак (этот путь только записывает их)",
         "waf": "веб-файрвол",
         "securityHeaders": "профиль заголовков безопасности",
         "basicAuth": "запрос пароля"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Здесь показаны запросы, остановленные фильтром запросов. Хосты в режиме «Мониторинг» показывают запросы, которые были бы остановлены.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Фильтр запросов",
+    "filterWouldBlock": "Был бы заблокирован"
   },
   "account": {
     "title": "Account Settings",

@@ -140,7 +140,8 @@ Stores reverse proxy host configurations.
 | `http2_support` | BOOLEAN | Enable HTTP/2 |
 | `hsts_enabled` | BOOLEAN | Enable HSTS header |
 | `hsts_subdomains` | BOOLEAN | Include subdomains in HSTS |
-| `block_exploits` | BOOLEAN | Block common exploits |
+| `block_exploits` | BOOLEAN | Request filtering for common attack patterns (default on) |
+| `block_exploits_monitor` | BOOLEAN | When on, matching requests are recorded instead of refused (only used while `block_exploits` is on, default off) |
 | `websocket_support` | BOOLEAN | Enable WebSocket proxying |
 | `enabled` | BOOLEAN | Proxy is active |
 | `remote_server_id` | UUID | Foreign key to RemoteServer (nullable) |

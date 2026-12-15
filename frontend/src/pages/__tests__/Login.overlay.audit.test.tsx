@@ -38,6 +38,27 @@ const renderWithProviders = (ui: React.ReactElement) => {
   )
 }
 
+interface HeldLoginRequest {
+  resolve: (value: { data: object }) => void
+  reject: (reason: unknown) => void
+}
+
+// Holds the mocked login request open until the test settles it, so the
+// overlay assertions do not depend on a real timer.
+const holdLoginRequest = (): HeldLoginRequest => {
+  const held: HeldLoginRequest = {
+    resolve: () => {},
+    reject: () => {},
+  }
+  vi.mocked(client.post).mockImplementation(
+    () => new Promise((resolve, reject) => {
+      held.resolve = resolve
+      held.reject = reject
+    })
+  )
+  return held
+}
+
 describe('Login - Coin Overlay Security Audit', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -46,11 +67,7 @@ describe('Login - Coin Overlay Security Audit', () => {
   })
 
   it('shows coin-themed overlay during login', async () => {
-    // The login request stays pending until the overlay has been checked, so a slow runner cannot finish it first.
-    let finishLogin: (value: { data: object }) => void = () => {}
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise(resolve => { finishLogin = resolve })
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -72,22 +89,14 @@ describe('Login - Coin Overlay Security Audit', () => {
     expect(overlay).toBeInTheDocument()
 
     // The overlay goes away once the request completes
-    finishLogin({ data: {} })
+    held.resolve({ data: {} })
     await waitFor(() => {
       expect(screen.queryByText('Paying the ferryman...')).not.toBeInTheDocument()
     })
   })
 
   it('ATTACK: rapid fire login attempts are blocked by overlay', async () => {
-    let resolveCount = 0
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise(resolve => {
-        setTimeout(() => {
-          resolveCount++
-          resolve({ data: {} })
-        }, 200)
-      })
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -109,21 +118,17 @@ describe('Login - Coin Overlay Security Audit', () => {
     expect(passwordInput).toBeDisabled()
     expect(submitButton).toBeDisabled()
 
+    // Should only execute once while the first request is still in flight
+    expect(client.post).toHaveBeenCalledTimes(1)
+
+    held.resolve({ data: {} })
     await waitFor(() => {
       expect(screen.queryByText('Paying the ferryman...')).not.toBeInTheDocument()
-    }, { timeout: 300 })
-
-    // Should only execute once
-    expect(resolveCount).toBe(1)
+    })
   })
 
   it('clears overlay on login error', async () => {
-    // Use delayed rejection so overlay has time to appear
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise((_, reject) => {
-        setTimeout(() => reject({ response: { data: { error: 'Invalid credentials' } } }), 100)
-      })
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -136,13 +141,14 @@ describe('Login - Coin Overlay Security Audit', () => {
     await userEvent.type(passwordInput, 'wrong')
     await userEvent.click(submitButton)
 
-    // Overlay appears
+    // Overlay appears while the request is pending
     expect(screen.getByText('Paying the ferryman...')).toBeInTheDocument()
 
     // Overlay clears after error
+    held.reject({ response: { data: { error: 'Invalid credentials' } } })
     await waitFor(() => {
       expect(screen.queryByText('Paying the ferryman...')).not.toBeInTheDocument()
-    }, { timeout: 300 })
+    })
 
     // Form should be re-enabled
     expect(emailInput).not.toBeDisabled()
@@ -150,10 +156,7 @@ describe('Login - Coin Overlay Security Audit', () => {
   })
 
   it('ATTACK: XSS in login credentials does not break overlay', async () => {
-    // Use delayed promise so we can catch the overlay
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise(resolve => setTimeout(() => resolve({ data: {} }), 100))
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -170,17 +173,14 @@ describe('Login - Coin Overlay Security Audit', () => {
     // Overlay should still work
     expect(screen.getByText('Paying the ferryman...')).toBeInTheDocument()
 
+    held.resolve({ data: {} })
     await waitFor(() => {
       expect(screen.queryByText('Paying the ferryman...')).not.toBeInTheDocument()
-    }, { timeout: 300 })
+    })
   })
 
   it('ATTACK: network timeout does not leave overlay stuck', async () => {
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('Network timeout')), 100)
-      })
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -196,9 +196,10 @@ describe('Login - Coin Overlay Security Audit', () => {
     expect(screen.getByText('Paying the ferryman...')).toBeInTheDocument()
 
     // Overlay should clear after error
+    held.reject(new Error('Network timeout'))
     await waitFor(() => {
       expect(screen.queryByText('Paying the ferryman...')).not.toBeInTheDocument()
-    }, { timeout: 200 })
+    })
   })
 
   it('overlay has correct z-index hierarchy', async () => {
@@ -223,9 +224,7 @@ describe('Login - Coin Overlay Security Audit', () => {
   })
 
   it('overlay renders CharonCoinLoader component', async () => {
-    vi.mocked(client.post).mockImplementation(
-      () => new Promise(resolve => setTimeout(() => resolve({ data: {} }), 100))
-    )
+    const held = holdLoginRequest()
 
     renderWithProviders(<Login />)
 
@@ -240,6 +239,11 @@ describe('Login - Coin Overlay Security Audit', () => {
 
     // CharonCoinLoader has aria-label="Authenticating"
     expect(screen.getByLabelText('Authenticating')).toBeInTheDocument()
+
+    held.resolve({ data: {} })
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Authenticating')).not.toBeInTheDocument()
+    })
   })
 
   it('does not warn about state updates after unmount when login resolves post-unmount', async () => {

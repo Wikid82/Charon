@@ -612,7 +612,7 @@ test.describe('Proxy host path prefix routing (#2222)', () => {
       await test.step('The sign-in gateway and exploit blocking switches are prefilled on', async () => {
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByRole('checkbox', { name: /require charon sign-in/i })).toBeChecked();
-        await expect(dialog.getByRole('checkbox', { name: /block exploits/i })).toBeChecked();
+        await expect(dialog.getByRole('combobox', { name: /block exploits/i })).toHaveValue('block');
       });
 
       await test.step('The HTTPS note names the main host, and no protection is left to report', async () => {

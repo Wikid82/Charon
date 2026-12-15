@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kiểm tra mọi yêu cầu xem có khớp với các mẫu tấn công phổ biến hay không, chẳng hạn cố truy cập tệp ẩn hoặc đưa lệnh cơ sở dữ liệu hay script vào địa chỉ web. Chặn sẽ trả về 403 Forbidden cho các yêu cầu khớp. Giám sát sẽ cho các yêu cầu đó đi qua và ghi vào nhật ký bảo mật, nơi hiển thị những gì Chặn sẽ dừng lại cho ứng dụng này. Tắt sẽ bỏ qua việc kiểm tra.",
+    "requestFilterOff": "Tắt",
+    "requestFilterMonitor": "Giám sát (chỉ ghi nhật ký)",
+    "requestFilterBlock": "Chặn",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "cổng đăng nhập",
         "accessList": "danh sách truy cập",
         "blockExploits": "chặn khai thác lỗ hổng",
+        "requestFilterBlocking": "chặn các yêu cầu khớp với mẫu tấn công phổ biến (đường dẫn này chỉ ghi nhận)",
         "waf": "tường lửa ứng dụng web",
         "securityHeaders": "hồ sơ tiêu đề bảo mật",
         "basicAuth": "yêu cầu mật khẩu"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tại đây hiển thị các yêu cầu bị bộ lọc yêu cầu dừng lại. Máy chủ đặt ở chế độ Giám sát sẽ hiển thị các yêu cầu lẽ ra đã bị dừng.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Bộ lọc yêu cầu",
+    "filterWouldBlock": "Sẽ bị chặn"
   },
   "account": {
     "title": "Account Settings",

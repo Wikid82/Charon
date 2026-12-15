@@ -532,6 +532,63 @@ describe('LiveLogViewer', () => {
       expect(checkbox).toBeChecked();
     });
 
+    it('offers the request filter as a source', () => {
+      render(<LiveLogViewer mode="security" />);
+
+      const option = screen.getByRole('option', { name: 'Request filter' });
+      expect(option).toHaveValue('filter');
+    });
+
+    it('marks monitor-mode matches with a Would block badge and leaves them out of blocked only', async () => {
+      const user = userEvent.setup();
+      render(<LiveLogViewer mode="security" />);
+      expect(await screen.findByText('Connected')).toBeTruthy();
+
+      const base: Omit<logsApi.SecurityLogEntry, 'client_ip' | 'blocked' | 'status' | 'uri' | 'source'> = {
+        timestamp: '2025-12-12T10:30:00Z',
+        level: 'info',
+        logger: 'http.log.access',
+        method: 'GET',
+        duration: 0.002,
+        size: 0,
+        user_agent: 'Mozilla/5.0',
+        host: 'example.com',
+      };
+      const monitored: logsApi.SecurityLogEntry = {
+        ...base,
+        client_ip: '10.0.0.2',
+        uri: '/?q=monitored',
+        status: 200,
+        source: 'filter',
+        blocked: false,
+        would_block: true,
+        details: { filter_rule: 'sql_pattern', filter_action: 'monitor' },
+      };
+      const refused: logsApi.SecurityLogEntry = {
+        ...base,
+        client_ip: '10.0.0.3',
+        uri: '/?q=refused',
+        status: 403,
+        source: 'filter',
+        blocked: true,
+        block_reason: 'Request matched a blocked pattern',
+      };
+
+      await act(async () => {
+        mockOnSecurityMessage?.(monitored);
+        mockOnSecurityMessage?.(refused);
+      });
+
+      expect(await screen.findByText('10.0.0.2')).toBeTruthy();
+      expect(screen.getByTestId('would-block-badge')).toHaveTextContent('Would block');
+      expect(screen.getAllByTestId('would-block-badge')).toHaveLength(1);
+
+      await user.click(screen.getByRole('checkbox'));
+
+      expect(screen.queryByText('10.0.0.2')).not.toBeInTheDocument();
+      expect(screen.getByText('10.0.0.3')).toBeTruthy();
+    });
+
     it('displays duration for security logs', async () => {
       render(<LiveLogViewer mode="security" />);
 

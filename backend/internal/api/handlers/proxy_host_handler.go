@@ -46,6 +46,7 @@ type ProxyHostResponse struct {
 	HSTSEnabled             bool                          `json:"hsts_enabled"`
 	HSTSSubdomains          bool                          `json:"hsts_subdomains"`
 	BlockExploits           bool                          `json:"block_exploits"`
+	BlockExploitsMonitor    bool                          `json:"block_exploits_monitor"`
 	WebsocketSupport        bool                          `json:"websocket_support"`
 	Application             string                        `json:"application"`
 	Enabled                 bool                          `json:"enabled"`
@@ -124,6 +125,7 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		HSTSEnabled:             host.HSTSEnabled,
 		HSTSSubdomains:          host.HSTSSubdomains,
 		BlockExploits:           host.BlockExploits,
+		BlockExploitsMonitor:    host.BlockExploitsMonitor,
 		WebsocketSupport:        host.WebsocketSupport,
 		Application:             host.Application,
 		Enabled:                 host.Enabled,
@@ -794,6 +796,9 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	}
 	if v, ok := payload["block_exploits"].(bool); ok {
 		host.BlockExploits = v
+	}
+	if v, ok := payload["block_exploits_monitor"].(bool); ok {
+		host.BlockExploitsMonitor = v
 	}
 	if v, ok := payload["websocket_support"].(bool); ok {
 		host.WebsocketSupport = v

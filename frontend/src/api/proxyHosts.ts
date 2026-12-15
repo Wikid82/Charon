@@ -38,6 +38,8 @@ export interface ProxyHost {
   hsts_enabled: boolean;
   hsts_subdomains: boolean;
   block_exploits: boolean;
+  /** With block_exploits on: true records matching requests (Monitor) instead of refusing them (Block). */
+  block_exploits_monitor: boolean;
   websocket_support: boolean;
   enable_standard_headers?: boolean;
   forward_auth_enabled?: boolean;

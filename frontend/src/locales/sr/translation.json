@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Proverava svaki zahtev na uobičajene obrasce napada, na primer pokušaje pristupa skrivenim datotekama ili stavljanja komandi baze podataka ili skripti u web adresu. Blokiraj odgovara na podudarne zahteve kodom 403 Forbidden. Prati ih propušta i beleži u bezbednosni dnevnik, koji prikazuje šta bi Blokiraj zaustavio za ovu aplikaciju. Isključeno preskače proveru.",
+    "requestFilterOff": "Isključeno",
+    "requestFilterMonitor": "Prati (samo beleži)",
+    "requestFilterBlock": "Blokiraj",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "prijavni gateway",
         "accessList": "lista pristupa",
         "blockExploits": "blokiranje eksploata",
+        "requestFilterBlocking": "blokiranje zahteva koji odgovaraju uobičajenim obrascima napada (ova putanja ih samo beleži)",
         "waf": "vatrozid za veb aplikacije",
         "securityHeaders": "profil bezbednosnih zaglavlja",
         "basicAuth": "upit za lozinku"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Ovde se prikazuju zahtevi koje je filter zahteva zaustavio. Hostovi podešeni na Prati prikazuju zahteve koji bi bili zaustavljeni.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filter zahteva",
+    "filterWouldBlock": "Bi blokirao"
   },
   "account": {
     "title": "Account Settings",

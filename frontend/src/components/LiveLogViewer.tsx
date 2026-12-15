@@ -40,6 +40,8 @@ interface DisplayLogEntry {
   source: string;
   message: string;
   blocked?: boolean;
+  /** Monitor mode match: recorded by the request filter but not refused. */
+  wouldBlock?: boolean;
   blockReason?: string;
   clientIP?: string;
   method?: string;
@@ -73,6 +75,7 @@ const toDisplayFromSecurity = (entry: SecurityLogEntry): DisplayLogEntry => ({
     ? `🚫 BLOCKED: ${entry.block_reason || 'Access denied'}`
     : `${entry.method} ${entry.uri} → ${entry.status}`,
   blocked: entry.blocked,
+  wouldBlock: entry.would_block,
   blockReason: entry.block_reason,
   clientIP: entry.client_ip,
   method: entry.method,
@@ -106,6 +109,7 @@ const getSourceBadgeColor = (source: string): string => {
     crowdsec: 'bg-purple-600',
     ratelimit: 'bg-blue-600',
     acl: 'bg-green-600',
+    filter: 'bg-red-700',
     normal: 'bg-gray-600',
     cerberus: 'bg-indigo-600',
     app: 'bg-gray-500',
@@ -317,6 +321,11 @@ export function LiveLogViewer({
       return false;
     }
 
+    // "Blocked only" keeps refused requests and drops Monitor-mode matches, which were let through
+    if (currentMode === 'security' && showBlockedOnly && !log.blocked) {
+      return false;
+    }
+
     return true;
   });
 
@@ -430,6 +439,7 @@ export function LiveLogViewer({
               <option value="crowdsec">CrowdSec</option>
               <option value="ratelimit">Rate Limit</option>
               <option value="acl">ACL</option>
+              <option value="filter">{t('logs.sourceRequestFilter')}</option>
               <option value="normal">Normal</option>
             </select>
             <label className="flex items-center gap-1 text-xs text-gray-400 cursor-pointer">
@@ -495,6 +505,13 @@ export function LiveLogViewer({
             {/* Block reason badge */}
             {log.blocked && log.blockReason && (
               <span className="ml-2 text-red-400 text-xs">[{log.blockReason}]</span>
+            )}
+
+            {/* Monitor mode: the request filter matched, but the request was let through */}
+            {log.wouldBlock && (
+              <span className="ml-2 px-1 rounded text-xs text-yellow-300 border border-yellow-600" data-testid="would-block-badge">
+                {t('logs.filterWouldBlock')}
+              </span>
             )}
 
             {/* Status code for security logs */}

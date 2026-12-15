@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "모든 요청을 흔한 공격 패턴에 대해 검사합니다. 예를 들어 숨겨진 파일에 접근하려는 시도나 웹 주소에 데이터베이스 또는 스크립트 명령을 넣으려는 시도를 찾습니다. 차단은 일치하는 요청에 403 Forbidden으로 응답합니다. 모니터는 요청을 통과시키고 보안 로그에 기록하며, 이 로그에서 차단이 이 앱에 대해 막았을 요청을 볼 수 있습니다. 끔은 검사를 하지 않습니다.",
+    "requestFilterOff": "끔",
+    "requestFilterMonitor": "모니터(기록만)",
+    "requestFilterBlock": "차단",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "로그인 게이트웨이",
         "accessList": "액세스 목록",
         "blockExploits": "익스플로잇 차단",
+        "requestFilterBlocking": "흔한 공격 패턴과 일치하는 요청 차단(이 경로는 기록만 합니다)",
         "waf": "웹 애플리케이션 방화벽",
         "securityHeaders": "보안 헤더 프로필",
         "basicAuth": "비밀번호 창"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "요청 필터가 중지한 요청이 여기에 표시됩니다. 모니터로 설정된 호스트는 중지되었을 요청을 보여 줍니다.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "요청 필터",
+    "filterWouldBlock": "차단될 요청"
   },
   "account": {
     "title": "Account Settings",

@@ -69,7 +69,7 @@ When you create a path host for a domain that already has a main host, Charon co
 
 - The sign-in gateway
 - An access list
-- Exploit blocking
+- Request filtering (the **Block Exploits** setting, see [Request Filtering](request-filtering.md))
 - The web application firewall
 - A security header profile
 

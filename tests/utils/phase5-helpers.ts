@@ -141,8 +141,10 @@ export interface SecurityLogEntry {
   size: number;
   user_agent: string;
   host: string;
-  source: 'waf' | 'crowdsec' | 'ratelimit' | 'acl' | 'normal';
+  source: 'waf' | 'crowdsec' | 'ratelimit' | 'acl' | 'filter' | 'normal';
   blocked: boolean;
+  /** Monitor mode: the request filter matched but let the request through. */
+  would_block?: boolean;
   block_reason?: string;
   details?: Record<string, unknown>;
 }

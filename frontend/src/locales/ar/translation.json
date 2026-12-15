@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "يفحص كل طلب بحثًا عن أنماط الهجوم الشائعة، مثل محاولات الوصول إلى الملفات المخفية أو وضع أوامر قواعد البيانات أو السكربت في عنوان الويب. الحظر يرفض الطلبات المطابقة برمز 403 Forbidden. المراقبة تسمح بمرورها وتسجلها في سجل الأمان، وهو يوضح ما كان الحظر سيوقفه لهذا التطبيق. الإيقاف يلغي الفحص.",
+    "requestFilterOff": "إيقاف",
+    "requestFilterMonitor": "مراقبة (تسجيل فقط)",
+    "requestFilterBlock": "حظر",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "بوابة تسجيل الدخول",
         "accessList": "قائمة وصول",
         "blockExploits": "حظر الاستغلال",
+        "requestFilterBlocking": "حظر الطلبات التي تطابق أنماط الهجوم الشائعة (هذا المسار يسجلها فقط)",
         "waf": "جدار حماية تطبيقات الويب",
         "securityHeaders": "ملف ترويسات الأمان",
         "basicAuth": "مطالبة كلمة المرور"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "تظهر هنا الطلبات التي أوقفها فلتر الطلبات. المواقع المضبوطة على المراقبة تُظهر الطلبات التي كان سيتم إيقافها.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "فلتر الطلبات",
+    "filterWouldBlock": "كان سيُحظر"
   },
   "account": {
     "title": "Account Settings",

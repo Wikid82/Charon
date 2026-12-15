@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS Habilitado",
     "hstsSubdomains": "HSTS Subdominios",
     "blockExploits": "Bloquear Exploits",
+    "blockExploitsHelp": "Revisa cada solicitud en busca de patrones de ataque comunes, como intentos de acceder a archivos ocultos o de añadir comandos de base de datos o de script en una dirección web. Bloquear responde a las solicitudes coincidentes con 403 Forbidden. Monitorizar las deja pasar y las registra en el registro de seguridad, que muestra lo que Bloquear detendría en esta aplicación. Desactivado omite la revisión.",
+    "requestFilterOff": "Desactivado",
+    "requestFilterMonitor": "Monitorizar (solo registrar)",
+    "requestFilterBlock": "Bloquear",
     "websocketSupport": "Soporte WebSocket",
     "apply": "Aplicar",
     "applyCount": "Aplicar ({{count}})",
@@ -293,6 +297,7 @@
         "gateway": "la pasarela de inicio de sesión",
         "accessList": "una lista de acceso",
         "blockExploits": "el bloqueo de explotaciones",
+        "requestFilterBlocking": "el bloqueo de solicitudes que coinciden con patrones de ataque comunes (esta ruta solo las registra)",
         "waf": "el firewall de aplicaciones web",
         "securityHeaders": "un perfil de cabeceras de seguridad",
         "basicAuth": "la solicitud de contraseña"
@@ -556,6 +561,7 @@
   },
   "security": {
     "title": "Seguridad",
+    "liveLogFilterNote": "Aquí aparecen las solicitudes detenidas por el filtro de solicitudes. Los hosts en Monitorizar muestran las que se habrían detenido.",
     "description": "Configura las capas de seguridad para tu proxy inverso",
     "cerberusDashboard": "Panel de Cerberus",
     "cerberusActive": "Activo",
@@ -1634,7 +1640,9 @@
     "columnPath": "Ruta",
     "columnIp": "IP",
     "columnLatency": "Latencia",
-    "columnMessage": "Mensaje"
+    "columnMessage": "Mensaje",
+    "sourceRequestFilter": "Filtro de solicitudes",
+    "filterWouldBlock": "Bloquearía"
   },
   "account": {
     "title": "Configuración de Cuenta",

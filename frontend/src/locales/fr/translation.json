@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS Activé",
     "hstsSubdomains": "HSTS Sous-domaines",
     "blockExploits": "Bloquer Exploits",
+    "blockExploitsHelp": "Vérifie chaque requête pour détecter les schémas d'attaque courants, comme les tentatives d'accès à des fichiers cachés ou l'ajout de commandes de base de données ou de script dans une adresse web. Bloquer répond aux requêtes concernées par un 403 Forbidden. Surveiller les laisse passer et les enregistre dans le journal de sécurité, qui montre ce que Bloquer aurait arrêté pour cette application. Désactivé ne fait pas la vérification.",
+    "requestFilterOff": "Désactivé",
+    "requestFilterMonitor": "Surveiller (journal uniquement)",
+    "requestFilterBlock": "Bloquer",
     "websocketSupport": "Support WebSocket",
     "apply": "Appliquer",
     "applyCount": "Appliquer ({{count}})",
@@ -293,6 +297,7 @@
         "gateway": "la passerelle de connexion",
         "accessList": "une liste d'accès",
         "blockExploits": "le blocage des exploits",
+        "requestFilterBlocking": "le blocage des requêtes correspondant à des schémas d'attaque courants (ce chemin les enregistre seulement)",
         "waf": "le pare-feu applicatif web",
         "securityHeaders": "un profil d'en-têtes de sécurité",
         "basicAuth": "l'invite de mot de passe"
@@ -556,6 +561,7 @@
   },
   "security": {
     "title": "Sécurité",
+    "liveLogFilterNote": "Les requêtes arrêtées par le filtre de requêtes apparaissent ici. Les hôtes en mode Surveiller affichent celles qui auraient été arrêtées.",
     "description": "Configurer les couches de sécurité pour votre proxy inverse",
     "cerberusDashboard": "Tableau de bord Cerberus",
     "cerberusActive": "Actif",
@@ -1634,7 +1640,9 @@
     "columnPath": "Chemin",
     "columnIp": "IP",
     "columnLatency": "Latence",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtre de requêtes",
+    "filterWouldBlock": "Aurait été bloquée"
   },
   "account": {
     "title": "Paramètres du Compte",

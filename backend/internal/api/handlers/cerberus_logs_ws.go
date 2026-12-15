@@ -51,7 +51,7 @@ func NewCerberusLogsHandler(watcher *services.LogWatcher, tracker *services.WebS
 // and streams SecurityLogEntry as JSON to connected clients.
 //
 // Query parameters for filtering:
-//   - source: filter by source (waf, crowdsec, ratelimit, acl, normal)
+//   - source: filter by source (waf, crowdsec, ratelimit, acl, auth, filter, normal)
 //   - blocked_only: only show blocked requests (true/false)
 //   - level: filter by log level (info, warn, error)
 //   - ip: filter by client IP (partial match)
@@ -96,7 +96,7 @@ func (h *CerberusLogsHandler) LiveLogs(c *gin.Context) {
 	}
 
 	// Parse query filters
-	sourceFilter := strings.ToLower(c.Query("source")) // waf, crowdsec, ratelimit, acl, normal
+	sourceFilter := strings.ToLower(c.Query("source")) // waf, crowdsec, ratelimit, acl, auth, filter, normal
 	levelFilter := strings.ToLower(c.Query("level"))   // info, warn, error
 	ipFilter := c.Query("ip")                          // Partial match on client IP
 	hostFilter := strings.ToLower(c.Query("host"))     // Partial match on host

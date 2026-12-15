@@ -2,12 +2,18 @@ import { vi } from 'vitest'
 
 import {
   formatSettingLabel,
+  requestFilterFields,
+  requestFilterState,
   settingHelpText,
   settingKeyToField,
   applyBulkSettingsToHosts,
 } from '../proxyHostsHelpers'
 
 import type { ProxyHost } from '../../api/proxyHosts'
+import type { TFunction } from 'i18next'
+
+/** Echoes the key, so assertions read the i18n key the helper asked for. */
+const t = ((key: string) => key) as unknown as TFunction
 
 describe('proxyHostsHelpers', () => {
   describe('formatSettingLabel', () => {
@@ -27,12 +33,18 @@ describe('proxyHostsHelpers', () => {
 
   describe('settingHelpText', () => {
     it('returns correct help text for known keys', () => {
-      expect(settingHelpText('ssl_forced')).toContain('Redirect all HTTP traffic')
-      expect(settingHelpText('http2_support')).toContain('Enable HTTP/2')
-      expect(settingHelpText('block_exploits')).toContain('Add common exploit-mitigation')
+      expect(settingHelpText('ssl_forced', t)).toContain('Redirect all HTTP traffic')
+      expect(settingHelpText('http2_support', t)).toContain('Enable HTTP/2')
+      expect(settingHelpText('block_exploits', t)).toBe('proxyHosts.blockExploitsHelp')
+    })
+    it('translates the request filter help through the supplied translator', () => {
+      const translate = vi.fn((key: string) => `translated:${key}`)
+      const translator = translate as unknown as TFunction
+      expect(settingHelpText('block_exploits', translator)).toBe('translated:proxyHosts.blockExploitsHelp')
+      expect(translate).toHaveBeenCalledWith('proxyHosts.blockExploitsHelp')
     })
     it('returns empty string for unknown keys', () => {
-      expect(settingHelpText('unknown_key')).toBe('')
+      expect(settingHelpText('unknown_key', t)).toBe('')
     })
   })
 
@@ -43,6 +55,55 @@ describe('proxyHostsHelpers', () => {
     })
     it('returns key for unknown keys', () => {
       expect(settingKeyToField('unknown_key')).toBe('unknown_key')
+    })
+  })
+
+  describe('request filter states', () => {
+    it.each([
+      ['off', { block_exploits: false, block_exploits_monitor: false }],
+      ['monitor', { block_exploits: true, block_exploits_monitor: true }],
+      ['block', { block_exploits: true, block_exploits_monitor: false }],
+    ] as const)('maps %s to its stored flags and back', (state, flags) => {
+      expect(requestFilterFields(state)).toEqual(flags)
+      expect(requestFilterState(flags)).toBe(state)
+    })
+
+    it('reads Off whenever block_exploits is false, even with the monitor flag set', () => {
+      expect(requestFilterState({ block_exploits: false, block_exploits_monitor: true })).toBe('off')
+    })
+  })
+
+  describe('applyBulkSettingsToHosts request filter', () => {
+    it('changes only block_exploits and keeps each host monitor flag', async () => {
+      const monitorHost = { uuid: 'm1', block_exploits: false, block_exploits_monitor: true } as unknown as ProxyHost
+      const blockHost = { uuid: 'b1', block_exploits: true, block_exploits_monitor: false } as unknown as ProxyHost
+      const updateHost = vi.fn().mockResolvedValue({} as ProxyHost)
+
+      await applyBulkSettingsToHosts({
+        hosts: [monitorHost, blockHost],
+        hostUUIDs: ['m1', 'b1'],
+        keysToApply: ['block_exploits'],
+        bulkApplySettings: { block_exploits: { apply: true, value: true } },
+        updateHost,
+      })
+
+      expect(updateHost).toHaveBeenCalledWith('m1', { ...monitorHost, block_exploits: true })
+      expect(updateHost).toHaveBeenCalledWith('b1', { ...blockHost, block_exploits: true })
+    })
+
+    it('turning block_exploits off sets Off and leaves the stored monitor flag as it is', async () => {
+      const monitorHost = { uuid: 'm1', block_exploits: true, block_exploits_monitor: true } as unknown as ProxyHost
+      const updateHost = vi.fn().mockResolvedValue({} as ProxyHost)
+
+      await applyBulkSettingsToHosts({
+        hosts: [monitorHost],
+        hostUUIDs: ['m1'],
+        keysToApply: ['block_exploits'],
+        bulkApplySettings: { block_exploits: { apply: true, value: false } },
+        updateHost,
+      })
+
+      expect(updateHost).toHaveBeenCalledWith('m1', { ...monitorHost, block_exploits: false })
     })
   })
 

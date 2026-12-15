@@ -625,6 +625,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -668,6 +669,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -713,6 +715,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -778,6 +781,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'plex' as const,
         locations: [],
@@ -947,17 +951,38 @@ describe('ProxyHostForm', () => {
       await userEvent.click(http2Checkbox)
       expect(http2Checkbox).not.toBeChecked()
 
-      // Toggle Block Exploits (default is true)
-      const blockExploitsCheckbox = screen.getByLabelText('Block Exploits')
-      expect(blockExploitsCheckbox).toBeChecked()
-      await userEvent.click(blockExploitsCheckbox)
-      expect(blockExploitsCheckbox).not.toBeChecked()
+      // Block Exploits is a three-way request filter select (default is Block)
+      const blockExploitsSelect = screen.getByLabelText('proxyHosts.blockExploits')
+      expect(blockExploitsSelect).toHaveValue('block')
+      await userEvent.selectOptions(blockExploitsSelect, 'off')
+      expect(blockExploitsSelect).toHaveValue('off')
 
       // Toggle HSTS Subdomains (default is true)
       const hstsSubdomainsCheckbox = screen.getByLabelText('HSTS Subdomains')
       expect(hstsSubdomainsCheckbox).toBeChecked()
       await userEvent.click(hstsSubdomainsCheckbox)
       expect(hstsSubdomainsCheckbox).not.toBeChecked()
+    })
+
+    it.each([
+      ['block', { block_exploits: true, block_exploits_monitor: false }],
+      ['monitor', { block_exploits: true, block_exploits_monitor: true }],
+      ['off', { block_exploits: false, block_exploits_monitor: false }],
+    ] as const)('submits the request filter %s as its two flags', async (choice, flags) => {
+      renderWithClient(
+        <ProxyHostForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />
+      )
+
+      await userEvent.type(screen.getByPlaceholderText('My Service'), 'Filter Choice')
+      await userEvent.type(screen.getByPlaceholderText('example.com, www.example.com'), 'filter.existing.com')
+      await userEvent.type(screen.getByLabelText(/^Host$/), '192.168.1.10')
+      await userEvent.selectOptions(screen.getByLabelText('proxyHosts.blockExploits'), choice)
+
+      await userEvent.click(screen.getByText('Save'))
+
+      await waitFor(() => {
+        expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining(flags))
+      })
     })
 
     it('submits updated hsts_subdomains flag', async () => {
@@ -1178,6 +1203,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -1207,6 +1233,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -1259,6 +1286,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: false,
         enable_standard_headers: true,
         application: 'none' as const,
@@ -1309,6 +1337,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: false,
         enable_standard_headers: true,
         application: 'none' as const,

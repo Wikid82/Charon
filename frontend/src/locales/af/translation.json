@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontroleer elke versoek vir algemene aanvalspatrone, soos pogings om versteekte lêers te bereik of databasis- of skripopdragte in 'n webadres te plaas. Blokkeer antwoord passende versoeke met 403 Forbidden. Monitor laat hulle deur en teken hulle aan in die sekuriteitslogboek, wat wys wat Blokkeer vir hierdie app sou gestop het. Af slaan die kontrole oor.",
+    "requestFilterOff": "Af",
+    "requestFilterMonitor": "Monitor (slegs aanteken)",
+    "requestFilterBlock": "Blokkeer",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "die aanmeldhek",
         "accessList": "'n toegangslys",
         "blockExploits": "blokkering van uitbuiting",
+        "requestFilterBlocking": "blokkering van versoeke wat by algemene aanvalspatrone pas (hierdie pad teken hulle net aan)",
         "waf": "die webtoepassingsfirewall",
         "securityHeaders": "'n profiel vir sekuriteitskopteks",
         "basicAuth": "die wagwoordvraag"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Hier verskyn versoeke wat deur die versoekfilter gestop is. Gashere wat op Monitor gestel is, wys versoeke wat gestop sou gewees het.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Versoekfilter",
+    "filterWouldBlock": "Sou blokkeer"
   },
   "account": {
     "title": "Account Settings",

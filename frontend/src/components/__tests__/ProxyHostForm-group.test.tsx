@@ -115,6 +115,7 @@ const baseHost: ProxyHost = {
   hsts_enabled: true,
   hsts_subdomains: true,
   block_exploits: true,
+  block_exploits_monitor: false,
   websocket_support: false,
   enable_standard_headers: true,
   application: 'none',

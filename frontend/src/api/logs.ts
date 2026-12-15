@@ -142,8 +142,10 @@ export interface SecurityLogEntry {
   size: number;
   user_agent: string;
   host: string;
-  source: 'waf' | 'crowdsec' | 'ratelimit' | 'acl' | 'normal';
+  source: 'waf' | 'crowdsec' | 'ratelimit' | 'acl' | 'filter' | 'normal';
   blocked: boolean;
+  /** Monitor mode: the request filter matched this request and let it through. */
+  would_block?: boolean;
   block_reason?: string;
   stage?: string;
   details?: Record<string, unknown>;
@@ -153,7 +155,7 @@ export interface SecurityLogEntry {
  * Filters for the Cerberus security logs WebSocket endpoint.
  */
 export interface SecurityLogFilter {
-  source?: string;       // Filter by security module: waf, crowdsec, ratelimit, acl, normal
+  source?: string;       // Filter by security module: waf, crowdsec, ratelimit, acl, filter, normal
   level?: string;        // Filter by log level: info, warn, error
   ip?: string;           // Filter by client IP (partial match)
   host?: string;         // Filter by host (partial match)

@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "בודק כל בקשה לאיתור דפוסי תקיפה נפוצים, כמו ניסיונות להגיע לקבצים מוסתרים או להכניס פקודות של מסד נתונים או סקריפט לכתובת אתר. חסום משיב לבקשות תואמות בקוד 403 Forbidden. עקוב מאפשר להן לעבור ומתעד אותן ביומן האבטחה, שמראה מה חסום היה עוצר עבור האפליקציה הזו. כבוי מדלג על הבדיקה.",
+    "requestFilterOff": "כבוי",
+    "requestFilterMonitor": "עקוב (תיעוד בלבד)",
+    "requestFilterBlock": "חסום",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "שער הכניסה",
         "accessList": "רשימת גישה",
         "blockExploits": "חסימת ניצול",
+        "requestFilterBlocking": "חסימת בקשות התואמות לדפוסי תקיפה נפוצים (נתיב זה רק מתעד אותן)",
         "waf": "חומת האש ליישומי רשת",
         "securityHeaders": "פרופיל כותרות אבטחה",
         "basicAuth": "בקשת הסיסמה"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "כאן מופיעות בקשות שנעצרו על ידי מסנן הבקשות. מארחים במצב עקוב מציגים בקשות שהיו נעצרות.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "מסנן בקשות",
+    "filterWouldBlock": "היה נחסם"
   },
   "account": {
     "title": "Account Settings",

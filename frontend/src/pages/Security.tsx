@@ -676,9 +676,8 @@ export default function Security() {
         </div>
 
         {/* Live Activity Section */}
-        {status.cerberus?.enabled && (
-          <LiveLogViewer mode="security" securityFilters={emptySecurityFilters} className="w-full" />
-        )}
+        <p className="text-sm text-content-muted">{t('security.liveLogFilterNote')}</p>
+        <LiveLogViewer mode="security" securityFilters={emptySecurityFilters} className="w-full" />
 
       </PageShell>
     </TooltipProvider>

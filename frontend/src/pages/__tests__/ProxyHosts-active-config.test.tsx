@@ -93,6 +93,7 @@ const sampleHost = (overrides: Partial<ProxyHost> = {}): ProxyHost => ({
   hsts_enabled: false,
   hsts_subdomains: false,
   block_exploits: false,
+  block_exploits_monitor: false,
   application: 'none',
   locations: [],
   certificate: null,

@@ -150,6 +150,7 @@ const mockProxyHosts = [
     hsts_enabled: true,
     hsts_subdomains: false,
     block_exploits: true,
+    block_exploits_monitor: false,
     websocket_support: false,
     application: 'none' as const,
     locations: [],

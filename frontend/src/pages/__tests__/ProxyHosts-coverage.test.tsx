@@ -13,6 +13,9 @@ import { createMockProxyHost } from '../../testUtils/createMockProxyHost'
 import { formatSettingLabel, settingHelpText, settingKeyToField, applyBulkSettingsToHosts } from '../../utils/proxyHostsHelpers'
 import ProxyHosts from '../ProxyHosts'
 
+/** Echoes the i18n key, so the help text assertion reads the key the helper requested. */
+const keyEchoTranslator = ((key: string) => key) as unknown as Parameters<typeof settingHelpText>[1]
+
 /** Opens a row's kebab menu and clicks its "Delete" item (menu is portalled outside the row). */
 const deleteFromRow = async (row: HTMLTableRowElement): Promise<void> => {
   const kebab = within(row).getByRole('button', { name: /^Actions for proxy host/ })
@@ -96,6 +99,7 @@ describe('ProxyHosts - Coverage enhancements', () => {
         hsts_enabled: false,
         hsts_subdomains: false,
         block_exploits: false,
+        block_exploits_monitor: false,
         websocket_support: false,
         application: 'none',
         locations: [],
@@ -895,13 +899,13 @@ describe('ProxyHosts - Coverage enhancements', () => {
     expect(formatSettingLabel('websocket_support')).toBe('Websockets Support')
     expect(formatSettingLabel('unknown_key')).toBe('unknown_key')
 
-    expect(settingHelpText('ssl_forced')).toContain('Redirect all HTTP traffic')
-    expect(settingHelpText('http2_support')).toContain('Enable HTTP/2')
-    expect(settingHelpText('hsts_enabled')).toContain('Send HSTS header')
-    expect(settingHelpText('hsts_subdomains')).toContain('Include subdomains')
-    expect(settingHelpText('block_exploits')).toContain('Add common exploit-mitigation')
-    expect(settingHelpText('websocket_support')).toContain('Enable websocket proxying')
-    expect(settingHelpText('unknown_key')).toBe('')
+    expect(settingHelpText('ssl_forced', keyEchoTranslator)).toContain('Redirect all HTTP traffic')
+    expect(settingHelpText('http2_support', keyEchoTranslator)).toContain('Enable HTTP/2')
+    expect(settingHelpText('hsts_enabled', keyEchoTranslator)).toContain('Send HSTS header')
+    expect(settingHelpText('hsts_subdomains', keyEchoTranslator)).toContain('Include subdomains')
+    expect(settingHelpText('block_exploits', keyEchoTranslator)).toBe('proxyHosts.blockExploitsHelp')
+    expect(settingHelpText('websocket_support', keyEchoTranslator)).toContain('Enable websocket proxying')
+    expect(settingHelpText('unknown_key', keyEchoTranslator)).toBe('')
 
     expect(settingKeyToField('ssl_forced')).toBe('ssl_forced')
     expect(settingKeyToField('http2_support')).toBe('http2_support')

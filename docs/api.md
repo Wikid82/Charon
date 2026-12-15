@@ -1297,6 +1297,7 @@ GET /proxy-hosts
     "hsts_enabled": false,
     "hsts_subdomains": false,
     "block_exploits": true,
+    "block_exploits_monitor": false,
     "websocket_support": false,
     "enabled": true,
     "enable_standard_headers": true,
@@ -1363,6 +1364,7 @@ Content-Type: application/json
   "hsts_enabled": false,
   "hsts_subdomains": false,
   "block_exploits": true,
+  "block_exploits_monitor": false,
   "websocket_support": false,
   "enabled": true,
   "enable_standard_headers": true,
@@ -1383,7 +1385,16 @@ Content-Type: application/json
 - `http2_support` - Default: `true`
 - `hsts_enabled` - Default: `false`
 - `hsts_subdomains` - Default: `false`
-- `block_exploits` - Default: `true`
+- `block_exploits` - Default: `true`. Turns request filtering on or off. Together with `block_exploits_monitor` it sets one of three states:
+
+  | `block_exploits` | `block_exploits_monitor` | State |
+  | --- | --- | --- |
+  | `false` | any | **Off**: no check. The monitor value is kept but has no effect. |
+  | `true` | `false` | **Block**: matching requests get `403 Forbidden` and never reach the app. |
+  | `true` | `true` | **Monitor**: matching requests are recorded in the security log and still reach the app. |
+
+  `block_exploits=false` with `block_exploits_monitor=true` is treated as Off. Switching `block_exploits` back on for such a host (for example with bulk apply) puts it in Monitor. The host form clears both flags when Off is chosen.
+- `block_exploits_monitor` - Default: `false`. When `true` (and `block_exploits` is `true`), matching requests are recorded instead of refused. A value that is not a true or false boolean is ignored, and the stored value stays as it was.
 - `websocket_support` - Default: `false`
 - `enabled` - Default: `true`
 - `enable_standard_headers` - Default: `true` (for new hosts), `false` (for existing hosts migrated from older versions)

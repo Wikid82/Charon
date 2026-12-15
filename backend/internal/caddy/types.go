@@ -294,16 +294,6 @@ func RedirectHandler(targetURL string, statusCode int) Handler {
 	}
 }
 
-// BlockExploitsHandler creates a handler that blocks common exploits.
-// This uses Caddy's request matchers to block malicious patterns.
-func BlockExploitsHandler() Handler {
-	return Handler{
-		"handler": "vars",
-		// Placeholder for future exploit blocking logic
-		// Can be extended with specific matchers for SQL injection, XSS, etc.
-	}
-}
-
 // RewriteHandler creates a rewrite handler.
 func RewriteHandler(uri string) Handler {
 	return Handler{

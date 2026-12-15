@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 import type { ProxyHostRecord } from '../utils/api-records';
+import { disableRequestFilter } from '../utils/proxy-refusal-helpers';
 
 /**
  * Integration: WAF & Rate Limit Interaction
@@ -54,6 +55,8 @@ test.describe('WAF & Rate Limit Interaction', () => {
     await saveButton.click();
     await dismissDomainDialog(page);
     await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+    // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+    await disableRequestFilter(page.request, testProxy.domain);
   };
 
   test.beforeEach(async ({ page }) => {
