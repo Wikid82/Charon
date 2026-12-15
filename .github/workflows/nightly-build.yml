@@ -742,7 +742,7 @@ jobs:
 
       - name: Scan with Grype
         id: grype
-        uses: step-security/anchore-scan-action@a09aeacdedd17f1a8e912b3519ee9d7ea124498a # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: sbom-nightly.json
           fail-build: false
