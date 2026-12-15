@@ -2,6 +2,7 @@ import { test, expect, request as playwrightRequest } from '@playwright/test';
 
 import { dismissNewDomainPromptIfPresent, waitForLoadingComplete } from '../utils/wait-helpers';
 import { caddyProxyOrigin, getAuthTokenFromPage as getAuthToken } from '../utils/api-helpers';
+import { disableRequestFilter } from '../utils/proxy-refusal-helpers';
 
 /**
  * `page.request` shares cookies with the page's browser context, and the
@@ -205,6 +206,8 @@ test.describe('Auth Middleware Cascade', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('Send request with valid token', async () => {
@@ -252,6 +255,8 @@ test.describe('Auth Middleware Cascade', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('Send valid request (passes auth, passes WAF)', async () => {
@@ -306,6 +311,8 @@ test.describe('Auth Middleware Cascade', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('Send multiple valid requests within limit', async () => {
@@ -365,6 +372,8 @@ test.describe('Auth Middleware Cascade', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('Send legitimate requests through full middleware stack', async () => {

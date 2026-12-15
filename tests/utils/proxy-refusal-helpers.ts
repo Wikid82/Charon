@@ -154,6 +154,25 @@ export async function createProxyHost(request: APIRequestContext, options: Proxy
   return body.uuid ?? body.id;
 }
 
+/**
+ * Turns the request filter off (`block_exploits: false`) on the proxy host whose `domain_names` lists the domain.
+ * Cases that prove another stage (WAF, ACL, rate limit, auth) call this right after the host is saved, so a 403 from
+ * the request filter cannot stand in for the stage under test. The update is partial, so only that flag is sent.
+ */
+export async function disableRequestFilter(request: APIRequestContext, domain: string): Promise<void> {
+  const listResponse = await withRateLimitRetry(() => request.get(PROXY_HOSTS_PATH));
+  expect(listResponse.ok(), `list proxy hosts: ${listResponse.status()}`).toBe(true);
+  const hosts = (await listResponse.json()) as Array<{ uuid: string; domain_names: string }>;
+  const match = hosts.find((host) => host.domain_names.split(',').includes(domain));
+  if (!match) {
+    throw new Error(`no proxy host lists ${domain}; create it before disabling the request filter`);
+  }
+  const response = await withRateLimitRetry(() =>
+    request.put(`${PROXY_HOSTS_PATH}/${match.uuid}`, { data: { block_exploits: false } }),
+  );
+  expect(response.ok(), `disable request filter on ${domain}: ${response.status()}`).toBe(true);
+}
+
 export async function deleteProxyHost(request: APIRequestContext, uuid: string): Promise<void> {
   await withRateLimitRetry(() => request.delete(`${PROXY_HOSTS_PATH}/${uuid}`));
 }
