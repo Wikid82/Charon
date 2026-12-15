@@ -37,6 +37,7 @@ describe('proxyHosts API', () => {
     hsts_enabled: true,
     hsts_subdomains: false,
     block_exploits: false,
+    block_exploits_monitor: false,
     websocket_support: false,
     application: 'none',
     locations: [],

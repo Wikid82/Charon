@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Checks each request for common attack patterns, such as attempts to reach hidden files or to put database or script commands in a web address. Block answers matching requests with 403 Forbidden. Monitor lets them through and records them in the security log, which shows what Block would stop for this app. Off skips the check.",
+    "requestFilterOff": "Off",
+    "requestFilterMonitor": "Monitor (log only)",
+    "requestFilterBlock": "Block",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -293,6 +297,7 @@
         "gateway": "the sign-in gateway",
         "accessList": "an access list",
         "blockExploits": "exploit blocking",
+        "requestFilterBlocking": "blocking of requests that match common attack patterns (this path only records them)",
         "waf": "the web application firewall",
         "securityHeaders": "a security headers profile",
         "basicAuth": "the password prompt"
@@ -556,6 +561,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Requests stopped by the request filter appear here. Hosts set to Monitor show what would have been stopped.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1635,7 +1641,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Request filter",
+    "filterWouldBlock": "Would block"
   },
   "account": {
     "title": "Account Settings",

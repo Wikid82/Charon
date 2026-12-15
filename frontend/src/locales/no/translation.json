@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontrollerer hver forespørsel for vanlige angrepsmønstre, for eksempel forsøk på å nå skjulte filer eller å legge database- eller skriptkommandoer i en nettadresse. Blokker svarer på treff med 403 Forbidden. Overvåk slipper dem gjennom og registrerer dem i sikkerhetsloggen, som viser hva Blokker ville ha stoppet for denne appen. Av hopper over kontrollen.",
+    "requestFilterOff": "Av",
+    "requestFilterMonitor": "Overvåk (bare logg)",
+    "requestFilterBlock": "Blokker",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "innloggingsporten",
         "accessList": "en tilgangsliste",
         "blockExploits": "blokkering av utnyttelser",
+        "requestFilterBlocking": "blokkering av forespørsler som samsvarer med vanlige angrepsmønstre (denne banen registrerer dem bare)",
         "waf": "brannmuren for webapplikasjoner",
         "securityHeaders": "en profil for sikkerhetshoder",
         "basicAuth": "passordforespørselen"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Her vises forespørsler som forespørselsfilteret stoppet. Verter satt til Overvåk viser forespørsler som ville blitt stoppet.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Forespørselsfilter",
+    "filterWouldBlock": "Ville blokkert"
   },
   "account": {
     "title": "Account Settings",

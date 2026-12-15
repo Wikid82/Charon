@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Tarkistaa jokaisen pyynnön tavallisten hyökkäysmallien varalta, kuten yritykset päästä piilotettuihin tiedostoihin tai lisätä tietokanta- tai skriptikomentoja verkko-osoitteeseen. Estä vastaa osuviin pyyntöihin virheellä 403 Forbidden. Seuraa päästää ne läpi ja kirjaa ne turvallisuuslokiin, joka näyttää, mitä Estä olisi pysäyttänyt tälle sovellukselle. Pois jättää tarkistuksen pois.",
+    "requestFilterOff": "Pois",
+    "requestFilterMonitor": "Seuraa (vain kirjaa)",
+    "requestFilterBlock": "Estä",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "kirjautumisyhdyskäytävä",
         "accessList": "käyttöluettelo",
         "blockExploits": "hyökkäysten esto",
+        "requestFilterBlocking": "tavallisiin hyökkäysmalleihin osuvien pyyntöjen estäminen (tämä polku vain kirjaa ne)",
         "waf": "web-sovelluspalomuuri",
         "securityHeaders": "suojausotsikkoprofiili",
         "basicAuth": "salasanakehote"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tässä näkyvät pyynnöt, jotka pyyntösuodatin pysäytti. Seuraa-tilassa olevat palvelimet näyttävät pyynnöt, jotka olisi pysäytetty.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Pyyntösuodatin",
+    "filterWouldBlock": "Olisi estetty"
   },
   "account": {
     "title": "Account Settings",

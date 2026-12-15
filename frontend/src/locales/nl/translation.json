@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Controleert elk verzoek op veelvoorkomende aanvalspatronen, zoals pogingen om verborgen bestanden te bereiken of database- of scriptopdrachten in een webadres te plaatsen. Blokkeren beantwoordt overeenkomende verzoeken met 403 Forbidden. Monitoren laat ze door en registreert ze in het beveiligingslogboek, dat laat zien wat Blokkeren voor deze app zou hebben gestopt. Uit slaat de controle over.",
+    "requestFilterOff": "Uit",
+    "requestFilterMonitor": "Monitoren (alleen loggen)",
+    "requestFilterBlock": "Blokkeren",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "de inlogpoort",
         "accessList": "een toegangslijst",
         "blockExploits": "het blokkeren van exploits",
+        "requestFilterBlocking": "blokkeren van verzoeken die overeenkomen met veelvoorkomende aanvalspatronen (dit pad registreert ze alleen)",
         "waf": "de webapplicatiefirewall",
         "securityHeaders": "een profiel met beveiligingsheaders",
         "basicAuth": "de wachtwoordprompt"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Hier verschijnen verzoeken die het verzoekfilter heeft gestopt. Hosts op Monitoren tonen verzoeken die gestopt zouden zijn.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Verzoekfilter",
+    "filterWouldBlock": "Zou blokkeren"
   },
   "account": {
     "title": "Account Settings",

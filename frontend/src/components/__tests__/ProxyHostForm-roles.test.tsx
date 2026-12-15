@@ -120,6 +120,7 @@ const storedHost: ProxyHost = {
   hsts_enabled: true,
   hsts_subdomains: true,
   block_exploits: true,
+  block_exploits_monitor: false,
   websocket_support: true,
   application: 'none',
   locations: [],

@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontrollerar varje förfrågan efter vanliga attackmönster, till exempel försök att nå dolda filer eller att lägga in databas- eller skriptkommandon i en webbadress. Blockera svarar på matchande förfrågningar med 403 Forbidden. Övervaka släpper igenom dem och registrerar dem i säkerhetsloggen, som visar vad Blockera skulle ha stoppat för den här appen. Av hoppar över kontrollen.",
+    "requestFilterOff": "Av",
+    "requestFilterMonitor": "Övervaka (bara logga)",
+    "requestFilterBlock": "Blockera",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "inloggningsgatewayen",
         "accessList": "en åtkomstlista",
         "blockExploits": "blockering av exploater",
+        "requestFilterBlocking": "blockering av förfrågningar som matchar vanliga attackmönster (den här sökvägen loggar dem bara)",
         "waf": "brandväggen för webbappar",
         "securityHeaders": "en profil för säkerhetshuvuden",
         "basicAuth": "lösenordsfrågan"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Här visas förfrågningar som förfrågansfiltret stoppade. Värdar som är inställda på Övervaka visar förfrågningar som skulle ha stoppats.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Förfrågansfilter",
+    "filterWouldBlock": "Skulle blockera"
   },
   "account": {
     "title": "Account Settings",

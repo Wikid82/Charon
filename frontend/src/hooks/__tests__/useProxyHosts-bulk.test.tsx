@@ -84,6 +84,7 @@ describe('useProxyHosts bulk operations', () => {
           hsts_enabled: false,
           hsts_subdomains: false,
           block_exploits: true,
+          block_exploits_monitor: false,
           websocket_support: false,
           application: 'none' as const,
           locations: [],

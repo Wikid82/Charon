@@ -1052,7 +1052,7 @@ export default function ProxyHosts() {
                       >
                         {formatSettingLabel(key)}
                       </label>
-                      <div className="text-xs text-content-muted">{settingHelpText(key)}</div>
+                      <div className="text-xs text-content-muted">{settingHelpText(key, t)}</div>
                     </div>
                   </div>
                   <Switch

@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Sprawdza każde żądanie pod kątem typowych wzorców ataków, na przykład prób dotarcia do ukrytych plików lub wstawienia poleceń bazy danych albo skryptu do adresu internetowego. Blokuj odpowiada na pasujące żądania kodem 403 Forbidden. Monitoruj przepuszcza je i zapisuje w dzienniku bezpieczeństwa, który pokazuje, co Blokuj zatrzymałoby dla tej aplikacji. Wyłączone pomija sprawdzanie.",
+    "requestFilterOff": "Wyłączone",
+    "requestFilterMonitor": "Monitoruj (tylko zapisuj)",
+    "requestFilterBlock": "Blokuj",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "bramka logowania",
         "accessList": "lista dostępu",
         "blockExploits": "blokowanie exploitów",
+        "requestFilterBlocking": "blokowanie żądań pasujących do typowych wzorców ataków (ta ścieżka tylko je zapisuje)",
         "waf": "zapora aplikacji webowych",
         "securityHeaders": "profil nagłówków bezpieczeństwa",
         "basicAuth": "monit o hasło"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tutaj pojawiają się żądania zatrzymane przez filtr żądań. Hosty ustawione na Monitoruj pokazują żądania, które zostałyby zatrzymane.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtr żądań",
+    "filterWouldBlock": "Zablokowałoby"
   },
   "account": {
     "title": "Account Settings",

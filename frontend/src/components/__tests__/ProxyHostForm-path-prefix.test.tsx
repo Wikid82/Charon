@@ -212,11 +212,23 @@ describe('ProxyHostForm Path field', () => {
     renderForm({ hosts: [{ ...mainHost, forward_auth_enabled: false, access_list_id: null, access_list: null }] })
 
     await user.type(screen.getByLabelText(/Domain Names/), 'site.example.com')
-    await user.click(screen.getByLabelText('Block Exploits'))
+    await user.selectOptions(screen.getByLabelText('Block Exploits'), 'off')
     await user.type(screen.getByLabelText('Path (optional)'), '/deploy')
 
-    expect(screen.getByLabelText('Block Exploits')).not.toBeChecked()
+    expect(screen.getByLabelText('Block Exploits')).toHaveValue('off')
     expect(screen.getByText('The main host uses exploit blocking. This path does not, so requests to it skip those checks.')).toBeInTheDocument()
+  })
+
+  it('lists request filter blocking as missing when the path host only monitors', () => {
+    const monitoringPath: ProxyHost = { ...deployHost, block_exploits: true, block_exploits_monitor: true }
+    renderForm({ host: monitoringPath, hosts: [mainHost, monitoringPath] })
+
+    expect(screen.getByLabelText('Block Exploits')).toHaveValue('monitor')
+    expect(
+      screen.getByText(
+        'The main host uses the sign-in gateway, an access list, and blocking of requests that match common attack patterns (this path only records them). This path does not, so requests to it skip those checks.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('never prefills an existing host', async () => {
@@ -226,7 +238,7 @@ describe('ProxyHostForm Path field', () => {
     await user.clear(screen.getByLabelText('Path (optional)'))
     await user.type(screen.getByLabelText('Path (optional)'), '/other')
 
-    expect(screen.getByLabelText('Block Exploits')).not.toBeChecked()
+    expect(screen.getByLabelText('Block Exploits')).toHaveValue('off')
     expect(screen.getByRole('checkbox', { name: 'Require Charon sign-in' })).not.toBeChecked()
   })
 

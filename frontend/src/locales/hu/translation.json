@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Minden kérést megvizsgál a gyakori támadási minták szempontjából, például rejtett fájlok elérésére irányuló kísérletek vagy adatbázis- és szkriptparancsok webcímbe illesztése esetén. A Blokkolás a találatoknak 403 Forbidden választ ad. A Figyelés átengedi őket, és a biztonsági naplóba írja, amely megmutatja, mit állított volna meg a Blokkolás ennél az alkalmazásnál. A Ki kihagyja az ellenőrzést.",
+    "requestFilterOff": "Ki",
+    "requestFilterMonitor": "Figyelés (csak naplózás)",
+    "requestFilterBlock": "Blokkolás",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "a bejelentkezési átjárót",
         "accessList": "egy hozzáférési listát",
         "blockExploits": "a kihasználások blokkolását",
+        "requestFilterBlocking": "a gyakori támadási mintáknak megfelelő kérések blokkolása (ez az útvonal csak naplózza őket)",
         "waf": "a webalkalmazás-tűzfalat",
         "securityHeaders": "egy biztonsági fejléc-profilt",
         "basicAuth": "a jelszókérés"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Itt jelennek meg a kérésszűrő által megállított kérések. A Figyelés módban lévő gazdagépek azokat mutatják, amelyeket megállítottak volna.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Kérésszűrő",
+    "filterWouldBlock": "Blokkolta volna"
   },
   "account": {
     "title": "Account Settings",

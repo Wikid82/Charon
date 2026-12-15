@@ -11,6 +11,7 @@ const NEW_KEYS = [
   'proxyHosts.pathPrefix.protection.gateway',
   'proxyHosts.pathPrefix.protection.accessList',
   'proxyHosts.pathPrefix.protection.blockExploits',
+  'proxyHosts.pathPrefix.protection.requestFilterBlocking',
   'proxyHosts.pathPrefix.protection.waf',
   'proxyHosts.pathPrefix.protection.securityHeaders',
   'proxyHosts.pathPrefix.errorStart',

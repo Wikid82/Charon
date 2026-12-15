@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Verifica cada requisição em busca de padrões de ataque comuns, como tentativas de acessar arquivos ocultos ou de inserir comandos de banco de dados ou de script em um endereço web. Bloquear responde às requisições correspondentes com 403 Forbidden. Monitorar as deixa passar e as registra no log de segurança, que mostra o que Bloquear teria interrompido para este aplicativo. Desligado pula a verificação.",
+    "requestFilterOff": "Desligado",
+    "requestFilterMonitor": "Monitorar (somente registrar)",
+    "requestFilterBlock": "Bloquear",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "o gateway de login",
         "accessList": "uma lista de acesso",
         "blockExploits": "o bloqueio de exploits",
+        "requestFilterBlocking": "o bloqueio de requisições que correspondem a padrões de ataque comuns (este caminho apenas as registra)",
         "waf": "o firewall de aplicações web",
         "securityHeaders": "um perfil de cabeçalhos de segurança",
         "basicAuth": "o pedido de senha"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Aqui aparecem as requisições interrompidas pelo filtro de requisições. Hosts em Monitorar mostram as que teriam sido interrompidas.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtro de requisições",
+    "filterWouldBlock": "Bloquearia"
   },
   "account": {
     "title": "Account Settings",

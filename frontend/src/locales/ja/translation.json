@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "すべてのリクエストを、よくある攻撃パターンについて確認します。たとえば、隠しファイルへのアクセスや、Webアドレスへのデータベースコマンドやスクリプトの埋め込みを検出します。ブロックは一致したリクエストに 403 Forbidden を返します。モニターはリクエストを通したうえで、セキュリティログに記録します。ログには、ブロックした場合に止まっていたはずのものが表示されます。オフは確認を行いません。",
+    "requestFilterOff": "オフ",
+    "requestFilterMonitor": "モニター（ログのみ）",
+    "requestFilterBlock": "ブロック",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "サインインゲートウェイ",
         "accessList": "アクセスリスト",
         "blockExploits": "エクスプロイトのブロック",
+        "requestFilterBlocking": "よくある攻撃パターンに一致するリクエストのブロック（このパスでは記録のみ行います）",
         "waf": "Web アプリケーションファイアウォール",
         "securityHeaders": "セキュリティヘッダープロファイル",
         "basicAuth": "パスワード画面"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "リクエストフィルターが停止したリクエストがここに表示されます。モニターに設定したホストでは、停止していたはずのリクエストが表示されます。",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "リクエストフィルター",
+    "filterWouldBlock": "ブロック対象"
   },
   "account": {
     "title": "Account Settings",

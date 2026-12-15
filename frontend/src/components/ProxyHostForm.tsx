@@ -29,6 +29,12 @@ import { useSecurityHeaderProfiles } from '../hooks/useSecurityHeaders'
 import { basicAuthSubmitProblem } from '../utils/basicAuthValidation'
 import { forwardAuthProblemMessage } from '../utils/forwardAuthProblems'
 import { findMainHost, hasPathPrefix, pathPrefixError } from '../utils/pathPrefix'
+import {
+  REQUEST_FILTER_STATES,
+  requestFilterFields,
+  requestFilterState,
+  type RequestFilterState,
+} from '../utils/proxyHostsHelpers'
 import { isLikelyDockerContainerIP, isPrivateOrDockerIP } from '../utils/validation'
 import AccessListSelector from './AccessListSelector'
 import { DNSDetectionResult } from './DNSDetectionResult'
@@ -38,6 +44,7 @@ import ProxyGroupSelector from './ProxyGroupSelector'
 import { ProxyHostBasicAuthSection } from './ProxyHostBasicAuthSection'
 import { SecurityScoreDisplay } from './SecurityScoreDisplay'
 import { Alert } from './ui/Alert'
+import { NativeSelect } from './ui/NativeSelect'
 import {
   Select,
   SelectContent,
@@ -142,7 +149,8 @@ interface ProtectionValues {
   forward_auth_enabled: boolean
   basic_auth_enabled: boolean
   access_list_id: number | string | null
-  block_exploits: boolean
+  /** Off, Monitor or Block for the request filter. */
+  request_filter: RequestFilterState
   waf_disabled: boolean
   security_header_profile_id: number | string | null
 }
@@ -153,11 +161,17 @@ function protectionValuesOf(host: ProxyHost): ProtectionValues {
     forward_auth_enabled: host.forward_auth_enabled ?? false,
     basic_auth_enabled: host.basic_auth_enabled ?? false,
     access_list_id: host.access_list?.uuid ?? host.access_list_id ?? null,
-    block_exploits: host.block_exploits,
+    request_filter: requestFilterState({
+      block_exploits: host.block_exploits,
+      block_exploits_monitor: host.block_exploits_monitor ?? false,
+    }),
     waf_disabled: host.waf_disabled ?? false,
     security_header_profile_id: host.security_header_profile?.uuid ?? host.security_header_profile_id ?? null,
   }
 }
+
+/** Weaker-protection ranking for the request filter: a lower state protects less. */
+const REQUEST_FILTER_RANK: Record<RequestFilterState, number> = { off: 0, monitor: 1, block: 2 }
 
 /** Translation keys (under `proxyHosts.pathPrefix.protection`) for the protections the main host has but the form lacks. */
 function missingProtectionKeys(main: ProxyHost, form: ProtectionValues): string[] {
@@ -167,7 +181,10 @@ function missingProtectionKeys(main: ProxyHost, form: ProtectionValues): string[
   // Not part of the create-time prefill: a path host cannot inherit the main host's password hash (spec 3.5.3).
   if (mainValues.basic_auth_enabled && !form.basic_auth_enabled) missing.push('basicAuth')
   if (mainValues.access_list_id && !form.access_list_id) missing.push('accessList')
-  if (mainValues.block_exploits && !form.block_exploits) missing.push('blockExploits')
+  if (REQUEST_FILTER_RANK[mainValues.request_filter] > REQUEST_FILTER_RANK[form.request_filter]) {
+    // Off skips the whole filter. Monitor skips only the blocking part.
+    missing.push(form.request_filter === 'off' ? 'blockExploits' : 'requestFilterBlocking')
+  }
   if (!mainValues.waf_disabled && form.waf_disabled) missing.push('waf')
   if (mainValues.security_header_profile_id && !form.security_header_profile_id) missing.push('securityHeaders')
   return missing
@@ -200,6 +217,7 @@ function buildInitialFormData(host?: ProxyHost): Omit<Partial<ProxyHost>, 'proxy
     hsts_enabled: host?.hsts_enabled ?? true,
     hsts_subdomains: host?.hsts_subdomains ?? true,
     block_exploits: host?.block_exploits ?? true,
+    block_exploits_monitor: host?.block_exploits_monitor ?? false,
     websocket_support: host?.websocket_support ?? true,
     enable_standard_headers: host?.enable_standard_headers ?? true,
     forward_auth_enabled: host?.forward_auth_enabled ?? false,
@@ -689,7 +707,10 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
     forward_auth_enabled: formData.forward_auth_enabled ?? false,
     basic_auth_enabled: formData.basic_auth_enabled ?? false,
     access_list_id: formData.access_list_id ?? null,
-    block_exploits: formData.block_exploits ?? false,
+    request_filter: requestFilterState({
+      block_exploits: formData.block_exploits ?? false,
+      block_exploits_monitor: formData.block_exploits_monitor ?? false,
+    }),
     waf_disabled: formData.waf_disabled ?? false,
     security_header_profile_id: formData.security_header_profile_id ?? null,
   }
@@ -710,7 +731,7 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
       const next = { ...prev }
       if (!touchedProtections.has('forward_auth_enabled')) next.forward_auth_enabled = mainValues.forward_auth_enabled
       if (!touchedProtections.has('access_list_id')) next.access_list_id = mainValues.access_list_id
-      if (!touchedProtections.has('block_exploits')) next.block_exploits = mainValues.block_exploits
+      if (!touchedProtections.has('block_exploits')) Object.assign(next, requestFilterFields(mainValues.request_filter))
       if (!touchedProtections.has('waf_disabled')) next.waf_disabled = mainValues.waf_disabled
       if (!touchedProtections.has('security_header_profile_id')) {
         next.security_header_profile_id = mainValues.security_header_profile_id
@@ -1679,21 +1700,37 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
                 <CircleHelp size={14} />
               </div>
             </label>
-            <label className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                checked={formData.block_exploits}
+            <div className="flex items-center gap-3">
+              <label htmlFor="block-exploits-mode" className="text-sm text-gray-300">
+                {t('proxyHosts.blockExploits')}
+              </label>
+              <NativeSelect
+                id="block-exploits-mode"
+                className="w-auto h-8 py-1 text-sm bg-gray-900 border-gray-700 text-white"
+                value={requestFilterState({
+                  block_exploits: formData.block_exploits ?? false,
+                  block_exploits_monitor: formData.block_exploits_monitor ?? false,
+                })}
                 onChange={e => {
+                  const state = REQUEST_FILTER_STATES.find(option => option === e.target.value)
+                  if (!state) return
                   markProtectionTouched('block_exploits')
-                  setFormData(prev => ({ ...prev, block_exploits: e.target.checked }))
+                  setFormData(prev => ({ ...prev, ...requestFilterFields(state) }))
                 }}
-                className="w-4 h-4 text-blue-600 bg-gray-900 border-gray-700 rounded focus:ring-blue-500"
-              />
-              <span className="text-sm text-gray-300">Block Exploits</span>
-              <div title="Automatically blocks common hacking attempts. Recommended to keep your site safe." className="text-gray-500 hover:text-gray-300 cursor-help">
-                <CircleHelp size={14} />
-              </div>
-            </label>
+              >
+                <option value="off">{t('proxyHosts.requestFilterOff')}</option>
+                <option value="monitor">{t('proxyHosts.requestFilterMonitor')}</option>
+                <option value="block">{t('proxyHosts.requestFilterBlock')}</option>
+              </NativeSelect>
+              <span
+                role="img"
+                aria-label={t('proxyHosts.blockExploitsHelp')}
+                title={t('proxyHosts.blockExploitsHelp')}
+                className="text-gray-500 hover:text-gray-300 cursor-help"
+              >
+                <CircleHelp size={14} aria-hidden="true" />
+              </span>
+            </div>
             <label className="flex items-center gap-3">
               <input
                 type="checkbox"

@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Ελέγχει κάθε αίτημα για συνήθη μοτίβα επίθεσης, όπως προσπάθειες πρόσβασης σε κρυφά αρχεία ή τοποθέτησης εντολών βάσης δεδομένων ή script σε μια διεύθυνση web. Το Αποκλεισμός απαντά στα ταιριαστά αιτήματα με 403 Forbidden. Το Παρακολούθηση τα αφήνει να περάσουν και τα καταγράφει στο αρχείο ασφαλείας, το οποίο δείχνει τι θα είχε σταματήσει ο Αποκλεισμός για αυτή την εφαρμογή. Το Απενεργοποιημένο παραλείπει τον έλεγχο.",
+    "requestFilterOff": "Απενεργοποιημένο",
+    "requestFilterMonitor": "Παρακολούθηση (μόνο καταγραφή)",
+    "requestFilterBlock": "Αποκλεισμός",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "την πύλη σύνδεσης",
         "accessList": "μια λίστα πρόσβασης",
         "blockExploits": "τον αποκλεισμό εκμεταλλεύσεων",
+        "requestFilterBlocking": "αποκλεισμός αιτημάτων που ταιριάζουν σε συνήθη μοτίβα επίθεσης (αυτή η διαδρομή μόνο τα καταγράφει)",
         "waf": "το τείχος προστασίας εφαρμογών ιστού",
         "securityHeaders": "ένα προφίλ κεφαλίδων ασφαλείας",
         "basicAuth": "το αίτημα κωδικού πρόσβασης"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Εδώ εμφανίζονται τα αιτήματα που σταμάτησε το φίλτρο αιτημάτων. Οι διακομιστές σε Παρακολούθηση δείχνουν όσα θα είχαν σταματήσει.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Φίλτρο αιτημάτων",
+    "filterWouldBlock": "Θα αποκλειόταν"
   },
   "account": {
     "title": "Account Settings",

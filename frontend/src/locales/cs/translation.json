@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontroluje každý požadavek na běžné vzory útoků, například pokusy o přístup ke skrytým souborům nebo vložení příkazů databáze či skriptu do webové adresy. Blokovat odpoví na odpovídající požadavky stavem 403 Forbidden. Monitorovat je propustí a zapíše do bezpečnostního protokolu, který ukazuje, co by blokování u této aplikace zastavilo. Vypnuto kontrolu neprovádí.",
+    "requestFilterOff": "Vypnuto",
+    "requestFilterMonitor": "Monitorovat (jen zaznamenat)",
+    "requestFilterBlock": "Blokovat",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "přihlašovací bránu",
         "accessList": "seznam přístupu",
         "blockExploits": "blokování zneužití",
+        "requestFilterBlocking": "blokování požadavků odpovídajících běžným vzorům útoků (tato cesta je jen zaznamenává)",
         "waf": "webový aplikační firewall",
         "securityHeaders": "profil bezpečnostních hlaviček",
         "basicAuth": "výzva k heslu"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Zde se zobrazují požadavky zastavené filtrem požadavků. Hostitelé nastavení na Monitorovat ukazují požadavky, které by byly zastaveny.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtr požadavků",
+    "filterWouldBlock": "Byl by blokován"
   },
   "account": {
     "title": "Account Settings",

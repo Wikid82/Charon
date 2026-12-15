@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Controlla ogni richiesta per individuare schemi di attacco comuni, come tentativi di raggiungere file nascosti o di inserire comandi di database o script in un indirizzo web. Blocca risponde alle richieste corrispondenti con 403 Forbidden. Monitora le lascia passare e le registra nel registro di sicurezza, che mostra cosa avrebbe fermato Blocca per questa app. Disattivato salta il controllo.",
+    "requestFilterOff": "Disattivato",
+    "requestFilterMonitor": "Monitora (solo registra)",
+    "requestFilterBlock": "Blocca",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,6 +221,7 @@
         "gateway": "il gateway di accesso",
         "accessList": "una lista di accesso",
         "blockExploits": "il blocco degli exploit",
+        "requestFilterBlocking": "il blocco delle richieste che corrispondono a schemi di attacco comuni (questo percorso le registra soltanto)",
         "waf": "il firewall per applicazioni web",
         "securityHeaders": "un profilo di intestazioni di sicurezza",
         "basicAuth": "la richiesta di password"
@@ -505,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Qui compaiono le richieste fermate dal filtro richieste. Gli host impostati su Monitora mostrano quelle che sarebbero state fermate.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1464,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtro richieste",
+    "filterWouldBlock": "Avrebbe bloccato"
   },
   "account": {
     "title": "Account Settings",

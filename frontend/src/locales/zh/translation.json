@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS已启用",
     "hstsSubdomains": "HSTS子域名",
     "blockExploits": "阻止漏洞利用",
+    "blockExploitsHelp": "检查每个请求是否符合常见攻击模式，例如试图访问隐藏文件，或在网址中加入数据库或脚本命令。阻止会对匹配的请求返回 403 Forbidden。监控会放行这些请求，并记录到安全日志中，日志会显示“阻止”会为此应用拦截哪些请求。关闭则不进行检查。",
+    "requestFilterOff": "关闭",
+    "requestFilterMonitor": "监控（仅记录）",
+    "requestFilterBlock": "阻止",
     "websocketSupport": "WebSocket支持",
     "apply": "应用",
     "applyCount": "应用 ({{count}})",
@@ -293,6 +297,7 @@
         "gateway": "登录网关",
         "accessList": "访问列表",
         "blockExploits": "漏洞利用拦截",
+        "requestFilterBlocking": "阻止符合常见攻击模式的请求（此路径仅记录这些请求）",
         "waf": "Web 应用防火墙",
         "securityHeaders": "安全响应头配置",
         "basicAuth": "密码提示"
@@ -556,6 +561,7 @@
   },
   "security": {
     "title": "安全",
+    "liveLogFilterNote": "这里显示被请求过滤器拦截的请求。设为监控的主机会显示本会被拦截的请求。",
     "description": "为反向代理配置安全层",
     "cerberusDashboard": "Cerberus 控制面板",
     "cerberusActive": "活动",
@@ -1634,7 +1640,9 @@
     "columnPath": "路径",
     "columnIp": "IP",
     "columnLatency": "延迟",
-    "columnMessage": "消息"
+    "columnMessage": "消息",
+    "sourceRequestFilter": "请求过滤器",
+    "filterWouldBlock": "将被阻止"
   },
   "account": {
     "title": "账户设置",
