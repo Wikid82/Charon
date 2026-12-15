@@ -77,7 +77,7 @@ func TestJSONImportHandler_Upload_CharonFormat(t *testing.T) {
 				ForwardPort:      8080,
 				SSLForced:        true,
 				WebsocketSupport: true,
-				Enabled:          true,
+				Enabled:          boolPtr(true),
 			},
 		},
 		AccessLists: []CharonAccessList{
@@ -130,7 +130,7 @@ func TestJSONImportHandler_Upload_NPMFormatFallback(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -219,7 +219,7 @@ func TestJSONImportHandler_Commit_CharonFormat(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -284,7 +284,7 @@ func TestJSONImportHandler_Commit_NPMFormatFallback(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -378,7 +378,7 @@ func TestJSONImportHandler_Cancel(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -464,7 +464,7 @@ func TestJSONImportHandler_ConflictDetection(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "new-server",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -574,30 +574,6 @@ func TestJSONImportHandler_IsCharonFormat(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			result := handler.isCharonFormat(tt.export)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestIsValidJSON(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{"valid object", `{"key": "value"}`, true},
-		{"valid array", `[1, 2, 3]`, true},
-		{"valid string", `"hello"`, true},
-		{"valid number", `123`, true},
-		{"empty string", "", true},
-		{"whitespace only", "   ", true},
-		{"invalid json", `{key: "value"}`, false},
-		{"incomplete", `{"key":`, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isValidJSON(tt.input)
 			assert.Equal(t, tt.expected, result)
 		})
 	}

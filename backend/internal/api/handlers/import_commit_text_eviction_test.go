@@ -38,7 +38,7 @@ func jsonPreviewSessionID(t *testing.T, router *gin.Engine, domain, forwardHost 
 			ForwardScheme: "http",
 			ForwardHost:   forwardHost,
 			ForwardPort:   8080,
-			Enabled:       true,
+			Enabled:       boolPtr(true),
 		}},
 	}
 	content, err := json.Marshal(export)
@@ -85,7 +85,7 @@ func TestNPMImportCommitReportsARefusedForwardTargetWithTheHostFormText(t *testi
 		DomainNames: []string{"npm-forward.example.com"},
 		ForwardHost: "orthrus:edge-agent",
 		ForwardPort: 8080,
-		Enabled:     true,
+		Enabled:     boolPtr(true),
 	}}}
 	content, err := json.Marshal(export)
 	require.NoError(t, err)

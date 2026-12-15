@@ -341,10 +341,10 @@ func TestConvertToProxyHosts_CopiesBasicAuthGate(t *testing.T) {
 		BasicAuthPasswordHash: goldenBasicAuthHash,
 	}})
 	require.Len(t, hosts, 1)
-	assert.True(t, hosts[0].BasicAuthEnabled)
-	assert.Equal(t, "alice", hosts[0].BasicAuthUsername)
-	assert.Equal(t, goldenBasicAuthHash, hosts[0].BasicAuthPasswordHash)
-	assert.False(t, hosts[0].BasicAuthPasswordSet, "the computed flag is refreshed by the service, not by the importer")
+	assert.True(t, hosts[0].Host.BasicAuthEnabled)
+	assert.Equal(t, "alice", hosts[0].Host.BasicAuthUsername)
+	assert.Equal(t, goldenBasicAuthHash, hosts[0].Host.BasicAuthPasswordHash)
+	assert.False(t, hosts[0].Host.BasicAuthPasswordSet, "the computed flag is refreshed by the service, not by the importer")
 }
 
 // TestFindBasicAuth_NonAuthenticationAndUnreadableShapes covers walker inputs that never carry a prompt, and the one

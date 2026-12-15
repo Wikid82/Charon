@@ -100,14 +100,16 @@ func upstreamScheme(transport map[string]any) (scheme string, unsupportedTLS boo
 
 // ParsedHost represents a single host detected during Caddyfile import.
 type ParsedHost struct {
-	DomainNames      string   `json:"domain_names"`
-	ForwardScheme    string   `json:"forward_scheme"`
-	ForwardHost      string   `json:"forward_host"`
-	ForwardPort      int      `json:"forward_port"`
-	SSLForced        bool     `json:"ssl_forced"`
-	WebsocketSupport bool     `json:"websocket_support"`
-	RawJSON          string   `json:"raw_json"` // Original Caddy JSON for this route
-	Warnings         []string `json:"warnings"` // Unsupported features
+	DomainNames      string `json:"domain_names"`
+	ForwardScheme    string `json:"forward_scheme"`
+	ForwardHost      string `json:"forward_host"`
+	ForwardPort      int    `json:"forward_port"`
+	SSLForced        bool   `json:"ssl_forced"`
+	WebsocketSupport bool   `json:"websocket_support"`
+	// Toggles are the per-host switches the file carries (see HostToggles). Caddyfile and Caddy JSON leave them unset.
+	Toggles  HostToggles `json:"toggles"`
+	RawJSON  string      `json:"raw_json"` // Original Caddy JSON for this route
+	Warnings []string    `json:"warnings"` // Unsupported features
 
 	// Password prompt carried from a site's basic_auth block. The hash is the stored session data (it is blanked in
 	// every preview by ImportResult.ForPreview).
@@ -362,16 +364,16 @@ func (i *Importer) ImportFile(caddyfilePath string) (*ImportResult, error) {
 	return i.ExtractHosts(caddyJSON)
 }
 
-// ConvertToProxyHosts converts parsed hosts to ProxyHost models.
-func ConvertToProxyHosts(parsedHosts []ParsedHost) []models.ProxyHost {
-	hosts := make([]models.ProxyHost, 0, len(parsedHosts))
+// ConvertToProxyHosts converts parsed hosts to hosts ready to create. An absent block_exploits key lands in Block mode.
+func ConvertToProxyHosts(parsedHosts []ParsedHost) []ImportedHost {
+	hosts := make([]ImportedHost, 0, len(parsedHosts))
 
 	for _, parsed := range parsedHosts {
 		if parsed.ForwardHost == "" || parsed.ForwardPort == 0 {
 			continue // Skip invalid entries
 		}
 
-		hosts = append(hosts, models.ProxyHost{
+		host := models.ProxyHost{
 			Name:                  parsed.DomainNames, // Can be customized by user during review
 			DomainNames:           parsed.DomainNames,
 			ForwardScheme:         parsed.ForwardScheme,
@@ -379,10 +381,13 @@ func ConvertToProxyHosts(parsedHosts []ParsedHost) []models.ProxyHost {
 			ForwardPort:           parsed.ForwardPort,
 			SSLForced:             parsed.SSLForced,
 			WebsocketSupport:      parsed.WebsocketSupport,
+			BlockExploits:         true,
 			BasicAuthEnabled:      parsed.BasicAuthEnabled,
 			BasicAuthUsername:     parsed.BasicAuthUsername,
 			BasicAuthPasswordHash: parsed.BasicAuthPasswordHash,
-		})
+		}
+		sentKeys := parsed.Toggles.applyTo(&host)
+		hosts = append(hosts, ImportedHost{Host: host, SentKeys: sentKeys})
 	}
 
 	return hosts

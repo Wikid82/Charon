@@ -356,13 +356,13 @@ Migrating from another Caddy setup? Import your existing Caddyfile configuration
 
 ### � Nginx Proxy Manager Import
 
-Migrating from Nginx Proxy Manager? Import your proxy host configurations directly from NPM export files. Charon parses your domains, upstream servers, SSL settings, and access lists, giving you a preview before committing.
+Migrating from Nginx Proxy Manager? Import the proxy hosts from an NPM JSON export file. Charon carries over domains, upstream servers, SSL forcing, WebSocket, HTTP/2, HSTS, enabled state, and Block Exploits, and shows a preview before committing. Direct database import is not supported yet.
 
 ---
 
 ### 📄 JSON Configuration Import
 
-Import configurations from generic JSON exports or Charon backup files. Supports both Charon's native export format and Nginx Proxy Manager format with automatic detection. Perfect for restoring backups or migrating between Charon instances.
+Import configurations from generic JSON exports or Charon backup files. Supports both Charon's native export format and Nginx Proxy Manager format with automatic detection. Charon's format also carries each host's enabled state, Block Exploits (with monitor), HTTP/2, HSTS, application, and WAF settings. Advanced config is not imported. Perfect for restoring backups or migrating between Charon instances.
 
 ---
 
