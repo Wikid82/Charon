@@ -127,3 +127,12 @@ func (h *ProxyHost) DisplayName(domain string) string {
 	}
 	return h.Name
 }
+
+// IsKnownApplication reports whether app is one of the application presets a ProxyHost can use ("none" included).
+func IsKnownApplication(app string) bool {
+	switch app {
+	case "none", "plex", "jellyfin", "emby", "homeassistant", "nextcloud", "vaultwarden":
+		return true
+	}
+	return false
+}

@@ -35,7 +35,8 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 		return importCommitResult{}, false
 	}
 
-	for _, host := range proxyHosts {
+	for _, imported := range proxyHosts {
+		host := imported.Host
 		action := resolutions[host.DomainNames]
 		customName := names[host.DomainNames]
 		notImported := promptNotImported[host.DomainNames]
@@ -90,10 +91,10 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 		host.UUID = uuid.NewString()
 		// A host whose file prompt could not be imported is created switched off (D5). The sent key keeps the column
 		// default from switching it back on.
-		var sentKeys []string
+		sentKeys := imported.SentKeys
 		if notImported {
 			host.Enabled = false
-			sentKeys = []string{"enabled"}
+			sentKeys = append(sentKeys, "enabled")
 		}
 		if err := svc.CreateImported(budget, &host, sentKeys...); err != nil {
 			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))

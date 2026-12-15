@@ -89,7 +89,7 @@ func TestJSONImportHandler_Upload_OverlapReportedAsConflict(t *testing.T) {
 
 	t.Run("charon format", func(t *testing.T) {
 		content, _ := json.Marshal(CharonExport{Version: "1.0.0", ProxyHosts: []CharonProxyHost{
-			{UUID: "n1", DomainNames: " two.example.com ,three.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+			{UUID: "n1", DomainNames: " two.example.com ,three.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 		}})
 		w := postImportJSON(router, "/api/v1/import/json/upload", map[string]string{"content": string(content)})
 		require.Equal(t, http.StatusOK, w.Code)
@@ -101,7 +101,7 @@ func TestJSONImportHandler_Upload_OverlapReportedAsConflict(t *testing.T) {
 
 	t.Run("npm format", func(t *testing.T) {
 		content, _ := json.Marshal(NPMExport{ProxyHosts: []NPMProxyHost{
-			{ID: 1, DomainNames: []string{"ONE.example.com", "other.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+			{ID: 1, DomainNames: []string{"ONE.example.com", "other.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 		}})
 		w := postImportJSON(router, "/api/v1/import/json/upload", map[string]string{"content": string(content)})
 		require.Equal(t, http.StatusOK, w.Code)
@@ -122,7 +122,7 @@ func TestNPMImportHandler_Upload_OverlapReportedAsConflict(t *testing.T) {
 	NewNPMImportHandler(db).RegisterRoutes(router.Group("/api/v1"))
 
 	content, _ := json.Marshal(NPMExport{ProxyHosts: []NPMProxyHost{
-		{ID: 1, DomainNames: []string{"TWO.example.com", "extra.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+		{ID: 1, DomainNames: []string{"TWO.example.com", "extra.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 	}})
 	w := postImportJSON(router, "/api/v1/import/npm/upload", map[string]string{"content": string(content)})
 	require.Equal(t, http.StatusOK, w.Code)
@@ -134,10 +134,10 @@ func TestNPMImportHandler_Upload_OverlapReportedAsConflict(t *testing.T) {
 
 func TestJSONAndNPMImport_ListFailureFailsClosed(t *testing.T) {
 	charonContent, _ := json.Marshal(CharonExport{Version: "1.0.0", ProxyHosts: []CharonProxyHost{
-		{UUID: "n1", DomainNames: "a.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+		{UUID: "n1", DomainNames: "a.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 	}})
 	npmContent, _ := json.Marshal(NPMExport{ProxyHosts: []NPMProxyHost{
-		{ID: 1, DomainNames: []string{"a.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+		{ID: 1, DomainNames: []string{"a.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 	}})
 
 	t.Run("json upload charon", func(t *testing.T) {
@@ -291,10 +291,10 @@ func TestImportCommit_OverwriteMatchesOverlappingExistingHost(t *testing.T) {
 	}
 
 	npmContent, _ := json.Marshal(NPMExport{ProxyHosts: []NPMProxyHost{
-		{ID: 1, DomainNames: []string{"target.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+		{ID: 1, DomainNames: []string{"target.example.com"}, ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 	}})
 	charonContent, _ := json.Marshal(CharonExport{Version: "1.0.0", ProxyHosts: []CharonProxyHost{
-		{UUID: "n1", DomainNames: "target.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: true},
+		{UUID: "n1", DomainNames: "target.example.com", ForwardScheme: "http", ForwardHost: "new", ForwardPort: 8080, Enabled: boolPtr(true)},
 	}})
 
 	t.Run("npm handler", func(t *testing.T) {

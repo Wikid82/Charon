@@ -34,15 +34,15 @@ type NPMProxyHost struct {
 	CertificateID            *int     `json:"certificate_id"`
 	SSLForced                bool     `json:"ssl_forced"`
 	CachingEnabled           bool     `json:"caching_enabled"`
-	BlockExploits            bool     `json:"block_exploits"`
+	BlockExploits            *bool    `json:"block_exploits"` // pointer: an absent key is Block mode, not Off
 	AdvancedConfig           string   `json:"advanced_config"`
 	Meta                     any      `json:"meta"`
 	AllowWebsocketUpgrade    bool     `json:"allow_websocket_upgrade"`
-	HTTP2Support             bool     `json:"http2_support"`
-	HSTSEnabled              bool     `json:"hsts_enabled"`
-	HSTSSubdomains           bool     `json:"hsts_subdomains"`
+	HTTP2Support             *bool    `json:"http2_support"`
+	HSTSEnabled              *bool    `json:"hsts_enabled"`
+	HSTSSubdomains           *bool    `json:"hsts_subdomains"`
 	AccessListID             *int     `json:"access_list_id"`
-	Enabled                  bool     `json:"enabled"`
+	Enabled                  *bool    `json:"enabled"`
 	Locations                []any    `json:"locations"`
 	CustomLocations          []any    `json:"custom_locations"`
 	OwnerUserID              int      `json:"owner_user_id"`
@@ -273,6 +273,15 @@ func (h *NPMImportHandler) convertNPMToImportResult(export NPMExport) *caddy.Imp
 			warnings = append(warnings, fmt.Sprintf("Access list reference (ID: %d) needs manual mapping", *npmHost.AccessListID))
 		}
 
+		toggles := caddy.HostToggles{
+			Enabled:        npmHost.Enabled,
+			HTTP2Support:   npmHost.HTTP2Support,
+			HSTSEnabled:    npmHost.HSTSEnabled,
+			HSTSSubdomains: npmHost.HSTSSubdomains,
+			BlockExploits:  npmHost.BlockExploits,
+		}
+		warnings = append(warnings, toggles.Warnings()...)
+
 		host := caddy.ParsedHost{
 			DomainNames:      domainNames,
 			ForwardScheme:    scheme,
@@ -281,6 +290,7 @@ func (h *NPMImportHandler) convertNPMToImportResult(export NPMExport) *caddy.Imp
 			SSLForced:        npmHost.SSLForced,
 			WebsocketSupport: npmHost.AllowWebsocketUpgrade,
 			Warnings:         warnings,
+			Toggles:          toggles,
 		}
 
 		rawJSON, _ := json.Marshal(npmHost)

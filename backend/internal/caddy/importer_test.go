@@ -260,11 +260,11 @@ func TestConvertToProxyHosts(t *testing.T) {
 
 	hosts := ConvertToProxyHosts(parsedHosts)
 	assert.Len(t, hosts, 1)
-	assert.Equal(t, "example.com", hosts[0].DomainNames)
-	assert.Equal(t, "127.0.0.1", hosts[0].ForwardHost)
-	assert.Equal(t, 8080, hosts[0].ForwardPort)
-	assert.True(t, hosts[0].SSLForced)
-	assert.True(t, hosts[0].WebsocketSupport)
+	assert.Equal(t, "example.com", hosts[0].Host.DomainNames)
+	assert.Equal(t, "127.0.0.1", hosts[0].Host.ForwardHost)
+	assert.Equal(t, 8080, hosts[0].Host.ForwardPort)
+	assert.True(t, hosts[0].Host.SSLForced)
+	assert.True(t, hosts[0].Host.WebsocketSupport)
 }
 
 func TestImporter_ValidateCaddyBinary(t *testing.T) {
