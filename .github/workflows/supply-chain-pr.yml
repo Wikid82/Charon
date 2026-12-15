@@ -299,7 +299,7 @@ jobs:
         if: steps.set-target.outputs.image_name != ''
         id: sbom_primary
         continue-on-error: true
-        uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 #0.24.4
         with:
           image: ${{ steps.set-target.outputs.image_name }}
           format: cyclonedx-json
