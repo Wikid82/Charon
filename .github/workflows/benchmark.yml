@@ -126,7 +126,7 @@ jobs:
 
       # Security: Pinned to full SHA for supply chain security
       - name: Store Benchmark Result
-        uses: step-security/github-action-benchmark@5126ec633bcaa5ca5aa8bf045b81f79faf48d6b8 # v1.22.2
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
         with:
           name: Go Benchmark
           tool: 'go'
