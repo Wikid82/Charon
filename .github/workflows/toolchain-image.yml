@@ -706,7 +706,7 @@ jobs:
       - name: Create Pull Request
         id: cpr
         if: steps.moved.outputs.moved == 'true'
-        uses: step-security/create-pull-request@50c103da2b9ca12cd5bc013fc6931051a5aa872b # v8.1.1
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           # PAT so the branch push and PR start checks (GITHUB_TOKEN events do
           # not). Only this step and the auto-merge step below receive the
