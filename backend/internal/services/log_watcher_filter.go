@@ -1,8 +1,6 @@
 package services
 
 import (
-	"slices"
-
 	"github.com/Wikid82/charon/backend/internal/caddy"
 	"github.com/Wikid82/charon/backend/internal/models"
 )
@@ -17,9 +15,20 @@ const (
 	filterSourceName      = "filter"
 )
 
+// knownFilterRules is the set of request filter categories, built once at package load.
+var knownFilterRules = func() map[string]struct{} {
+	categories := caddy.RequestFilterCategories()
+	known := make(map[string]struct{}, len(categories))
+	for _, category := range categories {
+		known[category] = struct{}{}
+	}
+	return known
+}()
+
 // filterRuleKnown reports whether a log value names a request filter category.
 func filterRuleKnown(rule string) bool {
-	return slices.Contains(caddy.RequestFilterCategories(), rule)
+	_, ok := knownFilterRules[rule]
+	return ok
 }
 
 // blockFilterDetails records the request filter fields of a refused request. A category outside the known list is

@@ -119,9 +119,13 @@ func TestRequestFilterMonitorAddsNoStageMarkAndNeverAnswers(t *testing.T) {
 	assert.Contains(t, raw, `"group":"`+filterMonitorGroup+`"`)
 }
 
+// TestRequestFilterMonitorKeepsOtherStagesIdentical compares a host with every other stage on: the access list, a WAF
+// from the host's advanced configuration and a password prompt. Only the monitor subroute differs.
 func TestRequestFilterMonitorKeepsOtherStagesIdentical(t *testing.T) {
 	base := withFilterTestACL(models.ProxyHost{
 		UUID: "filter-compare", DomainNames: "filter-compare.example.com", ForwardHost: "10.0.0.43", ForwardPort: 8080, Enabled: true,
+		AdvancedConfig:   `[{"handler":"waf"}]`,
+		BasicAuthEnabled: true, BasicAuthUsername: "alice", BasicAuthPasswordHash: basicAuthTestHash(t),
 	})
 	off := hostRouteFor(t, generateStagedConfig(t, base).Apps.HTTP.Servers["charon_server"].Routes, "filter-compare.example.com")
 
@@ -135,6 +139,23 @@ func TestRequestFilterMonitorKeepsOtherStagesIdentical(t *testing.T) {
 	at := slices.Index(sequence, "mark:access_list") + 2
 	require.Equal(t, "subroute", sequence[at])
 	assert.Equal(t, stageSequence(off.Handle), slices.Delete(slices.Clone(sequence), at, at+1))
+}
+
+// TestRequestFilterPrecedesPasswordPromptInBlockMode pins the order of a Block host that also has a password prompt.
+// The filter refuses before the prompt is shown, and the upstream is the last stage.
+func TestRequestFilterPrecedesPasswordPromptInBlockMode(t *testing.T) {
+	host := withFilterTestACL(models.ProxyHost{
+		UUID: "filter-basic", DomainNames: "filter-basic.example.com", ForwardHost: "10.0.0.47", ForwardPort: 8080, Enabled: true,
+		BlockExploits: true, BasicAuthEnabled: true, BasicAuthUsername: "alice", BasicAuthPasswordHash: basicAuthTestHash(t),
+	})
+	cfg := generateStagedConfig(t, host)
+	main := hostRouteFor(t, cfg.Apps.HTTP.Servers["charon_server"].Routes, "filter-basic.example.com")
+
+	sequence := stageSequence(main.Handle)
+	at := slices.Index(sequence, "mark:request_filter")
+	require.GreaterOrEqual(t, at, 0)
+	assert.Equal(t, []string{"mark:request_filter", "subroute", "mark:basic_auth", "authentication", "headers", "mark:upstream", "reverse_proxy"},
+		sequence[at:])
 }
 
 func TestRequestFilterCarriedByLocationsAndPathPrefix(t *testing.T) {
@@ -217,7 +238,14 @@ func TestRequestFilterGroupAppearsOnlyInMonitorRoutes(t *testing.T) {
 		case map[string]any:
 			if group, ok := node["group"]; ok {
 				assert.Equal(t, filterMonitorGroup, group, "only the request filter uses a route group")
-				assert.Contains(t, node, "match")
+				matchers, ok := node["match"].([]any)
+				require.True(t, ok, "a grouped route carries its match list")
+				require.NotEmpty(t, matchers)
+				for _, m := range matchers {
+					matcher, ok := m.(map[string]any)
+					require.True(t, ok)
+					assert.Contains(t, matcher, "vars_regexp", "a grouped route matches with vars_regexp sets")
+				}
 				groupRoutes++
 			}
 			for _, child := range node {

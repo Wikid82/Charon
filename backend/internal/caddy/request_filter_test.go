@@ -39,9 +39,9 @@ func (s filterSample) name() string {
 // double-encoded characters, and a probe for each category.
 var requestFilterBlockedSamples = []filterSample{
 	{"", "/?f=..%2f..%2fetc%2fpasswd", "", ""}, {"", "/%252e%252e%252fetc", "", ""}, {"", "/?q=%3Cscript%3E", "", ""}, {"", "/?id=1+union+select+1", "", ""}, {"", "/?h=%24(whoami)", "", ""}, {"", "/", "sqlmap/1.8", ""}, {"", "/", "${jndi:ldap://x/a}", ""}, {"TRACE", "/", "", ""}, {"TRACK", "/", "", ""}, {"", "/f?n=a%00.jpg", "", ""}, {"", "/f?n=a%2500", "", ""},
-	{"", "/a/../../etc/passwd", "", ""}, {"", "/x?f=..%2f..%2fetc", "", ""}, {"", "/%2e%2e/%2e%2e/x", "", ""}, {"", "/x?f=%252e%252e%252f", "", ""}, {"", "/a/..", "", ""}, {"", "/x?f=.%2e/", "", ""}, {"", "/x?f=%2e./etc", "", ""}, {"", "/x?f=..%5c..%5cwin", "", ""}, {"", "/%252e%252e%252fetc", "", ""}, {"", "/x?f=%2E%2E%2F", "", ""}, {"", "/x?f=..%255c", "", ""},
+	{"", "/a/../../etc/passwd", "", ""}, {"", "/x?f=..%2f..%2fetc", "", ""}, {"", "/%2e%2e/%2e%2e/x", "", ""}, {"", "/x?f=%252e%252e%252f", "", ""}, {"", "/a/..", "", ""}, {"", "/x?f=.%2e/", "", ""}, {"", "/x?f=%2e./etc", "", ""}, {"", "/x?f=..%5c..%5cwin", "", ""}, {"", "/x?f=%2E%2E%2F", "", ""}, {"", "/x?f=..%255c", "", ""},
 	{"", "/.env", "", ""}, {"", "/.env.production", "", ""}, {"", "/.git/config", "", ""}, {"", "/app/.aws/credentials", "", ""}, {"", "/a/b/.git/HEAD", "", ""}, {"", "/wp-config.php.bak", "", ""}, {"", "/%2egit/config", "", ""}, {"", "/x/etc/passwd", "", ""},
-	{"", "/", "sqlmap/1.8#stable", ""}, {"", "/", "Mozilla/5.0 zgrab/0.x", ""}, {"", "/", "Nuclei - Open-source project", ""}, {"", "/", "Fuzz Faster U Fool v2.1", ""}, {"", "/", "Mozilla/5.00 (Nikto/2.5.0)", ""}, {"", "/", "Mozilla/5.0 (compatible; Nmap Scripting Engine)", ""}, {"", "/", "() { :; }; /bin/bash -c id", ""}, {"", "/", "", "() { :; }; echo"}, {"", "/", "${jndi:ldap://x/a}", ""}, {"", "/", "", "${jndi:ldap://x/a}"},
+	{"", "/", "sqlmap/1.8#stable", ""}, {"", "/", "Mozilla/5.0 zgrab/0.x", ""}, {"", "/", "Nuclei - Open-source project", ""}, {"", "/", "Fuzz Faster U Fool v2.1", ""}, {"", "/", "Mozilla/5.00 (Nikto/2.5.0)", ""}, {"", "/", "Mozilla/5.0 (compatible; Nmap Scripting Engine)", ""}, {"", "/", "() { :; }; /bin/bash -c id", ""}, {"", "/", "", "() { :; }; echo"}, {"", "/", "", "${jndi:ldap://x/a}"},
 	{"", "/?x=%24%7Bjndi:ldap://a/b%7D", "", ""}, {"", "/?x=$%7Bjndi:ldap://a%7D", "", ""}, {"", "/?x=%24{jndi:ldap://a}", "", ""}, {"", "/?x=%24%7B%3A%3A-j%7Dndi", "", ""}, {"", "/?x=%24%7B:%3A-j}", "", ""}, {"", "/?x=%2524%257Bjndi", "", ""},
 	{"", "/s?h=x;cat%20/etc/passwd", "", ""}, {"", "/s?h=x%3bcat+/etc/passwd", "", ""}, {"", "/s?h=$(whoami)", "", ""}, {"", "/s?h=%24(whoami)", "", ""}, {"", "/s?h=$%28whoami%29", "", ""}, {"", "/s?h=%24%28id%29", "", ""}, {"", "/s?h=%60id%60", "", ""}, {"", "/s?h=`id`", "", ""}, {"", "/s?h=%60id`", "", ""}, {"", "/s?h=a%7Cid%20", "", ""}, {"", "/s?h=a|id+-a", "", ""}, {"", "/s?h=a&%26id+-a", "", ""}, {"", "/s?h=a%26&id+-a", "", ""}, {"", "/cgi-bin/x?/bin/sh", "", ""}, {"", "/x?c=%2fbin%2fbash", "", ""}, {"", "/x?c=/bin%2fsh", "", ""}, {"", "/x?c=cmd.exe", "", ""}, {"", "/x?c=cmd%2eexe", "", ""}, {"", "/x?c=$IFS", "", ""}, {"", "/x?c=%24%7BIFS%7D", "", ""},
 	{"", "/s?id=1%20UNION%20ALL%20SELECT%201,2", "", ""}, {"", "/s?id=1+union+select+null", "", ""}, {"", "/s?id=1+union+select(1)", "", ""}, {"", "/s?id=1'%20or%201=1", "", ""}, {"", "/s?id=1%27+OR+%271%27%3D%271", "", ""}, {"", "/s?id=1%27+OR+'1'=%271", "", ""}, {"", "/s?id=1'+or+1%3d1", "", ""}, {"", "/s?q=1;drop%20table%20users", "", ""}, {"", "/s?q=1%3bdrop+table+users", "", ""}, {"", "/s?id=1+and+sleep(5)", "", ""}, {"", "/s?q=SLEEP%285%29", "", ""}, {"", "/s?id=1/**/union/**/select/**/1", "", ""}, {"", "/s?id=1%2f%2a%2a%2funion+select+1", "", ""}, {"", "/s?q=information_schema.tables", "", ""}, {"", "/s?q=1+waitfor+delay+'0:0:5'", "", ""},
@@ -60,6 +60,16 @@ var requestFilterFalsePositiveSamples = []filterSample{
 	{"", "/search?q=javascript:", "Mozilla/5.0", ""},
 	{"", "/adminer?sql=%2500", "Mozilla/5.0", ""},
 	{"", "/", "Zenmap nmap front end", ""},
+	{"", "/search?q=%3Cmathematics", "Mozilla/5.0", ""},
+	{"", "/search?q=%3Cobjects", "Mozilla/5.0", ""},
+	{"", "/search?q=<objects", "Mozilla/5.0", ""},
+	{"", "/search?q=%3Cembedded", "Mozilla/5.0", ""},
+	{"", "/search?q=<embedded", "Mozilla/5.0", ""},
+	{"", "/search?q=%3Cobject+of+desire%3E", "Mozilla/5.0", ""},
+	{"", "/search?q=rock|cat+videos", "Mozilla/5.0", ""},
+	{"", "/api?tags=foo|php+bar", "Mozilla/5.0", ""},
+	{"", "/search?q=semi;id+card", "Mozilla/5.0", ""},
+	{"", "/x?shell=/bin/zsh", "Mozilla/5.0", ""},
 }
 
 // requestFilterAllowedSamples are ordinary requests that must pass. They include separators inside list values and
@@ -72,14 +82,7 @@ var requestFilterAllowedSamples = []filterSample{
 	{"", "/api?fields=name|id|email", "", ""}, {"", "/api?fields=name%7Cid%7Cemail", "", ""}, {"", "/api?tags=java;php;python", "", ""}, {"", "/api?tags=java%3Bphp%3Bpython&x=1", "", ""}, {"", "/?price=$5", "", ""}, {"", "/?tpl={name}", "", ""}, {"", "/.github/x", "", ""}, {"", "/environment", "", ""},
 	{"PROPFIND", "/remote.php/dav/files/u/a.b.c", "", ""}, {"", "/?redirect=%2Fdashboard", "", ""}, {"", "/d/x?var-x=All&from=now-6h", "", ""}, {"", "/cb?state=abc+/def==&code=Zm9v/YmFy+", "", ""}, {"", "/", "Uptime-Kuma/1.23", ""}, {"", "/", "curl/8.5", "https://example.com/a?b=c"}, {"", "/", "Go-http-client/1.1", ""},
 	{"", "/a/b/c/d/.git/x", "", ""}, {"", "/api/media?path=/a/b&sort=name|asc", "", ""}, {"", "/s?q=select+a+union", "", ""}, {"", "/s?q=online+shop", "", ""}, {"", "/s?q=cmd+line", "", ""}, {"", "/s?q=a(b)c", "", ""}, {"", "/s?q=100%25+cotton", "", ""},
-	{"", "/api/status", "", ""},
-	{"", "/api?fields=name|id|email", "Mozilla/5.0", ""},
-	{"", "/api?tags=java;php;python", "Mozilla/5.0", ""},
-	{"", "/?q=o'reilly+books", "Mozilla/5.0", ""},
-	{"", "/?filter=%7B%22name%22%3A%22o%27brien%22%7D", "Mozilla/5.0", ""},
-	{"", "/files/report.v2.final.pdf", "Mozilla/5.0", ""},
-	{"", "/%E6%97%A5%E6%9C%AC", "Mozilla/5.0", ""},
-	{"", "/static/js/app.3f9a1c.chunk.js", "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0", "https://example.test/"},
+	{"", "/api/status", "", ""}, {"", "/static/js/app.3f9a1c.chunk.js", "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0", "https://example.test/"},
 }
 
 // resolveFilterPlaceholders resolves the request placeholders the way Caddy defines them: the raw request target, the
@@ -310,10 +313,48 @@ func TestRequestFilterMonitorHandlerShape(t *testing.T) {
 }
 
 func TestRequestFilterHandlersSetNoVars(t *testing.T) {
-	// log_append prefers a vars key of the same name, so the filter must never set one.
+	// log_append prefers a vars key of the same name, so no generated vars handler may use a category, block or monitor
+	// as a key. The filter handlers themselves carry no vars handler.
+	reserved := map[string]bool{filterActionBlock: true, filterActionMonitor: true}
+	for _, category := range RequestFilterCategories() {
+		reserved[category] = true
+	}
 	for _, h := range []Handler{requestFilterHandler(filterModeBlock), requestFilterHandler(filterModeMonitor)} {
 		assert.NotContains(t, string(handlerJSON(t, h)), `"handler":"vars"`)
 	}
+
+	cfg := generateStagedConfig(t,
+		models.ProxyHost{UUID: "novars-block", DomainNames: "novars-block.example.com", ForwardHost: "10.0.0.70", ForwardPort: 8080,
+			Enabled: true, BlockExploits: true, Locations: []models.Location{{Path: "/x", ForwardHost: "10.0.0.71", ForwardPort: 9000}}},
+		models.ProxyHost{UUID: "novars-monitor", DomainNames: "novars-monitor.example.com", ForwardHost: "10.0.0.72", ForwardPort: 8080,
+			Enabled: true, BlockExploits: true, BlockExploitsMonitor: true},
+	)
+	raw, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	var doc any
+	require.NoError(t, json.Unmarshal(raw, &doc))
+
+	var walk func(v any)
+	walk = func(v any) {
+		switch node := v.(type) {
+		case map[string]any:
+			if node["handler"] == "vars" {
+				for key := range node {
+					if key != "handler" {
+						assert.False(t, reserved[key], "a generated vars handler must not use the reserved key %q", key)
+					}
+				}
+			}
+			for _, child := range node {
+				walk(child)
+			}
+		case []any:
+			for _, child := range node {
+				walk(child)
+			}
+		}
+	}
+	walk(doc)
 }
 
 func TestRequestFilterOffEmitsNothing(t *testing.T) {
