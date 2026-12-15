@@ -1694,6 +1694,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "passwordPrompt": "Password prompt",
+    "accessList": "Access list",
+    "charonSignIn": "Charon sign-in",
+    "sharedWith": "These imported sites match the same existing host: {{domains}}. Each one set to replace it changes it in turn, and the last one wins.",
+    "replaceNoChanges": "Replace updates where traffic goes. The protection settings of this host stay as they are.",
+    "replaceWithChanges": "Replace updates where traffic goes and makes these changes:",
+    "changeBasicAuthAdded": "The password prompt from the file is added to this host.",
+    "changeBasicAuthReplaced": "The password prompt of this host is replaced with the one from the file.",
+    "changeBasicAuthNotAppliedSignIn": "This host uses Charon sign-in, so the password prompt from the file is not added.",
+    "changeHostSwitchedOff": "This host is switched off because the password prompt from the file could not be imported.",
+    "warningsLabel": "Import warnings for {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

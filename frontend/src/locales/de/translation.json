@@ -1693,6 +1693,21 @@
     "parseAndReview": "Analysieren und überprüfen",
     "multiSiteImport": "Multi-Site-Import"
   },
+  "importReview": {
+    "enabled": "Aktiviert",
+    "disabled": "Deaktiviert",
+    "passwordPrompt": "Passwortabfrage",
+    "accessList": "Zugriffsliste",
+    "charonSignIn": "Charon-Anmeldung",
+    "sharedWith": "Diese importierten Websites gehören zum selben bestehenden Host: {{domains}}. Jede, die ihn ersetzt, ändert ihn der Reihe nach, und die letzte gewinnt.",
+    "replaceNoChanges": "Ersetzen ändert, wohin der Datenverkehr geht. Die Schutzeinstellungen dieses Hosts bleiben unverändert.",
+    "replaceWithChanges": "Ersetzen ändert, wohin der Datenverkehr geht, und nimmt diese Änderungen vor:",
+    "changeBasicAuthAdded": "Die Passwortabfrage aus der Datei wird diesem Host hinzugefügt.",
+    "changeBasicAuthReplaced": "Die Passwortabfrage dieses Hosts wird durch die aus der Datei ersetzt.",
+    "changeBasicAuthNotAppliedSignIn": "Dieser Host verwendet die Charon-Anmeldung, daher wird die Passwortabfrage aus der Datei nicht hinzugefügt.",
+    "changeHostSwitchedOff": "Dieser Host ist deaktiviert, weil die Passwortabfrage aus der Datei nicht importiert werden konnte.",
+    "warningsLabel": "Importwarnungen für {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec-Konfigurationspakete",
     "description": "Laden Sie ein tar.gz-Paket hoch. Vor dem Import wird eine Sicherung erstellt, damit Sie bei Bedarf zurückrollen können. Exportieren Sie das aktuelle Paket vom Cerberus-Dashboard oder der CrowdSec-Konfigurationsseite.",

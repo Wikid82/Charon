@@ -4,7 +4,7 @@
  * This file addresses 5 identified gaps in Caddy Import E2E test coverage:
  * 1. Success Modal Navigation (tests 1.1-1.4)
  * 2. Conflict Details Expansion (tests 2.1-2.3)
- * 3. Overwrite Resolution Flow (test 3.1)
+ * 3. Overwrite Resolution Flow (tests 3.1-3.5)
  * 4. Session Resume via Banner (tests 4.1-4.2)
  * 5. Name Editing in Review (test 5.1)
  *
@@ -100,6 +100,75 @@ async function clickCommitAndExpectOk(page: Page): Promise<void> {
       `[caddy-import-gaps] /api/v1/import/commit returned ${status}. Body: ${body || '<empty>'}`
     );
   }
+}
+
+// nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- throwaway bcrypt hash used only as Caddyfile input for the replace specs below; not a real credential.
+const IMPORT_PROMPT_HASH = '$2a$10$RS33Mg8RFsPMAPaUHt1V/usCP078NzoyBvoNSAGOQFQ2EDTQ4sJfu';
+
+/** The fields of a proxy host read back from the API that the replace specs assert on. */
+interface ProxyHostRecord {
+  uuid?: string;
+  domain_names: string;
+  name: string;
+  forward_host: string;
+  forward_port: number;
+  enabled: boolean;
+  basic_auth_enabled: boolean;
+  basic_auth_username?: string;
+  access_list_id?: number | null;
+}
+
+async function getProxyHostByDomain(page: Page, domain: string): Promise<ProxyHostRecord> {
+  const response = await page.request.get('/api/v1/proxy-hosts', { headers: await getStoredAuthHeader(page) });
+  expect(response.ok()).toBeTruthy();
+  const hosts = (await response.json()) as ProxyHostRecord[];
+  const host = hosts.find(h => h.domain_names === domain);
+  if (!host) {
+    throw new Error(`[caddy-import-gaps] No proxy host found for ${domain}`);
+  }
+  return host;
+}
+
+/** Partial update of a stored host that adds a password prompt or an access list before an import. */
+async function updateStoredHost(page: Page, hostId: string, data: Record<string, unknown>): Promise<void> {
+  const response = await page.request.put(`/api/v1/proxy-hosts/${hostId}`, {
+    headers: { ...(await getStoredAuthHeader(page)), 'Content-Type': 'application/json' },
+    data,
+  });
+  expect(response.ok(), `PUT /api/v1/proxy-hosts/${hostId} failed`).toBeTruthy();
+}
+
+/**
+ * Polls a backup job until it reaches a final state. Every import commit starts a backup first, and a commit that
+ * starts while that backup still runs is refused (GitHub #2280), so a second commit waits for the first backup here.
+ */
+async function waitForBackupJobToFinish(page: Page, jobId: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/v1/backups/jobs/${jobId}`, { headers: await getStoredAuthHeader(page) });
+        expect(response.ok(), `GET /api/v1/backups/jobs/${jobId} failed`).toBeTruthy();
+        const job = (await response.json()) as { status: string };
+        return job.status;
+      },
+      { message: `backup job ${jobId} did not finish`, timeout: 60000 }
+    )
+    .toMatch(/^(completed|failed)$/);
+}
+
+async function openImportFormForCase(page: Page, browserName: string, adminUser: TestUser): Promise<void> {
+  await page.goto('/tasks/import/caddyfile');
+  if (browserName === 'webkit') {
+    await ensureAuthenticatedImportFormReady(page, adminUser);
+  } else {
+    await ensureImportFormReady(page);
+  }
+}
+
+async function parseCaddyfileIntoReview(page: Page, caddyfile: string, context: string): Promise<void> {
+  await fillCaddyfileTextarea(page, caddyfile);
+  await clickParseAndWaitForUpload(page, context);
+  await expect(page.getByTestId('import-review-table')).toBeVisible();
 }
 
 /**
@@ -437,6 +506,211 @@ test.describe('Caddy Import Gap Coverage @caddy-import-gaps', () => {
           h.domain_names === namespacedDomain
         );
         expect(matchingHosts).toHaveLength(1);
+      });
+    });
+
+    test('3.2: should keep the stored password prompt, access list, enabled state and name when Replace is chosen', async ({ page, testData, browserName, adminUser }) => {
+      const accessList = await testData.createAccessList({
+        name: 'Replace keeps access list',
+        type: 'whitelist',
+        ipRules: [{ cidr: '10.20.0.0/16' }],
+        enabled: true,
+      });
+      const result = await testData.createProxyHost({
+        domain: 'replace-keeps-settings',
+        forwardHost: 'old-server',
+        forwardPort: 3000,
+        name: 'Stored Settings Host',
+      });
+      const namespacedDomain = result.domain;
+      const domainRow = page.locator('tr').filter({ hasText: namespacedDomain });
+      // The access list read back from the stored host, which carries the numeric row id the API exposes.
+      let storedAccessListId: number | null | undefined;
+
+      await test.step('Give the stored host a password prompt and an access list, then switch it off', async () => {
+        await updateStoredHost(page, result.id, {
+          basic_auth_enabled: true,
+          basic_auth_username: 'stored-user',
+          basic_auth_password: 'stored-password-1',
+          access_list_id: accessList.id,
+          enabled: false,
+        });
+
+        const stored = await getProxyHostByDomain(page, namespacedDomain);
+        expect(stored.access_list_id, 'access list attached to the stored host').not.toBeNull();
+        storedAccessListId = stored.access_list_id;
+      });
+
+      await test.step('Parse a Caddyfile for the same domain that carries no password prompt', async () => {
+        await openImportFormForCase(page, browserName, adminUser);
+        await parseCaddyfileIntoReview(page, `${namespacedDomain} { reverse_proxy new-server:9000 }`, 'replace-keeps-settings');
+      });
+
+      await test.step('Select Replace with Imported and check the name is pre-filled with the stored name', async () => {
+        await domainRow.locator('select').selectOption({ label: 'Replace with Imported' });
+        await expect(domainRow.locator('input[type="text"]')).toHaveValue('Stored Settings Host');
+      });
+
+      await test.step('Commit and check that only the upstream changed', async () => {
+        await clickCommitAndExpectOk(page);
+
+        const host = await getProxyHostByDomain(page, namespacedDomain);
+        expect(host.forward_host).toBe('new-server');
+        expect(host.forward_port).toBe(9000);
+        expect(host.name).toBe('Stored Settings Host');
+        expect(host.enabled).toBe(false);
+        expect(host.basic_auth_enabled).toBe(true);
+        expect(host.basic_auth_username).toBe('stored-user');
+        expect(host.access_list_id).toBe(storedAccessListId);
+      });
+    });
+
+    test('3.3: should list the password prompt replacement in the review before Replace is committed', async ({ page, testData, browserName, adminUser }) => {
+      const result = await testData.createProxyHost({
+        domain: 'replace-lists-prompt',
+        forwardHost: 'old-server',
+        forwardPort: 3000,
+        name: 'Prompt Review Host',
+      });
+      const namespacedDomain = result.domain;
+      const domainRow = page.locator('tr').filter({ hasText: namespacedDomain });
+
+      await test.step('Give the stored host its own password prompt', async () => {
+        await updateStoredHost(page, result.id, {
+          basic_auth_enabled: true,
+          basic_auth_username: 'stored-user',
+          basic_auth_password: 'stored-password-1',
+        });
+      });
+
+      await test.step('Parse a Caddyfile that carries a different password prompt', async () => {
+        await openImportFormForCase(page, browserName, adminUser);
+        const caddyfile = [
+          `${namespacedDomain} {`,
+          '\tbasic_auth {',
+          `\t\tfile-user ${IMPORT_PROMPT_HASH}`,
+          '\t}',
+          '\treverse_proxy new-server:9000',
+          '}',
+          '',
+        ].join('\n');
+        await parseCaddyfileIntoReview(page, caddyfile, 'replace-lists-prompt');
+      });
+
+      await test.step('Expand the conflict row and read the password prompt change', async () => {
+        await domainRow.getByRole('button', { name: '▶' }).click();
+
+        await expect(page.getByText('The password prompt of this host is replaced with the one from the file.')).toBeVisible();
+      });
+
+      await test.step('Choose Replace and read the sentence that lists the changes', async () => {
+        await domainRow.locator('select').selectOption({ label: 'Replace with Imported' });
+        await expect(page.getByText(/Replace updates where traffic goes and makes these changes/)).toBeVisible();
+      });
+    });
+
+    test('3.4: should import a site whose password prompt is path-scoped switched off with a warning', async ({ page, testData, browserName, adminUser }) => {
+      const domain = generateDomain(testData, 'scoped-prompt');
+      const caddyfile = [
+        `${domain} {`,
+        '\t@admin path /admin/*',
+        '\tbasic_auth @admin {',
+        `\t\tadmin-user ${IMPORT_PROMPT_HASH}`,
+        '\t}',
+        '\treverse_proxy app:80',
+        '}',
+        '',
+      ].join('\n');
+
+      await test.step('Parse the Caddyfile and open the review', async () => {
+        await openImportFormForCase(page, browserName, adminUser);
+        await parseCaddyfileIntoReview(page, caddyfile, 'scoped-prompt');
+      });
+
+      await test.step('Review shows the warning that the password prompt could not be imported', async () => {
+        await expect(
+          page
+            .getByRole('list', { name: `Import warnings for ${domain}` })
+            .getByRole('listitem')
+            .filter({ hasText: 'A password prompt in this site could not be imported. Set a password on the host after import.' })
+        ).toBeVisible();
+      });
+
+      await test.step('Commit and check the new host is switched off without a password prompt', async () => {
+        const backupStarted = page.waitForResponse(
+          r => r.url().includes('/api/v1/backups') && r.request().method() === 'POST',
+          { timeout: 15000 }
+        );
+        await clickCommitAndExpectOk(page);
+        const { job_id: backupJobId } = (await (await backupStarted).json()) as { job_id: string };
+        await waitForBackupJobToFinish(page, backupJobId);
+
+        const host = await getProxyHostByDomain(page, domain);
+        expect(host.enabled).toBe(false);
+        expect(host.basic_auth_enabled).toBe(false);
+      });
+
+      await test.step('Switch the host on again, parse the same site and choose Replace', async () => {
+        // The switch-off is only reported when a Replace would change the enabled state, so the host is on first.
+        const stored = await getProxyHostByDomain(page, domain);
+        expect(stored.uuid, 'stored host has a uuid').toBeTruthy();
+        await updateStoredHost(page, stored.uuid as string, { enabled: true });
+
+        await openImportFormForCase(page, browserName, adminUser);
+        await parseCaddyfileIntoReview(page, caddyfile, 'scoped-prompt-replace');
+
+        const domainRow = page.locator('tr').filter({ hasText: domain });
+        await domainRow.locator('select').selectOption({ label: 'Replace with Imported' });
+        await domainRow.getByRole('button', { name: '▶' }).click();
+
+        await expect(
+          page.getByText('This host is switched off because the password prompt from the file could not be imported.')
+        ).toBeVisible();
+      });
+
+      await test.step('Commit the replace and check the host stays switched off without a password prompt', async () => {
+        await clickCommitAndExpectOk(page);
+
+        const host = await getProxyHostByDomain(page, domain);
+        expect(host.enabled).toBe(false);
+        expect(host.basic_auth_enabled).toBe(false);
+      });
+    });
+
+    test('3.5: should import the catch-all upstream of a multi-route site with a warning', async ({ page, testData, browserName, adminUser }) => {
+      const domain = generateDomain(testData, 'multi-route');
+      const caddyfile = [
+        `${domain} {`,
+        '\thandle /api/* {',
+        '\t\treverse_proxy api-server:8080',
+        '\t}',
+        '\thandle {',
+        '\t\treverse_proxy app:80',
+        '\t}',
+        '}',
+        '',
+      ].join('\n');
+
+      await test.step('Parse the Caddyfile and open the review', async () => {
+        await openImportFormForCase(page, browserName, adminUser);
+        await parseCaddyfileIntoReview(page, caddyfile, 'multi-route');
+      });
+
+      await test.step('Review shows the warning that only the main app was imported', async () => {
+        await expect(
+          page
+            .getByRole('list', { name: `Import warnings for ${domain}` })
+            .getByRole('listitem')
+            .filter({ hasText: 'Some requests to this site go to a different app; only the main app was imported.' })
+        ).toBeVisible();
+      });
+
+      await test.step('Commit and check the imported upstream is the catch-all app', async () => {
+        await clickCommitAndExpectOk(page);
+
+        const host = await getProxyHostByDomain(page, domain);
+        expect(host.forward_host).toBe('app');
+        expect(host.forward_port).toBe(80);
       });
     });
   });

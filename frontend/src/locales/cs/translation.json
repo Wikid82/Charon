@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Zapnuto",
+    "disabled": "Vypnuto",
+    "passwordPrompt": "Výzva k heslu",
+    "accessList": "Seznam přístupu",
+    "charonSignIn": "Přihlášení do Charonu",
+    "sharedWith": "Tyto importované weby odpovídají stejnému existujícímu hostiteli: {{domains}}. Každý, který ho nahrazuje, ho postupně změní a platí poslední.",
+    "replaceNoChanges": "Nahrazení mění, kam směřuje provoz. Nastavení ochrany tohoto hostitele zůstávají beze změny.",
+    "replaceWithChanges": "Nahrazení mění, kam směřuje provoz, a provede tyto změny:",
+    "changeBasicAuthAdded": "K tomuto hostiteli se přidá výzva k heslu ze souboru.",
+    "changeBasicAuthReplaced": "Výzva k heslu tohoto hostitele se nahradí výzvou ze souboru.",
+    "changeBasicAuthNotAppliedSignIn": "Tento hostitel používá přihlášení do Charonu, takže výzva k heslu ze souboru se nepřidá.",
+    "changeHostSwitchedOff": "Tento hostitel je vypnutý, protože výzvu k heslu ze souboru nebylo možné importovat.",
+    "warningsLabel": "Varování importu pro {{domain}}"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

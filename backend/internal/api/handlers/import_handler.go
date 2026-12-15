@@ -29,8 +29,8 @@ import (
 type ProxyHostServiceInterface interface {
 	Create(host *models.ProxyHost) error
 	Update(host *models.ProxyHost) error
-	CreateImported(budget *services.ImportNameBudget, host *models.ProxyHost) error
-	UpdateImported(budget *services.ImportNameBudget, host *models.ProxyHost) error
+	CreateImported(budget *services.ImportNameBudget, host *models.ProxyHost, sentKeys ...string) error
+	OverwriteImported(budget *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error
 	List() ([]models.ProxyHost, error)
 }
 
@@ -178,9 +178,17 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 		// DB session found
 		var result caddy.ImportResult
 		if err := json.Unmarshal([]byte(session.ParsedData), &result); err == nil {
-			// Update status to reviewing
+			// Mark the session reviewing with a column update, so no other stored field is written back
+			if updErr := h.db.Model(&session).Update("status", "reviewing").Error; updErr != nil {
+				middleware.GetRequestLogger(c).WithError(updErr).Warn("Import Preview: could not mark session reviewing")
+			}
 			session.Status = "reviewing"
-			h.db.Save(&session)
+
+			existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+			if !ok {
+				return
+			}
+			_, conflictDetails := detectImportConflicts(existingHosts, result.Hosts)
 
 			// Read original Caddyfile content if available
 			var caddyfileContent string
@@ -206,6 +214,7 @@ func (h *ImportHandler) GetPreview(c *gin.Context) {
 				},
 				"preview":           previewJSON(&result),
 				"caddyfile_content": result.RedactCaddyfile(caddyfileContent),
+				"conflict_details":  conflictDetails,
 			})
 			return
 		}
@@ -628,7 +637,7 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 	if !ok {
 		return
 	}
-	conflicts, _ := detectImportConflicts(existingHosts, result.Hosts)
+	conflicts, conflictDetails := detectImportConflicts(existingHosts, result.Hosts)
 	result.Conflicts = append(result.Conflicts, conflicts...)
 
 	session := models.ImportSession{
@@ -650,8 +659,9 @@ func (h *ImportHandler) UploadMulti(c *gin.Context) {
 
 	keep = true
 	c.JSON(http.StatusOK, gin.H{
-		"session": gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
-		"preview": previewJSON(result),
+		"session":          gin.H{"id": sid, "state": "transient", "source_file": mainCaddyfile},
+		"preview":          previewJSON(result),
+		"conflict_details": conflictDetails,
 	})
 }
 
@@ -791,8 +801,6 @@ func safeJoin(baseDir, userPath string) (string, error) {
 
 // Commit finalizes the import with user's conflict resolutions.
 func (h *ImportHandler) Commit(c *gin.Context) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	if !requireAdmin(c) {
 		return
 	}
@@ -848,70 +856,11 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 		}
 	}
 
-	// Convert parsed hosts to ProxyHost models
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
-	middleware.GetRequestLogger(c).WithField("parsed_hosts", len(result.Hosts)).WithField("proxy_hosts", len(proxyHosts)).Info("Import Commit: Parsed and converted hosts")
+	middleware.GetRequestLogger(c).WithField("parsed_hosts", len(result.Hosts)).Info("Import Commit: Parsed hosts")
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	// Get existing hosts to check for overwrites
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, req.Resolutions, req.Names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := req.Resolutions[host.DomainNames]
-
-		// Apply custom name from user input
-		if customName, ok := req.Names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		// "keep" means keep existing (don't import), same as "skip"
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		// Handle overwrite: preserve existing ID, UUID, and certificate
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID // Preserve certificate association
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
-					errors = append(errors, errMsg)
-					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error (update)")
-				} else {
-					updated++
-					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).Info("Import Commit Success: Updated host")
-				}
-				continue
-			}
-			// If "overwrite" but doesn't exist, fall through to create
-		}
-
-		// Create new host
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
-			errors = append(errors, errMsg)
-			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error")
-		} else {
-			created++
-			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).Info("Import Commit Success: Created host")
-		}
 	}
 
 	// Persist an import session record now that user confirmed
@@ -926,6 +875,8 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 	if session.ConflictReport == "" {
 		session.ConflictReport = string(mustMarshal(result.Conflicts))
 	}
+	// The hosts are committed above from the stored hash. The finished session keeps no password.
+	session.ParsedData = scrubParsedData(session.ParsedData)
 	if err := h.db.Save(&session).Error; err != nil {
 		middleware.GetRequestLogger(c).WithError(err).Warn("Warning: failed to save import session")
 		if respondPermissionError(c, h.securityService, "import_commit_failed", err, h.importDir) {
@@ -936,18 +887,18 @@ func (h *ImportHandler) Commit(c *gin.Context) {
 
 	// Enforce the committed hosts in Caddy. The rows are kept on a failed apply, so the answer carries the counts and
 	// the session stays committed; the next successful apply picks the hosts up.
-	if created+updated > 0 {
+	if commit.Created+commit.Updated > 0 {
 		if applyErr := applyOrRestore(c.Request.Context(), h.caddyManager, func() error { return nil }); applyErr != nil {
-			respondProxyApplyFailed(c, applyErr, gin.H{"created": created, "updated": updated, "skipped": skipped, "errors": errors})
+			respondProxyApplyFailed(c, applyErr, gin.H{"created": commit.Created, "updated": commit.Updated, "skipped": commit.Skipped, "errors": commit.Errors})
 			return
 		}
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
@@ -972,6 +923,7 @@ func (h *ImportHandler) Cancel(c *gin.Context) {
 	var session models.ImportSession
 	if err := h.db.Where("uuid = ?", sid).First(&session).Error; err == nil {
 		session.Status = "rejected"
+		session.ParsedData = scrubParsedData(session.ParsedData)
 		if saveErr := h.db.Save(&session).Error; saveErr != nil {
 			if respondPermissionError(c, h.securityService, "import_cancel_failed", saveErr, h.importDir) {
 				return

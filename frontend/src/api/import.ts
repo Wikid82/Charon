@@ -9,34 +9,58 @@ export interface ImportSession {
   source_file?: string;
 }
 
+/**
+ * Protection change codes the backend reports in `protection_changes`.
+ */
+export type ImportProtectionChangeCode =
+  | 'basic_auth_added'
+  | 'basic_auth_replaced'
+  | 'basic_auth_not_applied_sign_in'
+  | 'host_switched_off';
+
+/**
+ * Comparison of an existing host with the imported site that shares its domain (keyed by domain in
+ * `conflict_details`). Optional fields may be absent from a response; the review omits the row for an absent flag.
+ */
+export interface ImportConflictDetail {
+  existing: {
+    name?: string;
+    forward_scheme: string;
+    forward_host: string;
+    forward_port: number;
+    ssl_forced: boolean;
+    websocket: boolean;
+    enabled: boolean;
+    basic_auth_enabled?: boolean;
+    access_list_enabled?: boolean;
+    forward_auth_enabled?: boolean;
+  };
+  imported: {
+    forward_scheme: string;
+    forward_host: string;
+    forward_port: number;
+    ssl_forced: boolean;
+    websocket: boolean;
+    basic_auth_enabled?: boolean;
+  };
+  /** Change codes that a Replace would apply to the existing host's protection settings. */
+  protection_changes?: string[];
+  /** Other imported domains that overlap the same existing host. Omitted when there are none. */
+  shared_with?: string[];
+}
+
 /** Preview of a Caddyfile import with hosts and conflicts. */
 export interface ImportPreview {
   session: ImportSession;
   preview: {
-    hosts: Array<{ domain_names: string; [key: string]: unknown }>;
+    hosts: Array<{ domain_names: string; warnings?: string[] | null; [key: string]: unknown }>;
     conflicts: string[];
     errors: string[];
   };
   /** Optional top-level warning message returned by the backend (file_server, no-sites, etc.) */
   warning?: string;
   caddyfile_content?: string;
-  conflict_details?: Record<string, {
-    existing: {
-      forward_scheme: string;
-      forward_host: string;
-      forward_port: number;
-      ssl_forced: boolean;
-      websocket: boolean;
-      enabled: boolean;
-    };
-    imported: {
-      forward_scheme: string;
-      forward_host: string;
-      forward_port: number;
-      ssl_forced: boolean;
-      websocket: boolean;
-    };
-  }>;
+  conflict_details?: Record<string, ImportConflictDetail>;
 }
 
 /**

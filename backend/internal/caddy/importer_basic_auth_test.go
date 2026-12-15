@@ -94,6 +94,7 @@ func TestImportedBasicAuthHash(t *testing.T) {
 	}{
 		{name: "bcrypt MCF verbatim", password: goldenBasicAuthHash, want: goldenBasicAuthHash, wantOK: true},
 		{name: "legacy base64 of a bcrypt hash", password: legacy, want: goldenBasicAuthHash, wantOK: true},
+		{name: "legacy base64 of a hash with a trailing newline", password: base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash + "\n")), wantOK: false},
 		{name: "plain text is not a hash", password: "notahash", wantOK: false},
 		{name: "base64 of plain text is not a hash", password: base64.StdEncoding.EncodeToString([]byte("notahash")), wantOK: false},
 		{name: "invalid base64", password: "!!!not-base64!!!", wantOK: false},
@@ -117,7 +118,7 @@ func TestFindBasicAuth_GoldenFixtureMaps(t *testing.T) {
 	var parsed CaddyRoute
 	require.NoError(t, json.Unmarshal(raw, &parsed))
 
-	auth, warnings := findBasicAuth(parsed.Handle)
+	auth, warnings := findBasicAuth(scanSite(parsed.Handle))
 	require.NotNil(t, auth)
 	assert.Empty(t, warnings)
 	assert.Equal(t, "alice", auth.Username)
@@ -170,6 +171,7 @@ func TestExtractHosts_BasicAuthUnmappableShapesWarnAndDoNotGate(t *testing.T) {
 	tests := []struct {
 		name    string
 		mutate  func(auth, route map[string]any)
+		leading []string // warnings the route shape adds before the prompt warning
 		warning string
 	}{
 		{
@@ -177,6 +179,7 @@ func TestExtractHosts_BasicAuthUnmappableShapesWarnAndDoNotGate(t *testing.T) {
 			mutate: func(_, route map[string]any) {
 				route["match"] = []any{map[string]any{"path": []any{"/admin/*"}}}
 			},
+			leading: []string{upstreamWarnOnlyScoped},
 			warning: "A password prompt on only some paths is not supported; it was not imported. The whole site is unprotected until you set one up.",
 		},
 		{
@@ -238,6 +241,20 @@ func TestExtractHosts_BasicAuthUnmappableShapesWarnAndDoNotGate(t *testing.T) {
 			},
 			warning: "The password prompt's password could not be read; it was not imported.",
 		},
+		{
+			name: "hash body one character too long",
+			mutate: func(auth, _ map[string]any) {
+				firstAccount(t, auth)["password"] = goldenBasicAuthHash + "x"
+			},
+			warning: "The password prompt's password could not be read; it was not imported.",
+		},
+		{
+			name: "legacy base64 of a hash body one character too short",
+			mutate: func(auth, _ map[string]any) {
+				firstAccount(t, auth)["password"] = base64.StdEncoding.EncodeToString([]byte(goldenBasicAuthHash[:len(goldenBasicAuthHash)-1]))
+			},
+			warning: "The password prompt's password could not be read; it was not imported.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -246,7 +263,8 @@ func TestExtractHosts_BasicAuthUnmappableShapesWarnAndDoNotGate(t *testing.T) {
 			assert.False(t, host.BasicAuthEnabled)
 			assert.Empty(t, host.BasicAuthUsername)
 			assert.Empty(t, host.BasicAuthPasswordHash)
-			assert.Equal(t, []string{tt.warning}, host.Warnings)
+			want := append(append([]string{}, tt.leading...), tt.warning, hostWarnPromptNotImported)
+			assert.Equal(t, want, host.Warnings)
 			for _, w := range host.Warnings {
 				assert.NotContains(t, w, goldenBasicAuthHash)
 			}
@@ -265,7 +283,7 @@ func TestExtractHosts_SiteWithoutBasicAuthHasNoGateOrWarning(t *testing.T) {
 }
 
 // TestFindBasicAuth_WalksEverySubroute pins that the basic-auth walker does not inherit the first-route-only limit of
-// extractHandlers (#2261): an unscoped authentication handler in a later subroute route is still found.
+// The walker reads every route of a subroute (#2261): an unscoped authentication handler in a later route is still found.
 func TestFindBasicAuth_WalksEverySubroute(t *testing.T) {
 	raw := `[{"handler":"subroute","routes":[
 		{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"a:80"}]}]},
@@ -276,7 +294,7 @@ func TestFindBasicAuth_WalksEverySubroute(t *testing.T) {
 	var handles []*CaddyHandler
 	require.NoError(t, json.Unmarshal([]byte(raw), &handles))
 
-	auth, warnings := findBasicAuth(handles)
+	auth, warnings := findBasicAuth(scanSite(handles))
 	require.NotNil(t, auth)
 	assert.Empty(t, warnings)
 	assert.Equal(t, "alice", auth.Username)
@@ -284,7 +302,7 @@ func TestFindBasicAuth_WalksEverySubroute(t *testing.T) {
 }
 
 func TestFindBasicAuth_NoAuthenticationHandler(t *testing.T) {
-	auth, warnings := findBasicAuth([]*CaddyHandler{{Handler: "reverse_proxy"}})
+	auth, warnings := findBasicAuth(scanSite([]*CaddyHandler{{Handler: "reverse_proxy"}}))
 	assert.Nil(t, auth)
 	assert.Empty(t, warnings)
 }
@@ -340,11 +358,12 @@ func TestFindBasicAuth_NonAuthenticationAndUnreadableShapes(t *testing.T) {
 		{
 			name:    "unreadable subroute route",
 			handles: []*CaddyHandler{{Handler: "subroute", Routes: []any{"not-a-route"}}},
-			want:    []string{"A password prompt in this site could not be read; none was imported."},
+			want:    []string{basicAuthWarnUnreadable},
 		},
 		{
 			name:    "subroute routes of an unexpected type",
 			handles: []*CaddyHandler{{Handler: "subroute", Routes: "nope"}},
+			want:    []string{basicAuthWarnUnreadable},
 		},
 		{
 			name:    "nil handler is skipped",
@@ -353,7 +372,7 @@ func TestFindBasicAuth_NonAuthenticationAndUnreadableShapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			auth, warnings := findBasicAuth(tt.handles)
+			auth, warnings := findBasicAuth(scanSite(tt.handles))
 			assert.Nil(t, auth)
 			assert.Equal(t, tt.want, warnings)
 		})
@@ -398,7 +417,7 @@ func TestFindBasicAuth_ProviderAndAccountEdgeShapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			auth, warnings := findBasicAuth([]*CaddyHandler{{Handler: "authentication", Providers: tt.providers}})
+			auth, warnings := findBasicAuth(scanSite([]*CaddyHandler{{Handler: "authentication", Providers: tt.providers}}))
 			if tt.wantAuth {
 				require.NotNil(t, auth)
 				assert.Equal(t, "alice", auth.Username)

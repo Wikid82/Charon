@@ -1644,10 +1644,10 @@ func TestUpload_MkdirAllFailure(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return m.Create(host)
 }
 
-func (m *mockProxyHostService) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return m.Update(host)
+func (m *mockProxyHostService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return m.Update(&models.ProxyHost{ID: id, Name: upd.Name, ForwardScheme: upd.ForwardScheme, ForwardHost: upd.ForwardHost, ForwardPort: upd.ForwardPort})
 }

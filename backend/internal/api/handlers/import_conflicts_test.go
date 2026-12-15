@@ -323,10 +323,24 @@ func TestImportCommit_OverwriteMatchesOverlappingExistingHost(t *testing.T) {
 	})
 }
 
-func (f failingListProxyHostSvc) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (f failingListProxyHostSvc) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return f.Create(host)
 }
 
-func (f failingListProxyHostSvc) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return f.Update(host)
+func (f failingListProxyHostSvc) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return f.Update(overwriteHostOf(id, upd))
+}
+
+func TestDetectImportConflicts_PromptNotImportedSwitchesOffOnlyAUngatedHost(t *testing.T) {
+	existing := []models.ProxyHost{
+		{ID: 1, DomainNames: "ungated.example.com", Enabled: true},
+		{ID: 2, DomainNames: "gated.example.com", Enabled: true, BasicAuthEnabled: true},
+	}
+	ungated := caddy.ParsedHost{DomainNames: "ungated.example.com", PromptNotImported: true}
+	gated := caddy.ParsedHost{DomainNames: "gated.example.com", PromptNotImported: true}
+
+	_, details := detectImportConflicts(existing, []caddy.ParsedHost{ungated, gated})
+
+	assert.Equal(t, []string{services.ImportChangeHostSwitchedOff}, details["ungated.example.com"]["protection_changes"])
+	assert.Equal(t, []string{}, details["gated.example.com"]["protection_changes"], "a host that keeps its prompt stays on")
 }

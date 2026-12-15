@@ -157,7 +157,7 @@ func (h *JSONImportHandler) handleCharonUpload(c *gin.Context, export CharonExpo
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "charon"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"charon_export": gin.H{
 			"version":      export.Version,
@@ -196,7 +196,7 @@ func (h *JSONImportHandler) handleNPMUpload(c *gin.Context, export NPMExport) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "npm"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"npm_export": gin.H{
 			"proxy_hosts":  len(export.ProxyHosts),
@@ -263,138 +263,42 @@ func (h *JSONImportHandler) Cancel(c *gin.Context) {
 
 // commitCharonImport commits a Charon format import.
 func (h *JSONImportHandler) commitCharonImport(c *gin.Context, export CharonExport, resolutions, names map[string]string, sessionUUID string) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	result := h.convertCharonToImportResult(export)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, resolutions, names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := resolutions[host.DomainNames]
-
-		if customName, ok := names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	jsonImportSessions.Delete(sessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
 // commitNPMImport commits an NPM format import.
 func (h *JSONImportHandler) commitNPMImport(c *gin.Context, export NPMExport, resolutions, names map[string]string, sessionUUID string) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	npmHandler := NewNPMImportHandler(h.db)
 	result := npmHandler.convertNPMToImportResult(export)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, resolutions, names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := resolutions[host.DomainNames]
-
-		if customName, ok := names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	jsonImportSessions.Delete(sessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 

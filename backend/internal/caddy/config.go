@@ -692,7 +692,6 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// security pre-handler, so rate limiting still throttles guessing and the security headers still reach a 401. A host
 		// with unusable stored credentials is answered 503 here instead (R9).
 		if baHandlers, built := basicAuthHandlers(&host); baHandlers != nil {
-			report.BasicAuth.record(built, ReasonBasicAuthUnusable)
 			if !built {
 				logger.Log().WithField("host", host.UUID).Warn("Password protection is enabled but its stored credentials are unusable; the host answers 503")
 			}
@@ -724,7 +723,6 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		gatewayCheckBuilt := false
 		if host.ForwardAuthEnabled {
 			faHandlers, reason := resolvedOpts.forwardAuthHandlers()
-			report.ForwardAuth.record(reason == "", reason)
 			if reason == "" {
 				handlers = append(handlers, faHandlers...)
 				gatewayCheckBuilt = true

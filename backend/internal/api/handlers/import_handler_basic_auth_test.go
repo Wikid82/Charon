@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ type recordingProxyHostService struct {
 	created []models.ProxyHost
 }
 
-func (r *recordingProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (r *recordingProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	r.created = append(r.created, *host)
 	return nil
 }
@@ -241,5 +242,113 @@ func TestGetPreview_TransientRedactsHashFromCaddyfileContent(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
 		assertPreviewHidesHash(t, w.Body.String(), hash)
 		assert.Equal(t, "ba.example.com { basic_auth { alice [redacted] } }", previewCaddyfileContent(t, w.Body.String()))
+	})
+}
+
+// gatedRawResult is gatedImportResult with the hash also inside RawJSON, the way an imported Caddy route carries it.
+func gatedRawResult(t *testing.T) (result *caddy.ImportResult, hash string) {
+	t.Helper()
+	result, hash = gatedImportResult(t)
+	result.Hosts[0].RawJSON = `{"handle":[{"handler":"authentication","providers":{"http_basic":{"accounts":[{"username":"alice","password":"` +
+		hash + `"}],"hash":{"algorithm":"bcrypt"}}}}]}`
+	return result, hash
+}
+
+// assertPreviewHidesRawHash pins that a preview body carries the hash in neither its bcrypt nor its legacy base64 form.
+func assertPreviewHidesRawHash(t *testing.T, body, hash string) {
+	t.Helper()
+	assert.NotContains(t, body, hash)
+	assert.NotContains(t, body, base64.StdEncoding.EncodeToString([]byte(hash)))
+	assert.NotContains(t, body, "basic_auth_password_hash")
+}
+
+// getImportPreview sends GET /import/preview through the import routes as an administrator.
+func getImportPreview(t *testing.T, h *ImportHandler) *httptest.ResponseRecorder {
+	t.Helper()
+	router := gin.New()
+	addAdminMiddleware(router)
+	h.RegisterRoutes(router.Group("/api/v1"))
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/import/preview", http.NoBody))
+	return w
+}
+
+func TestImportPreviews_OmitHashInRawJSON(t *testing.T) {
+	t.Run("upload", func(t *testing.T) {
+		testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+			handler, _, mockImport := setupTestHandler(t, tx)
+			result, hash := gatedRawResult(t)
+			mockImport.importResult = result
+			handler.importerservice = &mockImporterAdapter{mockImport}
+
+			w := gatePost(t, handler, "/api/v1/import/upload", map[string]string{
+				"content": "ba.example.com { basic_auth { alice " + hash + " } }", "filename": "test.caddyfile",
+			})
+			require.Equal(t, http.StatusOK, w.Code)
+			assertPreviewHidesRawHash(t, w.Body.String(), hash)
+		})
+	})
+
+	t.Run("upload refused with a preview", func(t *testing.T) {
+		testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+			handler, _, mockImport := setupTestHandler(t, tx)
+			result, hash := gatedRawResult(t)
+			result.Hosts[0].ForwardHost = ""
+			result.Hosts[0].ForwardPort = 0
+			result.Hosts[0].Warnings = []string{"File server directives not supported"}
+			mockImport.importResult = result
+			handler.importerservice = &mockImporterAdapter{mockImport}
+
+			w := gatePost(t, handler, "/api/v1/import/upload", map[string]string{
+				"content": "ba.example.com { file_server }", "filename": "test.caddyfile",
+			})
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			assertPreviewHidesRawHash(t, w.Body.String(), hash)
+		})
+	})
+
+	t.Run("upload multi", func(t *testing.T) {
+		testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+			handler, _, mockImport := setupTestHandler(t, tx)
+			result, hash := gatedRawResult(t)
+			mockImport.importResult = result
+			handler.importerservice = &mockImporterAdapter{mockImport}
+
+			w := gatePost(t, handler, "/api/v1/import/upload-multi", map[string]any{
+				"files": []map[string]string{{"filename": "Caddyfile", "content": "ba.example.com { basic_auth {} }"}},
+			})
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assertPreviewHidesRawHash(t, w.Body.String(), hash)
+		})
+	})
+
+	t.Run("reloaded session", func(t *testing.T) {
+		testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+			handler, _, mockImport := setupTestHandler(t, tx)
+			result, hash := gatedRawResult(t)
+			mockImport.importResult = result
+			handler.importerservice = &mockImporterAdapter{mockImport}
+			seedUploadSession(t, handler, "raw-preview", filepath.Join(handler.importDir, "uploads", "raw-preview.caddyfile"))
+
+			w := getImportPreview(t, handler)
+			require.Equal(t, http.StatusOK, w.Code)
+			assertPreviewHidesRawHash(t, w.Body.String(), hash)
+		})
+	})
+
+	t.Run("mounted file", func(t *testing.T) {
+		testutil.WithTx(t, setupImportTestDB(t), func(tx *gorm.DB) {
+			handler, _, mockImport := setupTestHandler(t, tx)
+			result, hash := gatedRawResult(t)
+			mockImport.importResult = result
+			handler.importerservice = &mockImporterAdapter{mockImport}
+			mountPath := filepath.Join(handler.importDir, "mounted-raw.caddyfile")
+			require.NoError(t, os.WriteFile(mountPath, []byte("ba.example.com { basic_auth {} }"), 0o600))
+			handler.mountPath = mountPath
+
+			w := getImportPreview(t, handler)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assertPreviewHidesRawHash(t, w.Body.String(), hash)
+		})
 	})
 }

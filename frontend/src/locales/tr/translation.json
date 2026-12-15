@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "Etkin",
+    "disabled": "Devre dışı",
+    "passwordPrompt": "Parola istemi",
+    "accessList": "Erişim listesi",
+    "charonSignIn": "Charon oturum açma",
+    "sharedWith": "Bu içe aktarılan siteler aynı mevcut ana makineyle eşleşiyor: {{domains}}. Onu değiştirmek üzere ayarlanan her site sırayla değiştirir ve son olan geçerli olur.",
+    "replaceNoChanges": "Değiştirme, trafiğin nereye gideceğini günceller. Bu ana makinenin koruma ayarları olduğu gibi kalır.",
+    "replaceWithChanges": "Değiştirme, trafiğin nereye gideceğini günceller ve şu değişiklikleri yapar:",
+    "changeBasicAuthAdded": "Dosyadaki parola istemi bu ana makineye eklenir.",
+    "changeBasicAuthReplaced": "Bu ana makinenin parola istemi, dosyadakiyle değiştirilir.",
+    "changeBasicAuthNotAppliedSignIn": "Bu ana makine Charon oturum açmayı kullandığından dosyadaki parola istemi eklenmez.",
+    "changeHostSwitchedOff": "Dosyadaki parola istemi içe aktarılamadığı için bu ana makine kapatıldı.",
+    "warningsLabel": "{{domain}} için içe aktarma uyarıları"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

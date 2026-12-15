@@ -1523,6 +1523,21 @@
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
   },
+  "importReview": {
+    "enabled": "有効",
+    "disabled": "無効",
+    "passwordPrompt": "パスワード入力画面",
+    "accessList": "アクセスリスト",
+    "charonSignIn": "Charonサインイン",
+    "sharedWith": "同じ既存のホストに一致するインポート済みサイト: {{domains}}。置き換えに設定された各サイトが順番に変更し、最後のサイトの設定が残ります。",
+    "replaceNoChanges": "置き換えると、トラフィックの転送先が更新されます。このホストの保護設定はそのままです。",
+    "replaceWithChanges": "置き換えるとトラフィックの転送先が更新され、次の変更が行われます:",
+    "changeBasicAuthAdded": "ファイルのパスワード入力画面がこのホストに追加されます。",
+    "changeBasicAuthReplaced": "このホストのパスワード入力画面が、ファイルのものに置き換えられます。",
+    "changeBasicAuthNotAppliedSignIn": "このホストはCharonサインインを使用しているため、ファイルのパスワード入力画面は追加されません。",
+    "changeHostSwitchedOff": "ファイルのパスワード入力画面をインポートできなかったため、このホストは無効になります。",
+    "warningsLabel": "{{domain}} のインポート警告"
+  },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
     "description": "Upload a tar.gz package. A backup is created before importing so you can roll back if needed. Export the current package from the Cerberus dashboard or CrowdSec config page.",

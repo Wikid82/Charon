@@ -47,6 +47,14 @@ func TestValidBasicAuthPasswordHash(t *testing.T) {
 		require.NoError(t, err)
 		return prefix + string(hash)[len("$2a$"):]
 	}
+	// withCost rewrites the two-digit cost of a $2x$NN$ hash, keeping the body.
+	withCost := func(hash, cost string) string {
+		return hash[:4] + cost + hash[6:]
+	}
+	valid := bcryptHash(t, bcrypt.MinCost, "$2a$")
+	// A body character replaced by a brace, the Caddy placeholder syntax.
+	bodyBrace := []byte(valid)
+	bodyBrace[10] = '{'
 	tests := []struct {
 		name string
 		hash string
@@ -55,8 +63,17 @@ func TestValidBasicAuthPasswordHash(t *testing.T) {
 		{"valid $2a$", bcryptHash(t, bcrypt.MinCost, "$2a$"), true},
 		{"valid $2b$", bcryptHash(t, bcrypt.MinCost, "$2b$"), true},
 		{"valid $2y$", bcryptHash(t, bcrypt.MinCost, "$2y$"), true},
+		{"cost at the minimum", withCost(valid, "04"), true},
 		{"cost at the cap", bcryptHash(t, BasicAuthMaxHashCost, "$2a$"), true},
 		{"cost above the cap", bcryptHash(t, BasicAuthMaxHashCost+1, "$2a$"), false},
+		{"cost 15 refused", withCost(valid, "15"), false},
+		{"cost 31 refused", withCost(valid, "31"), false},
+		{"cost 03 below the minimum refused", withCost(valid, "03"), false},
+		{"body one character too long refused", valid + "x", false},
+		{"body one character too short refused", valid[:len(valid)-1], false},
+		{"brace inside the body refused", string(bodyBrace), false},
+		{"trailing newline refused", valid + "\n", false},
+		{"unknown version marker refused", "$2x$" + valid[4:], false},
 		{"argon2id refused", "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA", false},
 		{"garbage refused", "not-a-hash", false},
 		{"empty refused", "", false},

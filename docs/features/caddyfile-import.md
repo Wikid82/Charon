@@ -91,7 +91,7 @@ Click **Import** to create hosts. The process handles each host individually—o
 - **Number of files:** A multi-file upload can have at most **64 files**. Send more and Charon refuses the upload before it saves anything.
 - **Pending imports expire:** An upload you have not imported yet is kept for **24 hours**. After that, it is removed and you need to upload the file again.
 - **A new upload replaces the old one:** If you upload a second file while an earlier upload is still waiting, the earlier one is dropped.
-- **Clean-up:** Uploaded files are removed after you import, cancel, or when the import fails.
+- **Clean-up:** Uploaded files are removed after you import, cancel, or when the import fails. When an import finishes, is cancelled, or expires, Charon also clears the scrambled passwords it held for that import.
 
 ## Import Results Modal
 
@@ -123,12 +123,17 @@ Details:
 
 ## Configuration Options
 
-### Overwrite Existing
+### Overwrite Existing (Replace)
 
 | Setting | Behavior |
 | --- | --- |
 | **Off** (default) | Skip hosts that already exist |
-| **On** | Replace existing hosts with imported configuration |
+| **On** | Replace the existing host's traffic settings with the ones from your file |
+
+When **Replace** runs, Charon changes only where traffic goes and the password prompt. Everything else on the host stays as it is.
+
+- **Taken from your file:** the app address and connection type, whether the host forces HTTPS, websocket support, and the password prompt (see [Password Prompts](#password-prompts-basic_auth)).
+- **Kept on the host:** the domain names, the name (unless you type a different name in the review), switched on or off, the access list, Charon sign-in, security headers, advanced settings, extra locations, and the certificate.
 
 ### Import Disabled Hosts
 
@@ -153,11 +158,24 @@ Charon picks each host's connection type from the address written after `reverse
 
 If the site adds custom TLS options for the app (such as skipping the certificate check or using a custom certificate authority), Charon still imports the host as `https`. It adds a warning to the import review saying those options are not supported, and it checks the app's certificate with the default settings.
 
+### Which App Charon Uses
+
+Some sites send requests to more than one app. Charon imports the main app, which is the first address that receives all of the site's requests.
+
+- If a site sends only some requests to an app, such as `/api/*`, and has no main app, the site is **not imported**. The import review shows a warning.
+- If a site also sends some requests to a different app, Charon imports only the main app and shows a warning.
+- Sign-in checks written with `forward_auth` are skipped. Charon uses the app behind the check. The import review may also show the "Part of this site could not be read" notice for these sites. This is expected, so you can ignore it if the site uses a sign-in check.
+
+| Warning you see | What it means | What to do |
+| --- | --- | --- |
+| "Some requests to this site go to a different app; only the main app was imported." | The site sends some requests to a second app. | Set up the second app on the host after import, if you need it. |
+| "This site sends only some requests to an app, so it was not imported." | Every request is limited to some paths, and there is no main app. | Set up the host by hand in Charon. |
+
 ## Password Prompts (`basic_auth`)
 
 If a site in your Caddyfile has a `basic_auth` line, Charon brings the password prompt across. The username and the scrambled form of the password come with it, so visitors keep using the same login. The password itself is never shown in the preview.
 
-Charon imports a prompt only when it can use it as is. Otherwise it imports the host without the prompt and shows a warning in the import review. Each warning below means the prompt was **not** imported:
+Charon imports a prompt only when it can use it as is. If it cannot, Charon imports the host without the prompt and shows a warning in the import review. Each warning below means the prompt was **not** imported:
 
 | Warning you see | What it means | What to do |
 | --- | --- | --- |
@@ -169,15 +187,21 @@ Charon imports a prompt only when it can use it as is. Otherwise it imports the 
 | "A password prompt with several accounts was not imported. Charon supports one username per host." | The prompt lists more than one username and password. | Set up one username on the host after import. |
 | "A password prompt without an account was not imported." | The prompt has no username and password in it. | Add one on the host after import. |
 | "The password prompt's username is not supported (no spaces, colons or braces, at most 64 characters); it was not imported." | The username uses a character Charon does not allow. | Set a simpler username on the host after import. |
-| "The password prompt's password could not be read; it was not imported." | The stored password is in a form Charon cannot use. | Set a new password on the host after import. |
+| "The password prompt's password could not be read; it was not imported." | The scrambled password in the file is not valid, so Charon cannot use it. | Set a password on the host after import. |
+| "Part of this site could not be read, so any password prompt in that part was not imported. Check the host after import." | Some parts of the site use settings Charon cannot fully read, such as named routes. Sign-in checks written with `forward_auth` also show this notice. | Check the host after import. For a `forward_auth` sign-in check, this notice is expected. |
+| "A password prompt in this site could not be imported. Set a password on the host after import." | The file had a prompt Charon could not import (for example a prompt on only some paths). | Set a password on the host after import. A new host is created switched off, so switch it on once the password is set. |
 
 One more note is informational only: "The password prompt's custom realm name was replaced with the default." The prompt still imports. Charon always shows its own name in the browser's login box.
 
-### What Overwrite Does to a Password Prompt
+**New hosts start switched off.** If a new host's prompt could not be imported, Charon creates the host switched off, so it does not open until you finish setting it up. Set a password on the host, then switch it on.
+
+**Replaced hosts stay on.** When you replace an existing host and its prompt could not be imported, the host is switched off only if it has no password prompt and no Charon sign-in to keep. Otherwise it stays switched on with the lock it already has. When the host is switched off this way, the import review shows: "This host is switched off because the password prompt from the file could not be imported."
+
+### What Replace Does to a Password Prompt
 
 - **Keep** (or skip): the existing host is left exactly as it was, including its password prompt.
-- **Overwrite**: the existing host is replaced with what the file says. If the file has a usable prompt, the host gets that username and password. If the file has no prompt, or the prompt was not imported, **the existing host's password prompt is turned off.** Check the preview before you overwrite a host that is protected.
-- If the existing host already uses **Require Charon sign-in**, Charon does not import the prompt onto it. A host can use one lock or the other, not both. That host shows an error in the import results, and the other hosts still import.
+- **Replace**: if the file has a prompt that can be imported, the host gets that username and password. If the file has no prompt, or its prompt could not be imported, the host keeps its current password prompt. Check the preview before you replace a host that is protected.
+- If the existing host already uses **Require Charon sign-in**, Charon does not add the prompt from the file. A host can use one lock or the other, not both. The import review says so.
 
 ## Migration from Other Caddy Setups
 
@@ -208,6 +232,7 @@ Some Caddyfile features require manual configuration after import:
 - Global options (applied separately)
 - Custom TLS options for an app, such as skipping its certificate check or a custom certificate authority (Charon checks the certificate with its default settings)
 - Password prompts that cover only part of a site, or that Charon cannot use as is (see [Password Prompts](#password-prompts-basic_auth))
+- Sites that use named routes, `invoke`, or `handle_response` are only partly readable. Charon imports what it can and shows a warning, so check those hosts after import.
 
 ## Troubleshooting
 
