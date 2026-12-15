@@ -22,11 +22,6 @@ jobs:
       BRANCH_PREFIX: "renovate/"  # adjust if you use a different prefix
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Choose GitHub Token
         run: |
           if [ -n "${{ secrets.GITHUB_TOKEN }}" ]; then

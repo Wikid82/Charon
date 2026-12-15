@@ -151,11 +151,6 @@ jobs:
       image_tag: ${{ steps.resolve-image.outputs.image_tag }}
       image_digest: ${{ steps.resolve-image.outputs.image_digest != '' && steps.resolve-image.outputs.image_digest || steps.build-image.outputs.digest }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Resolve image inputs
         id: resolve-image
         env:
@@ -326,11 +321,6 @@ jobs:
       CHARON_E2E_IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -628,11 +618,6 @@ jobs:
       CHARON_E2E_IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -934,11 +919,6 @@ jobs:
       CHARON_E2E_IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -1247,11 +1227,6 @@ jobs:
         total-shards: [4]
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -1541,11 +1516,6 @@ jobs:
         total-shards: [4]
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -1836,11 +1806,6 @@ jobs:
         total-shards: [4]
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       # Per-run values for this job only. Generated here, masked, and handed to later steps
       # as step outputs through step-level env. Nothing is shared between jobs or written to GITHUB_ENV.
       - name: Generate per-run test secrets
@@ -2119,11 +2084,6 @@ jobs:
     if: always()
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Generate job summary
         run: |
           {
@@ -2161,11 +2121,6 @@ jobs:
     if: always()
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Check test results
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:

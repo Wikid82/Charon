@@ -114,11 +114,6 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -159,11 +154,6 @@ jobs:
       digest: ${{ steps.digest.outputs.digest }}
       same_repo: ${{ steps.trust.outputs.same_repo }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Free disk space
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
         with:
@@ -382,11 +372,6 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -508,11 +493,6 @@ jobs:
       contents: write   # GITHUB_TOKEN fallback push only; the PAT carries its own scopes
       packages: read    # re-resolve :<key> in GHCR right before writing the pin
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Check bot token
         env:
           BOT_TOKEN: ${{ secrets.TOOLCHAIN_BOT_TOKEN }}
@@ -634,11 +614,6 @@ jobs:
       issues: write
       packages: read         # re-resolve :<key> in GHCR right before writing the pin
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Check bot token
         env:
           BOT_TOKEN: ${{ secrets.TOOLCHAIN_BOT_TOKEN }}
