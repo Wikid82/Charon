@@ -6,8 +6,7 @@
  * states: Off, Monitor (the request reaches the upstream and the security log records what Block would stop) and
  * Block. New hosts start on Block.
  *
- * Scenarios E1-E9 are registered as test.fixme until the feature lands (Commit 1 of the request filter plan). Commit 5
- * removes the fixme markers. Specs under tests/core/ run under --project=firefox.
+ * Specs under tests/core/ run under --project=firefox.
  *
  * Traffic runs through an APIRequestContext aimed at the Caddy proxy origin with an explicit Host header and redirects
  * disabled, as in proxy-host-basic-auth.spec.ts. The browser is used on the management origin only. The fixture
@@ -128,6 +127,7 @@ test.describe("Proxy host request filter", () => {
   let fixtures: RequestFilterFixtures;
   let management: APIRequestContext;
   let proxyApi: APIRequestContext;
+  let formDomain: string | undefined;
 
   test.beforeAll(async ({ browser, playwright }) => {
     const context = await browser.newContext({ storageState: STORAGE_STATE });
@@ -166,15 +166,17 @@ test.describe("Proxy host request filter", () => {
     if (!management) {
       return;
     }
-    const host = await findHostByDomain(management, fixtures.domain);
-    if (host) {
-      await management.delete(`/api/v1/proxy-hosts/${host.uuid}`);
+    for (const domain of [fixtures.domain, formDomain]) {
+      const host = domain ? await findHostByDomain(management, domain) : undefined;
+      if (host) {
+        await management.delete(`/api/v1/proxy-hosts/${host.uuid}`);
+      }
     }
     await management.dispose();
     await proxyApi.dispose();
   });
 
-  test.fixme("E1: help text and the Block default on a new host form", async ({ page, adminUser }) => {
+  test("E1: help text and the Block default on a new host form", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
 
@@ -186,7 +188,7 @@ test.describe("Proxy host request filter", () => {
     await expect(requestFilterSelect(page)).toHaveValue("block");
   });
 
-  test.fixme("E2: clean requests reach the upstream", async () => {
+  test("E2: clean requests reach the upstream", async () => {
     for (const request of CLEAN_REQUESTS) {
       await test.step(request.label, async () => {
         await expect
@@ -200,7 +202,7 @@ test.describe("Proxy host request filter", () => {
     expect(await index.text()).toContain("upstream-echo ok");
   });
 
-  test.fixme("E3: probe requests are refused with 403", async () => {
+  test("E3: probe requests are refused with 403", async () => {
     for (const probe of PROBE_REQUESTS) {
       await test.step(probe.label, async () => {
         const response = await proxyRequest(proxyApi, fixtures.domain, probe.path, probe.headers);
@@ -209,13 +211,13 @@ test.describe("Proxy host request filter", () => {
     }
   });
 
-  test.fixme("E4: the refusal body is exactly Forbidden", async () => {
+  test("E4: the refusal body is exactly Forbidden", async () => {
     const response = await proxyRequest(proxyApi, fixtures.domain, PROBE_REQUESTS[0].path);
     expect(response.status()).toBe(403);
     expect(await response.text()).toBe(FORBIDDEN_BODY);
   });
 
-  test.fixme("E5: the off switch stops refusals and turning it back on restores them", async () => {
+  test("E5: the off switch stops refusals and turning it back on restores them", async () => {
     await updateHostFlags(management, fixtures.domain, { block_exploits: false });
     await expect
       .poll(async () => (await proxyRequest(proxyApi, fixtures.domain, PROBE_REQUESTS[2].path)).status())
@@ -227,7 +229,7 @@ test.describe("Proxy host request filter", () => {
       .toBe(403);
   });
 
-  test.fixme("E6: the form saves Off and shows it after reload", async ({ page, adminUser }) => {
+  test("E6: the form saves Off and shows it after reload", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
     await openEditForm(page, fixtures.domain);
@@ -246,7 +248,7 @@ test.describe("Proxy host request filter", () => {
     await expect(requestFilterSelect(page)).toHaveValue("off");
   });
 
-  test.fixme("E7: Monitor lets probes through and the security log records them", async ({ page, adminUser }) => {
+  test("E7: Monitor lets probes through and the security log records them", async ({ page, adminUser }) => {
     await updateHostFlags(management, fixtures.domain, { block_exploits: true, block_exploits_monitor: true });
     await expect
       .poll(async () => (await proxyRequest(proxyApi, fixtures.domain, PROBE_REQUESTS[2].path)).status())
@@ -266,7 +268,7 @@ test.describe("Proxy host request filter", () => {
     await expect(page.getByText("Request filter").first()).toBeVisible();
   });
 
-  test.fixme("E8: switching back to Block in the form restores refusals", async ({ page, adminUser }) => {
+  test("E8: switching back to Block in the form restores refusals", async ({ page, adminUser }) => {
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
     await openEditForm(page, fixtures.domain);
@@ -286,8 +288,9 @@ test.describe("Proxy host request filter", () => {
     await expect(requestFilterSelect(page)).toHaveValue("block");
   });
 
-  test.fixme("E9: a host saved from the form without touching the select starts on Block", async ({ page, adminUser }) => {
+  test("E9: a host saved from the form without touching the select starts on Block", async ({ page, adminUser }) => {
     const domain = `rf-form-${fixtures.run}.example.test`;
+    formDomain = domain;
 
     await loginUser(page, adminUser);
     await waitForLoadingComplete(page);
@@ -296,7 +299,11 @@ test.describe("Proxy host request filter", () => {
     await page.getByRole("button", { name: /add.*proxy.*host/i }).first().click();
 
     await page.getByLabel(/^name\b/i).fill(`Request filter form ${fixtures.run}`);
-    await page.getByLabel(/^domain names/i).fill(domain);
+    const domainField = page.getByLabel(/^domain names/i);
+    await domainField.fill(domain);
+    // Blurring the field opens the "New Base Domain Detected" prompt, whose backdrop blocks Save, so it is dismissed first.
+    await domainField.blur();
+    await dismissNewDomainPromptIfPresent(page);
     await page.getByLabel(/^host\b/i).fill(UPSTREAM_NAME);
     await page.getByLabel(/^port\b/i).fill(String(UPSTREAM_PORT));
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
@@ -306,9 +313,5 @@ test.describe("Proxy host request filter", () => {
     const host = await findHostByDomain(management, domain);
     expect(host?.block_exploits).toBe(true);
     expect(host?.block_exploits_monitor).toBe(false);
-
-    if (host) {
-      await management.delete(`/api/v1/proxy-hosts/${host.uuid}`);
-    }
   });
 });
