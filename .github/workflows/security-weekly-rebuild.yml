@@ -75,7 +75,7 @@ jobs:
           echo "TOOLCHAIN_REF=$(echo "$TOOLCHAIN_REF" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
 
       - name: Log in to Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
