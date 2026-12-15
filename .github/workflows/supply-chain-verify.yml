@@ -46,11 +46,6 @@ jobs:
         (github.event.workflow_run.event != 'pull_request' &&
          (github.event.workflow_run.status != 'completed' || github.event.workflow_run.conclusion == 'success')))
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -171,7 +166,7 @@ jobs:
         if: steps.image-check.outputs.exists == 'true'
         id: sbom_primary
         continue-on-error: true
-        uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ghcr.io/${{ env.IMAGE_NAME }}:${{ steps.tag.outputs.tag }}
           format: cyclonedx-json
@@ -307,7 +302,7 @@ jobs:
       # in later steps would silently never exist.
       - name: Scan for Vulnerabilities
         if: steps.validate-sbom.outputs.valid == 'true'
-        uses: step-security/anchore-scan-action@a09aeacdedd17f1a8e912b3519ee9d7ea124498a # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: scan
         with:
           sbom: sbom-verify.cyclonedx.json
@@ -651,7 +646,7 @@ jobs:
       - name: Find Existing PR Comment
         id: find-comment
         if: always() && steps.pr-number.outputs.result != ''
-        uses: step-security/find-comment@6f028a080de41f336ca877ba6e2fbd3728183ee4 # v4.0.1
+        uses: peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
           comment-author: 'github-actions[bot]'
@@ -659,7 +654,7 @@ jobs:
 
       - name: Update or Create PR Comment
         if: always() && steps.comment-body.outcome == 'success' && steps.pr-number.outputs.result != ''
-        uses: step-security/create-or-update-comment@5497a4d6a6aece527d2f86e14b7a18e01fbd5d48 # v5.0.1
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
           body-path: /tmp/comment-body.txt
@@ -684,18 +679,13 @@ jobs:
       REPO: ${{ github.repository }}
       REF: ${{ github.event_name == 'workflow_run' && format('refs/heads/{0}', github.event.workflow_run.head_branch) || github.ref }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
       - name: Install Cosign
-        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: 'v3.1.6'
 

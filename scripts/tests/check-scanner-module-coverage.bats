@@ -20,7 +20,7 @@ teardown() {
 golangci_step() {
   cat <<EOF
       - name: Run golangci-lint ($1)
-        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
           working-directory: $1
