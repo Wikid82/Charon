@@ -354,3 +354,12 @@ func TestMergeImportedHost_SwitchesOffWhenAPromptWasNotImported(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeImportedHost_KeepsStoredMonitorFlag(t *testing.T) {
+	stored := overwriteStoredHost()
+	stored.BlockExploitsMonitor = true
+
+	merged, _ := MergeImportedHost(stored, ImportedHostUpdate{ForwardScheme: "http", ForwardHost: "new.internal", ForwardPort: 8080})
+
+	assert.True(t, merged.BlockExploitsMonitor, "an overwrite keeps a host that was set to Monitor")
+}

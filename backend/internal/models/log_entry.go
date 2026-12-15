@@ -36,6 +36,9 @@ type CaddyAccessLog struct {
 	RespHeaders map[string][]string `json:"resp_headers"`
 	// CharonStage is the stage that answered the request (log_append / vars marks in the generated config).
 	CharonStage string `json:"charon_stage"`
+	// CharonFilterRule is the request filter category that matched, and CharonFilterAction is "block" or "monitor".
+	CharonFilterRule   string `json:"charon_filter_rule"`
+	CharonFilterAction string `json:"charon_filter_action"`
 }
 
 // LogFilter defines criteria for filtering, sorting, and paginating logs.

@@ -368,25 +368,20 @@ func TestManager_ForwardAuthIsReady_NilSourceIsNotReady(t *testing.T) {
 	assert.False(t, m.forwardAuthIsReady())
 }
 
-// Exploit probes are refused by BlockExploits before the gateway check, so a probe that carries a valid gateway cookie
+// The request filter answers matching probes before the gateway check, so a probe that carries a valid gateway cookie
 // never reaches Charon's verify. The check still precedes the advanced handlers and the upstream.
-func TestForwardAuth_RunsAfterExploitBlock(t *testing.T) {
+func TestForwardAuth_RunsAfterRequestFilter(t *testing.T) {
 	host := gatewayHost()
 	host.BlockExploits = true
 	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
 	handle := mainRouteFor(t, cfg).Handle
 
-	exploitJSON, err := json.Marshal(BlockExploitsHandler())
-	require.NoError(t, err)
-	exploit := slices.IndexFunc(handle, func(h Handler) bool {
-		raw, marshalErr := json.Marshal(h)
-		return marshalErr == nil && bytes.Equal(raw, exploitJSON)
-	})
-	require.GreaterOrEqual(t, exploit, 0, "the exploit block is in the route")
+	filter := slices.IndexFunc(handle, func(h Handler) bool { return h[accessLogStageKey] == stageRequestFilter })
+	require.GreaterOrEqual(t, filter, 0, "the request filter is in the route")
 	verify := verifyIndex(t, handle)
 	require.GreaterOrEqual(t, verify, 0)
-	assert.Less(t, exploit, verify, "exploit probes are refused before Charon is asked")
-	assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, handle))
+	assert.Less(t, filter, verify, "filtered probes are refused before Charon is asked")
+	assert.Equal(t, []string{stageRequestFilter, stageForwardAuth, stageUpstream}, stageOrder(t, handle))
 }
 
 // gatewayCookieStrip is the search pattern of the gateway cookie removal, as it appears in the generated JSON.

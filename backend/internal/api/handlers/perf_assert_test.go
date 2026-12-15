@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sort"
 	"testing"
 	"time"
@@ -37,12 +36,8 @@ func setupPerfDB(t *testing.T) *gorm.DB {
 // used verbatim) if set and valid, else defaultMs scaled by raceOverheadFactor so
 // the race detector's instrumentation overhead does not cause false failures.
 func perfThresholdMs(envName string, defaultMs float64) float64 {
-	if env := os.Getenv(envName); env != "" {
-		if parsed, err := time.ParseDuration(env); err == nil {
-			return ms(parsed)
-		}
-	}
-	return defaultMs * raceOverheadFactor
+	def := time.Duration(defaultMs * raceOverheadFactor * float64(time.Millisecond))
+	return ms(testutil.PerfThreshold(envName, def))
 }
 
 // gatherStats runs the request counts times and returns durations ms

@@ -688,6 +688,16 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			}
 		}
 
+		// The request filter follows the access list and precedes the password prompt, so a refused request gets 403 without
+		// a 401 challenge. Block answers matching requests. Monitor only records them: it has no stage mark, so the stage of
+		// the handler that answers the request stays authoritative.
+		switch requestFilterMode(&host) {
+		case filterModeBlock:
+			securityHandlers = appendStaged(securityHandlers, stageRequestFilter, requestFilterHandler(filterModeBlock))
+		case filterModeMonitor:
+			securityHandlers = append(securityHandlers, requestFilterHandler(filterModeMonitor))
+		}
+
 		// Add the password prompt after the access list, so a refused client never reaches the password check. It is the last
 		// security pre-handler, so rate limiting still throttles guessing and the security headers still reach a 401. A host
 		// with unusable stored credentials is answered 503 here instead (R9).
@@ -712,12 +722,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			})...)
 		}
 
-		// Add exploit blocking if enabled
-		if host.BlockExploits {
-			handlers = append(handlers, BlockExploitsHandler())
-		}
-
-		// The sign-in gateway check follows the exploit block and every other security pre-handler, so refused requests
+		// The sign-in gateway check follows every security pre-handler, the request filter included, so refused requests
 		// never reach Charon. It precedes the advanced handlers and the upstream. A host that enabled the gateway but cannot
 		// get the check fails closed instead.
 		gatewayCheckBuilt := false
@@ -829,9 +834,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// matches the exact reset paths only. The reset endpoint performs its own
 		// token and management-network checks. A path-prefixed host gets none: its route is limited to its prefix.
 		if !host.HasPathPrefix() && target.Proof {
-			// The recovery route skips the security pre-handlers (rate limit, access list, password prompt), so it carries
-			// the log field, the header pair, every other host handler (block exploits, sign-in gateway, cookie removal,
-			// advanced configuration) and the upstream mark.
+			// The recovery route skips the security pre-handlers (request filter, rate limit, access list, password prompt),
+			// so no request filter applies to it in any mode. It carries the log field, the header pair, every other host
+			// handler (sign-in gateway, cookie removal, advanced configuration) and the upstream mark.
 			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(target, host.ForwardScheme, host.Application, enableStdHeaders))
 			recoveryRoute := &Route{
 				Match: []Match{

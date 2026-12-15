@@ -14,15 +14,17 @@ type ProxyHost struct {
 	DomainNames string `json:"domain_names" gorm:"not null;index"` // Comma-separated list
 	// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
 	// "/deploy/..."). Empty means every path. Stored as normalized by the service.
-	PathPrefix           string          `json:"path_prefix" gorm:"not null;default:''"`
-	ForwardScheme        string          `json:"forward_scheme" gorm:"default:http"`
-	ForwardHost          string          `json:"forward_host" gorm:"not null;index"`
-	ForwardPort          int             `json:"forward_port" gorm:"not null"`
-	SSLForced            bool            `json:"ssl_forced" gorm:"default:false"`
-	HTTP2Support         bool            `json:"http2_support" gorm:"default:true"`
-	HSTSEnabled          bool            `json:"hsts_enabled" gorm:"default:false"`
-	HSTSSubdomains       bool            `json:"hsts_subdomains" gorm:"default:false"`
-	BlockExploits        bool            `json:"block_exploits" gorm:"default:true"`
+	PathPrefix     string `json:"path_prefix" gorm:"not null;default:''"`
+	ForwardScheme  string `json:"forward_scheme" gorm:"default:http"`
+	ForwardHost    string `json:"forward_host" gorm:"not null;index"`
+	ForwardPort    int    `json:"forward_port" gorm:"not null"`
+	SSLForced      bool   `json:"ssl_forced" gorm:"default:false"`
+	HTTP2Support   bool   `json:"http2_support" gorm:"default:true"`
+	HSTSEnabled    bool   `json:"hsts_enabled" gorm:"default:false"`
+	HSTSSubdomains bool   `json:"hsts_subdomains" gorm:"default:false"`
+	BlockExploits  bool   `json:"block_exploits" gorm:"default:true"`
+	// BlockExploitsMonitor, when on together with BlockExploits, records matching requests instead of refusing them.
+	BlockExploitsMonitor bool            `json:"block_exploits_monitor" gorm:"default:false"`
 	WebsocketSupport     bool            `json:"websocket_support" gorm:"default:false"`
 	Application          string          `json:"application" gorm:"default:none"` // none, plex, jellyfin, emby, homeassistant, nextcloud, vaultwarden
 	Enabled              bool            `json:"enabled" gorm:"default:true;index"`

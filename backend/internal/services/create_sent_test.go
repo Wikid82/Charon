@@ -173,7 +173,7 @@ func TestAllDefaultColumns_ProxyHostListsRestorableDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
 		"path_prefix", "forward_scheme", "ssl_forced", "http2_support", "hsts_enabled", "hsts_subdomains",
-		"block_exploits", "websocket_support", "application", "enabled", "forward_auth_enabled",
+		"block_exploits", "block_exploits_monitor", "websocket_support", "application", "enabled", "forward_auth_enabled",
 		"basic_auth_enabled", "basic_auth_username", "basic_auth_password_hash", "waf_disabled",
 		"security_headers_enabled", "enable_standard_headers", "use_dns_challenge",
 	}, cols)

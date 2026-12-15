@@ -62,14 +62,13 @@ func TestGeneratedMainRouteMarksEachSecurityStage(t *testing.T) {
 	routes := cfg.Apps.HTTP.Servers["charon_server"].Routes
 	main := hostRouteFor(t, routes, "stages.example.com")
 
-	// The unmarked vars entry is the placeholder handler; it stays without a stage.
 	assert.Equal(t, []string{
 		"log_append",
 		"mark:address_block", "subroute",
 		"mark:crowdsec", "crowdsec",
 		"mark:rate_limit", "rate_limit",
 		"mark:access_list", "subroute",
-		"vars",
+		"mark:request_filter", "subroute",
 		"mark:waf", "waf",
 		"mark:custom", "headers",
 		"mark:upstream", "reverse_proxy",
