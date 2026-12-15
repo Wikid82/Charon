@@ -350,7 +350,7 @@ jobs:
 
       - name: Upload backend coverage to Codecov
         if: ${{ needs.backend-codecov.result == 'success' }}
-        uses: step-security/codecov-action@367bf7e789f1b8e452a759be81c791de8d69b2f6 # v7.1.1
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./backend/coverage.txt
@@ -359,7 +359,7 @@ jobs:
 
       - name: Upload frontend coverage to Codecov
         if: ${{ needs.frontend-codecov.result == 'success' }}
-        uses: step-security/codecov-action@367bf7e789f1b8e452a759be81c791de8d69b2f6 # v7.1.1
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./frontend/coverage/lcov.info
@@ -368,7 +368,7 @@ jobs:
 
       - name: Upload agent coverage to Codecov
         if: ${{ needs.agent-codecov.result == 'success' }}
-        uses: step-security/codecov-action@367bf7e789f1b8e452a759be81c791de8d69b2f6 # v7.1.1
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./agent/coverage.txt
