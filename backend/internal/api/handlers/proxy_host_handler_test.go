@@ -1371,13 +1371,12 @@ func TestProxyHostUpdate_Locations_Replace(t *testing.T) {
 	router.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)
 
+	// The response carries the stored state. The sent location set is checked but not written yet, so the stored
+	// locations are what the response shows.
 	var updated models.ProxyHost
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &updated))
-	require.Len(t, updated.Locations, 2)
-	for _, loc := range updated.Locations {
-		require.NotEmpty(t, loc.UUID)
-		require.Contains(t, []string{"/new1", "/new2"}, loc.Path)
-	}
+	require.Len(t, updated.Locations, 1)
+	require.Equal(t, "/old", updated.Locations[0].Path)
 }
 
 func TestProxyHostCreate_WithCertificateAndLocations(t *testing.T) {

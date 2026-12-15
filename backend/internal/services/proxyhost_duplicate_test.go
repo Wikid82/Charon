@@ -610,7 +610,7 @@ func TestDuplicateAsSnapshot_SourceStaysEditableAndSurvivesItsOwnDelete(t *testi
 
 	var edited models.ProxyHost
 	require.NoError(t, db.Preload("Locations").First(&edited, src.ID).Error)
-	edited.Locations = nil
+	edited.Locations = []models.Location{}
 	edited.DomainNames = "moved.example.com"
 	edited.PathPrefix = "/web"
 	require.NoError(t, svc.UpdateAs(&edited, true))

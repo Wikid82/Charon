@@ -3,11 +3,7 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
 	"time"
-
-	"gorm.io/gorm"
 
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/models"
@@ -156,71 +152,28 @@ func mergeImportedBasicAuth(merged *models.ProxyHost, prompt ImportedBasicAuth) 
 	return []string{code}
 }
 
-// forwardNameSet returns the sorted, de-duplicated forward names of host (see forwardNamesOf).
-func forwardNameSet(host *models.ProxyHost) []string {
-	names := forwardNamesOf(host)
-	slices.Sort(names)
-	return slices.Compact(names)
-}
-
-// OverwriteImported merges upd onto the stored host id and writes it through the same checks as an update. The forward
-// names of the merged host are preflighted before the write lock. If they changed while the lock was being taken, the
-// merge runs once more; a second change returns ErrImportHostChanged.
+// OverwriteImported merges upd onto the stored host id and writes it through the same checks as an update. The merge
+// and the checks run in the shared update core (see updateByID): the forward names of the merged host are preflighted
+// with the import budget before the write lock, and when they changed while the lock was being taken the merge runs
+// once more. A second change returns ErrImportHostChanged.
 func (s *ProxyHostService) OverwriteImported(b *ImportNameBudget, id uint, upd ImportedHostUpdate) error {
 	return s.overwriteImported(b, id, upd, nil)
 }
 
 // overwriteImported is OverwriteImported with beforeLock, when set, run after the name lookups and before the lock.
 func (s *ProxyHostService) overwriteImported(b *ImportNameBudget, id uint, upd ImportedHostUpdate, beforeLock func()) error {
-	for attempt := 1; attempt <= importOverwriteAttempts; attempt++ {
-		changed, err := s.overwriteOnce(b, id, upd, beforeLock)
-		if err != nil {
-			return err
-		}
-		if !changed {
-			return nil
-		}
+	patch := ProxyHostPatch{Apply: func(host *models.ProxyHost) error {
+		merged, _ := MergeImportedHost(*host, upd)
+		*host = merged
+		return nil
+	}}
+	run := patchRun{
+		admin:      true,
+		preflight:  b.preflight,
+		attempts:   importOverwriteAttempts,
+		changedErr: ErrImportHostChanged,
+		beforeLock: beforeLock,
 	}
-	return ErrImportHostChanged
-}
-
-// overwriteOnce runs one preflight and one locked write. It reports changed when the forward names moved before the
-// lock was taken, and then writes nothing.
-func (s *ProxyHostService) overwriteOnce(b *ImportNameBudget, id uint, upd ImportedHostUpdate, beforeLock func()) (bool, error) {
-	var stored models.ProxyHost
-	if err := s.db.Preload("Locations").First(&stored, id).Error; err != nil {
-		return false, fmt.Errorf("load host %d for import: %w", id, err)
-	}
-	planned, _ := MergeImportedHost(stored, upd)
-	verdicts := b.preflight(&planned)
-	names := forwardNameSet(&planned)
-	if beforeLock != nil {
-		beforeLock()
-	}
-
-	var merged models.ProxyHost
-	changed := false
-	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
-		var current models.ProxyHost
-		if err := tx.Preload("Locations").First(&current, id).Error; err != nil {
-			return fmt.Errorf("reload host %d for import: %w", id, err)
-		}
-		merged, _ = MergeImportedHost(current, upd)
-		if !slices.Equal(forwardNameSet(&merged), names) {
-			changed = true
-			return nil
-		}
-		if err := s.checkHostWrite(tx, &merged, id, true, verdicts); err != nil {
-			return err
-		}
-		return writeHostRow(tx, &merged, false)
-	})
-	if err != nil {
-		return false, err
-	}
-	if changed {
-		return true, nil
-	}
-	s.invalidateCertCache()
-	return false, nil
+	_, _, err := s.updateByID(id, patch, run)
+	return err
 }

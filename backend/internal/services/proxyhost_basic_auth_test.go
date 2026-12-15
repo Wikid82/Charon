@@ -312,7 +312,7 @@ func TestProxyHostServiceUpdateRefreshesPasswordFlag(t *testing.T) {
 	require.NoError(t, err)
 
 	host.ClearBasicAuthCredentials()
-	_, _, err = s.UpdateAsSnapshot(&host, true)
+	_, _, err = s.updateFullRow(&host, defaultPatchRun(true))
 	require.NoError(t, err)
 	assert.False(t, host.BasicAuthPasswordSet)
 }

@@ -239,7 +239,7 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 	}
 
 	var written ProxyHostSnapshot
-	err = WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
+	err = s.withHostWriteLock(func(tx *gorm.DB) error {
 		src, readErr := readDuplicateSource(tx, sourceUUID)
 		if readErr != nil {
 			return readErr

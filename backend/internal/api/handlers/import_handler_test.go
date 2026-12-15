@@ -35,10 +35,6 @@ func (m *mockProxyHostService) Create(host *models.ProxyHost) error {
 	return m.createErr
 }
 
-func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
-	return m.updateErr
-}
-
 func (m *mockProxyHostService) List() ([]models.ProxyHost, error) {
 	return m.listResult, m.listErr
 }
@@ -1157,4 +1153,9 @@ func seedUploadSession(t *testing.T, h *ImportHandler, sid, path string) {
 		Status:     "pending",
 		ParsedData: string(mustMarshal(result)),
 	}).Error)
+}
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
+	return m.updateErr
 }

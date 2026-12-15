@@ -233,6 +233,9 @@ const MaxAdvancedConfigBytes = 256 << 10
 // ErrAdvancedConfigTooLarge reports an advanced configuration above MaxAdvancedConfigBytes.
 var ErrAdvancedConfigTooLarge = errors.New("advanced config too large")
 
+// ErrForwardPortRange reports a host forward port outside 1..65535.
+var ErrForwardPortRange = errors.New("invalid forward_port: must be between 1 and 65535")
+
 // checkAdvancedConfigSize refuses an advanced configuration above the limit. A new host is always checked. A stored
 // host is checked only when its configuration changes, so a configuration stored before the limit keeps working through
 // unrelated edits. stored is the row as it was read in the same transaction (zero for a new host).
@@ -363,7 +366,7 @@ func loadStoredLocationForwardHosts(tx *gorm.DB, hostID uint) (storedLocationFor
 	}
 	var rows []models.Location
 	if err := tx.Select("uuid", "forward_host").Where("proxy_host_id = ?", hostID).Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("load stored locations: %w", err)
+		return nil, hostStorageError(fmt.Errorf("load stored locations: %w", err))
 	}
 	for _, row := range rows {
 		stored[row.UUID] = row.ForwardHost
@@ -459,20 +462,23 @@ func (s *ProxyHostService) CreateAsSnapshot(host *models.ProxyHost, admin bool, 
 // createChecked is CreateAs with the name verdicts already collected.
 func (s *ProxyHostService) createChecked(host *models.ProxyHost, admin bool, verdicts forwardVerdicts, sentKeys ...string) (ProxyHostSnapshot, error) {
 	var written ProxyHostSnapshot
-	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
+	err := s.withHostWriteLock(func(tx *gorm.DB) error {
 		if err := s.checkHostWrite(tx, host, 0, admin, verdicts); err != nil {
 			return err
 		}
 		sentColumns, err := SentDefaultColumns(tx, &models.ProxyHost{}, sentKeys, reflect.Bool)
 		if err != nil {
-			return err
+			return hostStorageError(err)
 		}
 		if createErr := CreateKeepingSent(tx, host, sentColumns); createErr != nil {
-			return createErr
+			return hostStorageError(createErr)
 		}
 		var readErr error
 		written, readErr = readProxyHostSnapshot(tx, host.ID)
-		return readErr
+		if readErr != nil {
+			return hostStorageError(readErr)
+		}
+		return nil
 	})
 	if err != nil {
 		return ProxyHostSnapshot{}, err
@@ -482,70 +488,10 @@ func (s *ProxyHostService) createChecked(host *models.ProxyHost, admin bool, ver
 	return written, nil
 }
 
-// Update validates and updates an existing proxy host. It is the trusted
-// internal entry point and applies no admin-only field restriction. HTTP
-// handlers acting for a user must call UpdateAs.
-func (s *ProxyHostService) Update(host *models.ProxyHost) error {
-	return s.UpdateAs(host, true)
-}
-
-// UpdateAs validates and updates an existing proxy host on behalf of a caller.
-// When admin is false, the admin-only fields must match the stored row. The
-// uniqueness checks and the write run in one write-locked transaction (see
-// WithWriteLock).
-func (s *ProxyHostService) UpdateAs(host *models.ProxyHost, admin bool) error {
-	_, _, err := s.UpdateAsSnapshot(host, admin)
-	return err
-}
-
-// UpdateAsSnapshot is UpdateAs that also returns the stored state the update replaced (before) and the state it left
-// (written). Both are read in the same write-locked transaction as the write, so a concurrent writer cannot slip
-// between the read and the update. A row that is gone matches nothing and returns empty snapshots.
-func (s *ProxyHostService) UpdateAsSnapshot(host *models.ProxyHost, admin bool) (before, written ProxyHostSnapshot, err error) {
-	return s.updateChecked(host, admin, preflightHostNames(host))
-}
-
-// updateChecked is UpdateAsSnapshot with the name verdicts already collected.
-func (s *ProxyHostService) updateChecked(host *models.ProxyHost, admin bool, verdicts forwardVerdicts) (before, written ProxyHostSnapshot, err error) {
-	err = WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
-		if checkErr := s.checkHostWrite(tx, host, host.ID, admin, verdicts); checkErr != nil {
-			return checkErr
-		}
-		stored, readErr := readProxyHostSnapshot(tx, host.ID)
-		if errors.Is(readErr, gorm.ErrRecordNotFound) {
-			return nil // a row that is gone matches nothing, as UpdateAs always did
-		}
-		if readErr != nil {
-			return readErr
-		}
-		before = stored
-		if updErr := writeHostRow(tx, host, true); updErr != nil {
-			return updErr
-		}
-		left, leftErr := readProxyHostSnapshot(tx, host.ID)
-		if leftErr != nil {
-			return leftErr
-		}
-		written = left
-		return nil
-	})
-	if err != nil {
-		return ProxyHostSnapshot{}, ProxyHostSnapshot{}, err
-	}
-	host.RefreshBasicAuthState()
-	s.invalidateCertCache()
-	return before, written, nil
-}
-
 // writeHostRow writes every column of host, nullable foreign keys included (Select("*") lets them be set to nil). The
-// locations of host are written only when withLocations is set; an import keeps the stored locations and never
-// rewrites them.
-func writeHostRow(tx *gorm.DB, host *models.ProxyHost, withLocations bool) error {
-	q := tx.Model(&models.ProxyHost{}).Where("id = ?", host.ID).Select("*")
-	if !withLocations {
-		q = q.Omit(clause.Associations)
-	}
-	return q.Updates(host).Error
+// location rows are not written here: associations are omitted, so the stored locations are left as they are.
+func writeHostRow(tx *gorm.DB, host *models.ProxyHost) error {
+	return tx.Model(&models.ProxyHost{}).Where("id = ?", host.ID).Select("*").Omit(clause.Associations).Updates(host).Error
 }
 
 // Delete removes a proxy host and its locations.

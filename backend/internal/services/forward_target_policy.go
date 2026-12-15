@@ -321,7 +321,7 @@ func refuseForwardTarget(tx *gorm.DB, forwardHost string, port int, v forwardVer
 	}
 	ports, err := reservedListenerPorts(tx)
 	if err != nil {
-		return fmt.Errorf("check forward target: %w", err)
+		return hostStorageError(fmt.Errorf("check forward target: %w", err))
 	}
 	if _, reserved := ports[port]; !reserved {
 		return nil

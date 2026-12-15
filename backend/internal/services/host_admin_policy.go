@@ -74,7 +74,7 @@ func storedProxyAdminFields(tx *gorm.DB, id uint) (hostAdminFields, error) {
 		return hostAdminFields{}, nil
 	}
 	if err != nil {
-		return hostAdminFields{}, fmt.Errorf("load stored proxy host: %w", err)
+		return hostAdminFields{}, hostStorageError(fmt.Errorf("load stored proxy host: %w", err))
 	}
 	return hostAdminFields{
 		dnsProviderID:   stored.DNSProviderID,

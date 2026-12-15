@@ -15,16 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/Wikid82/charon/backend/internal/services"
 )
 
 type referenceViolationError struct{}
 
 func (referenceViolationError) Error() string { return "FOREIGN KEY constraint failed" }
-
-func TestBulkFailureText(t *testing.T) {
-	assert.Equal(t, "a selected item was deleted", bulkFailureText(referenceViolationError{}))
-	assert.Equal(t, "disk full", bulkFailureText(errors.New("disk full")))
-}
 
 func TestRespondHostWriteError_ReferenceViolationIsConflict(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -62,4 +58,13 @@ func TestProxyHostHandler_BulkUpdateACL_MissingAccessList(t *testing.T) {
 	var stored models.ProxyHost
 	require.NoError(t, db.First(&stored, "uuid = ?", host.UUID).Error)
 	assert.Nil(t, stored.AccessListID, "no host may change when the list is missing")
+}
+
+func TestHostWriteFailureText(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	assert.Equal(t, "a selected item was deleted", hostWriteFailure(c, referenceViolationError{}))
+	assert.Equal(t, "disk full", hostWriteFailure(c, errors.New("disk full")))
+	assert.Equal(t, forwardTargetRefusedText, hostWriteFailure(c, fmt.Errorf("check: %w", services.ErrAgentForwardTarget)))
+	storage := fmt.Errorf("%w: %w", services.ErrHostStorage, errors.New("driver text"))
+	assert.Equal(t, msgHostStorage, hostWriteFailure(c, storage))
 }

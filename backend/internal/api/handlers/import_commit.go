@@ -61,7 +61,7 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 					PromptNotImported: notImported,
 				}
 				if err := svc.OverwriteImported(budget, existing.ID, upd); err != nil {
-					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
+					errMsg := fmt.Sprintf("%s: %s", host.DomainNames, hostWriteFailure(c, err))
 					res.Errors = append(res.Errors, errMsg)
 					middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error (update)")
 				} else {
@@ -97,7 +97,7 @@ func commitImportedHosts(c *gin.Context, svc ProxyHostServiceInterface, parsed [
 			sentKeys = append(sentKeys, "enabled")
 		}
 		if err := svc.CreateImported(budget, &host, sentKeys...); err != nil {
-			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err))
+			errMsg := fmt.Sprintf("%s: %s", host.DomainNames, hostWriteFailure(c, err))
 			res.Errors = append(res.Errors, errMsg)
 			middleware.GetRequestLogger(c).WithField("host", util.SanitizeForLog(host.DomainNames)).WithField("error", util.SanitizeForLog(errMsg)).Error("Import Commit Error")
 		} else {

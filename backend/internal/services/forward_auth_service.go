@@ -170,7 +170,7 @@ func (s *ForwardAuthService) statusIn(db *gorm.DB) (ForwardAuthStatus, error) {
 
 	var protected int64
 	if err := db.Model(&models.ProxyHost{}).Where("forward_auth_enabled = ?", true).Count(&protected).Error; err != nil {
-		return ForwardAuthStatus{}, fmt.Errorf("count gateway hosts: %w", err)
+		return ForwardAuthStatus{}, hostStorageError(fmt.Errorf("count gateway hosts: %w", err))
 	}
 	return ForwardAuthStatus{
 		CookieDomain:   domain,
@@ -220,7 +220,7 @@ func (s *ForwardAuthService) SetCookieDomain(raw string) (ForwardAuthStatus, err
 func validateDomainAgainstState(tx *gorm.DB, domain string) error {
 	var hosts []models.ProxyHost
 	if err := tx.Select("uuid", "name", "domain_names").Where("forward_auth_enabled = ?", true).Find(&hosts).Error; err != nil {
-		return fmt.Errorf("load gateway hosts: %w", err)
+		return hostStorageError(fmt.Errorf("load gateway hosts: %w", err))
 	}
 	var outside []ForwardAuthHostRef
 	for _, h := range hosts {
@@ -346,7 +346,7 @@ func (s *ForwardAuthService) gatewayHostsFor(host string) ([]models.ProxyHost, e
 		Where("forward_auth_enabled = ? AND enabled = ?", true, true).
 		Find(&hosts).Error
 	if err != nil {
-		return nil, fmt.Errorf("load gateway hosts: %w", err)
+		return nil, hostStorageError(fmt.Errorf("load gateway hosts: %w", err))
 	}
 	return MatchProxyHosts(hosts, host)
 }
@@ -440,7 +440,7 @@ func storedGatewayEnabled(tx *gorm.DB, excludeID uint) (bool, error) {
 	}
 	var rows []models.ProxyHost
 	if err := tx.Select("id", "forward_auth_enabled").Where("id = ?", excludeID).Limit(1).Find(&rows).Error; err != nil {
-		return false, fmt.Errorf("read stored proxy host: %w", err)
+		return false, hostStorageError(fmt.Errorf("read stored proxy host: %w", err))
 	}
 	return len(rows) == 1 && rows[0].ForwardAuthEnabled, nil
 }
@@ -449,7 +449,7 @@ func storedGatewayEnabled(tx *gorm.DB, excludeID uint) (bool, error) {
 func countGatewayHosts(tx *gorm.DB) (int64, error) {
 	var n int64
 	if err := tx.Model(&models.ProxyHost{}).Where("forward_auth_enabled = ?", true).Count(&n).Error; err != nil {
-		return 0, fmt.Errorf("count gateway hosts: %w", err)
+		return 0, hostStorageError(fmt.Errorf("count gateway hosts: %w", err))
 	}
 	return n, nil
 }
