@@ -274,6 +274,7 @@ See exactly what's happening with live request logs, uptime monitoring, and inst
 Already invested in another reverse proxy? Bring your work with you by importing your existing configurations with one click:
 
 - **Caddyfile** — Migrate from other Caddy setups
+- **Nginx Proxy Manager** — Partial: import an exported NPM JSON file. Direct database import is not supported yet
 - **Nginx** — Import from Nginx based configurations (Coming Soon)
 - **Traefik** - Import from Traefik based configurations (Coming Soon)
 - **CrowdSec** - Import from CrowdSec configurations
