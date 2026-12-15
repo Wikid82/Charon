@@ -654,7 +654,7 @@ jobs:
 
       - name: Update or Create PR Comment
         if: always() && steps.comment-body.outcome == 'success' && steps.pr-number.outputs.result != ''
-        uses: step-security/create-or-update-comment@5497a4d6a6aece527d2f86e14b7a18e01fbd5d48 # v5.0.1
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
           body-path: /tmp/comment-body.txt
