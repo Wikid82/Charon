@@ -258,14 +258,21 @@ test.describe("Proxy host request filter", () => {
     await page.goto("/security");
     await waitForLoadingComplete(page);
 
-    // Each poll sends a probe, so an entry is caught even when it is written before the live viewer connects.
+    // The viewer renders the method, URI and status of a passed-through request, not the host, so the row is matched
+    // by its would-block badge and this scenario's probe path. Each poll sends a probe, so an entry is caught even
+    // when it is written before the live viewer connects.
+    const probePath = PROBE_REQUESTS[3].path;
+    const monitoredRow = page
+      .getByTestId("log-entry")
+      .filter({ has: page.getByTestId("would-block-badge") })
+      .filter({ hasText: probePath });
     await expect
       .poll(async () => {
-        await proxyRequest(proxyApi, fixtures.domain, PROBE_REQUESTS[3].path);
-        return page.getByText("Would block").count();
+        await proxyRequest(proxyApi, fixtures.domain, probePath);
+        return monitoredRow.count();
       })
       .toBeGreaterThan(0);
-    await expect(page.getByText("Request filter").first()).toBeVisible();
+    await expect(monitoredRow.first().getByText("FILTER", { exact: true })).toBeVisible();
   });
 
   test("E8: switching back to Block in the form restores refusals", async ({ page, adminUser }) => {

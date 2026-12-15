@@ -15,6 +15,7 @@ import {
   restoreApiRateLimitBudget,
   type ApiRateLimitBudget,
 } from '../utils/security-settings-api';
+import { disableRequestFilter } from '../utils/proxy-refusal-helpers';
 
 async function resetSecurityState(page: import('@playwright/test').Page): Promise<void> {
   const emergencyToken = process.env.CHARON_EMERGENCY_TOKEN;
@@ -153,6 +154,8 @@ test.describe('Multi-Component Security Workflows', () => {
         uuid: expect.any(String),
       }));
       createdProxyUUID = createPayload.uuid;
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
 
       await page.goto('/proxy-hosts');
       await waitForLoadingComplete(page, { timeout: 15000 });
