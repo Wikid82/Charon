@@ -629,7 +629,7 @@ jobs:
 
       - name: Build and push amd64 image (with retry)
         id: build
-        uses: step-security/retry@38808b4332b98bb36ca031abff0c100231608288 # v4.0.0
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           timeout_minutes: 20
           max_attempts: 3
@@ -741,7 +741,7 @@ jobs:
 
       - name: Build and push arm64 image (with retry)
         id: build
-        uses: step-security/retry@38808b4332b98bb36ca031abff0c100231608288 # v4.0.0
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           timeout_minutes: 25
           max_attempts: 3
