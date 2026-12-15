@@ -646,7 +646,7 @@ jobs:
       - name: Find Existing PR Comment
         id: find-comment
         if: always() && steps.pr-number.outputs.result != ''
-        uses: step-security/find-comment@6f028a080de41f336ca877ba6e2fbd3728183ee4 # v4.0.1
+        uses:  peter-evans/find-comment@b30e6a3c0ed37e7c023ccd3f1db5c6c0b0c23aad # v4.0.0
         with:
           issue-number: ${{ steps.pr-number.outputs.result }}
           comment-author: 'github-actions[bot]'
