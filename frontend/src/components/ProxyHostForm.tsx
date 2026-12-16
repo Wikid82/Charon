@@ -849,7 +849,6 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
       }
 
       onCancel()
-      return res
     } catch (err) {
       const message =
         permissionsErrorMessage(err, t) ??
