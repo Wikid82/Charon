@@ -60,28 +60,37 @@ func sameUintPointer(a, b *uint) bool {
 }
 
 // storedProxyAdminFields loads the admin-only fields of a stored proxy host. A
-// zero id (a create) or a missing row yields empty fields. The advanced config
-// is compared in canonical form so that stored rows written before
-// normalization was applied do not block unrelated non-admin writes.
-func storedProxyAdminFields(tx *gorm.DB, id uint) (hostAdminFields, error) {
+// zero id (a create) or a missing row yields empty fields. When the caller has
+// already read the row in the same transaction, stored is that row and no query
+// runs. The advanced config is compared in canonical form so that stored rows
+// written before normalization was applied do not block unrelated non-admin writes.
+func storedProxyAdminFields(tx *gorm.DB, id uint, stored *models.ProxyHost) (hostAdminFields, error) {
 	if id == 0 {
 		return hostAdminFields{}, nil
 	}
-	var stored models.ProxyHost
+	if stored != nil {
+		return storedHostAdminFieldsOf(stored), nil
+	}
+	var row models.ProxyHost
 	err := tx.Select("dns_provider_id", "use_dns_challenge", "advanced_config", "advanced_config_backup").
-		Where("id = ?", id).First(&stored).Error
+		Where("id = ?", id).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return hostAdminFields{}, nil
 	}
 	if err != nil {
-		return hostAdminFields{}, fmt.Errorf("load stored proxy host: %w", err)
+		return hostAdminFields{}, hostStorageError(fmt.Errorf("load stored proxy host: %w", err))
 	}
+	return storedHostAdminFieldsOf(&row), nil
+}
+
+// storedHostAdminFieldsOf returns the admin-only fields of a stored row, the advanced config in canonical form.
+func storedHostAdminFieldsOf(row *models.ProxyHost) hostAdminFields {
 	return hostAdminFields{
-		dnsProviderID:   stored.DNSProviderID,
-		useDNSChallenge: stored.UseDNSChallenge,
-		advancedConfig:  canonicalAdvancedConfig(stored.AdvancedConfig),
-		advancedBackup:  stored.AdvancedConfigBackup,
-	}, nil
+		dnsProviderID:   row.DNSProviderID,
+		useDNSChallenge: row.UseDNSChallenge,
+		advancedConfig:  canonicalAdvancedConfig(row.AdvancedConfig),
+		advancedBackup:  row.AdvancedConfigBackup,
+	}
 }
 
 // storedRedirectionAdminFields loads the admin-only fields of a stored redirection

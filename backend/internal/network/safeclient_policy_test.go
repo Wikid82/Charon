@@ -37,7 +37,10 @@ func TestIsCGNAT(t *testing.T) {
 		ip   string
 		want bool
 	}{
+		{"100.64.0.0", true},
 		{"100.64.0.1", true},
+		{"100.100.100.100", true},
+		{"100.127.255.255", true},
 		{"100.127.255.254", true},
 		{"100.100.100.200", true},
 		{"::ffff:100.64.0.1", true},

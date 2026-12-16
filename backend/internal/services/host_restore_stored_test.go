@@ -121,12 +121,12 @@ func TestProxyHostTwoWritersRestoreKeepsTheAcknowledgedChange(t *testing.T) {
 	writerB, err := service.GetByID(host.ID)
 	require.NoError(t, err)
 	writerB.ForwardPort = 9001
-	_, _, err = service.UpdateAsSnapshot(writerB, true)
+	_, _, err = service.updateFullRow(writerB, defaultPatchRun(true))
 	require.NoError(t, err)
 
 	// Writer A writes S2 and its apply is refused.
 	staleA.ForwardPort = 9002
-	before, written, err := service.UpdateAsSnapshot(staleA, true)
+	before, written, err := service.updateFullRow(staleA, defaultPatchRun(true))
 	require.NoError(t, err)
 	assert.Equal(t, 9001, before.Host.ForwardPort, "the before state is read at A's write, so it is B's state")
 

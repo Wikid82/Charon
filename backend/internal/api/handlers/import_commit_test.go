@@ -33,7 +33,6 @@ type commitOverwrite struct {
 }
 
 func (f *commitFakeService) Create(host *models.ProxyHost) error { return nil }
-func (f *commitFakeService) Update(host *models.ProxyHost) error { return nil }
 
 func (f *commitFakeService) List() ([]models.ProxyHost, error) {
 	if f.listErr != nil {

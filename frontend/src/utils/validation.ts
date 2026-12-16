@@ -18,7 +18,9 @@ export const isIPv4 = (value: string): boolean => {
 }
 
 /**
- * Checks if an IP is in a private/Docker range that may change on restart
+ * Checks if an IP is in a private/Docker range that may change on restart.
+ * Covers 10.0.0.0/8, 172.16.0.0/12 (includes Docker bridge networks),
+ * 192.168.0.0/16 and the carrier-grade NAT shared range 100.64.0.0/10.
  */
 export const isPrivateOrDockerIP = (ip: string): boolean => {
   if (!isIPv4(ip)) return false
@@ -32,6 +34,9 @@ export const isPrivateOrDockerIP = (ip: string): boolean => {
 
   // 192.168.0.0/16
   if (parts[0] === 192 && parts[1] === 168) return true
+
+  // 100.64.0.0/10 (100.64.x.x - 100.127.x.x) - shared address space
+  if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true
 
   return false
 }

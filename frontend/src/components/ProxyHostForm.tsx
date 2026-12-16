@@ -350,7 +350,7 @@ function getForwardHostWarning(forwardHost: string | undefined): string | null {
   if (isLikelyDockerContainerIP(host)) {
     return (
       'This looks like a Docker container IP address. Docker IPs can change when containers restart. ' +
-      'Consider using the container name (e.g., "my-app" or "my-app:8080") for more reliable connections.'
+      'Consider using the container name (e.g., "my-app") for more reliable connections.'
     )
   }
   if (isPrivateOrDockerIP(host)) {
@@ -849,7 +849,6 @@ export default function ProxyHostForm({ host, duplicatedFrom, onSubmit, onCancel
       }
 
       onCancel()
-      return res
     } catch (err) {
       const message =
         permissionsErrorMessage(err, t) ??

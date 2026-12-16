@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -224,6 +225,31 @@ func TestProxyHostUpdateRefusedKeepsWriteMadeSinceTheApply(t *testing.T) {
 	after := storedHost(t, db, host.ID)
 	assert.Equal(t, "10.7.7.7", after.ForwardHost, "the newer write is kept")
 	assert.Equal(t, 9999, after.ForwardPort, "the refused change is not rolled back over the newer write")
+}
+
+// TestProxyHostUpdateRefusedRestoresTheLocationSet: a refused apply puts the old rows back with their old ids and uuids.
+func TestProxyHostUpdateRefusedRestoresTheLocationSet(t *testing.T) {
+	db := openHostRestoreDB(t)
+	host := seedHost(t, db, "refused-locations")
+	var before []models.Location
+	require.NoError(t, db.Where("proxy_host_id = ?", host.ID).Order("id").Find(&before).Error)
+	f := newHostRestoreFixture(t, db, string(models.RoleAdmin), &refusingApplier{err: errRefused})
+
+	w := f.do(t, http.MethodPut, "/api/v1/proxy-hosts/"+host.UUID, map[string]any{
+		"locations": []map[string]any{{"uuid": before[0].UUID, "path": "/a2", "forward_host": "10.0.0.5", "forward_port": 9001}},
+	})
+
+	require.Equal(t, http.StatusInternalServerError, w.Code, w.Body.String())
+	assert.Equal(t, "proxy_apply_failed", decodeBody(t, w)["error_code"])
+	var after []models.Location
+	require.NoError(t, db.Where("proxy_host_id = ?", host.ID).Order("id").Find(&after).Error)
+	// The restore re-stamps updated_at, so the rows are compared without timestamps.
+	require.Len(t, after, len(before))
+	for i := range before {
+		before[i].CreatedAt, before[i].UpdatedAt = time.Time{}, time.Time{}
+		after[i].CreatedAt, after[i].UpdatedAt = time.Time{}, time.Time{}
+	}
+	assert.Equal(t, before, after, "the old rows come back with their ids, uuids and values")
 }
 
 func TestProxyHostDeleteRefusedPutsTheHostBack(t *testing.T) {

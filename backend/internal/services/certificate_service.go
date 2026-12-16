@@ -72,7 +72,7 @@ func ensureCertificateExists(tx *gorm.DB, certID *uint) error {
 	}
 	var count int64
 	if err := tx.Model(&models.SSLCertificate{}).Where("id = ?", *certID).Count(&count).Error; err != nil {
-		return fmt.Errorf("checking certificate existence: %w", err)
+		return hostStorageError(fmt.Errorf("checking certificate existence: %w", err))
 	}
 	if count == 0 {
 		return ErrCertNotFound

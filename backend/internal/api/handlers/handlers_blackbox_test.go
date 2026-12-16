@@ -851,13 +851,6 @@ func (m *mockProxyHostService) Create(host *models.ProxyHost) error {
 	return nil
 }
 
-func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
-	if m.updateFunc != nil {
-		return m.updateFunc(host)
-	}
-	return nil
-}
-
 func (m *mockProxyHostService) List() ([]models.ProxyHost, error) {
 	if m.listFunc != nil {
 		return m.listFunc()
@@ -1650,4 +1643,12 @@ func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host
 
 func (m *mockProxyHostService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
 	return m.Update(&models.ProxyHost{ID: id, Name: upd.Name, ForwardScheme: upd.ForwardScheme, ForwardHost: upd.ForwardHost, ForwardPort: upd.ForwardPort})
+}
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
+	if m.updateFunc != nil {
+		return m.updateFunc(host)
+	}
+	return nil
 }

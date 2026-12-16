@@ -177,7 +177,7 @@ func TestProxyHostRestoreColumnRestoresEveryUnchangedRow(t *testing.T) {
 	require.NoError(t, err)
 	group := uint(7)
 	current.ProxyGroupID = &group
-	_, written, err := service.UpdateAsSnapshot(current, true)
+	_, written, err := service.updateFullRow(current, defaultPatchRun(true))
 	require.NoError(t, err)
 
 	err = service.RestoreColumn("proxy_group_id", []ColumnChange{{ID: host.ID, Old: nil, WrittenAt: written.Host.UpdatedAt}})

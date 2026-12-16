@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
+import { toast } from 'react-hot-toast'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
 import { testProxyHostConnection, type ProxyHost  } from '../../api/proxyHosts'
@@ -1912,5 +1913,74 @@ describe('ProxyHostForm connection and save refusals', () => {
     await userEvent.click(screen.getByTitle('Test connection to the forward host'))
 
     expect(await screen.findByTestId('proxy-host-test-message')).toHaveTextContent('errors.connectionTestFailed')
+  })
+
+  describe('refused save', () => {
+    const fillHostForm = async () => {
+      await userEvent.type(screen.getByLabelText(/^Name/), 'My Service')
+      await userEvent.type(screen.getByPlaceholderText('example.com, www.example.com'), 'myservice.existing.com')
+      await userEvent.type(screen.getByLabelText(/^Host/), '192.168.1.100')
+      await userEvent.clear(screen.getByLabelText(/^Port/))
+      await userEvent.type(screen.getByLabelText(/^Port/), '8080')
+    }
+
+    it('keeps the dialog open and shows the text of a refused forward port', async () => {
+      const message = 'invalid forward_port: must be between 1 and 65535'
+      // A plain async function, not vi.fn: a spy wrapping a rejected promise reports it as unhandled.
+      const onSubmit = async (): Promise<void> => {
+        throw new Error(message)
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledWith(message)
+      expect(onCancel).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByTestId('proxy-host-save')).toBeEnabled())
+    })
+
+    it('shows the permissions text for an administrator-only refusal', async () => {
+      const onSubmit = async (): Promise<void> => {
+        throw refusal(403, { error_code: 'permissions_admin_only' })
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText('permissions.adminOnlyError')).toBeInTheDocument()
+      expect(onCancel).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByTestId('proxy-host-save')).toBeEnabled())
+    })
+
+    it('shows the forward target text when the save is refused for a listener target', async () => {
+      const onSubmit = async (): Promise<void> => {
+        throw refusal(400, { error_code: 'forward_target_refused' })
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText('errors.forwardTargetRefused')).toBeInTheDocument()
+      expect(onCancel).not.toHaveBeenCalled()
+    })
+
+    it('closes the dialog once after a successful save', async () => {
+      const onSubmit = vi.fn(() => Promise.resolve())
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
   })
 })

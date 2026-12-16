@@ -147,7 +147,7 @@ func TestHostPermsProxyStoredAdminFieldsLoadError(t *testing.T) {
 	db := setupProxyHostTestDB(t)
 	require.NoError(t, db.Migrator().DropTable(&models.ProxyHost{}))
 
-	_, err := storedProxyAdminFields(db, 1)
+	_, err := storedProxyAdminFields(db, 1, nil)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrAdminOnlyHostField)
 }
@@ -309,17 +309,23 @@ func failStoredAdminFieldLoads(t *testing.T, db *gorm.DB, table string) {
 	}))
 }
 
-func TestHostPermsProxyUpdateStoredAdminFieldsLoadErrorIsReturned(t *testing.T) {
+// TestHostPermsProxyUpdateStoredRowLoadErrorIsReturned covers a failed read of the stored row during a non-admin
+// update. The row read in the write lock also supplies the admin-only fields, so the failure is a storage error and
+// never an admin refusal.
+func TestHostPermsProxyUpdateStoredRowLoadErrorIsReturned(t *testing.T) {
 	db := setupProxyHostTestDB(t)
 	svc := NewProxyHostService(db)
 	host := &models.ProxyHost{DomainNames: "load-fail.example.com", ForwardHost: "10.0.0.5", ForwardPort: 8080}
 	require.NoError(t, svc.CreateAs(host, true))
 
-	failStoredAdminFieldLoads(t, db, "proxy_hosts")
+	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_proxy_host_reads", func(tx *gorm.DB) {
+		if tx.Statement.Table == "proxy_hosts" {
+			_ = tx.AddError(errors.New("simulated stored row load failure"))
+		}
+	}))
 	host.Name = "renamed"
 	err := svc.UpdateAs(host, false)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "load stored proxy host")
+	require.ErrorIs(t, err, ErrHostStorage)
 	assert.NotErrorIs(t, err, ErrAdminOnlyHostField)
 }
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -93,6 +94,13 @@ func forwardNamesOf(host *models.ProxyHost) []string {
 		raws = append(raws, host.Locations[i].ForwardHost)
 	}
 	return append(raws, advancedDialHosts(host.AdvancedConfig)...)
+}
+
+// forwardNameSet returns the sorted, de-duplicated forward names of host (see forwardNamesOf).
+func forwardNameSet(host *models.ProxyHost) []string {
+	names := forwardNamesOf(host)
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // advancedDialHosts returns the host of each dial in an advanced configuration that

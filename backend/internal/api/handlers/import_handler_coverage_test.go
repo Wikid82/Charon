@@ -24,7 +24,6 @@ import (
 type importCoverageProxyHostSvcStub struct{}
 
 func (importCoverageProxyHostSvcStub) Create(host *models.ProxyHost) error { return nil }
-func (importCoverageProxyHostSvcStub) Update(host *models.ProxyHost) error { return nil }
 func (importCoverageProxyHostSvcStub) List() ([]models.ProxyHost, error) {
 	return []models.ProxyHost{}, nil
 }
@@ -528,3 +527,6 @@ func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBud
 func (s importCoverageProxyHostSvcStub) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
 	return s.Update(overwriteHostOf(id, upd))
 }
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (importCoverageProxyHostSvcStub) Update(host *models.ProxyHost) error { return nil }

@@ -478,3 +478,43 @@ func TestForwardAuthService_CookieDomain_ReadFailureIsWrapped(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "read setting")
 }
+
+// TestStoredGatewayEnabled reads the gateway flag of the stored row: none for a new host, the caller's row when given,
+// otherwise the row in the database.
+func TestStoredGatewayEnabled(t *testing.T) {
+	db := setupForwardAuthTestDB(t)
+	host := models.ProxyHost{UUID: "stored-gateway", DomainNames: "stored.example.com", ForwardHost: "app", ForwardPort: 80, ForwardAuthEnabled: true}
+	require.NoError(t, db.Create(&host).Error)
+
+	enabled, err := storedGatewayEnabled(db, 0, nil)
+	require.NoError(t, err)
+	assert.False(t, enabled, "a new host has no stored gateway")
+
+	enabled, err = storedGatewayEnabled(db, host.ID, &models.ProxyHost{ForwardAuthEnabled: false})
+	require.NoError(t, err)
+	assert.False(t, enabled, "the caller's stored row is used as given")
+
+	enabled, err = storedGatewayEnabled(db, host.ID, nil)
+	require.NoError(t, err)
+	assert.True(t, enabled, "the stored row is read from the database")
+
+	enabled, err = storedGatewayEnabled(db, host.ID+100, nil)
+	require.NoError(t, err)
+	assert.False(t, enabled, "a missing row has no gateway")
+}
+
+// TestGatewayHostReadsReportStorageErrors answers a failed read of the host table as a storage error.
+func TestGatewayHostReadsReportStorageErrors(t *testing.T) {
+	db := setupForwardAuthTestDB(t)
+	require.NoError(t, db.Migrator().DropTable(&models.ProxyHost{}))
+
+	_, err := storedGatewayEnabled(db, 1, nil)
+	require.ErrorIs(t, err, ErrHostStorage)
+	assert.ErrorContains(t, err, "read stored proxy host")
+
+	_, err = countGatewayHosts(db)
+	require.ErrorIs(t, err, ErrHostStorage)
+	assert.ErrorContains(t, err, "count gateway hosts")
+
+	require.ErrorIs(t, validateDomainAgainstState(db, "example.com"), ErrHostStorage)
+}

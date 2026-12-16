@@ -71,14 +71,47 @@ func CheckBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) error {
 // refused request leaves host exactly as it was. The hash is the last step, so every refusal is reached before any
 // hashing. A caller's own write lock can still refuse after hashing; that refusal is not reached by this function.
 func ApplyBasicAuthInput(host *models.ProxyHost, in BasicAuthInput) error {
+	return ApplyBasicAuthPending(host, in, NewPendingBasicAuthPassword(in.Password))
+}
+
+// PendingBasicAuthPassword is a password whose bcrypt hash is computed at most once, on the first call to Hash. An
+// update runs its change twice (outside and inside the write lock); sharing one PendingBasicAuthPassword between the
+// runs keeps the hashing out of the lock and to a single computation per request.
+type PendingBasicAuthPassword struct {
+	password string
+	hash     string
+	hashed   bool
+	err      error
+}
+
+// NewPendingBasicAuthPassword wraps password for hashing on first use. An empty password is never hashed.
+func NewPendingBasicAuthPassword(password string) *PendingBasicAuthPassword {
+	return &PendingBasicAuthPassword{password: password}
+}
+
+// Hash returns the bcrypt hash of the password, computing it on the first call only.
+func (p *PendingBasicAuthPassword) Hash() (string, error) {
+	if !p.hashed {
+		p.hash, p.err = models.HashPassword(p.password)
+		p.hashed = true
+	}
+	return p.hash, p.err
+}
+
+// ApplyBasicAuthPending is ApplyBasicAuthInput with the hash taken from pending. Every refusal of the input is reached
+// before pending is hashed, so a refused request never hashes.
+func ApplyBasicAuthPending(host *models.ProxyHost, in BasicAuthInput, pending *PendingBasicAuthPassword) error {
 	next, err := planBasicAuthInput(host, in)
 	if err != nil {
 		return err
 	}
 	if in.Password != "" {
-		if err := next.SetBasicAuthPassword(in.Password); err != nil {
-			return fmt.Errorf("apply basic auth password: %w", err)
+		hash, hashErr := pending.Hash()
+		if hashErr != nil {
+			return fmt.Errorf("apply basic auth password: %w", hashErr)
 		}
+		next.BasicAuthPasswordHash = hash
+		next.RefreshBasicAuthState()
 	}
 	*host = next
 	return nil

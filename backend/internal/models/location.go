@@ -8,7 +8,7 @@ import (
 type Location struct {
 	ID            uint      `json:"-" gorm:"primaryKey"`
 	UUID          string    `json:"uuid" gorm:"uniqueIndex;not null"`
-	ProxyHostID   uint      `json:"proxy_host_id" gorm:"not null;index"`
+	ProxyHostID   uint      `json:"-" gorm:"not null;index"`
 	Path          string    `json:"path" gorm:"not null;index"` // e.g., /api, /admin
 	ForwardScheme string    `json:"forward_scheme" gorm:"default:http"`
 	ForwardHost   string    `json:"forward_host" gorm:"not null;index"`

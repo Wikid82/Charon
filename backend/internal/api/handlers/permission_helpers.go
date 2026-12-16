@@ -52,18 +52,35 @@ const forwardTargetRefusedCode = "forward_target_refused"
 // reserved ports or address policy.
 const forwardTargetRefusedText = "This forward target is not allowed."
 
+// msgHostStorage is the public text of a storage failure during a host write. The driver text is logged, never sent.
+const msgHostStorage = "Could not save the proxy host."
+
+// msgSelectedItemDeleted is the per-host text when a host write refers to an item that is not there.
+const msgSelectedItemDeleted = "a selected item was deleted"
+
+// codeProxyHostChanged is the error_code of a save refused because other requests kept changing the host.
+const codeProxyHostChanged = "proxy_host_changed"
+
 // isForwardTargetRefused reports whether err is a refused forward target of any cause.
 func isForwardTargetRefused(err error) bool {
 	return errors.Is(err, services.ErrOrthrusListenerTarget) || errors.Is(err, services.ErrAgentForwardTarget) || errors.Is(err, services.ErrForwardTargetAddress)
 }
 
-// importErrorText is the text an import result shows for a failed host: the one forward target message for a refused
-// forward target (the same text the host form shows), otherwise the error text.
-func importErrorText(err error) string {
-	if isForwardTargetRefused(err) {
+// hostWriteFailure is the text a per-host result (an import or a bulk edit) shows for a failed host write. A refused
+// forward target shows the one forward target message the host form shows, and a foreign key failure shows the
+// deleted-item text. A storage failure shows msgHostStorage, and its error is logged with the request logger.
+func hostWriteFailure(c *gin.Context, err error) string {
+	switch {
+	case database.IsForeignKeyViolation(err):
+		return msgSelectedItemDeleted
+	case isForwardTargetRefused(err):
 		return forwardTargetRefusedText
+	case errors.Is(err, services.ErrHostStorage):
+		middleware.GetRequestLogger(c).WithField("error", util.SanitizeForLog(err.Error())).Error(msgHostStorage)
+		return msgHostStorage
+	default:
+		return err.Error()
 	}
-	return err.Error()
 }
 
 // respondForwardTargetRefused writes the 400 for a refused forward target and reports
@@ -126,6 +143,18 @@ func respondHostWriteError(c *gin.Context, err error) {
 	}
 	if database.IsForeignKeyViolation(err) {
 		respondCoded(c, http.StatusConflict, codeReferenceMissing, msgReferenceMissing, nil)
+		return
+	}
+	if errors.Is(err, services.ErrProxyHostNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "proxy host not found"})
+		return
+	}
+	if errors.Is(err, services.ErrProxyHostChangedDuringSave) {
+		respondCoded(c, http.StatusConflict, codeProxyHostChanged, services.ErrProxyHostChangedDuringSave.Error(), nil)
+		return
+	}
+	if errors.Is(err, services.ErrHostStorage) {
+		respondInternalError(c, msgHostStorage, err)
 		return
 	}
 	c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

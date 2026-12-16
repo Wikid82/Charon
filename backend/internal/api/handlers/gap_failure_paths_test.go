@@ -54,7 +54,8 @@ func TestProxyHostHandler_BulkUpdateACL_WriteFailureIsReported(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, resp.Code)
 	assert.Contains(t, resp.Body.String(), `"updated":0`)
-	assert.Contains(t, resp.Body.String(), "refused by test")
+	assert.Contains(t, resp.Body.String(), msgHostStorage)
+	assert.NotContains(t, resp.Body.String(), "refused by test")
 }
 
 func TestDeleteProfile_StorageFailureIsInternal(t *testing.T) {
