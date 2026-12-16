@@ -23,6 +23,7 @@ func mergeLocationSet(hostID uint, stored, incoming []models.Location) []models.
 	merged := make([]models.Location, 0, len(incoming))
 	for _, in := range incoming {
 		row := in
+		row.CreatedAt, row.UpdatedAt = time.Time{}, time.Time{}
 		row.ProxyHostID = hostID
 		row.ID = 0
 		row.UUID = uuid.NewString()
@@ -43,7 +44,7 @@ func mergeLocationSet(hostID uint, stored, incoming []models.Location) []models.
 
 // sameLocationValues reports whether two rows hold the same values in the columns a location write changes.
 func sameLocationValues(a, b models.Location) bool {
-	return a.Path == b.Path && a.ForwardScheme == b.ForwardScheme && a.ForwardHost == b.ForwardHost && a.ForwardPort == b.ForwardPort
+	return sameLocationForward(a, b)
 }
 
 // writeLocationSet makes the stored location rows of hostID equal to rows: it deletes stored rows not in rows, updates

@@ -3,6 +3,7 @@ package services
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -399,4 +400,57 @@ func TestSaveRefusesLocationForwardHostWithPort(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, forwardHostBareText)
 
+}
+
+// TestSaveFlagsNewPathThatMatchesANormalizedStoredPath covers a stored path with a trailing slash: the stored row
+// counts with its normalized key, so a new path that differs only by case is refused.
+func TestSaveFlagsNewPathThatMatchesANormalizedStoredPath(t *testing.T) {
+	t.Parallel()
+	db := setupProxyHostTestDB(t)
+	service := NewProxyHostService(db)
+	hostID := seedRawHost(t, db, "legacy-slash", "legacy-slash.example.com", "10.0.0.40")
+	stored := seedRawLocations(t, db, hostID, models.Location{UUID: "legacy-slash-loc", Path: "/api/", ForwardScheme: "http", ForwardHost: "10.0.0.41", ForwardPort: 8080})
+
+	locations := append(incomingOf(stored), models.Location{Path: "/API", ForwardHost: "10.0.0.42", ForwardPort: 8080})
+	_, _, err := service.updateByID(hostID, locationsPatch(locations), defaultPatchRun(true))
+	require.Error(t, err)
+	assert.ErrorContains(t, err, locationDuplicateText)
+}
+
+// TestSaveNewLocationGetsFreshTimestamps covers a new location that arrives with timestamps: the service sets its own.
+func TestSaveNewLocationGetsFreshTimestamps(t *testing.T) {
+	t.Parallel()
+	db := setupProxyHostTestDB(t)
+	service := NewProxyHostService(db)
+	hostID := seedRawHost(t, db, "fresh-times", "fresh-times.example.com", "10.0.0.43")
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	locations := []models.Location{{Path: "/fresh", ForwardHost: "10.0.0.44", ForwardPort: 8080, CreatedAt: old, UpdatedAt: old}}
+	_, written, err := service.updateByID(hostID, locationsPatch(locations), defaultPatchRun(true))
+	require.NoError(t, err)
+	require.Len(t, written.Locations, 1)
+	assert.True(t, written.Locations[0].CreatedAt.After(old.AddDate(10, 0, 0)), "created_at is set by the save")
+	assert.True(t, written.Locations[0].UpdatedAt.After(old.AddDate(10, 0, 0)), "updated_at is set by the save")
+}
+
+// TestSaveUnchangedLegacySchemeGetsNoStatement covers a stored row with an empty forward scheme that the request echoes:
+// the row is kept as stored, with its scheme and updated_at.
+func TestSaveUnchangedLegacySchemeGetsNoStatement(t *testing.T) {
+	t.Parallel()
+	db := setupProxyHostTestDB(t)
+	service := NewProxyHostService(db)
+	hostID := seedRawHost(t, db, "legacy-scheme", "legacy-scheme.example.com", "10.0.0.45")
+	stored := seedRawLocations(t, db, hostID, models.Location{UUID: "legacy-scheme-loc", Path: "/legacy", ForwardScheme: "http", ForwardHost: "10.0.0.46", ForwardPort: 8080})
+	require.NoError(t, db.Model(&models.Location{}).Where("id = ?", stored[0].ID).Update("forward_scheme", "").Error)
+	before, err := service.Snapshot(hostID)
+	require.NoError(t, err)
+
+	_, _, err = service.updateByID(hostID, locationsPatch(incomingOf(before.Locations)), defaultPatchRun(true))
+	require.NoError(t, err)
+
+	after, err := service.Snapshot(hostID)
+	require.NoError(t, err)
+	require.Len(t, after.Locations, 1)
+	assert.Equal(t, "", after.Locations[0].ForwardScheme)
+	assert.True(t, before.Locations[0].UpdatedAt.Equal(after.Locations[0].UpdatedAt), "an unchanged row gets no statement")
 }

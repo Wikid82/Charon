@@ -18,7 +18,8 @@ import (
 )
 
 // TestRespondHostWriteErrorMapsUpdateOutcomes pins the answer of each outcome of a host write: a missing host is 404, a
-// save that kept losing the race is 409 with its error_code, and a storage failure is 500 with the generic text only.
+// save whose forward targets kept changing on every attempt is 409 with its error_code, and a storage failure is 500
+// with the generic text only.
 func TestRespondHostWriteErrorMapsUpdateOutcomes(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)

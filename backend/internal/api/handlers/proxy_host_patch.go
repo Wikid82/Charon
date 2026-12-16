@@ -101,8 +101,18 @@ func (h *ProxyHostHandler) buildProxyHostPatch(c *gin.Context, payload map[strin
 	}
 
 	var locations *[]models.Location
-	if v, ok := payload["locations"].([]any); ok {
-		parsed, locErr := parseLocationsPayload(v)
+	if raw, present := payload["locations"]; present && raw != nil {
+		list, isList := raw.([]any)
+		if !isList {
+			respondCoded(c, http.StatusBadRequest, codeInvalidRequest, "locations must be a list", gin.H{"fields": []string{"locations"}})
+			return services.ProxyHostPatch{}, false
+		}
+		// A list above the cap is refused before the names are checked, so an oversized request is not preflighted.
+		if len(list) > services.MaxLocationsPerHost {
+			c.JSON(http.StatusBadRequest, gin.H{"error": services.ErrTooManyLocations.Error()})
+			return services.ProxyHostPatch{}, false
+		}
+		parsed, locErr := parseLocationsPayload(list)
 		if locErr != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid locations payload"})
 			return services.ProxyHostPatch{}, false

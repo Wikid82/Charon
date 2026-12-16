@@ -21,8 +21,8 @@ var ErrLocationForwardPortRange = errors.New("invalid location forward_port: mus
 // no host or address.
 var errForwardHostBare = errors.New("forward host must be a host name or IP address without a scheme or port; use the scheme and port fields")
 
-// errTooManyLocations is returned when a save grows a host above MaxLocationsPerHost locations.
-var errTooManyLocations = errors.New("a proxy host can have at most 100 locations")
+// ErrTooManyLocations is returned when a save grows a host above MaxLocationsPerHost locations.
+var ErrTooManyLocations = errors.New("a proxy host can have at most 100 locations")
 
 // errLocationPathDuplicate is returned when two locations of one host share a normalized path and one of them is new
 // or changed.
@@ -40,10 +40,11 @@ var (
 // hostBaseline holds the stored values a write may keep without the stricter save rules: the host's forward host and
 // port, and its locations by uuid. A nil baseline means every value is new (a create).
 type hostBaseline struct {
-	forwardHost string
-	forwardPort int
-	locations   map[string]models.Location
-	storedRow   *models.ProxyHost // the row read in the write lock; set only by baselineOf
+	forwardHost   string
+	forwardPort   int
+	locations     map[string]models.Location
+	locationCount int               // rows stored for the host; the cap counts growth from this
+	storedRow     *models.ProxyHost // the row read in the write lock; set only by baselineOf
 }
 
 // hostWrite describes one host write for checkHostWrite.
@@ -58,10 +59,11 @@ type hostWrite struct {
 // read in the write lock.
 func baselineOf(before ProxyHostSnapshot) *hostBaseline {
 	base := &hostBaseline{
-		forwardHost: before.Host.ForwardHost,
-		forwardPort: before.Host.ForwardPort,
-		locations:   make(map[string]models.Location, len(before.Locations)),
-		storedRow:   &before.Host,
+		forwardHost:   before.Host.ForwardHost,
+		forwardPort:   before.Host.ForwardPort,
+		locationCount: len(before.Locations),
+		locations:     make(map[string]models.Location, len(before.Locations)),
+		storedRow:     &before.Host,
 	}
 	for _, loc := range before.Locations {
 		base.locations[loc.UUID] = loc
@@ -73,9 +75,10 @@ func baselineOf(before ProxyHostSnapshot) *hostBaseline {
 // so copy i is keyed by its new uuid to source row i. A copy has no stored row of its own.
 func duplicateBaseline(src *models.ProxyHost, copies []models.Location) *hostBaseline {
 	base := &hostBaseline{
-		forwardHost: src.ForwardHost,
-		forwardPort: src.ForwardPort,
-		locations:   make(map[string]models.Location, len(copies)),
+		forwardHost:   src.ForwardHost,
+		forwardPort:   src.ForwardPort,
+		locationCount: len(src.Locations),
+		locations:     make(map[string]models.Location, len(copies)),
 	}
 	for i := range copies {
 		if i < len(src.Locations) {
@@ -132,7 +135,7 @@ func normalizeNewLocationPaths(host *models.ProxyHost, base *hostBaseline) error
 	taken := make(map[string]bool, len(host.Locations))
 	for i := range host.Locations {
 		if locationUnchanged(base, host.Locations[i]) {
-			taken[domainname.PathPrefixKey(host.Locations[i].Path)] = true
+			taken[domainname.PathPrefixKey(normalizedLocationPath(host.Locations[i].Path))] = true
 		}
 	}
 	for i := range host.Locations {
@@ -179,10 +182,10 @@ func locationPathError(err error) error {
 func checkNewOrChangedForwardValues(host *models.ProxyHost, base *hostBaseline) error {
 	baseCount := 0
 	if base != nil {
-		baseCount = len(base.locations)
+		baseCount = base.locationCount
 	}
 	if len(host.Locations) > MaxLocationsPerHost && len(host.Locations) > baseCount {
-		return errTooManyLocations
+		return ErrTooManyLocations
 	}
 	if base == nil || host.ForwardPort != base.forwardPort {
 		if err := checkForwardPortRange(host.ForwardPort, ErrForwardPortRange); err != nil {
