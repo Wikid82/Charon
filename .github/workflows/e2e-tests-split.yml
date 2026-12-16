@@ -247,6 +247,9 @@ jobs:
       - name: Set up Docker Buildx
         if: steps.resolve-image.outputs.image_source == 'build'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pull BuildKit from the Docker Hub mirror to avoid shared-runner auth/rate-limit failures
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Log in to GHCR (pull prebuilt toolchain image)
         if: steps.resolve-image.outputs.image_source == 'build' && github.event.pull_request.head.repo.full_name == github.repository
