@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,7 +80,7 @@ func TestProxyHostUpdateReportsChangedDuringSaveAfterTheLastAttempt(t *testing.T
 	run.beforeLock = func() {
 		calls++
 		require.NoError(t, db.Model(&models.ProxyHost{}).Where("id = ?", host.ID).
-			Update("forward_host", "10.0.3."+string(rune('0'+calls))).Error)
+			Update("forward_host", "10.0.3."+strconv.Itoa(calls)).Error)
 	}
 	patch := ProxyHostPatch{Apply: func(h *models.ProxyHost) error { return nil }}
 	_, _, err := service.updateByID(host.ID, patch, run)

@@ -46,7 +46,7 @@ func TestDuplicateReadFailureIsStorageError(t *testing.T) {
 	seedLocationRows(t, service, "dup-read-fail", models.Location{UUID: "dup-read-loc", Path: "/one", ForwardHost: "10.0.0.32", ForwardPort: 8080})
 	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_duplicate_reads", func(tx *gorm.DB) {
 		if tx.Statement.Table == "proxy_hosts" {
-			_ = tx.AddError(errors.New("injected duplicate read failure"))
+			_ = tx.AddError(errors.New("simulated duplicate read failure"))
 		}
 	}))
 

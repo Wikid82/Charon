@@ -320,7 +320,7 @@ func TestHostPermsProxyUpdateStoredRowLoadErrorIsReturned(t *testing.T) {
 
 	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("test:fail_proxy_host_reads", func(tx *gorm.DB) {
 		if tx.Statement.Table == "proxy_hosts" {
-			_ = tx.AddError(errors.New("injected stored row load failure"))
+			_ = tx.AddError(errors.New("simulated stored row load failure"))
 		}
 	}))
 	host.Name = "renamed"
