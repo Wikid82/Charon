@@ -31,10 +31,10 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 
 # ---- Pinned Toolchain Versions ----
 # renovate: datasource=docker depName=golang versioning=docker
-ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:e721a25341dede69b3663852da9a94e5e0fba7441ec4408b562b50aff5a41523
+ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:cf40e1b34de12ac6ed54971f02603801f1ae6071e4cf469d34af8b5f7ac5be3b
 
 # renovate: datasource=docker depName=alpine versioning=docker
-ARG ALPINE_IMAGE=alpine:3.25.1@sha256:d9cf96350ec9866cddd85dd2e5aabdde338cd3171de5cac73f2d3f02f3eb21e6
+ARG ALPINE_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # ---- Shared zlib Pin ----
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
@@ -175,7 +175,7 @@ ARG CADDY_DNS_PORKBUN_VERSION=0.3.1
 # renovate: datasource=go depName=github.com/caddy-dns/netlify
 ARG CADDY_DNS_NETLIFY_VERSION=1.2.0
 # renovate: datasource=go depName=github.com/caddy-dns/desec
-ARG CADDY_DNS_DESEC_VERSION=1.1.0
+ARG CADDY_DNS_DESEC_VERSION=1.1.1
 # renovate: datasource=go depName=github.com/caddy-dns/scaleway
 ARG CADDY_DNS_SCALEWAY_VERSION=0.2.2
 # renovate: datasource=go depName=github.com/caddy-dns/duckdns
