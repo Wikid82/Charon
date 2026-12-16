@@ -165,7 +165,7 @@ func generateForwardHostWarnings(forwardHost string) []ProxyHostWarning {
 			Field:   "forward_host",
 			Message: "This looks like a Docker container IP address. Docker IPs can change when containers restart. Consider using the container name for more reliable connections.",
 		})
-	} else if ip := net.ParseIP(forwardHost); ip != nil && network.IsPrivateIP(ip) {
+	} else if ip := net.ParseIP(forwardHost); ip != nil && (network.IsPrivateIP(ip) || network.IsCGNAT(ip)) {
 		warnings = append(warnings, ProxyHostWarning{
 			Field:   "forward_host",
 			Message: "Using a private IP address. Make sure Charon can reach it (for example over your LAN or VPN). If this is a Docker container, its IP may change on restart; container names are more reliable.",

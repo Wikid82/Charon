@@ -51,6 +51,19 @@ describe('validation utils', () => {
       expect(isPrivateOrDockerIP('172.31.255.255')).toBe(true) // End of 172.31.x.x
     })
 
+    it('returns true for the carrier-grade NAT shared range 100.64.0.0/10', () => {
+      expect(isPrivateOrDockerIP('100.64.0.0')).toBe(true) // Start of 100.64.x.x
+      expect(isPrivateOrDockerIP('100.64.0.1')).toBe(true)
+      expect(isPrivateOrDockerIP('100.100.100.100')).toBe(true)
+      expect(isPrivateOrDockerIP('100.127.255.255')).toBe(true) // End of 100.127.x.x
+    })
+
+    it('returns false just outside the 100.64.0.0/10 shared range', () => {
+      expect(isPrivateOrDockerIP('100.63.255.255')).toBe(false) // Below 100.64...
+      expect(isPrivateOrDockerIP('100.128.0.0')).toBe(false) // Above 100.127...
+      expect(isPrivateOrDockerIP('101.64.0.1')).toBe(false)
+    })
+
     it('returns false for public or non-private IP ranges', () => {
       expect(isPrivateOrDockerIP('8.8.8.8')).toBe(false)
       expect(isPrivateOrDockerIP('1.1.1.1')).toBe(false)

@@ -98,6 +98,15 @@ describe('ProxyHostForm forward host IP warnings', () => {
     expect(screen.queryByText(/looks like a Docker container IP address/i)).not.toBeInTheDocument()
   })
 
+  it('warns when the forward host is in the shared address space 100.64.0.0/10', async () => {
+    renderForm()
+    const hostInput = screen.getByLabelText(/^Host$/)
+    await userEvent.type(hostInput, '100.100.100.100')
+
+    expect(await screen.findByText(/Using a private IP address/i)).toBeInTheDocument()
+    expect(screen.queryByText(/looks like a Docker container IP address/i)).not.toBeInTheDocument()
+  })
+
   it('shows no IP warning for a hostname', async () => {
     renderForm()
     const hostInput = screen.getByLabelText(/^Host$/)
