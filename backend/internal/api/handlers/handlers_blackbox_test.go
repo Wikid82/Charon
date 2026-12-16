@@ -1521,8 +1521,9 @@ func TestImportHandler_Commit_SessionSaveWarning(t *testing.T) {
 	require.NoError(t, err, "Failed to register GORM callback")
 
 	// Capture global logs so we can assert a warning was emitted
-	var buf bytes.Buffer
+	var buf testutil.SyncBuffer
 	logger.Init(false, &buf)
+	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 
 	payload := map[string]any{
 		"session_uuid": session.UUID,

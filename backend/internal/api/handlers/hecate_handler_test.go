@@ -64,6 +64,7 @@ func newHecateTestSetup(t *testing.T) (*HecateHandler, *services.HecateService) 
 	db := openHecateTestDB(t)
 	encSvc := newHecateEncSvc(t)
 	mgr := hecate.NewTunnelManager(db, cryptotest.SingleKey(encSvc))
+	t.Cleanup(func() { _ = mgr.Stop() })
 	svc := services.NewHecateService(db, cryptotest.SingleKey(encSvc), mgr)
 	return NewHecateHandler(svc), svc
 }
@@ -620,6 +621,7 @@ func newHecateTestSetupWithDB(t *testing.T) (*HecateHandler, *services.HecateSer
 	db := openHecateTestDB(t)
 	encSvc := newHecateEncSvc(t)
 	mgr := hecate.NewTunnelManager(db, cryptotest.SingleKey(encSvc))
+	t.Cleanup(func() { _ = mgr.Stop() })
 	svc := services.NewHecateService(db, cryptotest.SingleKey(encSvc), mgr)
 	return NewHecateHandler(svc), svc, db
 }
