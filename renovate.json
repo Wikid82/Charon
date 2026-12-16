@@ -1289,7 +1289,8 @@
       "automerge": false,
       "labels": [
         "manual-review"
-      ]
+      ],
+      "semanticCommitType": "fix(deps)"
     },
     {
       "description": "Fix Renovate lookup for geoip2-golang v2 module path",
