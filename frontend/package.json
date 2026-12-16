@@ -92,7 +92,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
     "@vitest/ui": "^5.1.2",
-    "audit-ci": "^8.0.0",
+    "audit-ci": "^8.0.1",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-formatter-compact": "^9.0.1",
