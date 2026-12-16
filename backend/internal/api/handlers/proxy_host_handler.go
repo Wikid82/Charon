@@ -595,6 +595,16 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 		payload["dns_provider_id"] = resolvedDNSProviderID
 	}
 
+	// forward_port takes the same forms as an update and is read before the round-trip, which only accepts a number.
+	if rawPort, ok := payload["forward_port"]; ok {
+		port, portErr := parseForwardPortField(rawPort)
+		if portErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": portErr.Error()})
+			return
+		}
+		payload["forward_port"] = port
+	}
+
 	// The password is taken out of the payload before it is marshaled, so the plaintext never reaches the round-trip.
 	password, _, passwordErr := extractBasicAuthPassword(payload)
 	if passwordErr != nil {

@@ -176,7 +176,8 @@ func (s *ProxyHostService) updateAttempt(id uint, patch ProxyHostPatch, run patc
 		if !slices.Equal(forwardNameSet(&next), names) {
 			return errForwardNamesChanged
 		}
-		if checkErr := s.checkHostWrite(tx, &next, id, run.admin, verdicts); checkErr != nil {
+		write := hostWrite{excludeID: id, admin: run.admin, verdicts: verdicts, baseline: baselineOf(current)}
+		if checkErr := s.checkHostWrite(tx, &next, write); checkErr != nil {
 			return checkErr
 		}
 		if writeErr := writeHostRow(tx, &next); writeErr != nil {

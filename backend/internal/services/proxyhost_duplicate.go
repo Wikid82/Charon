@@ -254,7 +254,8 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 		}
 
 		dup := cloneForDuplicate(src, duplicateName(src.Name, opts.Name), domains)
-		if writeErr := s.checkHostWrite(tx, &dup, 0, admin, verdicts); writeErr != nil {
+		write := hostWrite{admin: admin, verdicts: verdicts, baseline: duplicateBaseline(src, dup.Locations)}
+		if writeErr := s.checkHostWrite(tx, &dup, write); writeErr != nil {
 			return writeErr
 		}
 

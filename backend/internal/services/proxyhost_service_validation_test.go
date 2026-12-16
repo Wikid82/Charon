@@ -213,16 +213,16 @@ func TestProxyHostService_ValidateProxyHost_FallbackParsing(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			name:        "Valid after stripping https prefix",
+			name:        "Refused new forward host with https prefix and port",
 			domainName:  "test1.example.com",
 			forwardHost: "https://example.com:3000",
-			wantErr:     false, // Fallback strips prefix, validates remaining
+			wantErr:     true, // the scheme and port belong in their own fields (see checkNewOrChangedForwardValues)
 		},
 		{
-			name:        "Valid after stripping http prefix",
+			name:        "Refused new forward host with http prefix and port",
 			domainName:  "test2.example.com",
 			forwardHost: "http://192.168.1.1:8080",
-			wantErr:     false, // Fallback strips prefix
+			wantErr:     true, // the scheme and port belong in their own fields (see checkNewOrChangedForwardValues)
 		},
 	}
 

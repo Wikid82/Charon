@@ -28,6 +28,11 @@ func mergeLocationSet(hostID uint, stored, incoming []models.Location) []models.
 		row.UUID = uuid.NewString()
 		if old, ok := byUUID[in.UUID]; ok && in.UUID != "" && !claimed[old.ID] {
 			claimed[old.ID] = true
+			if sameLocationForward(old, in) {
+				// An unchanged row is kept as stored, so the spelling the request sent is never checked or written.
+				merged = append(merged, old)
+				continue
+			}
 			row.ID = old.ID
 			row.UUID = old.UUID
 		}
