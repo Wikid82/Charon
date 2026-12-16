@@ -125,9 +125,8 @@ export async function applyBulkSettingsToHosts(options: {
       continue
     }
 
-    const merged: Partial<ProxyHost> = { ...host, ...patch }
     try {
-      await updateHost(uuid, merged)
+      await updateHost(uuid, patch)
     } catch {
       errors++
     }

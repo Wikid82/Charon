@@ -647,11 +647,6 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 
 	host.UUID = uuid.NewString()
 
-	// Assign UUIDs to locations
-	for i := range host.Locations {
-		host.Locations[i].UUID = uuid.NewString()
-	}
-
 	if err := services.ApplyBasicAuthInput(&host, basicAuthInput); err != nil {
 		respondHostWriteError(c, err)
 		return

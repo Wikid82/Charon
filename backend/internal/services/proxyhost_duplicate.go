@@ -258,7 +258,7 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 			return writeErr
 		}
 
-		// The host is inserted alone; its locations are inserted one by one below, each with its own defaulted columns.
+		// The host is inserted alone; its locations are inserted after it, each keeping its sent values.
 		locations := dup.Locations
 		dup.Locations = nil
 		hostColumns, colErr := AllDefaultColumns(tx, &models.ProxyHost{})
@@ -268,16 +268,8 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 		if createErr := CreateKeepingSent(tx, &dup, hostColumns); createErr != nil {
 			return createErr
 		}
-
-		locationColumns, locColErr := AllDefaultColumns(tx, &models.Location{})
-		if locColErr != nil {
-			return locColErr
-		}
-		for i := range locations {
-			locations[i].ProxyHostID = dup.ID
-			if createErr := CreateKeepingSent(tx, &locations[i], locationColumns); createErr != nil {
-				return createErr
-			}
+		if locErr := insertLocationRows(tx, dup.ID, locations); locErr != nil {
+			return locErr
 		}
 
 		icon, iconErr := readHostIcon(tx, src.ID)

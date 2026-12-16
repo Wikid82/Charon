@@ -96,9 +96,8 @@ func TestProxyHostUpdateStorageFailureAnswersInternalErrorWithoutDriverText(t *t
 	assert.NotContains(t, resp.Body.String(), "locations")
 }
 
-// TestProxyHostUpdateKeepsStoredLocationsUntilTheyAreWritten checks the interim behaviour: a sent location set is
-// checked but not written, so the stored set is kept and returned.
-func TestProxyHostUpdateKeepsStoredLocationsUntilTheyAreWritten(t *testing.T) {
+// TestProxyHostUpdateEmptyLocationsRemovesStoredRows checks that an empty location list removes the stored rows.
+func TestProxyHostUpdateEmptyLocationsRemovesStoredRows(t *testing.T) {
 	t.Parallel()
 	router, db := setupTestRouter(t)
 
@@ -121,7 +120,7 @@ func TestProxyHostUpdateKeepsStoredLocationsUntilTheyAreWritten(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.Code)
 	var stored []models.Location
 	require.NoError(t, db.Where("proxy_host_id = ?", host.ID).Find(&stored).Error)
-	assert.Len(t, stored, 1)
+	assert.Empty(t, stored)
 }
 
 // TestParseForwardPortFieldRangeUsesTheSharedError checks that every out-of-range value answers the one shared range

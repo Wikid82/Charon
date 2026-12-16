@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"github.com/Wikid82/charon/backend/internal/api/middleware"
 	"github.com/Wikid82/charon/backend/internal/caddy"
@@ -268,7 +267,8 @@ func applyAdvancedConfigField(host *models.ProxyHost, raw, advancedNorm string) 
 	}
 }
 
-// parseLocationsPayload reads a sent locations list. An entry without a uuid gets a new one.
+// parseLocationsPayload reads a sent locations list. The service matches each uuid against the host's stored
+// locations and assigns the uuids of new rows.
 func parseLocationsPayload(entries []any) ([]models.Location, error) {
 	b, err := json.Marshal(entries)
 	if err != nil {
@@ -277,11 +277,6 @@ func parseLocationsPayload(entries []any) ([]models.Location, error) {
 	var locs []models.Location
 	if err := json.Unmarshal(b, &locs); err != nil {
 		return nil, fmt.Errorf("decode locations: %w", err)
-	}
-	for i := range locs {
-		if locs[i].UUID == "" {
-			locs[i].UUID = uuid.New().String()
-		}
 	}
 	return locs, nil
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
@@ -1371,12 +1372,14 @@ func TestProxyHostUpdate_Locations_Replace(t *testing.T) {
 	router.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)
 
-	// The response carries the stored state. The sent location set is checked but not written yet, so the stored
-	// locations are what the response shows.
+	// The response carries the stored state: the sent set replaces the stored one, and the old row is gone.
 	var updated models.ProxyHost
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &updated))
-	require.Len(t, updated.Locations, 1)
-	require.Equal(t, "/old", updated.Locations[0].Path)
+	require.Len(t, updated.Locations, 2)
+	assert.Equal(t, "/new1", updated.Locations[0].Path)
+	assert.Equal(t, "/new2", updated.Locations[1].Path)
+	assert.NotEmpty(t, updated.Locations[0].UUID)
+	assert.NotEqual(t, host.Locations[0].UUID, updated.Locations[0].UUID)
 }
 
 func TestProxyHostCreate_WithCertificateAndLocations(t *testing.T) {

@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/google/uuid"
+
 	"github.com/Wikid82/charon/backend/internal/caddy"
 	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/Wikid82/charon/backend/internal/security/selfhop"
@@ -459,8 +461,11 @@ func (s *ProxyHostService) CreateAsSnapshot(host *models.ProxyHost, admin bool, 
 	return s.createChecked(host, admin, preflightHostNames(host), sentKeys...)
 }
 
-// createChecked is CreateAs with the name verdicts already collected.
+// createChecked is CreateAs with the name verdicts already collected. Every location of the new host gets a new uuid.
 func (s *ProxyHostService) createChecked(host *models.ProxyHost, admin bool, verdicts forwardVerdicts, sentKeys ...string) (ProxyHostSnapshot, error) {
+	for i := range host.Locations {
+		host.Locations[i].UUID = uuid.NewString()
+	}
 	var written ProxyHostSnapshot
 	err := s.withHostWriteLock(func(tx *gorm.DB) error {
 		if err := s.checkHostWrite(tx, host, 0, admin, verdicts); err != nil {

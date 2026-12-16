@@ -87,8 +87,8 @@ describe('proxyHostsHelpers', () => {
         updateHost,
       })
 
-      expect(updateHost).toHaveBeenCalledWith('m1', { ...monitorHost, block_exploits: true })
-      expect(updateHost).toHaveBeenCalledWith('b1', { ...blockHost, block_exploits: true })
+      expect(updateHost).toHaveBeenCalledWith('m1', { block_exploits: true })
+      expect(updateHost).toHaveBeenCalledWith('b1', { block_exploits: true })
     })
 
     it('turning block_exploits off sets Off and leaves the stored monitor flag as it is', async () => {
@@ -103,7 +103,42 @@ describe('proxyHostsHelpers', () => {
         updateHost,
       })
 
-      expect(updateHost).toHaveBeenCalledWith('m1', { ...monitorHost, block_exploits: false })
+      expect(updateHost).toHaveBeenCalledWith('m1', { block_exploits: false })
+    })
+
+    it('sends only the applied keys for a cached host with locations and advanced_config', async () => {
+      const cachedHost = {
+        uuid: 'h1',
+        domain_names: 'example.com',
+        forward_host: '10.0.0.5',
+        forward_port: 8080,
+        ssl_forced: false,
+        http2_support: false,
+        block_exploits: false,
+        locations: [{ uuid: 'loc1', path: '/api', forward_host: '10.0.0.6', forward_port: 9000 }],
+        advanced_config: '{"custom":true}',
+      } as unknown as ProxyHost
+      const updateHost = vi.fn().mockResolvedValue({} as ProxyHost)
+
+      const result = await applyBulkSettingsToHosts({
+        hosts: [cachedHost],
+        hostUUIDs: ['h1'],
+        keysToApply: ['ssl_forced', 'block_exploits'],
+        bulkApplySettings: {
+          ssl_forced: { apply: true, value: true },
+          block_exploits: { apply: true, value: true },
+        },
+        updateHost,
+      })
+
+      expect(result).toEqual({ errors: 0, completed: 1 })
+      expect(updateHost).toHaveBeenCalledTimes(1)
+      const [uuid, payload] = updateHost.mock.calls[0] as [string, Record<string, unknown>]
+      expect(uuid).toBe('h1')
+      expect(Object.keys(payload).sort()).toEqual(['block_exploits', 'ssl_forced'])
+      expect(payload).not.toHaveProperty('locations')
+      expect(payload).not.toHaveProperty('advanced_config')
+      expect(payload).not.toHaveProperty('domain_names')
     })
   })
 
@@ -134,10 +169,7 @@ describe('proxyHostsHelpers', () => {
       })
 
       expect(result).toEqual({ errors: 0, completed: 1 })
-      expect(mockUpdateHost).toHaveBeenCalledWith('h1', expect.objectContaining({
-          uuid: 'h1',
-          ssl_forced: true
-      }))
+      expect(mockUpdateHost).toHaveBeenCalledWith('h1', { ssl_forced: true })
       expect(mockUpdateHost).toHaveBeenCalledTimes(1)
       expect(mockSetProgress).toHaveBeenCalled()
     })
@@ -190,13 +222,11 @@ describe('proxyHostsHelpers', () => {
         })
 
         expect(result).toEqual({ errors: 0, completed: 2 })
-        expect(mockUpdateHost).toHaveBeenCalledWith('h1', expect.objectContaining({
-            uuid: 'h1',
+        expect(mockUpdateHost).toHaveBeenCalledWith('h1', {
             ssl_forced: true,
             http2_support: false
-        }))
+        })
         expect(mockUpdateHost).toHaveBeenCalledWith('h2', expect.objectContaining({
-            uuid: 'h2',
             ssl_forced: true,
             http2_support: false
         }))

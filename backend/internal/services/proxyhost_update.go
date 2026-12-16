@@ -82,7 +82,8 @@ func readHostForUpdate(db *gorm.DB, id uint) (ProxyHostSnapshot, error) {
 }
 
 // planHost returns the row that a patch leaves for stored: a copy of the stored row with its locations, the change
-// applied, the sent location set substituted when the patch sends one, and the guard run. stored is not modified.
+// applied, the sent location set merged into the stored one when the patch sends one, and the guard run. stored is not
+// modified.
 func planHost(stored ProxyHostSnapshot, patch ProxyHostPatch) (models.ProxyHost, error) {
 	result := stored.Host
 	result.Locations = slices.Clone(stored.Locations)
@@ -92,7 +93,7 @@ func planHost(stored ProxyHostSnapshot, patch ProxyHostPatch) (models.ProxyHost,
 		}
 	}
 	if patch.Locations != nil {
-		result.Locations = slices.Clone(*patch.Locations)
+		result.Locations = mergeLocationSet(stored.Host.ID, stored.Locations, *patch.Locations)
 	}
 	if patch.Guard != nil {
 		if err := patch.Guard(&stored.Host, &result); err != nil {
@@ -181,6 +182,11 @@ func (s *ProxyHostService) updateAttempt(id uint, patch ProxyHostPatch, run patc
 		if writeErr := writeHostRow(tx, &next); writeErr != nil {
 			return hostStorageError(writeErr)
 		}
+		if patch.Locations != nil {
+			if locErr := writeLocationSet(tx, id, next.Locations); locErr != nil {
+				return locErr
+			}
+		}
 		left, leftErr := readProxyHostSnapshot(tx, id)
 		if leftErr != nil {
 			return hostStorageError(leftErr)
@@ -194,8 +200,9 @@ func (s *ProxyHostService) updateAttempt(id uint, patch ProxyHostPatch, run patc
 	return before, written, nil
 }
 
-// updateFullRow saves host as the whole row: every column of host replaces the stored one, except the id, uuid,
-// creation time and location set, which stay as stored. A row that is gone returns ErrProxyHostNotFound. Trusted
+// updateFullRow saves host as the whole row: every column of host replaces the stored one, except the id, uuid and
+// creation time. A non-nil host.Locations is merged into the stored set as an API update merges its list; nil keeps
+// the stored set. A row that is gone returns ErrProxyHostNotFound. Trusted
 // callers and tests use it; HTTP updates go through UpdateByUUIDAsSnapshot.
 func (s *ProxyHostService) updateFullRow(host *models.ProxyHost, run patchRun) (before, written ProxyHostSnapshot, err error) {
 	patch := ProxyHostPatch{Apply: func(h *models.ProxyHost) error {
