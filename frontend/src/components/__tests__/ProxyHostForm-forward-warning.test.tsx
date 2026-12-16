@@ -85,6 +85,7 @@ describe('ProxyHostForm forward host IP warnings', () => {
     await userEvent.type(hostInput, '172.17.0.5')
 
     expect(await screen.findByText(/looks like a Docker container IP address/i)).toBeInTheDocument()
+    expect(screen.getByText(/container name \(e\.g\., "my-app"\)/)).toBeInTheDocument()
     expect(screen.queryByText(/Using a private IP address/i)).not.toBeInTheDocument()
   })
 
