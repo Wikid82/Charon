@@ -17,7 +17,7 @@ on:
 env:
   NODE_VERSION: '26.15.0'
   GOTOOLCHAIN: auto
-  SYFT_VERSION: 'v1.57.2'
+  SYFT_VERSION: 'v1.58.0'
   GHCR_REGISTRY: ghcr.io
   DOCKERHUB_REGISTRY: docker.io
   IMAGE_NAME: wikid82/charon
