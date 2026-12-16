@@ -19,8 +19,8 @@ ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-10c48b148632b50c
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:eb1a8dfe66d0bdef2c2f47ee80fad2edadc2e0eb54a62da9508a878fb012c399
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-fafba904d8b16970
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:98898c4e3fdb15fd210ccc8a1264efc47eb285a26c13b32c77836ad182e2767a
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -31,7 +31,7 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 
 # ---- Pinned Toolchain Versions ----
 # renovate: datasource=docker depName=golang versioning=docker
-ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:e721a25341dede69b3663852da9a94e5e0fba7441ec4408b562b50aff5a41523
 
 # renovate: datasource=docker depName=alpine versioning=docker
 ARG ALPINE_IMAGE=alpine:3.25.1@sha256:d9cf96350ec9866cddd85dd2e5aabdde338cd3171de5cac73f2d3f02f3eb21e6
