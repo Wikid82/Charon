@@ -17,7 +17,7 @@ on:
       - completed
 
 env:
-  SYFT_VERSION: 'v1.57.2'
+  SYFT_VERSION: 'v1.58.0'
   # Lower case, as docker-build.yml publishes it. Docker rejects upper-case repository names,
   # so image references are built from this value, never from the owner context.
   IMAGE_NAME: wikid82/charon
