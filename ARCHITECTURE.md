@@ -611,7 +611,7 @@ Key behaviour:
 4. Handle rollback on configuration errors
 5. Integrate security layers (WAF, ACL, Rate Limiting)
 
-**Host writes and refused applies:** A proxy or redirection host write (create, update, delete, bulk edit) is applied to Caddy before it is kept. If Caddy refuses the config, `applyOrRestore` (`internal/api/handlers/proxy_apply.go`) puts the database back to its pre-write state through `internal/services/host_restore.go` (row, IDs and locations, guarded so a newer edit by another writer is not overwritten), then answers 500 `proxy_apply_failed`. When Caddy's own rollback also failed, Charon makes one best-effort re-apply after the restore.
+**Host writes and refused applies:** A proxy or redirection host write (create, update, delete, bulk edit) is applied to Caddy before it is kept; an update reads and changes the stored host inside the write lock and writes its location rows in the same transaction. If Caddy refuses the config, `applyOrRestore` (`internal/api/handlers/proxy_apply.go`) puts the database back to its pre-write state through `internal/services/host_restore.go` (row, IDs and locations, guarded so a newer edit by another writer is not overwritten), then answers 500 `proxy_apply_failed`. When Caddy's own rollback also failed, Charon makes one best-effort re-apply after the restore.
 
 **Apply error text:** The error the client returns for a non-200 admin API answer (`AdminError`, `internal/caddy/client.go`) carries Caddy's message, cut to at most 2 KiB. Before the cut, every credential value in the JSON config that was sent is replaced with `[redacted]` (`configSecretValues` in `internal/caddy/admin_error_secrets.go` collects the values; `redact.Text` in `internal/redact` replaces them and `redact.URLPassword` covers URL passwords). The same text is stored in `caddy_configs.error_msg`, and `GET /security/status` returns it to administrators only. The stored text of earlier results is cleared once at start-up, and again after a live restore when the restored settings lack the marker `migration.caddy_apply_error_text_v1` (`ClearStoredApplyErrorText` in `internal/services/caddy_apply_history.go`, registered as a restore fix-up with `BackupService.AddRestoreFixup`). Caddy's `admin.api` log is excluded in `GenerateConfig` (`internal/caddy/config.go`), so Charon's own apply log lines are the record of each apply.
 
@@ -783,7 +783,7 @@ For each proxy host, Charon generates a **main route** with the domain and no pa
 
 A host that proxies Charon gets a recovery route for the reset endpoint. Every other host gets only its main route and its locations.
 
-Caddy processes routes in order, so the recovery route (when present) is evaluated before the main route. Validator allows duplicate hosts when one has paths and one doesn't.
+Caddy processes routes in order, so the recovery route (when present) is evaluated before the main route. The validator refuses a second route with the same host and path set (paths compared case-insensitively, in any order), and refuses a path route for a host whose catch-all route (no path) comes earlier in the same server. A host may have several routes with different path sets.
 
 **Example:**
 

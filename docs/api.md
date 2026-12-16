@@ -1288,7 +1288,7 @@ GET /proxy-hosts
 [
   {
     "uuid": "550e8400-e29b-41d4-a716-446655440000",
-    "domain": "example.com, www.example.com",
+    "domain_names": "example.com, www.example.com",
     "forward_scheme": "http",
     "forward_host": "localhost",
     "forward_port": 8080,
@@ -1301,7 +1301,7 @@ GET /proxy-hosts
     "websocket_support": false,
     "enabled": true,
     "enable_standard_headers": true,
-    "remote_server_id": null,
+    "locations": [],
     "created_at": "2025-01-18T10:00:00Z",
     "updated_at": "2025-01-18T10:00:00Z"
   }
@@ -1323,7 +1323,7 @@ GET /proxy-hosts/:uuid
 ```json
 {
   "uuid": "550e8400-e29b-41d4-a716-446655440000",
-  "domain": "example.com",
+  "domain_names": "example.com",
   "forward_scheme": "https",
   "forward_host": "backend.internal",
   "forward_port": 9000,
@@ -1355,7 +1355,7 @@ Content-Type: application/json
 
 ```json
 {
-  "domain": "new.example.com",
+  "domain_names": "new.example.com",
   "forward_scheme": "http",
   "forward_host": "localhost",
   "forward_port": 3000,
@@ -1368,15 +1368,22 @@ Content-Type: application/json
   "websocket_support": false,
   "enabled": true,
   "enable_standard_headers": true,
-  "remote_server_id": null
+  "locations": [
+    {
+      "path": "/api",
+      "forward_scheme": "http",
+      "forward_host": "api-server",
+      "forward_port": 8000
+    }
+  ]
 }
 ```
 
 **Required Fields:**
 
-- `domain` - Domain name(s), comma-separated
-- `forward_host` - Target hostname or IP
-- `forward_port` - Target port number
+- `domain_names` - Domain name(s), comma-separated
+- `forward_host` - Target hostname or IP, without a scheme or port (see [Save checks](#save-checks))
+- `forward_port` - Target port number. Send a whole number (`8080`) or text holding a whole number (`"8080"`). Any other value is refused with `400`.
 
 **Optional Fields:**
 
@@ -1400,7 +1407,7 @@ Content-Type: application/json
 - `enable_standard_headers` - Default: `true` (for new hosts), `false` (for existing hosts migrated from older versions)
   - When `true`: Adds X-Real-IP, X-Forwarded-Proto, X-Forwarded-Host, X-Forwarded-Port headers
   - When `false`: Old behavior (headers only added for WebSocket or application-specific needs)
-- `remote_server_id` - Default: `null`
+- `locations` - Default: `[]`. Custom paths that send part of the site to another upstream. Each entry takes the same fields as an update (see [Update Proxy Host](#update-proxy-host)). Create ignores any `uuid` sent in an entry and gives each location a new one.
 - `basic_auth_enabled` - Default: `false`. Turns on the password prompt (see below). Only usable from a signed-in session, not an API key.
 - `basic_auth_username` - Default: `""`. The shared username for the password prompt. Required when the prompt is on. Up to 64 printable characters, with no spaces, colons (`:`) or curly braces. Sending `""` on an update also clears the stored password.
 - `basic_auth_password` - Default: absent. Write-only: it is never returned. Absent or `""` keeps the stored password. A new password must be 8 characters or more and at most 72 bytes. Turning the prompt on needs a password, either stored already or sent in the same request.
@@ -1422,11 +1429,12 @@ Every proxy host response carries a read-only `basic_auth_password_set` boolean 
 ```json
 {
   "uuid": "550e8400-e29b-41d4-a716-446655440001",
-  "domain": "new.example.com",
+  "domain_names": "new.example.com",
   "forward_scheme": "http",
   "forward_host": "localhost",
   "enable_standard_headers": true,
   "forward_port": 3000,
+  "locations": [],
   "created_at": "2025-01-18T10:05:00Z",
   "updated_at": "2025-01-18T10:05:00Z"
 }
@@ -1436,7 +1444,7 @@ Every proxy host response carries a read-only `basic_auth_password_set` boolean 
 
 ```json
 {
-  "error": "domain is required"
+  "error": "domain names is required"
 }
 ```
 
@@ -1448,6 +1456,34 @@ Every proxy host response carries a read-only `basic_auth_password_set` boolean 
   "error_code": "forward_target_refused"
 }
 ```
+
+#### Save checks
+
+These checks run on create, update and duplicate. They look only at values the request adds or changes, so a value the request leaves as it is is saved without them.
+
+- **Forward port:** a whole number from 1 to 65535. Applies to the host's `forward_port` and to each location's `forward_port`.
+- **Forward host:** a host name or IP address with no `http://` or `https://`, no port and no path. Letters, digits, dots, hyphens and underscores are allowed in a host name, and at least one letter or digit is required. A bare IPv6 address (`2001:db8::5`) is accepted. For the host itself, a bracketed IPv6 address (`[2001:db8::5]`) is refused. A location accepts both forms.
+- **Location path:** the rules in [Update Proxy Host](#update-proxy-host).
+- **Locations per host:** at most 100. A save that adds locations above 100 is refused. A host that already has more than 100 keeps saving as long as the count does not grow.
+
+Each refused value answers `400` with one of these texts:
+
+| Problem | Text in `error` |
+| --- | --- |
+| Host port out of range | `invalid forward_port: must be between 1 and 65535` |
+| Location port out of range | `invalid location forward_port: must be between 1 and 65535` |
+| Port that is not a whole number | `invalid forward_port: must be an integer` |
+| Host with a scheme, port or path | `forward host must be a host name or IP address without a scheme or port; use the scheme and port fields` |
+| Location path that is not valid | `location path must start with / and name a sub-path, such as /api, using only letters, digits and - . _ ~ ! $ & ' ( ) + , ; = : @ /` |
+| Location path with empty, `.` or `..` parts | `location path cannot contain empty, "." or ".." segments` |
+| Location path over 256 characters | `location path must be 256 characters or fewer` |
+| Location path with reserved text or Charon's emergency reset path | `location path contains reserved text` or `this location path is reserved for Charon's emergency reset` |
+| Two locations with the same path | `two locations of this host use the same path` |
+| More than 100 locations | `a proxy host can have at most 100 locations` |
+| Host with a path prefix and locations | `a proxy host with a path cannot also have custom locations` |
+| Forward target that Charon does not accept | `error_code` `forward_target_refused` (see [Create Proxy Host](#create-proxy-host)) |
+
+Responses for a host with a forward address in a private range, or in the shared address space `100.64.0.0/10` used by some VPNs and carrier networks, include a `warnings` entry for `forward_host`. The entry is advisory and does not stop the save.
 
 #### Update Proxy Host
 
@@ -1462,25 +1498,122 @@ Content-Type: application/json
 
 **Request Body:** (all fields optional)
 
+Send only the fields you want to change. A field you leave out keeps its stored value.
+
 ```json
 {
-  "domain": "updated.example.com",
+  "domain_names": "updated.example.com",
   "forward_port": 8081,
-  "ssl_forced": true
+  "ssl_forced": true,
+  "locations": [
+    {
+      "uuid": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "path": "/api",
+      "forward_scheme": "http",
+      "forward_host": "api-server",
+      "forward_port": 9000
+    },
+    {
+      "path": "/static",
+      "forward_scheme": "http",
+      "forward_host": "files",
+      "forward_port": 8080
+    }
+  ]
 }
 ```
+
+- `forward_port` takes the same forms as on create (a whole number or text holding one).
+- `domain_names` is the comma-separated list of domain names.
+
+**Locations**
+
+`locations` is the list of custom paths on this host. Each entry has these fields:
+
+- `path` - The path, such as `/api`. The same rules apply as to the host's path prefix: it must start with `/`, may use letters, digits and `- . _ ~ ! $ & ' ( ) + , ; = : @ /`, may not contain empty, `.` or `..` parts, and may be at most 256 characters. A trailing `/` is removed, so `/api/` is saved as `/api`. `/` on its own is refused.
+- `forward_scheme` - `http` or `https`. Empty means `http`.
+- `forward_host` - The host name or IP address to send these requests to.
+- `forward_port` - A port from 1 to 65535.
+- `uuid` - Optional. Use the `uuid` of an existing location of this host to keep that location.
+
+What the `locations` field does on update:
+
+- **Omitted or `null`:** the stored locations are kept as they are.
+- **`[]`:** every location of the host is removed.
+- **A list:** the host ends up with exactly the locations in the list. An entry whose `uuid` is one of this host's locations updates that location. Any other entry, with no `uuid` or with a `uuid` that is not one of this host's, is added as a new location with a new `uuid`. A stored location that is not in the list is removed.
+- An entry that matches a stored location and changes none of its path, scheme, host or port keeps the stored values exactly.
+
+A host with a path prefix cannot have locations. For such a host, a list with at least one entry is refused with `400`, and an empty list is accepted.
 
 **Response 200:**
 
 ```json
 {
   "uuid": "550e8400-e29b-41d4-a716-446655440000",
-  "domain": "updated.example.com",
+  "domain_names": "updated.example.com",
   "forward_port": 8081,
   "ssl_forced": true,
+  "locations": [
+    {
+      "uuid": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "path": "/api",
+      "forward_scheme": "http",
+      "forward_host": "api-server",
+      "forward_port": 9000,
+      "created_at": "2025-01-18T10:00:00Z",
+      "updated_at": "2025-01-18T10:10:00Z"
+    },
+    {
+      "uuid": "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
+      "path": "/static",
+      "forward_scheme": "http",
+      "forward_host": "files",
+      "forward_port": 8080,
+      "created_at": "2025-01-18T10:10:00Z",
+      "updated_at": "2025-01-18T10:10:00Z"
+    }
+  ],
   "updated_at": "2025-01-18T10:10:00Z"
 }
 ```
+
+**Response 400:** a value the update adds or changes breaks one of the [Save checks](#save-checks), or a forward target is refused. The response is the same shape as the create errors.
+
+**Response 404:**
+
+```json
+{
+  "error": "proxy host not found"
+}
+```
+
+**Response 409:** another request kept changing this host's forward targets while the save was being checked. Charon retries the save a few times first. This answer means the targets kept changing, so reload the host and try again.
+
+```json
+{
+  "error": "the proxy host was changed by another request; reload and try again",
+  "error_code": "proxy_host_changed"
+}
+```
+
+**Response 500:** one of two cases.
+
+- Charon could not read or write the stored host or its locations. Nothing is changed.
+
+  ```json
+  {
+    "error": "Could not save the proxy host."
+  }
+  ```
+
+- Caddy refused the new configuration. The previous host and its locations are kept. Administrators also get Caddy's reason in the text. Other callers get a fixed text.
+
+  ```json
+  {
+    "error": "Failed to apply configuration (previous settings kept)",
+    "error_code": "proxy_apply_failed"
+  }
+  ```
 
 #### Delete Proxy Host
 
@@ -1541,7 +1674,7 @@ Returns the new host in the same shape as [Get Proxy Host](#get-proxy-host), wit
 {
   "uuid": "550e8400-e29b-41d4-a716-446655440002",
   "name": "Plex (copy)",
-  "domain": "copy.plex.example.com",
+  "domain_names": "copy.plex.example.com",
   "forward_scheme": "http",
   "forward_host": "localhost",
   "forward_port": 32400,
