@@ -1534,12 +1534,12 @@ test.describe('Proxy Hosts - request checks', () => {
         data: { domain_names: domain, forward_host: '192.168.1.80', forward_port: 'abc', forward_scheme: 'http', enabled: true },
       });
       expect(response.status()).toBe(400);
-      expect(await response.json()).toHaveProperty('error_code', 'invalid_request');
       responseText = await response.text();
+      expect(JSON.parse(responseText)).toEqual({ error: 'invalid forward_port: must be an integer' });
     });
 
     await test.step('The message names the field and leaks no Go internals', async () => {
-      expect(responseText).toContain('Check: forward_port');
+      expect(responseText).toContain('forward_port');
       expect(responseText).not.toContain('Key:');
       expect(responseText).not.toContain('struct');
     });

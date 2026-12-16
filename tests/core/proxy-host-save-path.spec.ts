@@ -261,7 +261,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('an update that changes, removes and adds locations saves the new set and routes it', async ({ page }) => {
+  test('an update that changes, removes and adds locations saves the new set and routes it', async ({ page }) => {
     const origin = caddyProxyOrigin(page);
     const token = await getAuthTokenFromPage(page);
     const one = storedLocations.find((location) => location.path === '/one');
@@ -307,7 +307,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('turning the host off and on again keeps its locations', async ({ page }) => {
+  test('turning the host off and on again keeps its locations', async ({ page }) => {
     const token = await getAuthTokenFromPage(page);
 
     await test.step('Turn the host off', async () => {
@@ -329,7 +329,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('a create with a forward host that carries a port is refused', async ({ page }) => {
+  test('a create with a forward host that carries a port is refused', async ({ page }) => {
     const token = await getAuthTokenFromPage(page);
 
     await test.step('Send the create with forward_host upstream-echo:abc', async () => {
@@ -344,7 +344,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('a create with forward port 0 is refused with the port range text', async ({ page }) => {
+  test('a create with forward port 0 is refused with the port range text', async ({ page }) => {
     const token = await getAuthTokenFromPage(page);
 
     await test.step('Send the create with forward_port 0', async () => {
@@ -360,7 +360,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('a location path without a leading slash is refused', async ({ page }) => {
+  test('a location path without a leading slash is refused', async ({ page }) => {
     const token = await getAuthTokenFromPage(page);
 
     await test.step('Send a create with the location path api', async () => {
@@ -376,7 +376,7 @@ test.describe('Proxy host locations saved with the host', () => {
     });
   });
 
-  test.fixme('a location path with a trailing slash is stored without it', async ({ page }) => {
+  test('a location path with a trailing slash is stored without it', async ({ page }) => {
     const token = await getAuthTokenFromPage(page);
     const domain = `save-path-slash-${Date.now()}.example.test`;
 
