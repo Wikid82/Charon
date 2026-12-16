@@ -215,15 +215,9 @@ func ReverseProxyHandler(dial, application string, enableStandardHeaders bool) H
 	// These do NOT duplicate standard headers (they were added above if enabled)
 	switch application {
 	case "plex":
-		// Pass-through Plex-specific headers for improved compatibility
-		setHeaders["X-Plex-Client-Identifier"] = []string{"{http.request.header.X-Plex-Client-Identifier}"}
-		setHeaders["X-Plex-Device"] = []string{"{http.request.header.X-Plex-Device}"}
-		setHeaders["X-Plex-Device-Name"] = []string{"{http.request.header.X-Plex-Device-Name}"}
-		setHeaders["X-Plex-Platform"] = []string{"{http.request.header.X-Plex-Platform}"}
-		setHeaders["X-Plex-Platform-Version"] = []string{"{http.request.header.X-Plex-Platform-Version}"}
-		setHeaders["X-Plex-Product"] = []string{"{http.request.header.X-Plex-Product}"}
-		setHeaders["X-Plex-Token"] = []string{"{http.request.header.X-Plex-Token}"}
-		setHeaders["X-Plex-Version"] = []string{"{http.request.header.X-Plex-Version}"}
+		// X-Plex-* client headers are NOT set here. Caddy's reverse_proxy forwards them natively;
+		// a placeholder for a header the client did not send resolves to empty and is emitted as a
+		// second, empty copy, which Plex rejects as a missing token.
 		// Note: X-Real-IP and X-Forwarded-Host already set above if enableStandardHeaders=true
 		// If enableStandardHeaders=false, maintain backward compatibility by setting them here
 		if !enableStandardHeaders {

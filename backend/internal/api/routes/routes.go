@@ -531,6 +531,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                                // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                                // a backup taken before the clean-up has its text cleared on restore
 	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
+	backupService.AddRestoreFixup("plex_empty_header_strip", services.PlexHeaderRestoreFixup)                   // a backup taken before the cleanup holds placeholder X-Plex-* headers that it strips
 	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
 	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
 	backupService.AddRestoreFixup("legacy_api_keys", services.DiscardLegacyAPIKeysFixup)                        // a backup taken before the discard holds plaintext keys that it clears again
@@ -1058,6 +1059,12 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 			logger.Log().WithError(err).Error("Failed to set the upstream scheme of existing proxy hosts; will retry next boot")
 		} else {
 			services.ReportForwardSchemeMigration(hosts, locations)
+		}
+
+		if changed, err := services.MigratePlexEmptyHeaders(db); err != nil {
+			logger.Log().WithError(err).Error("Failed to remove copied Plex placeholder headers from existing proxy hosts; will retry next boot")
+		} else {
+			services.ReportPlexHeaderMigration(changed)
 		}
 
 		if err := services.ExpireOwnerlessChallenges(db); err != nil {

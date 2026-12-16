@@ -89,7 +89,6 @@ const PRESET_ADVANCED_CONFIG: Record<ApplicationPreset, string> = {
       handler: 'headers',
       request: {
         set: {
-          'X-Plex-Client-Identifier': '{http.request.header.X-Plex-Client-Identifier}',
           'X-Real-IP': '{http.request.remote.host}',
           'X-Forwarded-Host': '{http.request.host}',
         },
