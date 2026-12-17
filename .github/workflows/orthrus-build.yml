@@ -57,7 +57,9 @@ concurrency:
 env:
   GHCR_REGISTRY: ghcr.io
   DOCKERHUB_REGISTRY: docker.io
-  IMAGE_NAME: wikid82/orthrus
+  IMAGE_NAME: styxworks/orthrus
+  # Legacy alias name, fed the same digest after publish. Empty freezes it.
+  LEGACY_IMAGE_NAME: wikid82/orthrus
 
 permissions:
   contents: read
@@ -68,7 +70,7 @@ jobs:
       contents: read
       packages: write   # push the image to GHCR
     env:
-      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -198,13 +200,24 @@ jobs:
           # Pull BuildKit from the Docker Hub mirror to avoid shared-runner auth/rate-limit failures
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
+      # Docker Hub is the required primary registry on same-repo events. Fork PRs get no secrets.
+      - name: Require Docker Hub credentials
+        env:
+          DOCKERHUB_STYXWORKS_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [[ -z "${DOCKERHUB_STYXWORKS_TOKEN}" && "${IS_FORK_PR}" != "true" ]]; then
+            echo "::error::DOCKERHUB_STYXWORKS_TOKEN is not set. Docker Hub is required on same-repo events."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -235,12 +248,13 @@ jobs:
           labels: |
             org.opencontainers.image.title=Orthrus Agent
             org.opencontainers.image.description=Lightweight reverse-proxy agent for Charon remote server connectivity
-            org.opencontainers.image.vendor=Wikid82
+            org.opencontainers.image.vendor=StyxWorks
             org.opencontainers.image.revision=${{ github.sha }}
             io.charon.component=orthrus-agent
             io.charon.pr.number=${{ github.event.pull_request.number }}
 
       - name: Build and push Orthrus agent image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./agent
@@ -255,6 +269,28 @@ jobs:
             BUILD_DATE=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Legacy wikid82/orthrus alias until 2027-03-31 (scripts/ci/publish-legacy-aliases.sh).
+      # Orthrus is not signed or SBOM-attested on its primary name, so the alias only copies.
+      # Secrets are passed only to same-repo events, never to pull_request runs.
+      - name: Publish legacy wikid82 Orthrus alias
+        if: github.event_name != 'pull_request'
+        env:
+          PRIMARY_IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          LEGACY_IMAGE_NAME: ${{ env.LEGACY_IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
+          IS_FEATURE_PUSH: ${{ startsWith(github.ref, 'refs/heads/feature/') }}
+          LEGACY_SIGN_AND_ATTEST: 'false'
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_LEGACY_TOKEN: ${{ secrets.GHCR_LEGACY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-legacy-aliases.sh
 
       - name: Print pull instructions
         run: |

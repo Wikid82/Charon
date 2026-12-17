@@ -1272,8 +1272,8 @@ LABEL org.opencontainers.image.title="Charon (CPMP legacy)" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${VCS_REF}" \
-    org.opencontainers.image.source="https://github.com/Wikid82/charon" \
-    org.opencontainers.image.url="https://github.com/Wikid82/charon" \
+    org.opencontainers.image.source="https://github.com/StyxWorks/charon" \
+    org.opencontainers.image.url="https://github.com/StyxWorks/charon" \
     org.opencontainers.image.vendor="charon" \
       org.opencontainers.image.licenses="MIT"
 

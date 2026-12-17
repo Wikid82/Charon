@@ -20,7 +20,9 @@ env:
   SYFT_VERSION: 'v1.58.0'
   GHCR_REGISTRY: ghcr.io
   DOCKERHUB_REGISTRY: docker.io
-  IMAGE_NAME: wikid82/charon
+  IMAGE_NAME: styxworks/charon
+  # Legacy alias name, fed the same digest after publish. Empty freezes it.
+  LEGACY_IMAGE_NAME: wikid82/charon
 
 permissions:
   contents: read
@@ -179,7 +181,7 @@ jobs:
     # Raised for the SBOM attestation and verification steps (#2148).
     timeout-minutes: 45
     env:
-      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN != '' }}
       # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
       SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     permissions:
@@ -255,13 +257,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Docker Hub is required for every scheduled or manual publish.
+      - name: Require Docker Hub credentials
+        env:
+          DOCKERHUB_STYXWORKS_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
+        run: |
+          if [[ -z "${DOCKERHUB_STYXWORKS_TOKEN}" ]]; then
+            echo "::error::DOCKERHUB_STYXWORKS_TOKEN is not set. Docker Hub is required for nightly publishes."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
 
       - name: Extract metadata
         id: meta
@@ -471,6 +483,59 @@ jobs:
           scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
           echo "✅ SBOM attested on Docker Hub nightly image"
 
+      # Legacy wikid82 alias until 2027-03-31 (scripts/ci/publish-legacy-aliases.sh). Only the
+      # nightly tag reaches the legacy name. Its GHCR login replaces the GITHUB_TOKEN login used
+      # above, so the restore step after the attestations puts that login back.
+      - name: Publish legacy wikid82 alias
+        id: legacy
+        env:
+          PRIMARY_IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          LEGACY_IMAGE_NAME: ${{ env.LEGACY_IMAGE_NAME }}
+          DIGEST: ${{ steps.resolve_digest.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
+          LEGACY_SIGN_AND_ATTEST: 'true'
+          SBOM_PATH: sbom-nightly.json
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_LEGACY_TOKEN: ${{ secrets.GHCR_LEGACY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-legacy-aliases.sh
+
+      - name: Attest SBOM (legacy GHCR alias)
+        id: attest-sbom-legacy
+        if: steps.legacy.outputs.ran == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.LEGACY_IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      - name: Attest SBOM (legacy GHCR alias, retry)
+        if: steps.attest-sbom-legacy.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.LEGACY_IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      # The legacy step logged in with the legacy credential (route B) or the run token (route A).
+      # Restore the job's own GITHUB_TOKEN login so the verify steps below read the primary names
+      # with it. This step only logs in; it writes nothing to a registry.
+      - name: Restore GHCR login for verification
+        env:
+          GHCR_RESTORE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_RESTORE_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_RESTORE_TOKEN" | docker login ghcr.io --username "$GHCR_RESTORE_ACTOR" --password-stdin
+
       # Starts the single propagation window shared by this job's post-push verify steps, so
       # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
       - name: Start the verification propagation window
@@ -526,8 +591,9 @@ jobs:
     if: needs.sync-development-to-nightly.outputs.agent_changed == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
-      ORTHRUS_IMAGE_NAME: wikid82/orthrus
-      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      ORTHRUS_IMAGE_NAME: styxworks/orthrus
+      ORTHRUS_LEGACY_IMAGE_NAME: wikid82/orthrus
+      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN != '' }}
     permissions:
       contents: read
       packages: write
@@ -593,13 +659,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Docker Hub is required for every scheduled or manual publish.
+      - name: Require Docker Hub credentials
+        env:
+          DOCKERHUB_STYXWORKS_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
+        run: |
+          if [[ -z "${DOCKERHUB_STYXWORKS_TOKEN}" ]]; then
+            echo "::error::DOCKERHUB_STYXWORKS_TOKEN is not set. Docker Hub is required for nightly publishes."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
 
       - name: Extract metadata
         id: meta
@@ -617,6 +693,7 @@ jobs:
             org.opencontainers.image.description=Nightly build of the Orthrus reverse-proxy agent
 
       - name: Build and push Orthrus nightly image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./agent
@@ -642,6 +719,25 @@ jobs:
             echo "${TAGS}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Legacy wikid82/orthrus alias until 2027-03-31 (scripts/ci/publish-legacy-aliases.sh).
+      # Orthrus is not signed or SBOM-attested on its primary name, so the alias only copies.
+      - name: Publish legacy wikid82 Orthrus alias
+        env:
+          PRIMARY_IMAGE_NAME: ${{ env.ORTHRUS_IMAGE_NAME_LC }}
+          LEGACY_IMAGE_NAME: ${{ env.ORTHRUS_LEGACY_IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
+          LEGACY_SIGN_AND_ATTEST: 'false'
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_LEGACY_TOKEN: ${{ secrets.GHCR_LEGACY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-legacy-aliases.sh
 
   test-nightly-image:
     needs: build-and-push-nightly
