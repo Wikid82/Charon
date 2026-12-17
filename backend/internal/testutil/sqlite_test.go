@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -235,4 +236,41 @@ func TestOpenFileDBAt_SeesRowsOfFirstHandle(t *testing.T) {
 	var fk int
 	require.NoError(t, reader.Raw("PRAGMA foreign_keys").Scan(&fk).Error)
 	require.Equal(t, 1, fk, "a reopened handle keeps the production pragmas")
+}
+
+// TestOpenMemoryDB_Unique checks that a table created through one handle is invisible to another.
+func TestOpenMemoryDB_Unique(t *testing.T) {
+	db1 := OpenMemoryDB(t)
+	db2 := OpenMemoryDB(t)
+
+	require.NoError(t, db1.Exec("CREATE TABLE test_unique (id INTEGER PRIMARY KEY)").Error)
+	require.NoError(t, db1.Exec("INSERT INTO test_unique (id) VALUES (1)").Error)
+
+	var count int64
+	require.NoError(t, db2.Raw("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='test_unique'").Scan(&count).Error)
+	require.Equal(t, int64(0), count, "db2 must not see the table created in db1")
+}
+
+// TestOpenMemoryDB_ParallelSafety checks that parallel subtests each get a database of their own.
+func TestOpenMemoryDB_ParallelSafety(t *testing.T) {
+	t.Parallel()
+	for i := range 5 {
+		t.Run(fmt.Sprintf("parallel-%d", i), func(t *testing.T) {
+			t.Parallel()
+			db := OpenMemoryDB(t)
+			require.NoError(t, db.Exec(fmt.Sprintf("CREATE TABLE test_parallel_%d (id INTEGER PRIMARY KEY)", i)).Error)
+		})
+	}
+}
+
+// TestOpenMemoryDB_WithModelsCanInsert checks that a migrated model can be written and read back.
+func TestOpenMemoryDB_WithModelsCanInsert(t *testing.T) {
+	db := OpenMemoryDB(t, WithModels(&probeRow{}))
+	row := &probeRow{}
+	require.NoError(t, db.Create(row).Error)
+	require.NotZero(t, row.ID)
+
+	var fetched probeRow
+	require.NoError(t, db.First(&fetched, row.ID).Error)
+	require.Equal(t, row.ID, fetched.ID)
 }
