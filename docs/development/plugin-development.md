@@ -319,7 +319,7 @@ import (
     "runtime"
     "time"
 
-    "github.com/Wikid82/charon/backend/pkg/dnsprovider"
+    "github.com/StyxWorks/charon/backend/pkg/dnsprovider"
 )
 
 // Plugin is the exported symbol that Charon looks for
@@ -425,19 +425,19 @@ module github.com/yourname/charon-plugin-myprovider
 go 1.27
 
 require (
-    github.com/Wikid82/charon v0.0.0-20240101000000-abcdef123456
+    github.com/StyxWorks/charon v0.0.0-20240101000000-abcdef123456
 )
 ```
 
 **Important:** Use `replace` directive for local development:
 
 ```go
-replace github.com/Wikid82/charon => /path/to/charon
+replace github.com/StyxWorks/charon => /path/to/charon
 ```
 
 ## Validated Outbound Requests
 
-Plugins cannot import Charon's internal packages. For checking user-supplied addresses and making requests, import the small public package `github.com/Wikid82/charon/backend/pkg/safehttp`:
+Plugins cannot import Charon's internal packages. For checking user-supplied addresses and making requests, import the small public package `github.com/StyxWorks/charon/backend/pkg/safehttp`:
 
 ```go
 policy := safehttp.PrivateNetworkOK() // or safehttp.PublicHTTPSOnly()
@@ -569,7 +569,7 @@ cd my-provider
 go mod download
 
 # Set up local Charon dependency
-echo 'replace github.com/Wikid82/charon => /path/to/charon' >> go.mod
+echo 'replace github.com/StyxWorks/charon => /path/to/charon' >> go.mod
 go mod tidy
 ```
 
@@ -673,7 +673,7 @@ package main
 import (
     "testing"
 
-    "github.com/Wikid82/charon/backend/pkg/dnsprovider"
+    "github.com/StyxWorks/charon/backend/pkg/dnsprovider"
     "github.com/stretchr/testify/assert"
 )
 
@@ -777,7 +777,7 @@ export CGO_ENABLED=1
 **Solution:**
 
 ```go
-import "github.com/Wikid82/charon/backend/pkg/dnsprovider"
+import "github.com/StyxWorks/charon/backend/pkg/dnsprovider"
 ```
 
 ### Runtime Errors
@@ -862,9 +862,9 @@ var Plugin dnsprovider.ProviderPlugin = &MyProvider{}
 
 ### Community
 
-- **GitHub Discussions:** <https://github.com/Wikid82/charon/discussions>
-- **Plugin Registry:** <https://github.com/Wikid82/charon-plugins>
-- **Issue Tracker:** <https://github.com/Wikid82/charon/issues>
+- **GitHub Discussions:** <https://github.com/StyxWorks/charon/discussions>
+- **Plugin Registry:** <https://github.com/StyxWorks/charon-plugins>
+- **Issue Tracker:** <https://github.com/StyxWorks/charon/issues>
 
 ## See Also
 

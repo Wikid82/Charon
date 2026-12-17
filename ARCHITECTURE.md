@@ -131,7 +131,7 @@ graph TB
 | **WebSocket** | coder/websocket | Latest | Real-time log streaming |
 | **Crypto** | golang.org/x/crypto | Latest | Password hashing, encryption |
 | **Metrics** | Prometheus Client | Latest | Application metrics |
-| **Notifications** | github.com/Wikid82/Hermes | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied outbound-request, SMTP and template adapters — see Service Layer below |
+| **Notifications** | github.com/styxworks/hermes v0.4.0 | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied outbound-request, SMTP and template adapters — see Service Layer below |
 | **Docker Client** | Docker SDK | Latest | Container discovery |
 | **Logging** | Logrus + Lumberjack | Latest | Structured logging with rotation |
 | **Backup Archive Encryption** | filippo.io/age | Latest | Passphrase (scrypt) encryption of backup archives; audited, pure Go, streaming AEAD — avoids buffering whole archives in RAM or hand-rolling chunked AES-GCM |
@@ -164,7 +164,7 @@ graph TB
 | **Base Image** | Debian Trixie Slim | Latest | Security-hardened base |
 | **CI/CD** | GitHub Actions | N/A | Automated testing and deployment |
 | **Registry** | Docker Hub + GHCR | N/A | Image distribution |
-| **Bundled proxy toolchain** | `ghcr.io/wikid82/charon-toolchain` | digest-pinned | Multi-arch prebuilt custom Caddy + CrowdSec binaries; deterministic daily `--no-cache --pull` rebuild + blocking Trivy gate; digest pinned in `Dockerfile` and freshness-guarded per-PR |
+| **Bundled proxy toolchain** | `ghcr.io/styxworks/charon-toolchain` | digest-pinned | Multi-arch prebuilt custom Caddy + CrowdSec binaries; deterministic daily `--no-cache --pull` rebuild + blocking Trivy gate; digest pinned in `Dockerfile` and freshness-guarded per-PR |
 | **Security Scanning** | Trivy + Grype + Semgrep | Latest | Vulnerability detection |
 | **SBOM Generation** | Syft | Latest | Software Bill of Materials |
 | **Signature Verification** | Cosign | Latest | Supply chain integrity |
@@ -328,7 +328,7 @@ graph TB
 - **`docs/ci/`**: CI/build operator runbooks (`toolchain-image.md`)
 - **`test-results/`**: Test artifacts (gitignored)
 - **`docs-site/`**: A standalone [Zensical](https://zensical.org/) static site that publishes `docs/`
-  as a browsable website at <https://wikid82.github.io/Charon/>, deployed by
+  as a browsable website at <https://styxworks.github.io/charon/>, deployed by
   `.github/workflows/docs-deploy.yml` on push to `main` (or manual dispatch).
   It is entirely separate from `frontend/` (the app's React SPA) — never
   bundled into the Docker image and never served by `backend/internal/server`.
@@ -385,7 +385,7 @@ fork/offline fallback.
 - **CertificateService:** ACME certificate provisioning and renewal
 - **DockerService:** Container discovery and monitoring; also exposes a lightweight local-socket availability probe (`GET /docker/status`) that the Proxy Host form uses to grey out the "Local (Docker Socket)" source when no usable socket is mounted
 - **MailService:** SMTP transport and branded HTML templates for certificate-expiry and other system emails
-- **NotificationService:** GORM CRUD for providers/templates and event-type-to-provider routing (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/Wikid82/Hermes` module (`v0.3.0+`) through three Charon-supplied adapters — `notify_client_adapter.go` (outbound address checks and URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. Start-up and post-restore reconciliation (`services/notification_provider_states.go`, `ReconcileNotificationProviderStates`) disables only providers whose type `isSupportedNotificationProviderType` does not accept and leaves a supported provider's `enabled` setting alone. `SendExternal` runs each send on a context detached from the originating request (values kept, cancellation ignored), with a per-send limit (`notificationSendTimeout`, 60 s; Web Push fan-out `webPushFanOutTimeout`, 3 min), and ends in-flight sends when the service lifetime context (`WithLifetime`) is cancelled at shutdown.
+- **NotificationService:** GORM CRUD for providers/templates and event-type-to-provider routing (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/styxworks/hermes` module (`v0.4.0`) through three Charon-supplied adapters — `notify_client_adapter.go` (outbound address checks and URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. Start-up and post-restore reconciliation (`services/notification_provider_states.go`, `ReconcileNotificationProviderStates`) disables only providers whose type `isSupportedNotificationProviderType` does not accept and leaves a supported provider's `enabled` setting alone. `SendExternal` runs each send on a context detached from the originating request (values kept, cancellation ignored), with a per-send limit (`notificationSendTimeout`, 60 s; Web Push fan-out `webPushFanOutTimeout`, 3 min), and ends in-flight sends when the service lifetime context (`WithLifetime`) is cancelled at shutdown.
   - **Web Push** is the one provider type that isn't a single destination: one `NotificationProvider` row (`Type = "webpush"`, a DB-enforced singleton) holds the shared VAPID application identity, while each subscribed browser/device is a row in a separate `WebPushSubscription` model (`internal/models/webpush_subscription.go`) — FK'd to that provider row, with its own `notify_webpush_adapter.go` fan-out path that sends to every subscription individually and auto-prunes rows the push service reports as gone.
 - **SecurityEventNotifier** (`internal/services/security_event_notifier.go`): sends the four security event kinds (`security_waf`, `security_acl`, `security_rate_limit`, `security_crowdsec`) through `SendExternal`, the same path as every other kind. Notices come from two origins. Charon's own management interface reports access list refusals from `Cerberus.managementAllows` and groups them per kind for one minute. Proxied hosts report blocked entries from `LogWatcher` (`NotifyLogEntry`) and group them per kind for five minutes. The grouped count is appended to the next notice of that kind. Before the grouping bucket is touched, the notifier checks `SecurityEventSubscriptions`, a set of kinds that at least one enabled provider receives, cached for 5 seconds (`securitySubscriptionTTL`); a kind nobody receives never consumes a bucket. `NotificationService.SecurityNotificationSummary` (`notification_security_summary.go`) reports the same set for `GET /notifications/settings/security`. Each provider's security event boxes are the only control; there is no separate switch.
 - **SettingsService:** Application settings management
@@ -1057,7 +1057,7 @@ deterministic hub access (an operator-set value is preserved).
 **Supply-chain hardening:** the CrowdSec agent + `cscli` and the bouncer-enabled
 Caddy binary are built from source with pinned, in-place-patched transitive
 dependencies and shipped via the scanned, digest-pinned toolchain image
-(`ghcr.io/wikid82/charon-toolchain`). The CVE-2026-84304-class recurrence
+(`ghcr.io/styxworks/charon-toolchain`). The CVE-2026-84304-class recurrence
 guarantee ("upstream ships a fix, no repo pin changes") is mechanised by: the
 **daily** deterministic `--no-cache --pull` toolchain rebuild + **blocking**
 Trivy gate + digest-bump bot PR, plus the per-PR `verify-toolchain-pin` check for
@@ -1617,7 +1617,7 @@ image build. Instead:
 - The recipe lives in the main `Dockerfile` as the `caddy-inline` /
   `crowdsec-inline` stages (single source of truth).
 - `.github/workflows/toolchain-image.yml` builds `--target toolchain-runtime`
-  into `ghcr.io/wikid82/charon-toolchain` — a **multi-arch** (`linux/amd64` +
+  into `ghcr.io/styxworks/charon-toolchain` — a **multi-arch** (`linux/amd64` +
   `linux/arm64`) manifest list, cross-compiled without QEMU. The build is
   **deterministic** (`--provenance=false --sbom=false`, fixed
   `SOURCE_DATE_EPOCH`, `rewrite-timestamp`): an unchanged recipe reproduces an
@@ -1713,7 +1713,7 @@ Operator runbook: `docs/ci/toolchain-image.md`.
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -1767,7 +1767,7 @@ services:
 2. **Clone Repository:**
 
    ```bash
-   git clone https://github.com/Wikid82/Charon.git
+   git clone https://github.com/StyxWorks/charon.git
    cd Charon
    ```
 
@@ -1799,7 +1799,7 @@ services:
 6. **Building the container image locally:**
 
    `docker build .` pulls the digest-pinned toolchain image
-   (`ghcr.io/wikid82/charon-toolchain`, ~30 MB) for the custom Caddy/CrowdSec
+   (`ghcr.io/styxworks/charon-toolchain`, ~30 MB) for the custom Caddy/CrowdSec
    binaries — a `docker login ghcr.io` is required (the package is private).
    Offline / air-gapped, or to compile the binaries from source instead:
 
@@ -2190,20 +2190,20 @@ go test ./integration/...
    ```bash
    # build-amd64 job (native, timeout 15m)
    docker buildx build --platform linux/amd64 --push \
-     --tag ghcr.io/wikid82/charon:build-<run_id>-amd64 \
+     --tag ghcr.io/styxworks/charon:build-<run_id>-amd64 \
      --iidfile /tmp/image-digest-amd64.txt .
 
    # build-arm64 job (QEMU-emulated, timeout 25m) — runs concurrently with build-amd64
    docker buildx build --platform linux/arm64 --push \
-     --tag ghcr.io/wikid82/charon:build-<run_id>-arm64 \
+     --tag ghcr.io/styxworks/charon:build-<run_id>-arm64 \
      --iidfile /tmp/image-digest-arm64.txt .
 
    # merge-and-publish job — composes both digests into one manifest list,
    # pushed under all real tags (latest, 1.2.0, pr-123, nightly, ...)
    docker buildx imagetools create \
-     --tag wikid82/charon:latest --tag wikid82/charon:1.2.0 \
-     ghcr.io/wikid82/charon@<amd64-digest> \
-     ghcr.io/wikid82/charon@<arm64-digest>
+     --tag styxworks/charon:latest --tag styxworks/charon:1.2.0 \
+     ghcr.io/styxworks/charon@<amd64-digest> \
+     ghcr.io/styxworks/charon@<arm64-digest>
    ```
 
    The two throwaway per-arch tags are never exposed to end users; the same
@@ -2311,15 +2311,15 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
 
 ```bash
 # Verify image signature (exact identity, case-sensitive)
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
-syft ghcr.io/wikid82/charon@sha256:<index-digest> -o json
+syft ghcr.io/styxworks/charon@sha256:<index-digest> -o json
 
 # Scan for vulnerabilities
-grype ghcr.io/wikid82/charon@sha256:<index-digest>
+grype ghcr.io/styxworks/charon@sha256:<index-digest>
 ```
 
 ### Rollback Strategy
@@ -2328,11 +2328,11 @@ grype ghcr.io/wikid82/charon@sha256:<index-digest>
 
 ```bash
 # List available versions
-docker images wikid82/charon
+docker images styxworks/charon
 
 # Roll back to previous version
 docker-compose down
-docker-compose up -d --pull always wikid82/charon:1.1.1
+docker-compose up -d --pull always styxworks/charon:1.1.1
 ```
 
 **Database Rollback:**
@@ -2603,4 +2603,4 @@ graph TB
 ---
 
 **Maintained by:** Charon Development Team
-**Questions?** Open an issue on [GitHub](https://github.com/Wikid82/Charon/issues) or join our community.
+**Questions?** Open an issue on [GitHub](https://github.com/StyxWorks/charon/issues) or join our community.

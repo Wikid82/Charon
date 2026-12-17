@@ -26,7 +26,7 @@ on:
         default: 'all'
         type: string
       image_ref:
-        description: 'Image reference (digest) to test, e.g. docker.io/wikid82/charon@sha256:...'
+        description: 'Image reference (digest) to test, e.g. docker.io/styxworks/charon@sha256:...'
         required: false
         type: string
       image_tag:
@@ -65,7 +65,7 @@ on:
           - security
           - non-security
       image_ref:
-        description: 'Image reference (digest) to test, e.g. docker.io/wikid82/charon@sha256:...'
+        description: 'Image reference (digest) to test, e.g. docker.io/styxworks/charon@sha256:...'
         required: false
         type: string
       image_tag:

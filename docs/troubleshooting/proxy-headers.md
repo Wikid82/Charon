@@ -488,7 +488,7 @@ If you've tried the above solutions and:
 - ✅ Headers are visible in logs but still not working
 - ✅ No redirect loops or errors
 
-**[Open an issue](https://github.com/Wikid82/charon/issues)** with:
+**[Open an issue](https://github.com/StyxWorks/charon/issues)** with:
 
 1. Backend framework and version (e.g., Express 4.18.2)
 2. Charon version (from Dashboard)

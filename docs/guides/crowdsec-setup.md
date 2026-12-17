@@ -223,7 +223,7 @@ Here's everything you can configure for CrowdSec. For most users, **you don't ne
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -552,5 +552,5 @@ docker exec charon cscli decisions delete --ip 1.2.3.4
 ## Need Help?
 
 - 📖 [Full Documentation](../getting-started.md)
-- 🐛 [Report an Issue](https://github.com/Wikid82/Charon/issues)
-- 💬 [Community Discussions](https://github.com/Wikid82/Charon/discussions)
+- 🐛 [Report an Issue](https://github.com/StyxWorks/charon/issues)
+- 💬 [Community Discussions](https://github.com/StyxWorks/charon/discussions)

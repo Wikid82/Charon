@@ -7,7 +7,7 @@ helpers in `scripts/lib/prune-common.sh`).
 
 ## charon-toolchain pins (GHCR only)
 
-`ghcr.io/wikid82/charon-toolchain` (tags `caddy-crowdsec-<hash>`, `YYYYMMDD`, `latest`) is
+`ghcr.io/styxworks/charon-toolchain` (tags `caddy-crowdsec-<hash>`, `YYYYMMDD`, `latest`) is
 consumed by digest from the app `Dockerfile`, so a pruned digest breaks a rebuild of any release
 that pins it. `scripts/ci/collect-toolchain-pins.sh` collects every pin from `origin/main`,
 `origin/development`, `origin/nightly`, each `origin/bot/bump-toolchain-image*` branch and every

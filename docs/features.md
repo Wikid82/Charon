@@ -384,7 +384,7 @@ Know immediately when something goes wrong. Charon continuously monitors your ap
 
 Planning disk space for many monitors? See [Performance and Sizing](guides/performance-and-sizing.md).
 
-For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/Wikid82/Charon/blob/main/docs/performance/database.md).
+For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/StyxWorks/charon/blob/main/docs/performance/database.md).
 
 ### 🗄️ Automatic Database Maintenance
 
@@ -494,7 +494,7 @@ Never wonder what changed after an update. The next time you log in after Charon
 
 Found a bug or have an idea? The feedback button sits in the corner of every page—click it to report a bug or request a feature on GitHub without leaving Charon. No copy-pasting URLs, no digging through bookmarks—just click and go.
 
-→ [Open an Issue](https://github.com/Wikid82/Charon/issues)
+→ [Open an Issue](https://github.com/StyxWorks/charon/issues)
 
 ---
 
@@ -529,7 +529,7 @@ Step-by-step checks are in the [Supply Chain Security guide](guides/supply-chain
 
 One container. No external databases. No extra services. Just pull the image and run. Charon includes everything it needs, making deployment as simple as it gets.
 
-→ [Learn More](https://github.com/Wikid82/Charon/blob/main/README.md#quick-start-5-minutes)
+→ [Learn More](https://github.com/StyxWorks/charon/blob/main/README.md#quick-start-5-minutes)
 
 ---
 
@@ -537,12 +537,12 @@ One container. No external databases. No extra services. Just pull the image and
 
 No premium tiers. No feature paywalls. No usage limits. Everything you see here is yours to use forever, backed by the MIT license.
 
-→ [View on GitHub](https://github.com/Wikid82/Charon)
+→ [View on GitHub](https://github.com/StyxWorks/charon)
 
 ---
 
 ## What's Next?
 
-Ready to get started? Check out our [Quick Start Guide](https://github.com/Wikid82/Charon/blob/main/README.md#quick-start-5-minutes) to have Charon running in minutes.
+Ready to get started? Check out our [Quick Start Guide](https://github.com/StyxWorks/charon/blob/main/README.md#quick-start-5-minutes) to have Charon running in minutes.
 
-Have questions? Visit our [Documentation](getting-started.md) or [open an issue](https://github.com/Wikid82/Charon/issues) on GitHub.
+Have questions? Visit our [Documentation](getting-started.md) or [open an issue](https://github.com/StyxWorks/charon/issues) on GitHub.

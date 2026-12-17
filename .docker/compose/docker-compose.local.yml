@@ -57,7 +57,7 @@ services:
       start_period: 40s
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     # Opt-in: start the agent with `docker compose --profile orthrus up -d` after saving its key (see the secrets section).

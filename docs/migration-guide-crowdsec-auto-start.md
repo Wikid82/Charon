@@ -581,7 +581,7 @@ docker compose down
 # docker-compose.yml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:v0.8.5  # or your previous version
+    image: ghcr.io/styxworks/charon:v0.8.5  # or your previous version
 ```
 
 ### Step 3: Restart Container
@@ -599,7 +599,7 @@ curl -X POST http://localhost:8080/api/v1/admin/crowdsec/start
 
 ### Step 5: Report Issue
 
-Please report rollback necessity on [GitHub Issues](https://github.com/Wikid82/charon/issues) with:
+Please report rollback necessity on [GitHub Issues](https://github.com/StyxWorks/charon/issues) with:
 
 - Container logs: `docker logs charon`
 - System info: `docker info`
@@ -643,7 +643,7 @@ Please report rollback necessity on [GitHub Issues](https://github.com/Wikid82/c
 
 - **User Guide:** [Getting Started - CrowdSec Setup](getting-started.md#step-15-database-migrations-if-upgrading)
 - **Security Documentation:** [CrowdSec Features](security.md#crowdsec-block-bad-ips)
-- **GitHub Issues:** [Report Problems](https://github.com/Wikid82/charon/issues)
+- **GitHub Issues:** [Report Problems](https://github.com/StyxWorks/charon/issues)
 
 ---
 
@@ -658,4 +658,4 @@ Please report rollback necessity on [GitHub Issues](https://github.com/Wikid82/c
 
 ---
 
-*For technical questions or issues, please open a [GitHub Issue](https://github.com/Wikid82/charon/issues).*
+*For technical questions or issues, please open a [GitHub Issue](https://github.com/StyxWorks/charon/issues).*

@@ -11,8 +11,8 @@ We release security updates for the following versions:
 ## Reporting a Vulnerability
 
 To report a security issue, use
-[GitHub Private Security Advisories](https://github.com/Wikid82/charon/security/advisories/new)
-or open a [GitHub Issue](https://github.com/Wikid82/Charon/issues) for non-sensitive disclosures.
+[GitHub Private Security Advisories](https://github.com/StyxWorks/charon/security/advisories/new)
+or open a [GitHub Issue](https://github.com/StyxWorks/charon/issues) for non-sensitive disclosures.
 
 Please include a description, reproduction steps, impact assessment, and a non-destructive proof of
 concept where possible.
@@ -29,7 +29,7 @@ public disclosure.
 Charon ships a custom Caddy v2 binary (built with `xcaddy` + in-place
 transitive-dependency security patches) and a custom CrowdSec agent, built from
 source. Both are produced by `.github/workflows/toolchain-image.yml` into the
-**digest-pinned, multi-arch** image `ghcr.io/wikid82/charon-toolchain` and
+**digest-pinned, multi-arch** image `ghcr.io/styxworks/charon-toolchain` and
 `COPY --from`'d into the app image — the compile does **not** run on the app
 build hot path.
 
@@ -272,10 +272,12 @@ Step-by-step checks for non-developers are in the
 Use the exact, case-sensitive identity of the workflow that built the image (Cosign v3.1.6):
 
 ```bash
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
+
+Images released before the move to StyxWorks (`ghcr.io/wikid82/charon`) were signed under the old identity. Check them with `--certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main'` and the old image name. Newer images carry `StyxWorks/charon`.
 
 Nightly images are signed by `nightly-build.yml` and need the nightly identity pattern given in the
 User Guide. Successful verification confirms the image came from the official repository's build.
@@ -284,8 +286,8 @@ User Guide. Successful verification confirms the image came from the official re
 
 ```bash
 # Check the SBOM attestation on the GHCR image
-gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:latest --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://cyclonedx.org/bom
 ```
 
@@ -397,7 +399,7 @@ fails the build on any blocking finding.
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     restart: unless-stopped
     environment:
       - CHARON_ENV=production
@@ -418,7 +420,7 @@ services:
       - /tmp:noexec,nosuid,nodev
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     # Opt-in: start the agent with `docker compose --profile orthrus up -d` after saving its key (see the secrets section).

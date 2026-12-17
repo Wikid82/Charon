@@ -35,7 +35,7 @@ There's also a **Manual** option for any provider not on this list: Charon shows
 
 ## Other Providers (Coming Soon)
 
-Don't see your DNS provider above? It's not supported yet, but more providers are on the roadmap. Track progress or let us know you're interested on [GitHub issue #1374](https://github.com/Wikid82/Charon/issues/1374).
+Don't see your DNS provider above? It's not supported yet, but more providers are on the roadmap. Track progress or let us know you're interested on [GitHub issue #1374](https://github.com/StyxWorks/charon/issues/1374).
 
 In the meantime, the **Manual** provider option lets you complete a wildcard certificate for any domain by copying a verification record into your DNS provider's dashboard yourself.
 

@@ -422,13 +422,13 @@ If you want manual control, edit `scripts/pre-commit-hooks/golangci-lint-fast.sh
 
 ## Need Help?
 
-**Open a [Discussion](https://github.com/Wikid82/charon/discussions)** if:
+**Open a [Discussion](https://github.com/StyxWorks/charon/discussions)** if:
 
 - These instructions didn't work for you
 - You're seeing errors not covered in troubleshooting
 - You have suggestions for improving this guide
 
-**Open an [Issue](https://github.com/Wikid82/charon/issues)** if:
+**Open an [Issue](https://github.com/StyxWorks/charon/issues)** if:
 
 - The rebuild script crashes
 - Pre-commit auto-rebuild isn't working

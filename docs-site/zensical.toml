@@ -10,10 +10,10 @@
 
 [project]
 site_name = "Charon"
-site_url = "https://wikid82.github.io/Charon/"
+site_url = "https://styxworks.github.io/charon/"
 site_description = "Charon: a self-hosted reverse proxy manager that makes HTTPS, security, and access control easy."
-repo_url = "https://github.com/Wikid82/Charon"
-repo_name = "Wikid82/Charon"
+repo_url = "https://github.com/StyxWorks/charon"
+repo_name = "StyxWorks/charon"
 docs_dir = "docs"
 site_dir = "site"
 copyright = "Copyright &copy; Charon contributors"
@@ -28,6 +28,7 @@ nav = [
     { "Backup and Recovery" = ["features/backup-restore.md", "features/backup-remote-oauth-setup.md", "features/disaster-recovery.md"] },
   ] },
   { "Guides" = [
+    "guides/moving-to-styxworks.md",
     "guides/performance-and-sizing.md",
     "guides/remote-docker-setup.md",
     "guides/podman-usage.md",

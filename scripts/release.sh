@@ -97,7 +97,7 @@ if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo "  - GitHub will create a release with changelog (via GoReleaser)"
     echo "  - Docker images will be built and published to Docker Hub and GHCR"
     echo "  - No standalone binaries - Docker-only deployment model"
-    echo "  - View progress at: https://github.com/Wikid82/charon/actions"
+    echo "  - View progress at: https://github.com/StyxWorks/charon/actions"
 else
     warning "Not pushed. You can push later with:"
     echo "  git push origin $CURRENT_BRANCH"

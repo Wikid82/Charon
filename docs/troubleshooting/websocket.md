@@ -389,7 +389,7 @@ If none of the above solutions work:
 2. **Enable debug logging** (if available)
 
 3. **Report an issue on GitHub:**
-   - [Charon Issues](https://github.com/Wikid82/charon/issues)
+   - [Charon Issues](https://github.com/StyxWorks/charon/issues)
    - Include:
      - Charon version
      - Browser and version

@@ -11,7 +11,7 @@ You do not need to be a developer to follow it. Copy each command into a termina
 - **Terminal**: the black-and-white text window on your computer. On Linux it is often called "Terminal"; on Windows, use WSL (Windows Subsystem for Linux).
 - **Signature**: a digital seal made during the build. It works like a wax seal on a letter: if someone changes the letter, the seal no longer matches.
 - **Cosign**: the free tool that checks signatures. Think of it as the seal inspector.
-- **Identity**: the name on the seal, showing which automated build made the image. Charon's identity is written with capital letters (`Wikid82/Charon`). Copy it exactly. A lowercase version will fail on purpose.
+- **Identity**: the name on the seal, showing which automated build made the image. Charon's identity is written with capital letters (`StyxWorks/charon`). Copy it exactly. A lowercase version will fail on purpose.
 - **SBOM** (parts list): a list of every software part inside the image, like the ingredient list on a food package.
 - **Build record** (provenance): a note from the build system saying where and how the image was made, like a factory label on a product.
 - **Image tag**: the label on the image, such as `latest` or `0.51.11`. Version tags have no `v` in front (use `0.51.11`, not `v0.51.11`).
@@ -46,38 +46,38 @@ You also need the GitHub command-line tool (`gh`) for Step 4. Install it from <h
 
 ## Step 2: Check a Charon Image
 
-Replace `0.51.11` below with the version you use. `latest` also works.
+Replace `latest` below with a version number if you want a specific release. Images from before the move use the old name; see [Images From Before the Move](#images-from-before-the-move).
 
 ```bash
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
 
-**Expected result:** The text starts with `Verification for ghcr.io/wikid82/charon:0.51.11 --` and then lists three checks. Each check is marked as passed. A long block of text in square brackets follows; you can ignore it.
+**Expected result:** The text starts with `Verification for ghcr.io/styxworks/charon:latest --` and then lists three checks. Each check is marked as passed. A long block of text in square brackets follows; you can ignore it.
 
 ```text
-Verification for ghcr.io/wikid82/charon:0.51.11 --
+Verification for ghcr.io/styxworks/charon:latest --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
   - The code-signing certificate was verified using trusted certificate authority certificates
 ```
 
-The same check works for the Docker Hub copy. Replace `ghcr.io/wikid82/charon` with `docker.io/wikid82/charon`.
+The same check works for the Docker Hub copy. Replace `ghcr.io/styxworks/charon` with `docker.io/styxworks/charon`.
 
 ### Which Command for Which Image
 
 | Image you use | Identity line to use |
 | --- | --- |
-| `latest` or a version such as `0.51.11` | `--certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main'` |
+| `latest` or a version released after the move | `--certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main'` |
 | `nightly` (the daily test build) | Use the command below instead |
 
 For `nightly`, use this command. It replaces the first line of the check in Step 2 and keeps the same `--certificate-oidc-issuer` line.
 
 ```bash
-cosign verify ghcr.io/wikid82/charon:nightly \
-  --certificate-identity-regexp='^https://github\.com/Wikid82/Charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' \
+cosign verify ghcr.io/styxworks/charon:nightly \
+  --certificate-identity-regexp='^https://github\.com/StyxWorks/charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
 
@@ -86,12 +86,26 @@ cosign verify ghcr.io/wikid82/charon:nightly \
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | `cosign: command not found` | The tool is not installed or not on your path. | Repeat Step 1. |
-| `no signatures found` | This version has no seal. Older releases `0.48.0` to `0.51.1` on GitHub lost their seals during a cleanup problem. | Use a newer version, such as `0.51.11`. |
+| `no signatures found` | This version has no seal. Older releases `0.48.0` to `0.51.1` on GitHub lost their seals during a cleanup problem. | Use a newer version, such as `latest`, or an image from before the move (see below). |
 | `no matching CertificateIdentity found` | The identity text does not match exactly. Capital letters count. | Copy the identity from the table above. |
 | `--certificate-identity or --certificate-identity-regexp is required` | You left out the identity line. | Add the identity line from the table above. |
 | `MANIFEST_UNKNOWN` or `not found` | The tag does not exist. | Check the tag has no `v` in front. |
 
 **Do not use the image if the check fails.** Download the image again, or pick another version.
+
+---
+
+### Images From Before the Move
+
+Images released before the move were signed under the old name and the old identity. Use this command only for those older images:
+
+```bash
+cosign verify ghcr.io/wikid82/charon:0.51.11 \
+  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
+```
+
+Replace `0.51.11` with the older version you use. Newer images use the `StyxWorks/charon` identity from Step 2.
 
 ---
 
@@ -103,9 +117,9 @@ Replace `X.Y.Z` with a version released after this change ships.
 
 ```bash
 cosign verify-attestation --type slsaprovenance1 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:X.Y.Z
+  ghcr.io/styxworks/charon:X.Y.Z
 ```
 
 **Expected result:** The command ends without an error. It may print a long block of text; you can ignore it.
@@ -117,9 +131,9 @@ If the command reports that no matching attestation was found, the version is ol
 This needs the `gh` tool from Step 1.
 
 ```bash
-gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z \
-  --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:X.Y.Z \
+  --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://slsa.dev/provenance/v1
 ```
 
@@ -129,13 +143,13 @@ gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z \
 
 ## Step 3: Read the Parts List (SBOM) from the Image
 
-This saves the parts list to a file called `charon-sbom.cdx.json`. It works for the GitHub copy (`ghcr.io`) of version `0.51.11`. Use the same version as in Step 2. Docker Hub copies only have a parts list once they are built after this change ships.
+This saves the parts list to a file called `charon-sbom.cdx.json`. It works for the GitHub copy (`ghcr.io`) of version `latest`. Use the same version as in Step 2. Docker Hub copies only have a parts list once they are built after this change ships.
 
 ```bash
 cosign verify-attestation --type cyclonedx \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:0.51.11 \
+  ghcr.io/styxworks/charon:latest \
   | head -n 1 | jq -r .payload | base64 -d | jq .predicate > charon-sbom.cdx.json
 ```
 
@@ -154,9 +168,9 @@ This command needs the `jq` tool. Install it with your package manager (for exam
 If the first method does not work, GitHub keeps its own copy of the check. This needs the `gh` tool from Step 1.
 
 ```bash
-gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 \
-  --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:latest \
+  --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://cyclonedx.org/bom
 ```
 
@@ -171,14 +185,14 @@ Each new GitHub Release will include a signed parts list file. Releases made bef
 Replace `X.Y.Z` with the version number (for example `0.52.0`).
 
 ```bash
-gh release download vX.Y.Z -R Wikid82/Charon -p 'charon-*-sbom.cyclonedx.json*'
+gh release download vX.Y.Z -R StyxWorks/charon -p 'charon-*-sbom.cyclonedx.json*'
 
 cosign verify-blob charon-X.Y.Z-sbom.cyclonedx.json \
   --bundle charon-X.Y.Z-sbom.cyclonedx.json.sigstore.json \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main' \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/release-assets.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
-gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R Wikid82/Charon
+gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R StyxWorks/charon
 ```
 
 **Expected result:** Each command ends without an error message. `cosign` prints a line saying the blob was verified.
@@ -190,7 +204,7 @@ gh release verify-asset vX.Y.Z charon-X.Y.Z-sbom.cyclonedx.json -R Wikid82/Charo
 This checks that GitHub's record for a release matches what was published. It works for `v0.51.11`.
 
 ```bash
-gh release verify v0.51.11 -R Wikid82/Charon
+gh release verify v0.51.11 -R StyxWorks/charon
 ```
 
 **Expected result:** The command ends without an error.
@@ -217,14 +231,14 @@ Older tools and commands you may find on the internet, such as `cosign download 
 1. Check the image before your first install, and again after any manual re-download.
 2. Use a version number instead of `latest` when you want a fixed copy.
 3. Scan the parts list for known problems: `grype sbom:charon-sbom.cdx.json` (install Grype first).
-4. Read [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) for known open problems and how they are handled.
+4. Read [SECURITY.md](https://github.com/StyxWorks/charon/blob/main/SECURITY.md) for known open problems and how they are handled.
 
 ---
 
 ## Still Stuck?
 
-- Bug reports: <https://github.com/Wikid82/Charon/issues>
-- Questions: <https://github.com/Wikid82/Charon/discussions>
-- Security issues: <https://github.com/Wikid82/Charon/security/advisories>
+- Bug reports: <https://github.com/StyxWorks/charon/issues>
+- Questions: <https://github.com/StyxWorks/charon/discussions>
+- Security issues: <https://github.com/StyxWorks/charon/security/advisories>
 
 For more detail, see the [Developer Guide](supply-chain-security-developer-guide.md).

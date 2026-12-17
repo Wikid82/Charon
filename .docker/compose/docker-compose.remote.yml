@@ -6,7 +6,7 @@ services:
   # docs/guides/remote-docker-setup.md and docs/features/orthrus.md for setup steps.
   # Values come from the .env file next to this file (see .docker/compose/.env.example).
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     environment:

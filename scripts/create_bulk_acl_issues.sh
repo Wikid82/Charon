@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-REPO="Wikid82/charon"
+REPO="StyxWorks/charon"
 MILESTONE="v$(cat .version | tr -d '\n')"
 
 echo "Creating Bulk ACL Testing Issues for $REPO"
@@ -60,7 +60,7 @@ The bulk ACL feature introduces:
 - \`docs/issues/bulk-acl-subissues.md\`
 
 **Implementation Date**: November 27, 2025
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created main issue #$MAIN_ISSUE"
 
@@ -97,7 +97,7 @@ Test the core functionality of the bulk ACL feature - selecting hosts and applyi
 
 ## Test Environment
 Local development
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB1"
 
@@ -131,7 +131,7 @@ Test the ability to remove access lists from multiple hosts simultaneously.
 
 ## Test Environment
 Local development
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB2"
 
@@ -165,7 +165,7 @@ Test error scenarios and edge cases to ensure graceful degradation.
 
 ## Test Environment
 Local development + simulated failures
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB3"
 
@@ -202,7 +202,7 @@ Test the user interface and experience aspects of the bulk ACL feature.
 
 ## Test Environment
 Local development (multiple screen sizes)
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB4"
 
@@ -238,7 +238,7 @@ Test the feature in realistic scenarios and with varying data loads.
 
 ## Test Environment
 Docker production build
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB5"
 
@@ -270,7 +270,7 @@ Verify the feature works across all major browsers and devices.
 
 ## Test Environment
 Multiple browsers/devices
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB6"
 
@@ -307,7 +307,7 @@ Ensure the new bulk ACL feature doesn't break existing functionality.
 
 ## Test Environment
 Docker production build
-" | grep -oP '(?<=github.com/Wikid82/charon/issues/)\d+')
+" | grep -oP '(?<=github.com/StyxWorks/charon/issues/)\d+')
 
 echo "✓ Created sub-issue #$SUB7"
 

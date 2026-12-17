@@ -417,7 +417,7 @@ repos:
 
 For issues, questions, or contributions:
 
-1. Check existing [GitHub Issues](https://github.com/Wikid82/charon/issues)
+1. Check existing [GitHub Issues](https://github.com/StyxWorks/charon/issues)
 2. Review [CONTRIBUTING.md](../../CONTRIBUTING.md)
 3. Create a new issue if needed
 

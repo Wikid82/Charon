@@ -43,7 +43,7 @@ Check that you're running the latest version:
 docker images charon/app --format "{{.Tag}}" | head -1
 ```
 
-Compare with the latest release at: <https://github.com/Wikid82/charon/releases>
+Compare with the latest release at: <https://github.com/StyxWorks/charon/releases>
 
 ### Root Cause
 
@@ -65,7 +65,7 @@ If the error persists after trying all fixes above, please report the issue with
 - **Any browser extensions enabled** (especially ad blockers or privacy tools)
 - **Steps to reproduce** (what page you visited, what you clicked)
 
-Open an issue at: <https://github.com/Wikid82/charon/issues>
+Open an issue at: <https://github.com/StyxWorks/charon/issues>
 
 ### Prevention
 
@@ -83,7 +83,7 @@ To avoid this issue in the future:
 3. **Use versioned Docker tags** instead of `:latest` to avoid unexpected updates:
 
    ```yaml
-   image: ghcr.io/wikid82/charon:v0.4.0
+   image: ghcr.io/styxworks/charon:v0.4.0
    ```
 
 ### Technical Background

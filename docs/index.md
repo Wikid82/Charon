@@ -43,8 +43,8 @@ description: Charon documentation home. A modern, user-friendly reverse proxy ma
 
 ## ❓ Need Help?
 
-**[💬 Ask a Question](https://github.com/Wikid82/charon/discussions)** — No question is too basic
-**[🐛 Report a Bug](https://github.com/Wikid82/charon/issues)** — Something not working?
+**[💬 Ask a Question](https://github.com/StyxWorks/charon/discussions)** — No question is too basic
+**[🐛 Report a Bug](https://github.com/StyxWorks/charon/issues)** — Something not working?
 **[📋 Roadmap](https://github.com/users/Wikid82/projects/7)** — See what's coming next
 
 ---

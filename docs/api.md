@@ -2697,5 +2697,5 @@ test_result = requests.post(f'{API_BASE}/remote-servers/{uuid}/test').json()
 
 For API issues or questions:
 
-- GitHub Issues: <https://github.com/Wikid82/charon/issues>
-- Discussions: <https://github.com/Wikid82/charon/discussions>
+- GitHub Issues: <https://github.com/StyxWorks/charon/issues>
+- Discussions: <https://github.com/StyxWorks/charon/discussions>

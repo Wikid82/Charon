@@ -602,16 +602,16 @@ ws.onmessage = (event) => {
 
 ## Next Steps
 
-- **[Security Guide](https://wikid82.github.io/charon/security)** \u2014 Learn about Cerberus features
-- **[API Documentation](https://wikid82.github.io/charon/api)** \u2014 Full API reference
-- **[Features Overview](https://wikid82.github.io/charon/features)** \u2014 See all Charon capabilities
+- **[Security Guide](https://styxworks.github.io/charon/security)** \u2014 Learn about Cerberus features
+- **[API Documentation](https://styxworks.github.io/charon/api)** \u2014 Full API reference
+- **[Features Overview](https://styxworks.github.io/charon/features)** \u2014 See all Charon capabilities
 - **[WebSocket Troubleshooting](troubleshooting/websocket.md)** — Fix WebSocket connection issues
-- **[Troubleshooting](https://wikid82.github.io/charon/troubleshooting)** \u2014 Common issues and solutions
+- **[Troubleshooting](https://styxworks.github.io/charon/troubleshooting)** \u2014 Common issues and solutions
 
 ---
 
 ## Need Help?
 
-- **GitHub Issues:** <https://github.com/Wikid82/charon/issues>
-- **Discussions:** <https://github.com/Wikid82/charon/discussions>
-- **Documentation:** <https://wikid82.github.io/charon/>
+- **GitHub Issues:** <https://github.com/StyxWorks/charon/issues>
+- **Discussions:** <https://github.com/StyxWorks/charon/discussions>
+- **Documentation:** <https://styxworks.github.io/charon/>

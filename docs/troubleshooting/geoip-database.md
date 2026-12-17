@@ -80,4 +80,4 @@ The alert clears by itself once Charon can read the database. You do not need to
 
 Check that the file is in the right folder, that its name ends in `.mmdb`, and that it is a country database. Then press **Reload** on the card, or restart Charon. If the card says the file was refused, the message tells you why. If the alert is still there, please open a GitHub issue so we can help. The database is normally included, so a missing file may be a bug. Include the Charon version you use and the startup log lines from `docker logs charon`.
 
-[Open a GitHub issue](https://github.com/Wikid82/Charon/issues/new?template=bug_report.md)
+[Open a GitHub issue](https://github.com/StyxWorks/charon/issues/new?template=bug_report.md)

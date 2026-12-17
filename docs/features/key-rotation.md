@@ -192,7 +192,7 @@ The Rotate button can also turn on when no next key is set. This happens when so
 
 ### Rotation failed
 
-**What to do**: Nothing was changed. Check that all your keys are set correctly, then try the rotation again. If it keeps failing, check the Charon log for details and ask for help on [GitHub Discussions](https://github.com/Wikid82/charon/discussions).
+**What to do**: Nothing was changed. Check that all your keys are set correctly, then try the rotation again. If it keeps failing, check the Charon log for details and ask for help on [GitHub Discussions](https://github.com/StyxWorks/charon/discussions).
 
 ## Related
 

@@ -1,9 +1,9 @@
 **Status**: ✅ RESOLVED (January 30, 2026)
 
-<https://github.com/Wikid82/Charon/actions/runs/21503634925/job/61955008214>
+<https://github.com/StyxWorks/charon/actions/runs/21503634925/job/61955008214>
 
 Run # Normalize image name for reference
-🔍 Extracting binary from: ghcr.io/wikid82/charon:feature/beta-release
+🔍 Extracting binary from: ghcr.io/styxworks/charon:feature/beta-release
 invalid reference format
 Error: Process completed with exit code 1.
 
@@ -19,7 +19,7 @@ if [[ "${{ steps.pr-info.outputs.is_push }}" == "true" ]]; then
 else
   IMAGE_REF="ghcr.io/${IMAGE_NAME}:pr-${{ steps.pr-info.outputs.pr_number }}"
 fi
-If the PR number is missing or blank, IMAGE_REF becomes invalid (e.g., ghcr.io/wikid82/charon:pr-), which is not a valid tag. The extraction then fails.
+If the PR number is missing or blank, IMAGE_REF becomes invalid (e.g., ghcr.io/styxworks/charon:pr-), which is not a valid tag. The extraction then fails.
 
 Solution:
 

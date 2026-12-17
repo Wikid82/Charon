@@ -9,11 +9,11 @@ Charon includes **Cerberus**, a security system that protects your websites. It'
 
 You can disable it in **System Settings → Optional Features** if you don't need it, or configure it using this guide. The sidebar now shows **Cerberus → Dashboard**; the page header reads **Cerberus Dashboard**.
 
-Want the quick reference? See <https://wikid82.github.io/charon/security>.
+Want the quick reference? See <https://styxworks.github.io/charon/security>.
 
 > The Caddy and CrowdSec software bundled inside Charon is kept patched
 > automatically. How that works is described in
-> [SECURITY.md → Build Integrity](https://github.com/Wikid82/Charon/blob/main/SECURITY.md#build-integrity--bundled-caddy--crowdsec-toolchain).
+> [SECURITY.md → Build Integrity](https://github.com/StyxWorks/charon/blob/main/SECURITY.md#build-integrity--bundled-caddy--crowdsec-toolchain).
 
 ---
 
@@ -1351,7 +1351,7 @@ Charon uses two types of storage:
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
 
@@ -1629,7 +1629,7 @@ Charon implements four-layer SSRF protection to prevent attacks against internal
 - CrowdSec hub URL validation
 - GitHub update URL validation
 
-See [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) for further technical details on SSRF protection.
+See [SECURITY.md](https://github.com/StyxWorks/charon/blob/main/SECURITY.md) for further technical details on SSRF protection.
 
 ### How It Works
 

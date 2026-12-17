@@ -422,7 +422,7 @@ Uptime alerts about services going down also carry these details. Other events l
 | `{{toJSON (index .Data "ServiceCount")}}` | Number of services that are down |
 | `{{toJSON (index .Data "Services")}}` | List of the services that are down |
 
-> **Note:** The **Preview** button cannot yet show templates that use these details ([#2143](https://github.com/Wikid82/Charon/issues/2143)). Use **Send Test Notification** to check them.
+> **Note:** The **Preview** button cannot yet show templates that use these details ([#2143](https://github.com/StyxWorks/charon/issues/2143)). Use **Send Test Notification** to check them.
 
 ### Security Events
 
@@ -606,6 +606,6 @@ Forward notifications to automation tools:
 
 ## Need Help?
 
-- 💬 [Ask in Discussions](https://github.com/Wikid82/charon/discussions)
-- 🐛 [Report Issues](https://github.com/Wikid82/charon/issues)
-- 📖 [View Full Documentation](https://wikid82.github.io/charon/)
+- 💬 [Ask in Discussions](https://github.com/StyxWorks/charon/discussions)
+- 🐛 [Report Issues](https://github.com/StyxWorks/charon/issues)
+- 📖 [View Full Documentation](https://styxworks.github.io/charon/)

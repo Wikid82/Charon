@@ -62,7 +62,7 @@ The Security page shows one small line of muted text when these name checks are 
 
 ## Reporting a Security Issue
 
-Found something that looks like a security problem? We want to know. See [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) for how to report it privately and safely.
+Found something that looks like a security problem? We want to know. See [SECURITY.md](https://github.com/StyxWorks/charon/blob/main/SECURITY.md) for how to report it privately and safely.
 
 ## Learn More
 
@@ -75,6 +75,6 @@ Found something that looks like a security problem? We want to know. See [SECURI
 
 ## Need Help?
 
-- 💬 [Ask in Discussions](https://github.com/Wikid82/charon/discussions)
-- 🐛 [Report Issues](https://github.com/Wikid82/Charon/issues)
-- 📖 [View Full Documentation](https://wikid82.github.io/charon/)
+- 💬 [Ask in Discussions](https://github.com/StyxWorks/charon/discussions)
+- 🐛 [Report Issues](https://github.com/StyxWorks/charon/issues)
+- 📖 [View Full Documentation](https://styxworks.github.io/charon/)
