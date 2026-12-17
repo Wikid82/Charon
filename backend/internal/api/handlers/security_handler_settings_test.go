@@ -10,8 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -322,9 +320,7 @@ func TestSecurityHandler_PatchACL_AllowsWhitelistedIP(t *testing.T) {
 
 func TestSecurityHandler_PatchACL_SetsACLAndCerberusSettings(t *testing.T) {
 
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	handler := NewSecurityHandler(config.SecurityConfig{}, db, nil)
@@ -342,7 +338,7 @@ func TestSecurityHandler_PatchACL_SetsACLAndCerberusSettings(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	var setting models.Setting
-	err = db.Where("key = ?", "security.acl.enabled").First(&setting).Error
+	err := db.Where("key = ?", "security.acl.enabled").First(&setting).Error
 	require.NoError(t, err)
 	assert.Equal(t, "true", setting.Value)
 

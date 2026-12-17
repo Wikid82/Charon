@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -13,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -34,8 +34,7 @@ func (a *trustApplier) ApplyConfig(context.Context) error {
 
 func trustTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/trust.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db
 }

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,14 +11,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestDeprecatedGetSettings_HeadersSet covers lines 64-68
 func TestDeprecatedGetSettings_HeadersSet(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.NotificationConfig{}, &models.Setting{}))
 

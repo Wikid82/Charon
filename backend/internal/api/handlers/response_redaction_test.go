@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -95,8 +94,7 @@ func TestPermissionJSONForRoleWritesRedactedBodyOrServerError(t *testing.T) {
 }
 
 func TestPermissionNotificationProvidersListRedactsForNonAdmin(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}))
 
 	withURL := models.NotificationProvider{
@@ -260,8 +258,7 @@ func setupCredentialRedactionRouter(t *testing.T, role string) (*gin.Engine, *go
 	t.Helper()
 	t.Setenv("CHARON_ENCRYPTION_KEY", redactionTestEncryptionKey)
 
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{}))
 
 	encryptor, err := crypto.NewEncryptionService(redactionTestEncryptionKey)

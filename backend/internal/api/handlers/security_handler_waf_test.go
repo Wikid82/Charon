@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -574,11 +574,9 @@ func TestSecurityHandler_WAFExclusion_FullWorkflow(t *testing.T) {
 	// This avoids all the shared memory locking issues with in-memory databases
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, fmt.Sprintf("waf_test_%d.db", time.Now().UnixNano()))
-	dsn := fmt.Sprintf("%s?_journal_mode=WAL&_busy_timeout=10000", dbPath)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	db := testutil.OpenFileDBAt(t, dbPath, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err, "failed to open test database")
+	}))
 
 	// Ensure cleanup
 	t.Cleanup(func() {

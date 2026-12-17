@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,19 +12,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestBlocker3_CreateProviderValidationWithSecurityEvents verifies supported/unsupported provider handling with security events enabled.
 func TestBlocker3_CreateProviderRejectsNonDiscordWithSecurityEvents(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create handler
@@ -90,11 +88,10 @@ func TestBlocker3_CreateProviderRejectsNonDiscordWithSecurityEvents(t *testing.T
 func TestBlocker3_CreateProviderAcceptsDiscordWithSecurityEvents(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create handler
@@ -137,11 +134,10 @@ func TestBlocker3_CreateProviderAcceptsDiscordWithSecurityEvents(t *testing.T) {
 func TestBlocker3_CreateProviderAcceptsNonDiscordWithoutSecurityEvents(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create handler
@@ -181,11 +177,10 @@ func TestBlocker3_CreateProviderAcceptsNonDiscordWithoutSecurityEvents(t *testin
 func TestBlocker3_UpdateProviderRejectsNonDiscordWithSecurityEvents(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create existing webhook provider without security events
@@ -236,11 +231,10 @@ func TestBlocker3_UpdateProviderRejectsNonDiscordWithSecurityEvents(t *testing.T
 func TestBlocker3_UpdateProviderAcceptsDiscordWithSecurityEvents(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create existing Discord provider
@@ -292,11 +286,10 @@ func TestBlocker3_UpdateProviderAcceptsDiscordWithSecurityEvents(t *testing.T) {
 func TestBlocker3_MultipleSecurityEventsEnforcesDiscordOnly(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create handler
@@ -348,11 +341,10 @@ func TestBlocker3_MultipleSecurityEventsEnforcesDiscordOnly(t *testing.T) {
 func TestBlocker3_UpdateProvider_DatabaseError(t *testing.T) {
 
 	// Setup test database
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Run migrations
-	err = db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
+	err := db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{})
 	assert.NoError(t, err)
 
 	// Create handler

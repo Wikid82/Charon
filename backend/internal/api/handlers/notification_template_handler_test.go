@@ -10,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -20,8 +19,7 @@ import (
 
 func TestNotificationTemplateHandler_CRUDAndPreview(t *testing.T) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}, &models.Notification{}, &models.NotificationProvider{}))
 
 	svc := services.NewNotificationService(db, nil)
@@ -90,8 +88,7 @@ func TestNotificationTemplateHandler_CRUDAndPreview(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_Create_InvalidJSON(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -111,8 +108,7 @@ func TestNotificationTemplateHandler_Create_InvalidJSON(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_Update_InvalidJSON(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -132,8 +128,7 @@ func TestNotificationTemplateHandler_Update_InvalidJSON(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_Preview_InvalidJSON(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -153,8 +148,7 @@ func TestNotificationTemplateHandler_Preview_InvalidJSON(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_AdminRequired(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -183,8 +177,7 @@ func TestNotificationTemplateHandler_AdminRequired(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_List_DBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -203,8 +196,7 @@ func TestNotificationTemplateHandler_List_DBError(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_WriteOps_DBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 	svc := services.NewNotificationService(db, nil)
 	h := NewNotificationTemplateHandler(svc)
@@ -242,8 +234,7 @@ func TestNotificationTemplateHandler_WriteOps_DBError(t *testing.T) {
 }
 
 func TestNotificationTemplateHandler_WriteOps_PermissionErrorResponse(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationTemplate{}))
 
 	createHook := "test_notification_template_permission_create"

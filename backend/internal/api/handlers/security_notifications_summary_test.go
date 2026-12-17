@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -61,8 +61,7 @@ func TestSecurityNotificationSettings_UserAndAdminGetIdenticalBodies(t *testing.
 // setupSecurityNotificationTestDB creates an in-memory database with the notification tables for handler tests.
 func setupSecurityNotificationTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.NotificationProvider{},
 		&models.NotificationConfig{},

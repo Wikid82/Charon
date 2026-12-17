@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,15 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 // TestDiscordOnly_CreateRejectsNonDiscord verifies unsupported provider types are rejected while supported types are accepted.
 func TestDiscordOnly_CreateRejectsNonDiscord(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	service := services.NewNotificationService(db, nil,
@@ -81,8 +80,7 @@ func TestDiscordOnly_CreateRejectsNonDiscord(t *testing.T) {
 // TestDiscordOnly_CreateAcceptsDiscord tests that create accepts Discord providers.
 func TestDiscordOnly_CreateAcceptsDiscord(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	service := services.NewNotificationService(db, nil)
@@ -114,8 +112,7 @@ func TestDiscordOnly_CreateAcceptsDiscord(t *testing.T) {
 // TestDiscordOnly_UpdateRejectsTypeMutation tests that update blocks type mutation for deprecated providers.
 func TestDiscordOnly_UpdateRejectsTypeMutation(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	// Create a deprecated webhook provider
@@ -167,8 +164,7 @@ func TestDiscordOnly_UpdateRejectsTypeMutation(t *testing.T) {
 // TestDiscordOnly_UpdateRejectsEnable tests that update blocks enabling deprecated providers.
 func TestDiscordOnly_UpdateRejectsEnable(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	// Create a deprecated webhook provider (disabled)
@@ -214,8 +210,7 @@ func TestDiscordOnly_UpdateRejectsEnable(t *testing.T) {
 // TestDiscordOnly_UpdateAllowsDisabledDeprecated tests that update allows updating disabled deprecated providers (except type/enable).
 func TestDiscordOnly_UpdateAllowsDisabledDeprecated(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	// Create a deprecated webhook provider (disabled)
@@ -261,8 +256,7 @@ func TestDiscordOnly_UpdateAllowsDisabledDeprecated(t *testing.T) {
 // TestDiscordOnly_UpdateAcceptsDiscord tests that update accepts Discord provider updates.
 func TestDiscordOnly_UpdateAcceptsDiscord(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	// Create a Discord provider
@@ -308,8 +302,7 @@ func TestDiscordOnly_UpdateAcceptsDiscord(t *testing.T) {
 // TestDiscordOnly_DeleteAllowsDeprecated tests that delete works for deprecated providers.
 func TestDiscordOnly_DeleteAllowsDeprecated(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 	// Create a deprecated webhook provider
@@ -399,8 +392,7 @@ func TestDiscordOnly_ErrorCodes(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 
-			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-			require.NoError(t, err)
+			db := testutil.OpenMemoryDB(t)
 			require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
 			id := tc.setupFunc(db)
@@ -427,7 +419,7 @@ func TestDiscordOnly_ErrorCodes(t *testing.T) {
 			}
 
 			var response map[string]interface{}
-			err = json.Unmarshal(w.Body.Bytes(), &response)
+			err := json.Unmarshal(w.Body.Bytes(), &response)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedCode, response["code"], "Error code should be deterministic")
 		})

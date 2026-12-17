@@ -14,7 +14,6 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -89,8 +88,7 @@ func TestUserHandler_UpdateProfile_PasswordGuardAllows(t *testing.T) {
 
 func exportRouter(t *testing.T, guard PasswordAttemptGuard) *gin.Engine {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.User{}))
 	h := NewCertificateHandler(services.NewCertificateService(t.TempDir(), db, nil), nil, nil)
 	user := models.User{UUID: uuid.NewString(), Email: "export-guard.com", Role: models.RoleAdmin, Enabled: true}

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -25,8 +25,7 @@ func setupSecurityTestRouterWithExtras(t *testing.T) (*gin.Engine, *gorm.DB) {
 	t.Helper()
 	// Use a file-backed sqlite DB to avoid shared memory connection issues in tests
 	dsn := filepath.Join(t.TempDir(), "test.db")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	// Registered immediately after a successful Open so the connection (and
 	// its WAL/-shm sidecar files) is always released before t.TempDir()'s own
@@ -128,9 +127,8 @@ func TestSecurityHandler_CreateAndListDecisionAndRulesets(t *testing.T) {
 func TestSecurityHandler_UpsertDeleteTriggersApplyConfig(t *testing.T) {
 	t.Helper()
 	// Setup DB
-	dsn := filepath.Join(t.TempDir(), "security_rules_decisions_test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "security_rules_decisions_test.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

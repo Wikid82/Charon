@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
 	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
@@ -47,15 +46,9 @@ func setupBackupTestWithDB(t *testing.T) (*gin.Engine, *services.BackupService, 
 	require.NoError(t, os.MkdirAll(dataDir, 0o750))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	rawDB, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	_, err = rawDB.Exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT)")
-	require.NoError(t, err)
-	_, err = rawDB.Exec("CREATE TABLE IF NOT EXISTS proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)")
-	require.NoError(t, err)
-	require.NoError(t, rawDB.Close())
-
 	gdb := testutil.OpenFileDBAt(t, dbPath)
+	require.NoError(t, gdb.Exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT)").Error)
+	require.NoError(t, gdb.Exec("CREATE TABLE IF NOT EXISTS proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)").Error)
 
 	sqlDB, err := gdb.DB()
 	require.NoError(t, err)

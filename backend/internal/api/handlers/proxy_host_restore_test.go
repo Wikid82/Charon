@@ -16,7 +16,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -60,8 +59,7 @@ type hostRestoreFixture struct {
 // openHostRestoreDB opens an in-memory database with the proxy host tables migrated.
 func openHostRestoreDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.ProxyHostIcon{},
@@ -312,7 +310,7 @@ func TestProxyHostBulkACLRefusedRestoresTheColumn(t *testing.T) {
 
 func TestProxyHostBulkACLRefusedKeepsTheNewerValueOfOneHost(t *testing.T) {
 	db := openHostRestoreDB(t)
-	seedAccessListsForBulk(t, db, 7)
+	seedAccessListsForBulk(t, db, 7, 9)
 	first := seedHost(t, db, "bulk-acl-keep-1")
 	second := seedHost(t, db, "bulk-acl-keep-2")
 
