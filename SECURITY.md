@@ -285,7 +285,7 @@ Step-by-step checks for non-developers are in the
 
 #### Verify Container Image Signature
 
-Use the exact, case-sensitive identity of the workflow that built the image (Cosign v3.1.6):
+Use the exact, case-sensitive identity of the workflow that built the image (Cosign v3.1.7):
 
 ```bash
 cosign verify ghcr.io/styxworks/charon:latest \

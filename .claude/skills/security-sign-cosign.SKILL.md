@@ -30,7 +30,7 @@ requirements:
 environment_variables:
   - name: "COSIGN_VERSION"
     description: "Pinned Cosign release the install hint and CI use (Renovate-managed)"
-    default: "v3.1.6"
+    default: "v3.1.7"
     required: false
   - name: "COSIGN_EXPERIMENTAL"
     description: "Keyless (1) vs key-based (0) switch for this script"
@@ -101,19 +101,19 @@ Signatures are stored in Rekor transparency log for public accountability and ca
 
 ## Prerequisites
 
-- Cosign v3.1.6 (the pinned release; any v3.x works, v2 is rejected by the script)
+- Cosign v3.1.7 (the pinned release; any v3.x works, v2 is rejected by the script)
 - Docker (for image signing)
 - GitHub account (for keyless signing with OIDC)
 - Or: Local key pair (for key-based signing)
 
 ## Installation
 
-The script pins one Cosign release (`COSIGN_VERSION`, currently `v3.1.6`). Install that release from the
+The script pins one Cosign release (`COSIGN_VERSION`, currently `v3.1.7`). Install that release from the
 official GitHub release, verified against the release's checksum file. Linux and macOS are supported on
 amd64 and arm64:
 
 ```bash
-COSIGN_VERSION=v3.1.6
+COSIGN_VERSION=v3.1.7
 BASE="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')                                      # linux or darwin
 ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')               # amd64 or arm64
@@ -193,7 +193,7 @@ cosign verify-blob ./dist/charon-linux-amd64 \
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| COSIGN_VERSION | No | v3.1.6 | Pinned Cosign release (used in the install hint; Renovate-managed) |
+| COSIGN_VERSION | No | v3.1.7 | Pinned Cosign release (used in the install hint; Renovate-managed) |
 | COSIGN_EXPERIMENTAL | No | 1 | Keyless (1) vs key-based (0) switch for this script |
 | COSIGN_YES | No | true | Non-interactive mode |
 | COSIGN_PRIVATE_KEY | No | "" | Base64-encoded private key (for key-based signing) |
@@ -295,7 +295,7 @@ $ .claude/skills/scripts/skill-runner.sh \
 - name: Install Cosign
   uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
   with:
-    cosign-release: 'v3.1.6'
+    cosign-release: 'v3.1.7'
 
 - name: Sign Docker Image
   env:

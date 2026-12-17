@@ -305,7 +305,7 @@ export interface BannerCustomizerProps {
 export function BannerCustomizer({ currentBannerUrl, onUpload, onUrlSave, onReset, isSaving }: BannerCustomizerProps)
 ```
 
-#### 3.1.6 Frontend — `Layout.tsx` Update
+#### 3.1.7 Frontend — `Layout.tsx` Update
 
 **File:** `frontend/src/components/Layout.tsx`
 

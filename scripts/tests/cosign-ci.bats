@@ -446,7 +446,7 @@ IDENTITY_MISS="Error: no matching signatures: none of the expected identities ma
   [ "$(cs_call_count)" -eq 0 ]
 }
 
-@test "a real v3.1.6 identity mismatch is not retried as a propagation delay" {
+@test "a real v3.1.7 identity mismatch is not retried as a propagation delay" {
   export COSIGN_CI_PROPAGATION_TIMEOUT=60
   cs_codes 1
   cs_stderr "Error: no matching attestations: failed to verify certificate identity: no matching CertificateIdentity found, last error: expected SAN value \"https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main\", got \"https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main\""

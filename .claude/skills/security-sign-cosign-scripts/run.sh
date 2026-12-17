@@ -26,7 +26,7 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../../.." && pwd)"
 
 # Set defaults
 # Pinned Cosign release (Renovate tracks this line; see renovate.json).
-set_default_env "COSIGN_VERSION" "v3.1.6"
+set_default_env "COSIGN_VERSION" "v3.1.7"
 # Keyless (1) vs key-based (0) switch for this script. Cosign v3 keyless is the default
 # when no --key is passed, so this only selects which branch below runs.
 set_default_env "COSIGN_EXPERIMENTAL" "1"

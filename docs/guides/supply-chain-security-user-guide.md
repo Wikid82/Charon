@@ -20,10 +20,10 @@ You do not need to be a developer to follow it. Copy each command into a termina
 
 ## Step 1: Install the Checking Tool (One Time)
 
-These steps install Cosign version `3.1.6` on Linux (64-bit Intel or AMD). The checksum step confirms the download was not damaged or swapped.
+These steps install Cosign version `3.1.7` on Linux (64-bit Intel or AMD). The checksum step confirms the download was not damaged or swapped.
 
 ```bash
-COSIGN_VERSION=v3.1.6
+COSIGN_VERSION=v3.1.7
 curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
 curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign_checksums.txt"
 grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -
@@ -34,11 +34,11 @@ cosign version
 **Expected result:**
 
 - The checksum line ends in `cosign-linux-amd64: OK`.
-- The last command prints a block of text that includes `GitVersion: v3.1.6`.
+- The last command prints a block of text that includes `GitVersion: v3.1.7`.
 
 If the checksum line says `FAILED`, stop and do not continue. Download the files again.
 
-On macOS or Windows, download the Cosign `v3.1.6` file for your system from <https://github.com/sigstore/cosign/releases/tag/v3.1.6> and check it against `cosign_checksums.txt` the same way. The commands in Step 2 onward are the same on every system.
+On macOS or Windows, download the Cosign `v3.1.7` file for your system from <https://github.com/sigstore/cosign/releases/tag/v3.1.7> and check it against `cosign_checksums.txt` the same way. The commands in Step 2 onward are the same on every system.
 
 You also need the GitHub command-line tool (`gh`) for Step 4. Install it from <https://cli.github.com/>.
 

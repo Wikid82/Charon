@@ -2249,7 +2249,7 @@ push, not the release tag):
 2. **Smoke test:** `smoke-whats-new.sh` starts the built amd64 image and checks its version, its What's New list and the modal behavior for a new user. Publishing waits for this to pass. Fork pull requests skip the smoke test, because the job cannot pull their image.
 3. **Security:** Scan for vulnerabilities (block if Critical/High)
 4. **SBOM:** Generate Software Bill of Materials (Syft) and attest it to the image on GHCR and Docker Hub
-5. **Sign:** Keyless Cosign v3.1.6 signature on GHCR and Docker Hub (`scripts/ci/cosign-ci.sh`)
+5. **Sign:** Keyless Cosign v3.1.7 signature on GHCR and Docker Hub (`scripts/ci/cosign-ci.sh`)
 6. **Verify:** Check every signature and SBOM attestation against the workflow identity right after signing; a failed check fails the build
 7. **Publish:** Push to Docker Hub and GHCR
 
@@ -2302,7 +2302,7 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
    - Semgrep: Static analysis for security anti-patterns (Go, JS/TS, React, secrets, Dockerfile)
 
 3. **Cryptographic Signing:**
-   - Cosign v3.1.6 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
+   - Cosign v3.1.7 signs images with keyless signing (OIDC); signatures are stored in the registry next to the image
    - Signing and verification are in `scripts/ci/cosign-ci.sh`, shared by the image and release workflows
    - Verification pins the exact, case-sensitive identity of the building workflow (`docker-build.yml` on `main`, or `nightly-build.yml` for nightly images); regexps must be anchored
    - Build-origin records (SLSA provenance, Build L2: GitHub-hosted runner with signed provenance) are attached to images built after this change ships, on the GHCR copy only (`docker-build.yml`, verified in the same workflow). They are not on the Docker Hub copy, the nightly image, or older releases

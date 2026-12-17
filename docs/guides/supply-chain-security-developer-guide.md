@@ -390,10 +390,10 @@ Release assets (the signed SBOM file and its `.sigstore.json` bundle) are checke
 
 ### Checksummed Cosign Install
 
-CI pins Cosign `v3.1.6` and the scripts in `scripts/ci/cosign-ci.sh` call it. Use the same pinned version locally:
+CI pins Cosign `v3.1.7` and the scripts in `scripts/ci/cosign-ci.sh` call it. Use the same pinned version locally:
 
 ```bash
-COSIGN_VERSION=v3.1.6
+COSIGN_VERSION=v3.1.7
 curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64"
 curl -sSfLO "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign_checksums.txt"
 grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c -

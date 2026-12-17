@@ -23,7 +23,7 @@ This guide provides comprehensive procedures for managing Cosign signing keys in
 
 ### Prerequisites
 
-- Cosign v3.1.6 installed (Cosign v3 or newer; `sign-blob` writes a single `.sigstore.json` bundle)
+- Cosign v3.1.7 installed (Cosign v3 or newer; `sign-blob` writes a single `.sigstore.json` bundle)
 - Strong password (20+ characters, mixed case, numbers, special characters)
 - Secure environment (trusted machine, no malware)
 
@@ -321,7 +321,7 @@ For environments without internet access:
 
    ```bash
    # Download the pinned Cosign v3 release and verify it against the release checksums
-   COSIGN_VERSION=v3.1.6
+   COSIGN_VERSION=v3.1.7
    BASE="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}"
    curl -sSfLO "${BASE}/cosign-linux-amd64"
    curl -sSfLO "${BASE}/cosign_checksums.txt"

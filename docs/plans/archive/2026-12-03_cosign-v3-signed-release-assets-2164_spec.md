@@ -1,8 +1,8 @@
-# Cosign v3.1.6: Signed Release Assets, SBOM Attestations, and Verification That Runs
+# Cosign v3.1.7: Signed Release Assets, SBOM Attestations, and Verification That Runs
 
 Status: REVISION 3. It folds in supervisor review 1 (B1, B2, S1–S4, nits), review 2 (R1–R5) and the user's decision on #2147
 (option B: draft release → sign → upload → publish; immutable releases stay on). Date: 2026-12-03.
-Base: `development` + `e08734ba6` (Cosign v3.1.6 pin). Branch: `chore/cosign-v3` → one PR into `development`.
+Base: `development` + `e08734ba6` (Cosign v3.1.7 pin). Branch: `chore/cosign-v3` → one PR into `development`.
 No worktrees.
 
 Closes **#2147** and **#2148**. Related: **#2150** (now rated **critical**, separate hotfix PR into `main`, ships
@@ -18,7 +18,7 @@ shell code only through `env:`. Never put `${{ }}` inside `run:`.
 
 ## 1. Introduction
 
-Make every Cosign/Sigstore use in the repo work as intended under Cosign v3.1.6, and prove it:
+Make every Cosign/Sigstore use in the repo work as intended under Cosign v3.1.7, and prove it:
 
 1. **#2147**: every release gets a CycloneDX SBOM plus its Sigstore bundle (`.sigstore.json`) as release assets.
    They are signed and verified while the release is still a **draft**, and the release is published only after
@@ -52,7 +52,7 @@ nightly-build.yml (schedule, main's copy) → index D → SPDX SBOM → cosign s
 
 ### 2.2 Verified facts
 
-All checks used a checksum-verified Cosign v3.1.6 binary and read-only calls against published artifacts.
+All checks used a checksum-verified Cosign v3.1.7 binary and read-only calls against published artifacts.
 
 | # | Check | Result |
 | --- | ------- | -------- |
@@ -278,7 +278,7 @@ nothing else, so it is dropped.
 **Job `sign`** (`if: github.event_name != 'schedule'`, so the daily cron runs only `stuck-drafts`; `timeout-minutes: 110`; `permissions: contents: read, id-token: write, attestations: read, packages: read`; output
 `asset`):
 
-1. Harden runner, checkout (`persist-credentials: false`), install Cosign v3.1.6 (the pinned installer).
+1. Harden runner, checkout (`persist-credentials: false`), install Cosign v3.1.7 (the pinned installer).
 2. **Validate:**
    - `version` must match `^[0-9]+\.[0-9]+\.[0-9]+$`, else exit 2.
    - Publish mode (`inputs.publish == true`, or dispatch `mode == publish`) requires `github.ref ==
@@ -469,7 +469,7 @@ foreground.
 
 1. **`chore: keep the v prefix when Renovate bumps the Cosign pin`** (F7). Files: `renovate.json`.
    Gate: `npx --yes --package renovate -- renovate-config-validator renovate.json`, and a grep -P check that each
-   Cosign pattern captures `3.1.6` in every pinned file.
+   Cosign pattern captures `3.1.7` in every pinned file.
 2. **`refactor: share Cosign CI steps in one tested script`** (F4; no behavior change). Files:
    - `scripts/ci/cosign-ci.sh`, `scripts/tests/cosign-ci.bats`, `scripts/tests/helpers/cosign_fixture.bash`
    - `quality-checks.yml`
