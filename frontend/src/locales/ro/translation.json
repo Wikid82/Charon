@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon s-a mutat. Dacă numele imaginii dvs. conține wikid82, schimbați-l în styxworks (de exemplu, styxworks/charon). Imaginea veche nu va mai primi actualizări după {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

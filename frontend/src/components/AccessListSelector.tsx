@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 
+import { ACL_BEST_PRACTICES_DOCS_URL } from '../constants/docs'
 import { useAccessLists } from '../hooks/useAccessLists';
 import {
   Select,
@@ -182,7 +183,7 @@ export default function AccessListSelector({ value, onChange }: AccessListSelect
         </a>
         {' • '}
         <a
-          href="https://wikid82.github.io/charon/security#acl-best-practices-by-service-type"
+          href={ACL_BEST_PRACTICES_DOCS_URL}
           target="_blank"
           rel="noopener noreferrer"
           className="text-blue-400 hover:underline inline-flex items-center gap-1"

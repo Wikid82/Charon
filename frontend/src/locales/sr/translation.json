@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon se preselio. Ako naziv vaše slike sadrži wikid82, promenite ga u styxworks (na primer, styxworks/charon). Stara slika će prestati da prima ažuriranja {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

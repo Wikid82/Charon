@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon עבר. אם שם התמונה שלכם מכיל את wikid82, שנו אותו ל-styxworks (לדוגמה styxworks/charon). התמונה הישנה תפסיק לקבל עדכונים ב-{{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

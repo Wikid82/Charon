@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { requireClientAddress } from '../api/myIP';
 import { getMyIP } from '../api/system';
+import { ACL_BEST_PRACTICES_DOCS_URL } from '../constants/docs'
 import { SECURITY_PRESETS, calculateTotalIPs, formatIPCount, type SecurityPreset } from '../data/securityPresets';
 import { AccessListGeoNote } from './AccessListGeoNote';
 import { Button } from './ui/Button';
@@ -235,7 +236,7 @@ export function AccessListForm({
           <label htmlFor="type" className="block text-sm font-medium text-gray-300 mb-2">
             Type *
             <a
-              href="https://wikid82.github.io/charon/security#acl-best-practices-by-service-type"
+              href={ACL_BEST_PRACTICES_DOCS_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="ml-2 text-blue-400 hover:text-blue-300 text-xs"

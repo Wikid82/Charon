@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Το Charon μετακόμισε. Αν το όνομα της εικόνας σας περιέχει το wikid82, αλλάξτε το σε styxworks (για παράδειγμα styxworks/charon). Η παλιά εικόνα θα σταματήσει να λαμβάνει ενημερώσεις στις {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

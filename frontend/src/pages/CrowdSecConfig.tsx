@@ -32,6 +32,7 @@ import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
+import { SECURITY_DOCS_URL } from '../constants/docs'
 import { CROWDSEC_PRESETS, type CrowdsecPreset } from '../data/crowdsecPresets'
 import { useConsoleStatus, useEnrollConsole, useClearConsoleEnrollment } from '../hooks/useConsoleEnrollment'
 import { useCrowdsecApplyJob } from '../hooks/useCrowdsecApplyJob'
@@ -422,7 +423,7 @@ export default function CrowdSecConfig() {
   const isConsolePendingAcceptance = normalizedConsoleStatus === 'pending_acceptance'
   const consoleStatusLabel = normalizedConsoleStatus.replace('_', ' ')
   const canRotateKey = normalizedConsoleStatus === 'enrolled' || normalizedConsoleStatus === 'degraded' || isConsolePendingAcceptance
-  const consoleDocsHref = 'https://wikid82.github.io/charon/security/'
+  const consoleDocsHref = SECURITY_DOCS_URL
 
   const sanitizeErrorMessage = (err: unknown) => {
     if (isAxiosError(err)) {

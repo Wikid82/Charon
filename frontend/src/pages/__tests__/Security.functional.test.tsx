@@ -704,7 +704,7 @@ describe('Security Page - Functional Tests', () => {
 
       await user.click(screen.getByRole('button', { name: /Docs/i }))
 
-      expect(mockOpen).toHaveBeenCalledWith('https://wikid82.github.io/charon/security', '_blank')
+      expect(mockOpen).toHaveBeenCalledWith('https://styxworks.github.io/charon/security/', '_blank')
     })
   })
 })

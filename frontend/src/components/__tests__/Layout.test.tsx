@@ -248,7 +248,7 @@ describe('Layout', () => {
   })
 
   describe('share button in the sidebar footer', () => {
-    const shareUrl = 'https://github.com/Wikid82/Charon'
+    const shareUrl = 'https://github.com/StyxWorks/charon'
 
     afterEach(() => {
       // @ts-expect-error -- restoring jsdom's undefined default between tests

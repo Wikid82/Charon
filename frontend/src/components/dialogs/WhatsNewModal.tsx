@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { GITHUB_REPO_URL } from '../../constants/links'
 import { useAuth } from '../../hooks/useAuth'
 import { useAckChangelog, useChangelogAll, useChangelogStatus } from '../../hooks/useChangelog'
+import { formatLegacyImageEndDate } from '../../utils/legacyImageEndDate'
+import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
 import {
@@ -52,6 +54,19 @@ export type WhatsNewModalProps =
 /** True when a commit sha is safe to place in a GitHub commit URL. */
 function isCommitSha(sha: string): boolean {
   return COMMIT_SHA_PATTERN.test(sha)
+}
+
+/**
+ * Notice above the release entries telling users that the image name is moving to styxworks.
+ * It is a note rather than an alert so it does not clash with the browse error alert.
+ */
+function ImageMoveNotice() {
+  const { t, i18n } = useTranslation()
+  return (
+    <Alert variant="info" role="note" data-testid="whats-new-image-move-notice">
+      {t('whatsNew.imageMoveNotice', { date: formatLegacyImageEndDate(i18n.language) })}
+    </Alert>
+  )
 }
 
 interface SectionHeadingProps {
@@ -201,7 +216,10 @@ function BrowseChangelogDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>{t('whatsNew.title')}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-6 px-6">{content}</div>
+        <div className="space-y-6 px-6">
+          <ImageMoveNotice />
+          {content}
+        </div>
 
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
@@ -291,6 +309,7 @@ export default function WhatsNewModal(props: WhatsNewModalProps) {
         </DialogHeader>
 
         <div className="space-y-6 px-6">
+          <ImageMoveNotice />
           {entries.map((entry) => (
             <ChangelogEntrySection key={entry.version} entry={entry} />
           ))}

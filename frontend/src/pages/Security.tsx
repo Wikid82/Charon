@@ -34,6 +34,7 @@ import {
   TooltipContent,
   TooltipProvider,
 } from '../components/ui'
+import { SECURITY_DOCS_URL } from '../constants/docs'
 import { useAuth } from '../hooks/useAuth'
 import { CROWDSEC_STATUS_QUERY_KEY, useCrowdsecStatus } from '../hooks/useCrowdsecStatus'
 import {
@@ -306,7 +307,7 @@ export default function Security() {
       </Button>
       <Button
         variant="secondary"
-        onClick={() => window.open('https://wikid82.github.io/charon/security', '_blank')}
+        onClick={() => window.open(SECURITY_DOCS_URL, '_blank')}
       >
         <ExternalLink className="w-4 h-4 mr-2" />
         {t('common.docs')}
@@ -365,7 +366,7 @@ export default function Security() {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => window.open('https://wikid82.github.io/charon/security', '_blank')}
+                onClick={() => window.open(SECURITY_DOCS_URL, '_blank')}
                 className="mt-2"
               >
                 <ExternalLink className="w-3 h-3 mr-1.5" />
