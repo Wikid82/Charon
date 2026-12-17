@@ -60,7 +60,7 @@ weaker, just slower and unpinned. See `docs/ci/toolchain-image.md`.
 
 ## Known Vulnerabilities
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-17
 
 ---
 
@@ -93,41 +93,18 @@ here, in `.trivyignore`, and in `.grype.yaml`.)*
 
 ---
 
-### [HIGH] SQLite 3.54.1 (Alpine `sqlite` CLI) · CVE-2026-119586
+### [HIGH] CVE-2026-38755 · BusyBox ash DoS
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2026-119586 |
+| **ID** | CVE-2026-38755 |
 | **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-Command injection in the `sqlite3` shell `.recover` command.
-
-**How**
-Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine package
-exists only for the operator-run `sqlite3` CLI (database recovery), which touches only the
-operator's own database. Review 2027-01-01; remove once Alpine ships a fixed sqlite build.
-
-*(CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 — FTS5 and session-extension heap
-overflows, previously listed alongside this entry — were fixed upstream in SQLite 3.54.0 and
-confirmed gone 2026-12-04 now that Alpine 3.25 ships sqlite 3.54.1-r0. Removed from this file,
-`.trivyignore` and `.grype.yaml`.)*
-
----
-
-### [HIGH] CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755 · BusyBox ash/awk DoS
-
-| Field | Value |
-| --- | --- |
-| **ID** | CVE-2026-38753, CVE-2026-38754, CVE-2026-38755 |
-| **Severity** | High |
-| **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
-
-**What**
-A use-after-free in BusyBox's `awk` applet (`awk_sub()`, `editors/awk.c`) and heap overflows in
-the `ash` shell (`ifsbreakup()` and `evalcommand()`, `shell/ash.c`) allow a denial of service via
-a crafted AWK script or crafted shell input, respectively.
+A heap overflow in the BusyBox `ash` shell (`evalcommand()`, `shell/ash.c`) allows a denial of
+service via crafted shell input. Grype still reports it against busybox 1.38.0-r10 (2026-12-17);
+Trivy no longer does.
 
 **Who**
 
@@ -137,8 +114,8 @@ a crafted AWK script or crafted shell input, respectively.
 
 **Where**
 
-- Component: Alpine 3.25 base image (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r9)
-- Versions affected: Busybox 1.38.0-r9 (no patched APK published yet)
+- Component: Alpine 3.25 base image (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r10)
+- Versions affected: Busybox 1.38.0-r10 (Grype match)
 
 **When**
 
@@ -147,11 +124,10 @@ a crafted AWK script or crafted shell input, respectively.
 - Target fix: When Alpine Security publishes a patched busybox APK
 
 **How**
-Both flaws require feeding a crafted shell command or AWK script to busybox's `ash`/`awk`.
-`/bin/sh` (ash) is used at runtime only to run the static `.docker/docker-entrypoint.sh`
-(container `ENTRYPOINT`), whose content and arguments are not attacker-controlled; `awk` is
-invoked only at Docker build time against trusted, locally produced build output. No runtime
-code path hands untrusted shell or AWK source to busybox.
+The flaw requires feeding a crafted shell command to busybox's `ash`. `/bin/sh` (ash) is used at
+runtime only to run the static `.docker/docker-entrypoint.sh` (container `ENTRYPOINT`), whose
+content and arguments are not attacker-controlled. No runtime code path hands untrusted shell
+source to busybox.
 
 **Planned Remediation**
 Monitor Alpine for a patched busybox APK. No immediate action required — the vulnerable code
