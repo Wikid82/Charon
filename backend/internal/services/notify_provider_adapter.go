@@ -7,7 +7,7 @@ import (
 	notify "github.com/Wikid82/Hermes"
 	"github.com/Wikid82/Hermes/transport"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // legacyDetailedTemplate reproduces, verbatim in JSON key structure, the old

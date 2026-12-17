@@ -10,12 +10,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/clientaddr"
-	"github.com/Wikid82/charon/backend/internal/metrics"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // Cap on per-episode WARN lines emitted by the Cerberus limiter.

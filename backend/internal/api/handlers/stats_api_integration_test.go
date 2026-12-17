@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // openSeededStatsDB creates an in-memory DB, migrates stats-related models, and

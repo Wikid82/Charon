@@ -3,9 +3,9 @@ package routes
 import (
 	"os"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // reportGeoIPBuildMarker logs one Info line when the image build could not bundle the GeoIP database. It reports

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // Recovery logs panic information. When verbose is true it logs stacktraces

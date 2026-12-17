@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // storedHostRow reads the stored columns of the host with id, without going through the service.

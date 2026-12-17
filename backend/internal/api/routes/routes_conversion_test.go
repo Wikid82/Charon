@@ -21,14 +21,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/cerberus"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/dbmaint"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/server"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/dbmaint"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/server"
 )
 
 // caddyAdminStub stands in for Caddy's admin API: it answers the readiness ping

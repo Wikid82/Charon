@@ -14,14 +14,14 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // CertificateCacheInvalidator is the minimal interface ProxyHostService needs

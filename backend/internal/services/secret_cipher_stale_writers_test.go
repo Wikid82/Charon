@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // These tests extend the E30 stale-write checks to every writer that touches an

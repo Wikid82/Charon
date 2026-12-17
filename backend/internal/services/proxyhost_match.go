@@ -10,7 +10,7 @@ import (
 	"golang.org/x/net/idna"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ErrInvalidHostName is returned when a request host cannot be normalized to a

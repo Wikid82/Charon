@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/database"
 )
 
 // rehydrateReferenceDDL is the part of the schema the live restore repairs: a host with optional references and its

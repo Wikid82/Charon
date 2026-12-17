@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // Reclaimer runs the steady-state space maintenance after a retention prune

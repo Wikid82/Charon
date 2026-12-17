@@ -9,9 +9,9 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func TestEndpointInventory_FrontendCanonicalSaveImportContractsExistInBackend(t *testing.T) {

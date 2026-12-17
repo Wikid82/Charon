@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/forwardauth"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 const gatewayDomain = "app.example.com"

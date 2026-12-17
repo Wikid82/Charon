@@ -18,14 +18,14 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/redact"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/redact"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // ErrRollbackFailed is wrapped into the ApplyConfig error when Caddy keeps its previous configuration after a failed

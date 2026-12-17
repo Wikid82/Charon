@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
-	"github.com/Wikid82/charon/backend/pkg/safehttp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/safehttp"
 )
 
 func TestNewWebhookProvider(t *testing.T) {

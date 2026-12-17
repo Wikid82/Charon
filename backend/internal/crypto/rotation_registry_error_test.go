@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // TestNewRotationService_RegistryFailureIsUnavailable checks that a failure to read

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // pointStartupKeyChecksAt makes the boot key check answer from baseURL, for the test only. The production options

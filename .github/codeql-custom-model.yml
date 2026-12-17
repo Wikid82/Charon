@@ -44,7 +44,7 @@ extensions:
       # 3. Blocking private/reserved IP ranges (13+ CIDR blocks)
       # 4. Returning a NEW validated URL string (not the original input)
       # The return value is safe for HTTP requests - marking as sanitized sink
-      - ["github.com/Wikid82/charon/backend/internal/security", "ValidateExternalURL", "Argument[0]", "request-forgery", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/security", "ValidateExternalURL", "Argument[0]", "request-forgery", "manual"]
 
   # Mark validation functions as neutral (don't propagate taint through them)
   - addsTo:
@@ -52,13 +52,13 @@ extensions:
       extensible: neutralModel
     data:
       # network.IsPrivateIP is a validation function (neutral - doesn't propagate taint)
-      - ["github.com/Wikid82/charon/backend/internal/network", "IsPrivateIP", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/network", "IsPrivateIP", "manual"]
       # TestURLConnectivity validates URLs internally via security.ValidateExternalURL
       # and ssrfSafeDialer - marking as neutral to stop taint propagation
-      - ["github.com/Wikid82/charon/backend/internal/utils", "TestURLConnectivity", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/utils", "TestURLConnectivity", "manual"]
       # ValidateExternalURL itself should be neutral for taint propagation
       # (the return value is a new validated string, not the tainted input)
-      - ["github.com/Wikid82/charon/backend/internal/security", "ValidateExternalURL", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/security", "ValidateExternalURL", "manual"]
 
   # Mark log sanitization functions as sanitizers for log injection (CWE-117)
   # These functions remove newlines and control characters from user input before logging
@@ -71,6 +71,6 @@ extensions:
       # 2. Removing all control characters [\x00-\x1F\x7F]
       # Input: Argument[0] (unsanitized string)
       # Output: ReturnValue[0] (sanitized string - safe for logging)
-      - ["github.com/Wikid82/charon/backend/internal/util", "SanitizeForLog", "Argument[0]", "ReturnValue[0]", "taint", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/util", "SanitizeForLog", "Argument[0]", "ReturnValue[0]", "taint", "manual"]
       # handlers.sanitizeForLog is a local sanitizer with same behavior
-      - ["github.com/Wikid82/charon/backend/internal/api/handlers", "sanitizeForLog", "Argument[0]", "ReturnValue[0]", "taint", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/api/handlers", "sanitizeForLog", "Argument[0]", "ReturnValue[0]", "taint", "manual"]

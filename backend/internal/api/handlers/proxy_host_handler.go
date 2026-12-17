@@ -15,13 +15,13 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/util"
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/utils"
 )
 
 // ProxyHostWarning represents an advisory warning about proxy host configuration.

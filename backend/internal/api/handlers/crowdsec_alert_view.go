@@ -3,7 +3,7 @@ package handlers
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // alertView is the alert the dashboard endpoint returns. It holds only the fields the UI reads

@@ -3,9 +3,9 @@ package routes
 import (
 	"os"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // initGeoIPAtStartup builds the GeoIP service at the database path resolve returns, loads it when the file exists, and

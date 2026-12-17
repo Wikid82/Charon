@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/network"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 func TestUpdateService_CheckForUpdates(t *testing.T) {

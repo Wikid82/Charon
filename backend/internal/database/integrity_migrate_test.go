@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // referenceSchemaDDL creates the parent and child tables of the references the repair rules cover, with the same

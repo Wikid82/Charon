@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto"
 )
 
 func newService(t *testing.T) *crypto.EncryptionService {

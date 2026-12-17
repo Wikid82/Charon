@@ -1003,7 +1003,7 @@
         "plugins/powerdns/go.mod"
       ],
       "matchPackageNames": [
-        "github.com/Wikid82/charon/backend"
+        "github.com/styxworks/charon/backend"
       ],
       "enabled": false
     },

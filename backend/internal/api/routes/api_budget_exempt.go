@@ -3,7 +3,7 @@ package routes
 import (
 	"net/http"
 
-	"github.com/Wikid82/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/cerberus"
 )
 
 // apiBudgetExemptRoutes (GitHub #2069) are the /api/v1 calls the management API budget does not count. They are the minimum an

@@ -3,7 +3,7 @@ package protocol_test
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/agent/protocol"
+	"github.com/styxworks/charon/agent/protocol"
 )
 
 // TestMessageTypeConstants guards the documented, distinct byte values of

@@ -3,9 +3,9 @@ package services
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestProxyHostService_ForwardHostValidation(t *testing.T) {

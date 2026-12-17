@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/clientaddr"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // bucketContext returns a request context from loopback, relayed or direct, with the throttle key the route derives.

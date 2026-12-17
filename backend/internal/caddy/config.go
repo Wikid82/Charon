@@ -11,14 +11,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // serverShutdownGracePeriod bounds how long Caddy's http app waits for open

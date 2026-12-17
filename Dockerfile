@@ -462,17 +462,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -gcflags="all=-N -l" \
             -ldflags "-extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     else \
         echo "Building optimized production binary..."; \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -ldflags "-s -w -extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     fi
 

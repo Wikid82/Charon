@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

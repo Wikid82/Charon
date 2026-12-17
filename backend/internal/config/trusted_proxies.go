@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // ValidateTrustedProxies validates CHARON_TRUSTED_PROXIES once, with Gin's

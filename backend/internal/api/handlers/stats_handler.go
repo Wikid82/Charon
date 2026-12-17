@@ -2,13 +2,13 @@ package handlers
 
 import (
 	"fmt"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 const (

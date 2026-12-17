@@ -1,7 +1,7 @@
 package caddy
 
 import (
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // filterMode is the request filter state of one proxy host.

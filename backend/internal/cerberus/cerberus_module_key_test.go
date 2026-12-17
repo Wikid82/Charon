@@ -9,10 +9,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/cerberus"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/metrics"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // wafRequestsTotal reads the WAF request counter through a fresh registry, since the counter is not exported.

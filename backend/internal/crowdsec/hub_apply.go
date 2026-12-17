@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // Apply failures the API maps to stable error codes.

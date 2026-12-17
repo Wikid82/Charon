@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/robfig/cron/v3"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 

@@ -10,12 +10,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/cerberus"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/dbmaint"
-	"github.com/Wikid82/charon/backend/internal/server"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/dbmaint"
+	"github.com/styxworks/charon/backend/internal/server"
 )
 
 // TestRegisterWithDeps_ReturnsWiredCrowdsecLifecycle pins that the registration hands back the CrowdSec lifecycle

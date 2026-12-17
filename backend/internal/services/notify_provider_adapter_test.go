@@ -21,7 +21,7 @@ import (
 	"github.com/Wikid82/Hermes/providers/webhook"
 	"github.com/Wikid82/Hermes/transport"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // capturingRoundTripper is a fake http.RoundTripper that records every

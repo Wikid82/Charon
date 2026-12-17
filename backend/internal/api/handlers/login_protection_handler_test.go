@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func loginProtectionRouter(t *testing.T, cfg config.AuthRateLimitConfig, trusted []string) (*gin.Engine, *middleware.AuthRateLimiter) {

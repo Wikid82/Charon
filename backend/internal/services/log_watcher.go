@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/metrics"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // LogWatcher provides real-time tailing of Caddy access logs.

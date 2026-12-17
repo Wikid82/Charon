@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	charonlogger "github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/config"
+	charonlogger "github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // TestEmergencyServer_RelayedResetIsRefusedAndLogsThePeer drives the reset through the server's own router, as the

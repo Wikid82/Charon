@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/redact"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/redact"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // maxSecretWalkNodes bounds how many JSON values configSecretValues visits. A generated config is far

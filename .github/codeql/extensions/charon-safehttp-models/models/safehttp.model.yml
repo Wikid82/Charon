@@ -22,7 +22,7 @@ extensions:
       pack: codeql/go-all
       extensible: barrierModel
     data:
-      - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "ValidateURLSyntax", "", "", "ReturnValue[0]", "request-forgery", "manual"]
-      - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "ValidateURL", "", "", "ReturnValue[0]", "request-forgery", "manual"]
-      - ["github.com/Wikid82/charon/backend/pkg/safehttp", "", False, "JoinPath", "", "", "ReturnValue[0]", "request-forgery", "manual"]
-      - ["github.com/Wikid82/charon/backend/internal/security", "", False, "ValidateIconLink", "", "", "ReturnValue[0]", "request-forgery", "manual"]
+      - ["github.com/styxworks/charon/backend/pkg/safehttp", "", False, "ValidateURLSyntax", "", "", "ReturnValue[0]", "request-forgery", "manual"]
+      - ["github.com/styxworks/charon/backend/pkg/safehttp", "", False, "ValidateURL", "", "", "ReturnValue[0]", "request-forgery", "manual"]
+      - ["github.com/styxworks/charon/backend/pkg/safehttp", "", False, "JoinPath", "", "", "ReturnValue[0]", "request-forgery", "manual"]
+      - ["github.com/styxworks/charon/backend/internal/security", "", False, "ValidateIconLink", "", "", "ReturnValue[0]", "request-forgery", "manual"]

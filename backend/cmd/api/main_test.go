@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/testutil/tmpguard"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
 	"gorm.io/gorm"
 )
 

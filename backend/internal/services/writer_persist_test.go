@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // The tests below reload each row from the database after an update. They check

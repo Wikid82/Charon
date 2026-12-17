@@ -11,7 +11,7 @@ import (
 	"github.com/Wikid82/Hermes/providers/webpush"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // Sentinel errors surfaced by the Web Push provisioning/subscription

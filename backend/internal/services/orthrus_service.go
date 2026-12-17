@@ -9,9 +9,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/orthrus"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/orthrus"
+	"github.com/styxworks/charon/backend/internal/version"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )

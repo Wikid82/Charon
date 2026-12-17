@@ -1,10 +1,10 @@
 package caddy
 
 import (
-	charonconfig "github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/models"
+	charonconfig "github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // GenerateConfigOption configures optional inputs to GenerateConfig that

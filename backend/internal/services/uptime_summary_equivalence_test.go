@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 

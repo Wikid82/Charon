@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // InternalServiceHostAllowlistEnvVar controls which *additional* hostnames (exact matches)

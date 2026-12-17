@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
+	"github.com/styxworks/charon/backend/internal/logger"
 	"golang.org/x/net/netutil"
 	"golang.org/x/time/rate"
 )

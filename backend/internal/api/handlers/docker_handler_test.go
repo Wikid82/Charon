@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/orthrus"
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/orthrus"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 type fakeDockerService struct {

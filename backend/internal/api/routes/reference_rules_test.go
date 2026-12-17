@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/database"
 )
 
 // TestReferenceRules_MatchDeclaredReferences pins that every reference declared after MigrateSchema has exactly one

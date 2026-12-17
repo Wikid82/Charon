@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // TestGenerateConfig_AccessLogEncoderFiltersQueryToken verifies the access log uses a filter encoder that wraps JSON

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 func TestNewHubHTTPClient_RejectsReservedDestinations(t *testing.T) {

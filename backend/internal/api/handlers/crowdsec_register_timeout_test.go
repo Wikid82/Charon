@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 const registerBouncerURL = "/api/v1/admin/crowdsec/bouncer/register"

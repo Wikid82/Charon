@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // TestBouncerKeyPathOverrideWinsOverDataDir pins the precedence of the key file path (#1719): the

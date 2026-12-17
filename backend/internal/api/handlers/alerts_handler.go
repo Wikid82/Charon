@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/alerts"
+	"github.com/styxworks/charon/backend/internal/alerts"
 )
 
 // AlertsHandler serves the active alerts shown by the notification bell.

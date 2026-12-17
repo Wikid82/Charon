@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

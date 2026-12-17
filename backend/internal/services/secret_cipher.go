@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto"
 )
 
 // encryptSecret seals plaintext with the injected cipher and returns the

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // dialPolicyProbe dials addr through the client's transport and reports whether

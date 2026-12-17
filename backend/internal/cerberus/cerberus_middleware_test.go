@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/cerberus"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	securitypkg "github.com/Wikid82/charon/backend/internal/security"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	securitypkg "github.com/styxworks/charon/backend/internal/security"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

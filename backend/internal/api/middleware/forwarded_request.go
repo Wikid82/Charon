@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // TrustedPeer reports whether the request's TCP peer (its raw RemoteAddr, never a

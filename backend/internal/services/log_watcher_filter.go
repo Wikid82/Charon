@@ -1,8 +1,8 @@
 package services
 
 import (
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // filterRuleDetailKey and filterActionDetailKey name the request filter fields in an entry's Details map.

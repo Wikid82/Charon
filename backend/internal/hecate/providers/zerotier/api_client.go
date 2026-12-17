@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/safehttp"
+	"github.com/styxworks/charon/backend/pkg/safehttp"
 )
 
 const (

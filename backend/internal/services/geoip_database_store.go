@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/geoip"
 )
 
 // Sentinel errors of the GeoIP database store. Handlers map them to status codes and stable error codes; the wrapped

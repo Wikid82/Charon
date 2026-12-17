@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // ErrBlockedAddress is wrapped by every error reporting a destination that the

@@ -4,7 +4,7 @@ package cryptotest
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto"
 )
 
 // singleKeyCipher adapts one EncryptionService to crypto.VersionedCipher. It

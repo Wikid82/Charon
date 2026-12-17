@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 func TestSecurityHandler_ReloadGeoIP_LoadsDatabaseAtResolvedPathAddedLater(t *testing.T) {

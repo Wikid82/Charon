@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // duplicateProxyHostRequest is the optional body of POST /proxy-hosts/:uuid/duplicate. Only name is accepted; any

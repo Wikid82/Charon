@@ -3,8 +3,8 @@ package routes
 import (
 	"errors"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // logRotationServiceFailure records why the rotation service could not be built.

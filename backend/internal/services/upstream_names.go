@@ -6,10 +6,10 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/network/upstreamdns"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/network/upstreamdns"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
 )
 
 const (

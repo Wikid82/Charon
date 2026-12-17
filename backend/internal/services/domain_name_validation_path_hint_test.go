@@ -5,10 +5,10 @@ import (
 	"io"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // captureWarnings routes the shared logger to a buffer for the duration of one test. Tests using it must not run in

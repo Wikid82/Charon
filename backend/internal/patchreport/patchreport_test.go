@@ -162,9 +162,9 @@ func TestBackendChangedLineCoverageComputation(t *testing.T) {
 	tempDir := t.TempDir()
 	coverageFile := filepath.Join(tempDir, "coverage.txt")
 	coverageContent := `mode: atomic
-github.com/Wikid82/charon/backend/internal/service.go:10.1,10.20 1 1
-github.com/Wikid82/charon/backend/internal/service.go:11.1,11.20 1 0
-github.com/Wikid82/charon/backend/internal/service.go:12.1,12.20 1 1
+github.com/styxworks/charon/backend/internal/service.go:10.1,10.20 1 1
+github.com/styxworks/charon/backend/internal/service.go:11.1,11.20 1 0
+github.com/styxworks/charon/backend/internal/service.go:12.1,12.20 1 1
 `
 	if err := os.WriteFile(coverageFile, []byte(coverageContent), 0o600); err != nil {
 		t.Fatalf("failed to write temp coverage file: %v", err)
@@ -195,7 +195,7 @@ github.com/Wikid82/charon/backend/internal/service.go:12.1,12.20 1 1
 // TestBackendChangedLineCoverageComputation: it exercises
 // ParseGoCoverageProfile(..., "agent") end-to-end against a coverage
 // profile whose file paths use agent/'s own module import path
-// (github.com/Wikid82/charon/agent/...), confirming the generalized
+// (github.com/styxworks/charon/agent/...), confirming the generalized
 // normalizeGoCoveragePath correctly attributes them to a repo-relative
 // "agent/..." path rather than silently producing 0% coverage for every
 // agent file (the exact bug this generalization closes).
@@ -205,9 +205,9 @@ func TestAgentChangedLineCoverageComputation(t *testing.T) {
 	tempDir := t.TempDir()
 	coverageFile := filepath.Join(tempDir, "coverage.txt")
 	coverageContent := `mode: atomic
-github.com/Wikid82/charon/agent/muzzle/muzzle.go:10.1,10.20 1 1
-github.com/Wikid82/charon/agent/muzzle/muzzle.go:11.1,11.20 1 0
-github.com/Wikid82/charon/agent/muzzle/muzzle.go:12.1,12.20 1 1
+github.com/styxworks/charon/agent/muzzle/muzzle.go:10.1,10.20 1 1
+github.com/styxworks/charon/agent/muzzle/muzzle.go:11.1,11.20 1 0
+github.com/styxworks/charon/agent/muzzle/muzzle.go:12.1,12.20 1 1
 `
 	if err := os.WriteFile(coverageFile, []byte(coverageContent), 0o600); err != nil {
 		t.Fatalf("failed to write temp coverage file: %v", err)
@@ -305,7 +305,7 @@ func TestParseGoCoverageProfile_AllowsLongLines(t *testing.T) {
 	coverageFile := filepath.Join(tempDir, "coverage.txt")
 	longSegment := strings.Repeat("a", 128*1024)
 	coverageContent := "mode: atomic\n" +
-		"github.com/Wikid82/charon/backend/internal/" + longSegment + ".go:10.1,10.20 1 1\n"
+		"github.com/styxworks/charon/backend/internal/" + longSegment + ".go:10.1,10.20 1 1\n"
 	if err := os.WriteFile(coverageFile, []byte(coverageContent), 0o600); err != nil {
 		t.Fatalf("failed to write temp coverage file: %v", err)
 	}

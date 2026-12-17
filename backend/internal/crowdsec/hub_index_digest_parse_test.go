@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/hubcachetest"
+	"github.com/styxworks/charon/backend/internal/crowdsec/hubcachetest"
 )
 
 func TestParseRawIndexReadsVersionDigest(t *testing.T) {

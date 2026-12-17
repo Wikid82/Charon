@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
 )
 
 // requireUserID returns the authenticated user's ID recorded by the auth

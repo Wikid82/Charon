@@ -22,8 +22,8 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/Wikid82/charon/agent/leash"
-	"github.com/Wikid82/charon/agent/privdrop"
+	"github.com/styxworks/charon/agent/leash"
+	"github.com/styxworks/charon/agent/privdrop"
 )
 
 // Liveness protocol. The running agent rewrites livenessFilePath every

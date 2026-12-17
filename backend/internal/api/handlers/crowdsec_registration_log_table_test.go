@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // registrationLogWant is one log line expected from handleBouncerRegistration: its level and a substring of its message.

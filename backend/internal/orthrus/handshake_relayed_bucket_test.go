@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
 )
 
 // handshakeKeyFor returns the throttle key the handshake route derives for a request from loopback, relayed or direct.

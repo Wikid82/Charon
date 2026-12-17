@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // bouncerCommandCount counts the bouncer cscli calls the scripted executor recorded.

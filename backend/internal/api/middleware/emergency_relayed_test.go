@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // TestEmergencyAccess_RelayedLoopbackIsNotGranted: a request from loopback with the correct token is granted the

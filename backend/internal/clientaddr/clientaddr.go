@@ -11,7 +11,7 @@ package clientaddr
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
 )
 
 // relayedRequestKey is the gin context key holding the RelayedRequest record.

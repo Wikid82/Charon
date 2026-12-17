@@ -4,7 +4,7 @@ import (
 	"net"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // IsIPInCIDRList returns true if clientIP matches any CIDR or IP in the list.

@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // ReadTrustedProxiesSetting returns the saved proxy-layer trust list text, or nil when the operator has not saved one. An

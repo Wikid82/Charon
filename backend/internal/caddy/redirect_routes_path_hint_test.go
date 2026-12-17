@@ -5,8 +5,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 func TestClaimRoutes_PathEntrySkipWarnPointsToPathField(t *testing.T) {

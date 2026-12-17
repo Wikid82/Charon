@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/yamux"
 	"github.com/sirupsen/logrus"
 
-	"github.com/Wikid82/charon/agent/muzzle"
+	"github.com/styxworks/charon/agent/muzzle"
 )
 
 const (

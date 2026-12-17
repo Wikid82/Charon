@@ -14,7 +14,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // The tests in this file swap the package seams (createTempFile, openInPlaceFile, renameFile, syncDir, fileOwner,

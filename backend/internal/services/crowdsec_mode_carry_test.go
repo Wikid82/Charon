@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // legacyCrowdSecDefaultRowName is the name of the singleton row before #1727; RepairDefaultSecurityConfigName renames it.

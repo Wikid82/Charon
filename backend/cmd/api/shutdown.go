@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // runnerWaiter is the part of the maintenance gate the shutdown path needs.

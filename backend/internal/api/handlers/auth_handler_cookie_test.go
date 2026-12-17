@@ -5,10 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/security"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 func TestSetCookie_DefaultOptionsMatchSetSecureCookie(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // PlanFunc produces the boot decision.

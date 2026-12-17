@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/redact"
+	"github.com/styxworks/charon/backend/internal/redact"
 	"gopkg.in/yaml.v3"
 )
 

@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	charonconfig "github.com/Wikid82/charon/backend/internal/config"
+	charonconfig "github.com/styxworks/charon/backend/internal/config"
 )
 
 // adminCommandTimeout bounds one `caddy-admin get` request.

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // TestApplyUpdateFunc_BuildDerivesTheUpdateFromTheStoredRow describes a save whose update depends on the row: build

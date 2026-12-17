@@ -12,9 +12,9 @@ import (
 	notify "github.com/Wikid82/Hermes"
 	"github.com/Wikid82/Hermes/providers/webpush"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // webpushMaxConsecutiveFailures bounds how many consecutive non-404/410

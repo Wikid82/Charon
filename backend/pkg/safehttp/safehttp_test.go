@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 func policies() map[string]Policy {

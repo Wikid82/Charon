@@ -1,4 +1,4 @@
-module github.com/Wikid82/charon/backend
+module github.com/styxworks/charon/backend
 
 go 1.27.5
 

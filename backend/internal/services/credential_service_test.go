@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
-	_ "github.com/Wikid82/charon/backend/pkg/dnsprovider/builtin" // Register built-in providers
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
+	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Register built-in providers
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )

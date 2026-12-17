@@ -9,8 +9,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // Reload timing. The engine arms its SIGHUP handler about one second after it starts, and a SIGHUP that arrives

@@ -14,8 +14,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // effectiveUID returns the user id this process expects to own the cache folder. It is a variable so tests can

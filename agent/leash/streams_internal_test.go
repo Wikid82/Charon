@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/agent/muzzle"
+	"github.com/styxworks/charon/agent/muzzle"
 )
 
 // yamuxPair returns a peer session (opens streams, like Charon) and an agent
