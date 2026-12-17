@@ -274,15 +274,15 @@ EOF
 @test "20 live tree: real repository files report their current state" {
   # Documents reality rather than asserting a clean tree. At 2026-12-05 every
   # suppression dated 2027-01-01 is current (none due within 14 days). At
-  # 2027-01-02 all 10 dated suppressions (4 grype, 4 trivy, 2 SECURITY.md) have
+  # 2027-01-02 all 12 dated suppressions (4 grype, 4 trivy, 4 SECURITY.md) have
   # passed their review date and fail the guard.
   run env TODAY=2026-12-05 bash "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"10 dated entries checked, 0 failing."* ]]
+  [[ "$output" == *"12 dated entries checked, 0 failing."* ]]
 
   run env TODAY=2027-01-02 bash "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"10 dated entries checked, 10 failing."* ]]
+  [[ "$output" == *"12 dated entries checked, 12 failing."* ]]
   [[ "$output" == *".trivyignore:18: CVE-2026-116587"* ]]
   [[ "$output" == *"SECURITY.md: [HIGH] CVE-2026-38755"* ]]
 }

@@ -136,6 +136,46 @@ remove once a patched APK ships and a rebuild scans clean.
 
 ---
 
+### [HIGH] CVE-2026-119586 · SQLite (arm64 only)
+
+| Field | Value |
+| --- | --- |
+| **ID** | CVE-2026-119586 |
+| **Severity** | High |
+| **Status** | Open on arm64 only (amd64 images ship the fixed build, enforced by a floor) |
+
+**What**
+SQLite (`sqlite-libs` / `sqlite` 3.54.1-r0) in the Alpine v3.25 aarch64 base layer. The fixed build
+is 3.54.1-r1, which Alpine has not published for aarch64 yet.
+
+**How**
+Not yet assessed for reachability in Charon. Review 2027-01-01.
+
+**Planned Remediation**
+Remove this entry once Alpine publishes `sqlite` 3.54.1-r1 for aarch64 and an arm64 rebuild scans clean.
+
+---
+
+### [HIGH] CVE-2026-38753 · BusyBox (arm64 only)
+
+| Field | Value |
+| --- | --- |
+| **ID** | CVE-2026-38753 |
+| **Severity** | High |
+| **Status** | Open on arm64 only (amd64 images ship the fixed build, enforced by a floor) |
+
+**What**
+BusyBox (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r9) in the Alpine v3.25 aarch64 base
+layer. The fixed build is 1.38.0-r10, which Alpine has not published for aarch64 yet.
+
+**How**
+Not yet assessed for reachability in Charon. Review 2027-01-01.
+
+**Planned Remediation**
+Remove this entry once Alpine publishes `busybox` 1.38.0-r10 for aarch64 and an arm64 rebuild scans clean.
+
+---
+
 ## Security Features
 
 ### Server-Side Request Forgery (SSRF) Protection
