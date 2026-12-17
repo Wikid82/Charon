@@ -3,6 +3,7 @@ package services
 import (
 	"archive/zip"
 	"encoding/base64"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,8 +14,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestManualBackup_V2Format_IncludesManifestAndCrowdsec checks that a manual
@@ -40,8 +39,7 @@ func TestManualBackup_V2Format_IncludesManifestAndCrowdsec(t *testing.T) {
 	require.NoError(t, os.MkdirAll(crowdsecDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(crowdsecDir, "profiles.yaml"), []byte("x: 1"), 0o600))
 
-	settingsDB, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	settingsDB := testutil.OpenMemoryDB(t)
 
 	// A real (non-nil) encryption service proves the new dependency, once
 	// wired, doesn't itself alter CreateBackup's output in this commit.

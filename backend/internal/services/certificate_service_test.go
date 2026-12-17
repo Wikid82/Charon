@@ -7,6 +7,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -41,9 +41,7 @@ func certDBID(t *testing.T, db *gorm.DB, uuid string) uint {
 
 func TestNewCertificateService(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	// Create the certificates directory
@@ -104,11 +102,7 @@ func TestCertificateService_GetCertificateInfo(t *testing.T) {
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	// Setup in-memory DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("Failed to connect to database: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 	if err = db.AutoMigrate(&models.SSLCertificate{}); err != nil {
 		t.Fatalf("Failed to migrate database: %v", err)
 	}
@@ -179,9 +173,7 @@ func TestCertificateService_GetCertificateInfo(t *testing.T) {
 func TestCertificateService_UploadAndDelete(t *testing.T) {
 	// Setup
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertServiceWithEnc(t, tmpDir, db)
@@ -232,9 +224,7 @@ func TestCertificateService_UploadAndDelete(t *testing.T) {
 func TestCertificateService_Persistence(t *testing.T) {
 	// Setup
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -245,7 +235,7 @@ func TestCertificateService_Persistence(t *testing.T) {
 	certPEM := generateTestCert(t, domain, expiry)
 
 	certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
-	err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+	err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 	require.NoError(t, err)
 
 	certPath := filepath.Join(certDir, domain+".crt")
@@ -307,9 +297,7 @@ func TestCertificateService_Persistence(t *testing.T) {
 
 func TestCertificateService_UploadCertificate_Errors(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertServiceWithEnc(t, tmpDir, db)
@@ -367,9 +355,7 @@ func TestCertificateService_UploadCertificate_Errors(t *testing.T) {
 func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 	t.Run("empty certificates directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -382,9 +368,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 	t.Run("certificates directory does not exist", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		nonExistentDir := filepath.Join(tmpDir, "does-not-exist")
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(nonExistentDir, db)
@@ -396,9 +380,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 
 	t.Run("invalid certificate files are skipped", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -406,7 +388,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 		// Create a cert file with invalid content
 		domain := "invalid.com"
 		certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 
 		certPath := filepath.Join(certDir, domain+".crt")
@@ -421,9 +403,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 
 	t.Run("multiple certificates from different providers", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -433,7 +413,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 		expiry1 := time.Now().Add(24 * time.Hour)
 		certPEM1 := generateTestCert(t, domain1, expiry1)
 		certDir1 := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain1)
-		err = os.MkdirAll(certDir1, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir1, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir1, domain1+".crt"), certPEM1, 0o600) // #nosec G306 -- test certificate
 		require.NoError(t, err)
@@ -461,9 +441,7 @@ func TestCertificateService_ListCertificates_EdgeCases(t *testing.T) {
 
 func TestCertificateService_DeleteCertificate_Errors(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertServiceWithEnc(t, tmpDir, db)
@@ -536,9 +514,7 @@ func TestCertificateService_DeleteCertificate_Errors(t *testing.T) {
 func TestCertificateService_StagingCertificates(t *testing.T) {
 	t.Run("staging certificate detected by path", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -550,7 +526,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 
 		// Staging path contains "acme-staging"
 		certDir := filepath.Join(tmpDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test certificate
 		require.NoError(t, err)
@@ -568,9 +544,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 
 	t.Run("production cert preferred over staging", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -581,7 +555,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 
 		// Create staging cert first (alphabetically comes before production)
 		stagingDir := filepath.Join(tmpDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(stagingDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(stagingDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(stagingDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test certificate
 		require.NoError(t, err)
@@ -606,9 +580,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 
 	t.Run("upgrade from staging to production", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -619,7 +591,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 
 		// First, create only staging cert
 		stagingDir := filepath.Join(tmpDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(stagingDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(stagingDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(stagingDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test certificate
 		require.NoError(t, err)
@@ -653,9 +625,7 @@ func TestCertificateService_StagingCertificates(t *testing.T) {
 func TestCertificateService_ExpiringStatus(t *testing.T) {
 	t.Run("certificate expiring within 30 days", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -666,7 +636,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 		certPEM := generateTestCert(t, domain, expiry)
 
 		certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
@@ -681,9 +651,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 
 	t.Run("certificate valid for more than 30 days", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -694,7 +662,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 		certPEM := generateTestCert(t, domain, expiry)
 
 		certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
@@ -709,9 +677,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 
 	t.Run("staging cert always untrusted even if expiring", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -722,7 +688,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 		certPEM := generateTestCert(t, domain, expiry)
 
 		certDir := filepath.Join(tmpDir, "certificates", "acme-staging-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
@@ -741,9 +707,7 @@ func TestCertificateService_ExpiringStatus(t *testing.T) {
 func TestCertificateService_StaleCertCleanup(t *testing.T) {
 	t.Run("stale DB entries removed when file deleted", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -754,7 +718,7 @@ func TestCertificateService_StaleCertCleanup(t *testing.T) {
 
 		certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
 		certPath := filepath.Join(certDir, domain+".crt")
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(certPath, certPEM, 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
@@ -787,9 +751,7 @@ func TestCertificateService_StaleCertCleanup(t *testing.T) {
 func TestCertificateService_CertificateWithSANs(t *testing.T) {
 	t.Run("certificate with SANs uses joined domains", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -811,9 +773,7 @@ func TestCertificateService_CertificateWithSANs(t *testing.T) {
 
 func TestCertificateService_IsCertificateInUse(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -935,9 +895,7 @@ func TestCertificateService_IsCertificateInUse(t *testing.T) {
 func TestCertificateService_CacheBehavior(t *testing.T) {
 	t.Run("cache returns consistent results", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertServiceWithEnc(t, tmpDir, db)
@@ -967,16 +925,14 @@ func TestCertificateService_CacheBehavior(t *testing.T) {
 
 	t.Run("invalidate cache forces resync", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
 
 		// Create a cert via upload (auto-invalidates)
 		certPEM := generateTestCert(t, "invalidate.example.com", time.Now().Add(24*time.Hour))
-		_, err = cs.UploadCertificate("Invalidate Test", string(certPEM), "", "")
+		_, err := cs.UploadCertificate("Invalidate Test", string(certPEM), "", "")
 		require.NoError(t, err)
 
 		// Get list (should have 1)
@@ -1007,9 +963,7 @@ func TestCertificateService_CacheBehavior(t *testing.T) {
 
 	t.Run("refreshCacheFromDB used when directory nonexistent", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		// Point to non-existent directory
@@ -1027,7 +981,7 @@ func TestCertificateService_CacheBehavior(t *testing.T) {
 		require.NoError(t, db.Create(&dbCert).Error)
 
 		// Sync should succeed via DB fallback
-		err = cs.SyncFromDisk()
+		err := cs.SyncFromDisk()
 		require.NoError(t, err)
 
 		// List should return cert from DB
@@ -1040,9 +994,7 @@ func TestCertificateService_CacheBehavior(t *testing.T) {
 
 func TestCertificateService_UploadCertificate_ParsingErrors(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -1102,9 +1054,7 @@ hI6GH4twrbDJCR2Bwy/XWXgqgGRzAgMBAAECgYBYWVtLze8R+KrZdHj0hLjZEPnl
 func TestCertificateService_SyncFromDisk_ErrorHandling(t *testing.T) {
 	t.Run("database error during sync", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -1115,7 +1065,7 @@ func TestCertificateService_SyncFromDisk_ErrorHandling(t *testing.T) {
 		certPEM := generateTestCert(t, domain, expiry)
 
 		certDir := filepath.Join(tmpDir, "certificates", "acme-v02.api.letsencrypt.org-directory", domain)
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 		err = os.WriteFile(filepath.Join(certDir, domain+".crt"), certPEM, 0o600) // #nosec G306 -- test fixture
 		require.NoError(t, err)
@@ -1133,14 +1083,12 @@ func TestCertificateService_SyncFromDisk_ErrorHandling(t *testing.T) {
 
 	t.Run("unreadable certificate directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		// Create cert directory with no read permissions
 		certRoot := filepath.Join(tmpDir, "certificates")
-		err = os.MkdirAll(certRoot, 0o200) // Write-only, no read
+		err := os.MkdirAll(certRoot, 0o200) // Write-only, no read
 		require.NoError(t, err)
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -1157,16 +1105,14 @@ func TestCertificateService_SyncFromDisk_ErrorHandling(t *testing.T) {
 
 	t.Run("certificate file with mixed valid and invalid content", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
 
 		// Create directory with two files: one valid, one invalid
 		certDir := filepath.Join(tmpDir, "certificates", "test-provider")
-		err = os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
+		err := os.MkdirAll(certDir, 0o750) // #nosec G301 -- test directory
 		require.NoError(t, err)
 
 		// Valid cert
@@ -1194,9 +1140,7 @@ func TestCertificateService_SyncFromDisk_ErrorHandling(t *testing.T) {
 func TestCertificateService_RefreshCacheFromDB_EdgeCases(t *testing.T) {
 	t.Run("certificate without expiry date", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -1221,9 +1165,7 @@ func TestCertificateService_RefreshCacheFromDB_EdgeCases(t *testing.T) {
 
 	t.Run("multiple domains comma-separated", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -1262,15 +1204,13 @@ func TestCertificateService_RefreshCacheFromDB_EdgeCases(t *testing.T) {
 func TestCertificateService_ListCertificates_CacheBehavior(t *testing.T) {
 	t.Run("stale cache triggers background rescan", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 		cs := newTestCertificateService(tmpDir, db)
 
 		// Initialize cache
-		err = cs.SyncFromDisk()
+		err := cs.SyncFromDisk()
 		require.NoError(t, err)
 
 		// Get fresh cache
@@ -1294,9 +1234,7 @@ func TestCertificateService_ListCertificates_CacheBehavior(t *testing.T) {
 
 	t.Run("uninitialized service triggers blocking sync", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 		cs := newTestCertificateService(tmpDir, db)
@@ -1321,15 +1259,13 @@ func TestCertificateService_ListCertificates_CacheBehavior(t *testing.T) {
 
 	t.Run("fresh cache returns immediately", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 		cs := newTestCertificateService(tmpDir, db)
 
 		// Initialize
-		err = cs.SyncFromDisk()
+		err := cs.SyncFromDisk()
 		require.NoError(t, err)
 
 		// Multiple calls should hit cache without blocking

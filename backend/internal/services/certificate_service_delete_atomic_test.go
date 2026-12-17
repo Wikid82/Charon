@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,15 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupCertDeleteTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 	return db
 }
@@ -96,9 +94,7 @@ func TestDeleteCertificate_InUseKeepsACMEFiles(t *testing.T) {
 }
 
 func TestDeleteCertificate_WithoutRedirectionTable(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 	cs := newTestCertificateService(t.TempDir(), db)
 

@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -20,8 +20,7 @@ import (
 // dependents, SecurityAudit for the audit-logging tests).
 func newAsyncJobsTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(newIsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// Match production's single-connection pool (database.go). Shared-cache
 	// SQLite reports concurrent table access from separate connections as an
 	// immediate "table is locked" (busy_timeout does not apply), which flaked
@@ -142,8 +141,7 @@ func TestStartCreateBackupJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 	// Deliberately un-migrated DB: db.Create(&job) will fail with "no such
 	// table: backup_jobs", simulating a persistence failure that happens
 	// AFTER the lock succeeds but before any goroutine exists.
-	db, err := gorm.Open(sqlite.Open(newIsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	svc := &BackupService{
 		DataDir:      dataDir,
@@ -152,7 +150,7 @@ func TestStartCreateBackupJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 		db:           db,
 	}
 
-	_, err = svc.StartCreateBackupJob(BackupOptions{Type: "manual"}, RequestAuditInfo{})
+	_, err := svc.StartCreateBackupJob(BackupOptions{Type: "manual"}, RequestAuditInfo{})
 	require.Error(t, err)
 
 	// A subsequent call must succeed in acquiring the lock — it must not

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,7 +22,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 	"github.com/styxworks/charon/backend/pkg/safehttp"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -43,17 +43,11 @@ func setupDNSProviderTestDB(t *testing.T) (*gorm.DB, *crypto.EncryptionService) 
 	_ = os.Setenv("CHARON_ENCRYPTION_KEY", testKey)
 	t.Cleanup(func() { _ = os.Unsetenv("CHARON_ENCRYPTION_KEY") })
 
-	// Use shared cache memory database with mutex for proper test isolation
-	// This prevents "no such table" errors that occur with :memory: databases
-	// when tests run in parallel or have timing issues
-	dbPath := ":memory:?cache=shared&mode=memory&_mutex=full"
-
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 		// Disable prepared statements to avoid cache issues
 		PrepareStmt: false,
-	})
-	require.NoError(t, err)
+	}))
 
 	// Get underlying SQL DB for connection pool configuration
 	sqlDB, err := db.DB()

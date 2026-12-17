@@ -3,6 +3,7 @@ package services
 import (
 	"archive/zip"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,16 +59,14 @@ func setupRehydrateDBPair(t *testing.T) (db *gorm.DB, activeDataDir, restoreDBPa
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	activeDBPath := filepath.Join(tmpDir, "active.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, activeDBPath)
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
 	require.NoError(t, activeDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)`).Error)
 
 	restoreDBPath = filepath.Join(tmpDir, "restore.db")
-	restoreDB, err := gorm.Open(sqlite.Open(restoreDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
 	restoreSQLDB, err := restoreDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = restoreSQLDB.Close() })
@@ -125,16 +124,14 @@ func TestBackupServiceWave4_Rehydrate_CopyTableErrorOnSchemaMismatch(t *testing.
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	activeDBPath := filepath.Join(tmpDir, "active.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, activeDBPath)
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
 	require.NoError(t, activeDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)`).Error)
 
 	restoreDBPath := filepath.Join(tmpDir, "restore.db")
-	restoreDB, err := gorm.Open(sqlite.Open(restoreDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
 	restoreSQLDB, err := restoreDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = restoreSQLDB.Close() })
@@ -203,8 +200,7 @@ func TestBackupServiceWave4_Rehydrate_ClearSQLiteSequenceError(t *testing.T) {
 	require.NoError(t, activeDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)`).Error)
 
 	restoreDBPath := filepath.Join(tmpDir, "restore.db")
-	restoreDB, err := gorm.Open(sqlite.Open(restoreDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
 	restoreSQLDB, err := restoreDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = restoreSQLDB.Close() })
@@ -234,8 +230,7 @@ func TestBackupServiceWave4_Rehydrate_CopySQLiteSequenceError(t *testing.T) {
 	require.NoError(t, activeDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)`).Error)
 
 	restoreDBPath := filepath.Join(tmpDir, "restore.db")
-	restoreDB, err := gorm.Open(sqlite.Open(restoreDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
 	restoreSQLDB, err := restoreDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = restoreSQLDB.Close() })

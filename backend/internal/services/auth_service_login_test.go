@@ -1,13 +1,13 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"sort"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
@@ -22,9 +22,8 @@ const loginTestPassword = "password123"
 // application uses.
 func setupLoginTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := "file:" + filepath.Join(t.TempDir(), "login.db") + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "login.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	t.Cleanup(func() {
 		if sqlDB, e := db.DB(); e == nil {

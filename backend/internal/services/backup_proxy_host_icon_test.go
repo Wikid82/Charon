@@ -2,13 +2,13 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -18,8 +18,7 @@ import (
 // openIconBackupDB opens a SQLite file at path with the given models migrated, and closes it when the test ends.
 func openIconBackupDB(t *testing.T, path string, dst ...any) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

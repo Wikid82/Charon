@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,7 +73,8 @@ func TestProxyHostDeleteWithoutIconRestoresNoIcon(t *testing.T) {
 
 func TestProxyHostReinsertDeletedRemovesStrayIconRow(t *testing.T) {
 	t.Parallel()
-	db := setupProxyHostTestDB(t)
+	// Foreign keys stay off so the stray icon row can name the host id after the host is gone, which is the state under test.
+	db := setupProxyHostTestDB(t, testutil.WithoutForeignKeys())
 	service := NewProxyHostService(db)
 	host, _ := seedRestoreHost(t, service, "stray-icon", "stray-icon.example.com")
 	snap, err := service.DeleteSnapshot(host.ID)

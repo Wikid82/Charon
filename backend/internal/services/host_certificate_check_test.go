@@ -1,19 +1,18 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupHostCertificateTestDB(t *testing.T) (*gorm.DB, *models.SSLCertificate) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.RedirectionHost{}, &models.SSLCertificate{}))
 	cert := &models.SSLCertificate{UUID: "cert-1", Name: "cert", Provider: "custom", Domains: "a.example.com"}
 	require.NoError(t, db.Create(cert).Error)

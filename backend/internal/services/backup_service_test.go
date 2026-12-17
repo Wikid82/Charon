@@ -3,6 +3,7 @@ package services
 import (
 	"archive/zip"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,15 +15,12 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func createSQLiteTestDB(t *testing.T, dbPath string) {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -1643,8 +1641,7 @@ func TestBackupService_RehydrateLiveDatabase_MissingSource(t *testing.T) {
 	dbPath := filepath.Join(dataDir, "charon.db")
 	createSQLiteTestDB(t, dbPath)
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 	"time"
@@ -8,8 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -38,8 +37,7 @@ func (preReleaseTunnelConfig) TableName() string { return "tunnel_configs" }
 func TestRehydrateLiveDatabase_PreReleaseTunnelTableFailsWithoutTouchingLiveData(t *testing.T) {
 	dataDir := t.TempDir()
 	livePath := filepath.Join(dataDir, "charon.db")
-	live, err := gorm.Open(sqlite.Open(livePath), &gorm.Config{})
-	require.NoError(t, err)
+	live := testutil.OpenFileDBAt(t, livePath)
 	liveSQL, err := live.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = liveSQL.Close() })
@@ -50,8 +48,7 @@ func TestRehydrateLiveDatabase_PreReleaseTunnelTableFailsWithoutTouchingLiveData
 
 	// The pre-release backup: old tunnel_configs shape with one row.
 	backupPath := filepath.Join(t.TempDir(), "pre-release.db")
-	backup, err := gorm.Open(sqlite.Open(backupPath), &gorm.Config{})
-	require.NoError(t, err)
+	backup := testutil.OpenFileDBAt(t, backupPath)
 	backupSQL, err := backup.DB()
 	require.NoError(t, err)
 	require.NoError(t, backup.Migrator().CreateTable(&preReleaseTunnelConfig{}))

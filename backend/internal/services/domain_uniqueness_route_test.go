@@ -1,12 +1,12 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -14,8 +14,7 @@ import (
 // redirection hosts for the cross-table checks.
 func setupRouteUniquenessTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.RedirectionHost{}))
 	return db
 }
@@ -112,10 +111,9 @@ func TestRoutesOverlap_RedirectionRowsHaveNoPrefix(t *testing.T) {
 }
 
 func TestRoutesOverlap_MissingTableIsAnError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	_, err = routesOverlap(db, "app.example.com", "/deploy", &models.ProxyHost{}, 0)
+	_, err := routesOverlap(db, "app.example.com", "/deploy", &models.ProxyHost{}, 0)
 	assert.Error(t, err)
 }
 
@@ -204,16 +202,14 @@ func TestCheckLocationPathConflict_ExcludesOwnRow(t *testing.T) {
 }
 
 func TestCheckLocationPathConflict_NothingToCheckSkipsQuery(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// No prefix and no locations: nothing can conflict, so the (unmigrated) table is never read.
 	assert.NoError(t, checkLocationPathConflict(db, "app.example.com", "", nil, 0))
 }
 
 func TestCheckLocationPathConflict_LoadErrorIsReturned(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	assert.Error(t, checkLocationPathConflict(db, "app.example.com", "/deploy", nil, 0))
 }

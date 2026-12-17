@@ -1,6 +1,8 @@
 package services
 
 import (
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,16 +13,16 @@ import (
 
 // seedRestoreHost stores a host with two locations through CreateAsSnapshot and returns the host and the snapshot
 // the create left.
-func seedRestoreHost(t *testing.T, service *ProxyHostService, uuid, domain string) (models.ProxyHost, ProxyHostSnapshot) {
+func seedRestoreHost(t *testing.T, service *ProxyHostService, hostUUID, domain string) (models.ProxyHost, ProxyHostSnapshot) {
 	t.Helper()
 	host := models.ProxyHost{
-		UUID:        uuid,
+		UUID:        hostUUID,
 		DomainNames: domain,
 		ForwardHost: "10.0.0.1",
 		ForwardPort: 8080,
 		Locations: []models.Location{
-			{UUID: uuid + "-a", Path: "/a", ForwardHost: "10.0.0.1", ForwardPort: 9001},
-			{UUID: uuid + "-b", Path: "/b", ForwardHost: "10.0.0.1", ForwardPort: 9002},
+			{UUID: hostUUID + "-a", Path: "/a", ForwardHost: "10.0.0.1", ForwardPort: 9001},
+			{UUID: hostUUID + "-b", Path: "/b", ForwardHost: "10.0.0.1", ForwardPort: 9002},
 		},
 	}
 	written, err := service.CreateAsSnapshot(&host, true)
@@ -196,6 +198,7 @@ func TestProxyHostReinsertDeletedSkipsWhenADomainIsClaimed(t *testing.T) {
 func TestProxyHostRestoreColumnRestoresUnchangedRowsAndKeepsEditedOnes(t *testing.T) {
 	t.Parallel()
 	db := setupProxyHostTestDB(t)
+	seedRestoreParents(t, db)
 	service := NewProxyHostService(db)
 	first, _ := seedRestoreHost(t, service, "column-one", "column-one.example.com")
 	second, _ := seedRestoreHost(t, service, "column-two", "column-two.example.com")
@@ -234,4 +237,14 @@ func TestProxyHostRestoreColumnRefusesColumnsOutsideTheAllowList(t *testing.T) {
 	service := NewProxyHostService(setupProxyHostTestDB(t))
 	err := service.RestoreColumn("forward_port", nil)
 	assert.Error(t, err)
+}
+
+// seedRestoreParents stores the access list and proxy group rows that the column-restore fixtures point at, so the
+// foreign keys hold while the rows are updated.
+func seedRestoreParents(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	require.NoError(t, db.AutoMigrate(&models.AccessList{}, &models.ProxyGroup{}))
+	require.NoError(t, db.Create(&models.AccessList{ID: 4, UUID: uuid.NewString(), Name: "restore-acl-4", Type: "ip", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.AccessList{ID: 5, UUID: uuid.NewString(), Name: "restore-acl-5", Type: "ip", Enabled: true}).Error)
+	require.NoError(t, db.Create(&models.ProxyGroup{ID: 7, UUID: uuid.NewString(), Name: "restore-group-7"}).Error)
 }

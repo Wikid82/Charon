@@ -1,12 +1,12 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -20,12 +20,11 @@ func seedUptimeMonitor(t *testing.T, db *gorm.DB, hostID uint, monitorID string)
 }
 
 func TestDeleteHostMonitors_ListFailureIsReported(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:list-failure?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// A monitor table without the host link cannot be searched by host.
 	require.NoError(t, db.Exec("CREATE TABLE uptime_monitors (id TEXT PRIMARY KEY)").Error)
 
-	err = deleteHostMonitors(db, 1)
+	err := deleteHostMonitors(db, 1)
 
 	assert.ErrorContains(t, err, "list monitors of proxy host 1")
 }
@@ -87,12 +86,12 @@ func TestClearMissingProxyHostReferences_LookupFailureIsReported(t *testing.T) {
 
 func TestProxyHostReinsertDeleted_ClearFailureIsReported(t *testing.T) {
 	db := setupProxyHostTestDB(t)
-	require.NoError(t, db.Exec("DROP TABLE ssl_certificates").Error)
 	service := NewProxyHostService(db)
 	host, _ := seedRestoreHost(t, service, "reinsert-clear", "reinsert-clear.example.com")
 	snap, err := service.Snapshot(host.ID)
 	require.NoError(t, err)
 	require.NoError(t, db.Delete(&models.ProxyHost{}, host.ID).Error)
+	require.NoError(t, db.Exec("DROP TABLE ssl_certificates").Error)
 	certificate := uint(5)
 	snap.Host.CertificateID = &certificate
 

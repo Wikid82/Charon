@@ -92,6 +92,7 @@ var rawDriverHandleExceptions = map[string]bool{
 var guardedPackages = map[string][]guardRule{
 	"internal/crowdsec":           allLineRules,
 	"internal/api/handlers":       allLineRules,
+	"internal/services":           {ruleSharedCache},
 	"internal/models":             allLineRules,
 	"internal/cerberus":           allLineRules,
 	"internal/crypto":             allLineRules,

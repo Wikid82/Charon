@@ -2,6 +2,7 @@ package services
 
 import (
 	"database/sql"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -135,8 +135,7 @@ func TestStartRestoreJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(backupDir, "existing.zip"), []byte("PK\x03\x04fake"), 0o600))
 
 	// Deliberately un-migrated DB: db.Create(&job) will fail.
-	db, err := gorm.Open(sqlite.Open(newIsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	svc := &BackupService{
 		DataDir:      dataDir,
@@ -145,7 +144,7 @@ func TestStartRestoreJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 		db:           db,
 	}
 
-	_, err = svc.StartRestoreJob("existing.zip", "", RequestAuditInfo{})
+	_, err := svc.StartRestoreJob("existing.zip", "", RequestAuditInfo{})
 	require.Error(t, err)
 
 	locked := svc.mu.TryLock()

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,8 +18,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/version"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // --- validateBackupArchive / ValidateBackup: early guard branches ---
@@ -286,8 +285,7 @@ func newLiveDBHardeningTestService(t *testing.T) *BackupService {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 	dbPath := filepath.Join(dataDir, "charon.db")
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,8 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // newRemoteStorageTestService builds a BackupService with a real *gorm.DB
@@ -27,8 +26,7 @@ func newRemoteStorageTestService(t *testing.T) *BackupService {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 	dbPath := filepath.Join(dataDir, "charon.db")
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
