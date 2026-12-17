@@ -15,7 +15,7 @@ ARG BUILD_DEBUG=0
 # `--no-cache --pull` rebuild produces a new digest. The freshness-guard CI
 # check (scripts/verify-toolchain-pin.sh) fails any PR where TAG/DIGEST is
 # stale for the current pins.
-ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
+ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/styxworks/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
@@ -40,7 +40,7 @@ ARG ALPINE_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
 # from the Alpine base layer (`apk upgrade` alone left Aikido flagging it). Consumed by BOTH
 # the final runtime stage and the toolchain-runtime stage (scanned separately as
-# ghcr.io/wikid82/charon-toolchain) so the two never drift.
+# ghcr.io/styxworks/charon-toolchain) so the two never drift.
 # ZLIB_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0

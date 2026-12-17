@@ -51,7 +51,7 @@ KEY="$("$here/toolchain-key.sh" "$df")"
 PINNED_TAG="$(arg_value CHARON_TOOLCHAIN_TAG)"
 PINNED_DIGEST="$(arg_value CHARON_TOOLCHAIN_DIGEST)"
 TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-$(arg_value CHARON_TOOLCHAIN_IMAGE)}"
-TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/wikid82/charon-toolchain}"
+TOOLCHAIN_IMAGE="${TOOLCHAIN_IMAGE:-ghcr.io/styxworks/charon-toolchain}"
 
 if [[ -z "$PINNED_TAG" ]]; then
   echo "::error::verify-toolchain-pin: ARG CHARON_TOOLCHAIN_TAG not found in $df"

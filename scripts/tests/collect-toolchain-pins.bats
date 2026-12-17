@@ -32,7 +32,7 @@ hex16() { printf '%016x' "$1"; }
 write_pin() {
   cat > "$REPO/Dockerfile" <<PIN
 FROM scratch
-ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
+ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/styxworks/charon-toolchain
 ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-$(hex16 "$2")
 ARG CHARON_TOOLCHAIN_DIGEST=sha256:$(hex64 "$1")
 PIN
@@ -146,7 +146,7 @@ EOF
 
 @test "a release tag that mentions the toolchain but has no digest pin fails closed" {
   base_refs
-  printf 'FROM scratch\n# built from ghcr.io/wikid82/charon-toolchain\n' > "$REPO/Dockerfile"
+  printf 'FROM scratch\n# built from ghcr.io/styxworks/charon-toolchain\n' > "$REPO/Dockerfile"
   snapshot; git -C "$REPO" tag v0.40.0
   run_collect
   [ "$status" -eq 2 ]
