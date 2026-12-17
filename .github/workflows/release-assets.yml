@@ -73,7 +73,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: 'v3.1.6'
+          cosign-release: 'v3.1.7'
 
       # Publish mode only ever signs as the hard-coded identity, and only from main.
       - name: Validate the version and resolve the expected identity
@@ -155,7 +155,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: 'v3.1.6'
+          cosign-release: 'v3.1.7'
 
       - name: Resolve the publish identity
         env:
