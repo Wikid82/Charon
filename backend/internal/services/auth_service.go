@@ -64,6 +64,10 @@ var (
 	dummyHash     []byte
 )
 
+// comparePasswordHash is the bcrypt comparison used by every password check in this file. It is a variable
+// only so the login cost test can count comparisons; production code never reassigns it.
+var comparePasswordHash = bcrypt.CompareHashAndPassword
+
 // placeholderHash returns a bcrypt hash used to keep password-check cost uniform
 // when no stored hash applies. It is generated at bcrypt.DefaultCost, the same
 // cost models.User.SetPassword uses; if stored hashes ever move to another cost,
@@ -113,10 +117,10 @@ func (s *AuthService) recordFailedLogin(userID uint, now time.Time) (int64, erro
 // full-cost comparison.
 func checkPasswordUniformCost(user *models.User, password string) bool {
 	if user.PasswordHash == "" {
-		_ = bcrypt.CompareHashAndPassword(placeholderHash(), []byte(password))
+		_ = comparePasswordHash(placeholderHash(), []byte(password))
 		return false
 	}
-	return user.CheckPassword(password)
+	return comparePasswordHash([]byte(user.PasswordHash), []byte(password)) == nil
 }
 
 // Login verifies credentials and returns a session token. All sign-in failures
@@ -126,7 +130,7 @@ func (s *AuthService) Login(email, password string) (string, error) {
 	var user models.User
 	if err := s.db.Where("email = ?", email).First(&user).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			_ = bcrypt.CompareHashAndPassword(placeholderHash(), []byte(password))
+			_ = comparePasswordHash(placeholderHash(), []byte(password))
 			return "", ErrInvalidLogin
 		}
 		logger.Log().WithError(err).Error("login: user lookup failed")

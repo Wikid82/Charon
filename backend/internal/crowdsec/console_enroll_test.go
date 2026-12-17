@@ -668,15 +668,11 @@ func TestCheckLAPIAvailable_FirstAttemptSuccess(t *testing.T) {
 
 	svc := NewConsoleEnrollmentService(db, exec, t.TempDir())
 
-	start := time.Now()
 	err := svc.checkLAPIAvailable(context.Background())
-	elapsed := time.Since(start)
 
 	require.NoError(t, err)
+	// A success on the first attempt means no retry was scheduled, so the call log holds exactly one entry.
 	require.Equal(t, 1, exec.callCount(), "should make only 1 attempt")
-
-	// Should complete quickly without delays
-	require.Less(t, elapsed, 1*time.Second, "should complete immediately")
 }
 
 // ============================================

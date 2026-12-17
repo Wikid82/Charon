@@ -2401,7 +2401,9 @@ func TestCheckHost_NonOrthrusMonitorNoPort_SkipsTCPDial(t *testing.T) {
 func TestCheckHost_NoSleepRetryLoop_OnRefusedDial(t *testing.T) {
 	db := setupUptimeTestDB(t)
 	ns := NewNotificationService(db, nil)
-	us := NewUptimeService(db, ns) // default config: MaxRetries=2, FailureThreshold=2, TCPTimeout=10s
+	us := NewUptimeService(db, ns) // default config: FailureThreshold=2, TCPTimeout=10s
+	// A 2s sleep per retry would cost at least 10s here, so the 5s bound below catches it.
+	us.config.MaxRetries = 5
 	t.Cleanup(func() { us.FlushPendingNotifications() })
 
 	host := models.UptimeHost{Host: "127.0.0.1", Name: "Refused Host", Status: "up"}
@@ -2415,7 +2417,7 @@ func TestCheckHost_NoSleepRetryLoop_OnRefusedDial(t *testing.T) {
 	us.checkHost(context.Background(), &host)
 	elapsed := time.Since(start)
 
-	assert.Less(t, elapsed, time.Second,
+	assert.Less(t, elapsed, 5*time.Second,
 		"a refused dial must return promptly — no 2s x MaxRetries sleep-retry loop")
 
 	var refreshed models.UptimeHost

@@ -21,7 +21,7 @@ type fakeNotifier struct {
 	downN          int
 	upN            int
 	lastDownReason string
-	upSleep        time.Duration // if >0, NotifyMonitorUp sleeps this long IGNORING ctx
+	upGate         chan struct{} // if non-nil, NotifyMonitorUp blocks until it is closed, IGNORING ctx
 }
 
 func (f *fakeNotifier) NotifyMonitorDown(_ context.Context, _ models.UptimeMonitor, reason, _ string) {
@@ -32,8 +32,8 @@ func (f *fakeNotifier) NotifyMonitorDown(_ context.Context, _ models.UptimeMonit
 }
 
 func (f *fakeNotifier) NotifyMonitorUp(_ context.Context, _ models.UptimeMonitor, _ string) {
-	if f.upSleep > 0 {
-		time.Sleep(f.upSleep) // deliberately not ctx-aware — proves dispatch bounds wall-clock
+	if f.upGate != nil {
+		<-f.upGate // deliberately not ctx-aware — proves dispatch does not wait for the hook
 	}
 	f.mu.Lock()
 	f.upN++
@@ -281,7 +281,12 @@ func TestUptimeWorkerPool_Dispatch_SlowHookDoesNotExceedDeadline(t *testing.T) {
 	t.Parallel()
 	db := setupUptimeTestDB(t)
 	p, fn := newTestPool(t, db)
-	fn.upSleep = 3 * time.Second // hook ignores ctx and blocks far past notifyTimeout (150ms)
+	// The hook ignores ctx and stays blocked until the test releases it, far past the 150ms dispatch deadline.
+	// Release is idempotent so the cleanup can run even when an assertion above stopped the test.
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	t.Cleanup(release)
+	fn.upGate = gate
 
 	addr := tcpListener(t) // probe will SUCCEED → recovery → NotifyMonitorUp
 	m := models.UptimeMonitor{ID: "m-slow", Name: "slow", Type: "tcp", URL: addr, Enabled: true, MaxRetries: 2}
@@ -290,12 +295,20 @@ func TestUptimeWorkerPool_Dispatch_SlowHookDoesNotExceedDeadline(t *testing.T) {
 	p.monState[m.ID] = monDebounce{status: "down", failureCount: 5, lastStatusChange: time.Now().Add(-time.Hour)}
 	p.monMu.Unlock()
 
-	start := time.Now()
-	p.handleMonitorCheck(UptimeJob{Kind: JobMonitorCheck, Monitor: m})
-	elapsed := time.Since(start)
+	returned := make(chan struct{})
+	go func() {
+		p.handleMonitorCheck(UptimeJob{Kind: JobMonitorCheck, Monitor: m})
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "worker blocked on the notification hook instead of honouring the dispatch deadline")
+	}
+	assert.Zero(t, fn.ups(), "the hook is still blocked when the worker returns")
 
-	assert.Less(t, elapsed, time.Second, "worker must not block for the hook's full 3s — dispatch deadline is 150ms")
-	// The hook still completes in the background.
+	// The hook still completes in the background once released.
+	release()
 	assert.Eventually(t, func() bool { return fn.ups() == 1 }, 5*time.Second, 25*time.Millisecond)
 }
 

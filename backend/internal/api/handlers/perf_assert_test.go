@@ -1,3 +1,5 @@
+//go:build !race
+
 package handlers
 
 import (
@@ -31,10 +33,10 @@ func setupPerfDB(t *testing.T) *gorm.DB {
 }
 
 // perfThresholdMs returns the P95 limit in ms: the env override (a Go duration,
-// used verbatim) if set and valid, else defaultMs scaled by raceOverheadFactor so
-// the race detector's instrumentation overhead does not cause false failures.
+// used verbatim) if set and valid, else defaultMs. This file is excluded under -race, so the
+// limits are never scaled for its instrumentation overhead.
 func perfThresholdMs(envName string, defaultMs float64) float64 {
-	def := time.Duration(defaultMs * raceOverheadFactor * float64(time.Millisecond))
+	def := time.Duration(defaultMs * float64(time.Millisecond))
 	return ms(testutil.PerfThreshold(envName, def))
 }
 

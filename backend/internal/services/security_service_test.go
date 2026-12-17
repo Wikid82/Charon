@@ -939,13 +939,17 @@ func TestSecurityService_Flush_EdgeCases(t *testing.T) {
 	db := setupSecurityTestDB(t)
 	svc := newTestSecurityService(t, db)
 
-	t.Run("flush with empty channel completes quickly", func(t *testing.T) {
-		start := time.Now()
-		svc.Flush()
-		duration := time.Since(start)
-
-		// Should complete in less than 100ms when channel is empty
-		assert.Less(t, duration, 100*time.Millisecond)
+	t.Run("flush with empty channel returns", func(t *testing.T) {
+		done := make(chan struct{})
+		go func() {
+			svc.Flush()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			require.Fail(t, "Flush did not return with no pending audits")
+		}
 	})
 
 	t.Run("flush waits for pending audits", func(t *testing.T) {

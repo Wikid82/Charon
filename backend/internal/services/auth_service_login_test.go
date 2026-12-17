@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -439,27 +440,42 @@ func TestLogin_AccountWithoutStoredPasswordNeverSignsIn(t *testing.T) {
 	assert.False(t, checkPasswordUniformCost(&pending, ""))
 }
 
-func TestLogin_AccountWithoutStoredPasswordRunsFullCostCheck(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duration comparison skipped in short mode")
+// countPasswordComparisons swaps comparePasswordHash for a counting wrapper around the real bcrypt comparison
+// and restores it when the test ends. The counter is atomic so a late goroutine can read it safely.
+func countPasswordComparisons(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var calls atomic.Int32
+	prev := comparePasswordHash
+	comparePasswordHash = func(hash, password []byte) error {
+		calls.Add(1)
+		return prev(hash, password)
 	}
+	t.Cleanup(func() { comparePasswordHash = prev })
+	return &calls
+}
+
+// TestLogin_EveryPathPerformsOneFullCostComparison pins the uniform-cost contract: a stored hash, an account
+// without a stored password, and an unknown user each cost exactly one bcrypt comparison per sign-in attempt.
+func TestLogin_EveryPathPerformsOneFullCostComparison(t *testing.T) {
 	svc, db, user := newLoginTestService(t)
 	pending := models.User{UUID: "pending-2", Email: "pending2@example.com", Enabled: true}
 	require.NoError(t, db.Create(&pending).Error)
 	placeholderHash()
 
-	median := func(email string) time.Duration {
-		const n = 5
-		d := make([]time.Duration, 0, n)
-		for i := 0; i < n; i++ {
-			start := time.Now()
-			_, _ = svc.Login(email, "x")
-			d = append(d, time.Since(start))
-		}
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
-		return d[n/2]
+	calls := countPasswordComparisons(t)
+	cases := []struct {
+		name  string
+		email string
+	}{
+		{"stored hash", user.Email},
+		{"account without stored password", pending.Email},
+		{"unknown user", "nobody@example.com"},
 	}
-	stored := median(user.Email)
-	empty := median(pending.Email)
-	assert.GreaterOrEqual(t, float64(empty), 0.5*float64(stored), "empty=%v stored=%v", empty, stored)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := calls.Load()
+			_, _ = svc.Login(tc.email, "x")
+			assert.Equal(t, int32(1), calls.Load()-before, "password comparisons for one sign-in attempt")
+		})
+	}
 }

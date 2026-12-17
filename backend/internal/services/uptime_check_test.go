@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -227,12 +229,15 @@ func TestUptimeChecker_ProbeHost_SingleDial_NoSleepOnRefused(t *testing.T) {
 	}).Error)
 
 	c := testChecker()
-	start := time.Now()
+	var dials atomic.Int32
+	c.hostDialer.Control = func(_, _ string, _ syscall.RawConn) error {
+		dials.Add(1) // runs once per dial attempt, before the connect
+		return nil
+	}
 	got := c.probeHost(context.Background(), host, db)
-	elapsed := time.Since(start)
 
 	assert.False(t, got.Success)
-	assert.Less(t, elapsed, time.Second, "a refused dial must return promptly with no 2s sleep-retry loop")
+	assert.Equal(t, int32(1), dials.Load(), "a refused dial is attempted once, with no sleep-retry loop")
 }
 
 func TestUptimeChecker_ProbeHost_Success(t *testing.T) {
@@ -283,10 +288,15 @@ func TestUptimeChecker_ProbeHost_OrthrusOnly_SkipsDial(t *testing.T) {
 		UptimeHostID: &host.ID, Name: "m", Type: "orthrus", URL: "uuid", Enabled: true,
 	}).Error)
 
-	start := time.Now()
-	got := testChecker().probeHost(context.Background(), host, db)
+	c := testChecker()
+	var dials atomic.Int32
+	c.hostDialer.Control = func(_, _ string, _ syscall.RawConn) error {
+		dials.Add(1)
+		return nil
+	}
+	got := c.probeHost(context.Background(), host, db)
 	assert.True(t, got.Success)
-	assert.Less(t, time.Since(start), time.Second, "orthrus-only host must not attempt a TCP dial")
+	assert.Zero(t, dials.Load(), "orthrus-only host must not attempt a TCP dial")
 }
 
 // --- pure debounce functions ---
