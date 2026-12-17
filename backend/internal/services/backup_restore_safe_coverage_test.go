@@ -3,7 +3,6 @@ package services
 import (
 	"archive/zip"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"github.com/styxworks/charon/backend/internal/testutil"
@@ -136,11 +135,9 @@ func TestValidateBackup_SanityCheckFailure_MissingCharonTables(t *testing.T) {
 	// A syntactically valid, but empty (no users/proxy_hosts tables)
 	// sqlite database.
 	notCharonDBPath := filepath.Join(t.TempDir(), "not-charon.db")
-	rawDB, err := sql.Open("sqlite3", notCharonDBPath)
-	require.NoError(t, err)
-	_, err = rawDB.Exec(`CREATE TABLE something_else (id INTEGER PRIMARY KEY)`)
-	require.NoError(t, err)
-	require.NoError(t, rawDB.Close())
+	rawDB := testutil.OpenFileDBAt(t, notCharonDBPath)
+	require.NoError(t, rawDB.Exec(`CREATE TABLE something_else (id INTEGER PRIMARY KEY)`).Error)
+	testutil.CloseDB(t, rawDB)
 
 	filename := "not_charon.zip"
 	zipPath := filepath.Join(svc.BackupDir, filename)

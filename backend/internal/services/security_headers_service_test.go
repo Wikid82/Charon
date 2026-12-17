@@ -2,20 +2,19 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupSecurityHeadersServiceDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{})
 	assert.NoError(t, err)
 
 	return db

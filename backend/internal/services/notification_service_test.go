@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,13 +21,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/security"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupNotificationTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.Notification{}, &models.NotificationProvider{})
 	return db
 }
@@ -1002,8 +1001,7 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration_QueryProvidersErr
 func TestNotificationService_EnsureNotifyOnlyProviderMigration_UpdateError(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "migration_update_error.db")
 
-	rwDB, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	rwDB := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, rwDB.AutoMigrate(&models.NotificationProvider{}))
 	require.NoError(t, rwDB.Create(&models.NotificationProvider{
 		ID:             "provider-to-update",
@@ -1018,9 +1016,7 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration_UpdateError(t *te
 	require.NoError(t, err)
 	require.NoError(t, rwSQLDB.Close())
 
-	roDSN := fmt.Sprintf("file:%s?mode=ro", dbPath)
-	roDB, err := gorm.Open(sqlite.Open(roDSN), &gorm.Config{})
-	require.NoError(t, err)
+	roDB := testutil.OpenFileDBReadOnly(t, dbPath)
 
 	svc := NewNotificationService(roDB, nil)
 	err = svc.EnsureNotifyOnlyProviderMigration(context.Background())
@@ -1035,12 +1031,11 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration_UpdateError(t *te
 }
 
 func TestNotificationService_EnsureNotifyOnlyProviderMigration_WrapsFindError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// Intentionally do not migrate notification_providers table.
 
 	svc := NewNotificationService(db, nil)
-	err = svc.EnsureNotifyOnlyProviderMigration(context.Background())
+	err := svc.EnsureNotifyOnlyProviderMigration(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to fetch notification providers for migration")
 }
@@ -1189,7 +1184,7 @@ func TestRenderTemplate_CustomTemplateWithWhitespace(t *testing.T) {
 
 func TestListTemplates_DBError(t *testing.T) {
 	// Create a DB connection and close it to simulate error
-	db, _ := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.NotificationTemplate{})
 
 	svc := NewNotificationService(db, nil)
@@ -1204,7 +1199,7 @@ func TestListTemplates_DBError(t *testing.T) {
 
 func TestSendExternal_DBFetchError(t *testing.T) {
 	// Create a DB connection and close it to simulate error
-	db, _ := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.NotificationProvider{})
 
 	svc := NewNotificationService(db, nil)
@@ -1370,7 +1365,7 @@ func TestNotificationService_EnsureNotifyOnlyProviderMigration_SkipsIfLegacyURLE
 }
 
 func TestNotificationService_EnsureNotifyOnlyProviderMigration_DBError(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.NotificationProvider{})
 	svc := NewNotificationService(db, nil)
 

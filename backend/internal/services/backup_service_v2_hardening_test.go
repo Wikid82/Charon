@@ -2,10 +2,9 @@ package services
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
-	"database/sql"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"io/fs"
 	"os"
@@ -27,24 +26,21 @@ import (
 func createCharonLikeTestDB(t *testing.T, dbPath string, paddingBytes int) {
 	t.Helper()
 
-	db, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	db := testutil.OpenFileDBAt(t, dbPath)
 
-	_, err = db.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`)
-	require.NoError(t, err)
+	require.NoError(t, db.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`).Error)
 
 	if paddingBytes > 0 {
-		_, err = db.Exec(`CREATE TABLE padding (id INTEGER PRIMARY KEY, data BLOB)`)
-		require.NoError(t, err)
-		blob := bytes.Repeat([]byte("x"), paddingBytes)
-		_, err = db.Exec(`INSERT INTO padding (data) VALUES (?)`, blob)
-		require.NoError(t, err)
+		require.NoError(t, db.Exec(`CREATE TABLE padding (id INTEGER PRIMARY KEY, data BLOB)`).Error)
+		// zeroblob keeps the payload out of the bound parameters, which gorm would expand byte by byte.
+		require.NoError(t, db.Exec(`INSERT INTO padding (data) VALUES (zeroblob(?))`, paddingBytes).Error)
 	}
+	// The callers read the file directly and corrupt its bytes at fixed offsets, so it is returned in the rollback-journal
+	// layout the test expects rather than WAL mode.
+	require.NoError(t, db.Exec("PRAGMA journal_mode = DELETE").Error)
+	testutil.CloseDB(t, db)
 }
 
 func newHardeningTestService(t *testing.T) *BackupService {

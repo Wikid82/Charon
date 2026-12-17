@@ -3,13 +3,13 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -41,10 +41,9 @@ func (m *MockDNSResolver) SetRecords(fqdn string, values []string) {
 
 func setupManualChallengeTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.ManualChallenge{})
+	err := db.AutoMigrate(&models.ManualChallenge{})
 	require.NoError(t, err)
 
 	return db

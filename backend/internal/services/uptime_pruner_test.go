@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/dbmaint"
@@ -694,8 +694,7 @@ func TestUptimePruner_TickWithoutSpaceReclaimerStillPrunes(t *testing.T) {
 // the old rows are pruned the file must shrink (verified by size).
 func TestUptimePruner_TickReturnsFreedPagesToTheOS(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pruner.db")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

@@ -3,13 +3,13 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -20,8 +20,7 @@ import (
 
 func managementTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/management.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{}, &models.SecurityConfig{}))
 	return db
 }
@@ -367,10 +366,9 @@ func TestKeepManagementCountryListsExcludingLocal(t *testing.T) {
 	})
 
 	t.Run("read error is wrapped and returned", func(t *testing.T) {
-		db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/no-settings.db"), &gorm.Config{})
-		require.NoError(t, err)
+		db, _ := testutil.OpenFileDB(t)
 
-		_, err = KeepManagementCountryListsExcludingLocal(db)
+		_, err := KeepManagementCountryListsExcludingLocal(db)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "keep management country lists excluding local network")
 	})

@@ -2,12 +2,12 @@ package services
 
 import (
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -15,8 +15,7 @@ import (
 
 func setupRowRestoreDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityRuleSet{}, &models.AccessList{}))
 	return db
 }

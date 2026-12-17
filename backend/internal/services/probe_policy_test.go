@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net"
 	"net/netip"
 	"os"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -84,8 +84,7 @@ func TestReservedListenerPorts_StoredAgentPortsAndMissingTable(t *testing.T) {
 	assert.Contains(t, ports, 2375)
 	assert.Contains(t, ports, 2019)
 
-	empty, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "empty.db")), &gorm.Config{})
-	require.NoError(t, err)
+	empty, _ := testutil.OpenFileDB(t)
 	ports, err = reservedListenerPorts(empty)
 	require.NoError(t, err, "a missing agent table means no stored agents")
 	assert.Contains(t, ports, 8085)

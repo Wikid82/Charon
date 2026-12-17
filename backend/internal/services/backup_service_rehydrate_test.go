@@ -2,7 +2,6 @@ package services
 
 import (
 	"archive/zip"
-	"database/sql"
 	"fmt"
 	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
@@ -282,19 +281,13 @@ func TestBackupService_RehydrateLiveDatabase_MidLoopFailure_RollsBackAtomically(
 	// the LIVE table's UNIQUE(value) constraint when INSERT ... SELECT runs
 	// against it, failing the statement partway through second_table's copy.
 	restoreDBPath := filepath.Join(tmpDir, "restore.sqlite")
-	restoreDB, err := sql.Open("sqlite3", restoreDBPath)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`CREATE TABLE first_table (id INTEGER PRIMARY KEY, value TEXT)`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO first_table (value) VALUES ('new-first')`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`CREATE TABLE second_table (id INTEGER PRIMARY KEY, value TEXT)`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`)
-	require.NoError(t, err)
-	require.NoError(t, restoreDB.Close())
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
+	require.NoError(t, restoreDB.Exec(`CREATE TABLE first_table (id INTEGER PRIMARY KEY, value TEXT)`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO first_table (value) VALUES ('new-first')`).Error)
+	require.NoError(t, restoreDB.Exec(`CREATE TABLE second_table (id INTEGER PRIMARY KEY, value TEXT)`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`).Error)
+	testutil.CloseDB(t, restoreDB)
 
 	svc := &BackupService{
 		DataDir:      dataDir,

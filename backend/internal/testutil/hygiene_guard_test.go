@@ -70,29 +70,32 @@ var lineRules = map[guardRule]func(line string) bool{
 // allLineRules is every line rule, for packages whose tests use only the shared opener.
 var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen, ruleRawDriver}
 
-// rawDriverHandleCall matches a database/sql handle opened on the production or legacy driver name.
-var rawDriverHandleCall = regexp.MustCompile(`sql\.Open\((sqlite|glebarez)\.DriverName|sql\.Open\("sqlite`)
+// rawDriverHandleCall matches a database/sql handle opened on the sqlite driver package, including any import
+// alias that contains "sqlite" or starts with "glebarez", so an aliased import cannot hide a handle.
+var rawDriverHandleCall = regexp.MustCompile(`sql\.Open\((?i:\w*sqlite\w*|glebarez\w*)\.DriverName|sql\.Open\("sqlite`)
 
 // rawDriverHandleExceptions lists the test files allowed to open a raw database/sql handle (G8). Each one exercises
 // the driver or the on-disk file itself (legacy layouts, pragma ordering, locks held by a second handle), which the
 // shared opener would normalise. Every other guarded test opens through testutil.OpenMemoryDB, OpenFileDB or OpenFileDBAt.
 var rawDriverHandleExceptions = map[string]bool{
-	"internal/api/routes/routes_conversion_test.go":      true,
-	"internal/database/database_test.go":                 true,
-	"internal/database/pending_restore_coverage_test.go": true,
-	"internal/database/pending_restore_process_test.go":  true,
-	"internal/database/pending_restore_test.go":          true,
-	"internal/dbmaint/driver_behavior_test.go":           true,
-	"internal/dbmaint/helpers_test.go":                   true,
-	"internal/dbmaint/production_test.go":                true,
-	"internal/dbmaint/tmpdir_test.go":                    true,
-	"cmd/api/maintenance_sigterm_test.go":                true,
+	"internal/api/routes/routes_conversion_test.go":           true,
+	"internal/database/database_test.go":                      true,
+	"internal/database/pending_restore_coverage_test.go":      true,
+	"internal/database/pending_restore_process_test.go":       true,
+	"internal/database/pending_restore_test.go":               true,
+	"internal/services/backup_restore_safe_integrity_test.go": true,
+	"internal/services/backup_service_driver_test.go":         true,
+	"internal/dbmaint/driver_behavior_test.go":                true,
+	"internal/dbmaint/helpers_test.go":                        true,
+	"internal/dbmaint/production_test.go":                     true,
+	"internal/dbmaint/tmpdir_test.go":                         true,
+	"cmd/api/maintenance_sigterm_test.go":                     true,
 }
 
 var guardedPackages = map[string][]guardRule{
 	"internal/crowdsec":           allLineRules,
 	"internal/api/handlers":       allLineRules,
-	"internal/services":           {ruleSharedCache},
+	"internal/services":           allLineRules,
 	"internal/models":             allLineRules,
 	"internal/cerberus":           allLineRules,
 	"internal/crypto":             allLineRules,
@@ -329,6 +332,7 @@ func TestGuard_LineRuleFixtures(t *testing.T) {
 		{"G1 reasoned exemption is clean", ruleSharedCache, `dsn := "file:x?mode=memory&` + sharedCacheMarker + `" // testdb: DSN handling`, false},
 		{"G3 reasoned exemption is clean", ruleBareMemory, `dsn := ":memory:" // testdb: DSN handling`, false},
 		{"G8 raw driver handle is flagged", ruleRawDriver, `db, _ := sql.Open(sqlite.DriverName, path)`, true},
+		{"G8 aliased driver handle is flagged", ruleRawDriver, `db, _ := sql.Open(glebarezsqlite.DriverName, path)`, true},
 		{"G8 pragma-free name is clean", ruleRawDriver, `db := testutil.OpenFileDB(t)`, false},
 		{"G5 reasoned exemption is clean", ruleDirectOpen, `db, _ := gorm.Open(sqlite.Open(dsn), cfg) // testdb: DSN handling`, false},
 	}

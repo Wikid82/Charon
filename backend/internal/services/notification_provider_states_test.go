@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/logger"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -110,8 +110,7 @@ func TestReconcileNotificationProviderStates_ProvidersCreatedAtRuntimeStayEnable
 func TestReconcileNotificationProviderStates_RestartOnFileDatabase(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "restart.db")
 
-	first, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	first := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, first.AutoMigrate(&models.NotificationProvider{}))
 	svc := NewNotificationService(first, nil)
 	gotify := &models.NotificationProvider{Name: "Restart Gotify", Type: "gotify", URL: "https://gotify.example.com/message", Enabled: true}
@@ -121,8 +120,7 @@ func TestReconcileNotificationProviderStates_RestartOnFileDatabase(t *testing.T)
 	require.NoError(t, err)
 	require.NoError(t, sqlFirst.Close())
 
-	second, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	second := testutil.OpenFileDBAt(t, dbPath)
 	t.Cleanup(func() {
 		if sqlSecond, err := second.DB(); err == nil {
 			_ = sqlSecond.Close()

@@ -228,3 +228,16 @@ func checkPragmas(db *gorm.DB, foreignKeys bool) error {
 	}
 	return nil
 }
+
+// CloseDB closes every connection behind db. In WAL mode the last close folds the write-ahead log into the database
+// file, so a test can hand the file to code that reads it directly.
+func CloseDB(t testing.TB, db *gorm.DB) {
+	t.Helper()
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("access sql handle: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close database: %v", err)
+	}
+}

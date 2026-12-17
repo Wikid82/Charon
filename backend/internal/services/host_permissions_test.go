@@ -157,6 +157,7 @@ func TestHostPermsProxyStoredAdminFieldsLoadError(t *testing.T) {
 
 func TestHostPermsRedirectionNonAdmin(t *testing.T) {
 	db := setupRedirectionHostTestDB(t)
+	seedHostPermsDNSProviders(t, db, 3, 4, 5)
 	svc := NewRedirectionHostService(db)
 
 	createNonAdmin := models.RedirectionHost{

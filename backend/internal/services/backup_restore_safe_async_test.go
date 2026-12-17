@@ -1,7 +1,6 @@
 package services
 
 import (
-	"database/sql"
 	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
@@ -27,15 +26,11 @@ func newAsyncRestoreTestService(t *testing.T) (*BackupService, *gorm.DB) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o750))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	rawDB, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = rawDB.Close() })
-	_, err = rawDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`)
-	require.NoError(t, err)
-	_, err = rawDB.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`)
-	require.NoError(t, err)
-	_, err = rawDB.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`)
-	require.NoError(t, err)
+	rawDB := testutil.OpenFileDBAt(t, dbPath)
+	require.NoError(t, rawDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`).Error)
+	require.NoError(t, rawDB.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`).Error)
+	require.NoError(t, rawDB.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`).Error)
+	testutil.CloseDB(t, rawDB)
 
 	db := newAsyncJobsTestDB(t)
 

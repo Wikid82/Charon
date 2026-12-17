@@ -2,12 +2,11 @@ package services
 
 import (
 	"context"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -30,8 +29,7 @@ func otherKeyCiphertext(t *testing.T) string {
 // sealDBWithTables opens a file-backed database holding only the given tables.
 func sealDBWithTables(t *testing.T, tables ...any) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "partial.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	if len(tables) > 0 {
 		require.NoError(t, db.AutoMigrate(tables...))
 	}

@@ -2,13 +2,12 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -20,8 +19,7 @@ import (
 // openSealDB opens a file-backed database with the three tables the data fix reads.
 func openSealDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "seal.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.WebPushSubscription{}, &models.Setting{}))
 	return db
 }
@@ -150,9 +148,8 @@ func TestSealStoredSecrets_UnreadableCipherWithoutLegacyIsCounted(t *testing.T) 
 }
 
 func TestSealStoredSecrets_LockedOrMissingTablesReturnAnError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "empty.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
-	_, err = SealStoredSecrets(context.Background(), db, storedSecretCipher(t))
+	_, err := SealStoredSecrets(context.Background(), db, storedSecretCipher(t))
 	assert.Error(t, err, "the caller logs the failure and start-up continues")
 }

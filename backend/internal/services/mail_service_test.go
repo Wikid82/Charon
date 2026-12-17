@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"math/big"
 	"net"
 	"net/mail"
@@ -27,7 +28,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -89,12 +89,11 @@ func initializeTestCAForSuite() {
 }
 
 func setupMailTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Setting{})
+	err := db.AutoMigrate(&models.Setting{})
 	require.NoError(t, err)
 
 	return db
@@ -442,9 +441,9 @@ func TestMailService_SendInvite_Template(t *testing.T) {
 }
 
 func BenchmarkMailService_IsConfigured(b *testing.B) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
+	}))
 	_ = db.AutoMigrate(&models.Setting{})
 	svc := NewMailService(db)
 
@@ -462,9 +461,9 @@ func BenchmarkMailService_IsConfigured(b *testing.B) {
 }
 
 func BenchmarkMailService_BuildEmail(b *testing.B) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
+	}))
 	svc := NewMailService(db)
 
 	fromAddr, _ := mail.ParseAddress("sender@example.com")

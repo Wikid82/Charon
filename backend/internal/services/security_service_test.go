@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,14 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupSecurityTestDB(t *testing.T) *gorm.DB {
-	dsn := filepath.Join(t.TempDir(), "security_service_test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "security_service_test.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	sqlDB, err := db.DB()
 	assert.NoError(t, err)

@@ -17,8 +17,8 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-// openWhitelistSerialDB opens an in-memory whitelist database limited to one connection. Each connection to
-// ":memory:" is a separate database, so the concurrent tests need the single connection to share one schema.
+// openWhitelistSerialDB opens an in-memory whitelist database limited to one connection. Each connection to a plain
+// in-memory database is a separate database, so the concurrent tests need the single connection to share one schema.
 func openWhitelistSerialDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{

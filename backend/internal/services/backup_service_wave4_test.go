@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -84,8 +83,7 @@ func TestBackupServiceWave4_Rehydrate_CreateTempFailure(t *testing.T) {
 	dbPath := filepath.Join(dataDir, "charon.db")
 	createSQLiteTestDB(t, dbPath)
 
-	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, filepath.Join(tmpDir, "active.db"))
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
@@ -102,8 +100,7 @@ func TestBackupServiceWave4_Rehydrate_CopyErrorFromDirectorySource(t *testing.T)
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
-	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, filepath.Join(tmpDir, "active.db"))
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
@@ -192,8 +189,7 @@ func TestBackupServiceWave4_Rehydrate_ClearSQLiteSequenceError(t *testing.T) {
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
-	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, filepath.Join(tmpDir, "active.db"))
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
@@ -222,8 +218,7 @@ func TestBackupServiceWave4_Rehydrate_CopySQLiteSequenceError(t *testing.T) {
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
-	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, filepath.Join(tmpDir, "active.db"))
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })

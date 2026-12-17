@@ -12,17 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"gorm.io/gorm"
 )
 
-func setupUptimeTestDB(t *testing.T) *gorm.DB {
-	dsn := filepath.Join(t.TempDir(), "test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("Failed to connect to database: %v", err)
-	}
-	err = db.AutoMigrate(
+func setupUptimeTestDB(t *testing.T, opts ...testutil.DBOption) *gorm.DB {
+	dsn := filepath.Join(t.TempDir(), "test.db")
+	db := testutil.OpenFileDBAt(t, dsn, opts...)
+	err := db.AutoMigrate(
 		&models.Notification{},
 		&models.NotificationProvider{},
 		&models.Setting{},
@@ -810,7 +807,8 @@ func TestUptimeService_CheckAll_Errors(t *testing.T) {
 	})
 
 	t.Run("orphan monitors don't prevent check execution", func(t *testing.T) {
-		db := setupUptimeTestDB(t)
+		// A monitor whose proxy host row does not exist is the state under test, so enforcement stays off here.
+		db := setupUptimeTestDB(t, testutil.WithoutForeignKeys())
 		ns := NewNotificationService(db, nil)
 		us := newTestUptimeService(t, db, ns)
 
