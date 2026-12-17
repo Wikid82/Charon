@@ -1043,7 +1043,7 @@ ARG MUSL_VERSION
 # scripts/toolchain-key.sh, and raising it would force a toolchain image rebuild and pin bump.
 # Fixed build for CVE-2026-38753 is 1.38.0-r10; the base image layer can ship r9.
 # renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
-ARG BUSYBOX_RUNTIME_VERSION=1.38.0-r10
+ARG BUSYBOX_RUNTIME_VERSION=1.38.0-r13
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
