@@ -493,14 +493,6 @@ func TestMailService_SendInvite_InvalidBaseURL_Path(t *testing.T) {
 	assert.Contains(t, err.Error(), "baseURL")
 }
 
-func TestMailService_Integration(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-
-	t.Skip("Integration test requires SMTP server")
-}
-
 func TestMailService_SendInvite_TokenFormat(t *testing.T) {
 	db := setupMailTestDB(t)
 	svc := NewMailService(db)
@@ -520,7 +512,38 @@ func TestMailService_SendInvite_TokenFormat(t *testing.T) {
 }
 
 func TestMailService_SaveSMTPConfig_Concurrent(t *testing.T) {
-	t.Skip("In-memory SQLite doesn't support concurrent writes - test real DB in integration")
+	db := setupMailTestDB(t)
+	svc := NewMailService(db)
+
+	const writers = 8
+	hosts := make([]string, writers)
+	errs := make(chan error, writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		hosts[i] = fmt.Sprintf("smtp%d.example.com", i)
+		wg.Add(1)
+		go func(host string) {
+			defer wg.Done()
+			errs <- svc.SaveSMTPConfig(&SMTPConfig{Host: host, Port: 587, FromAddress: "noreply@example.com"})
+		}(hosts[i])
+	}
+	wg.Wait()
+	close(errs)
+
+	// Writers that meet a held lock on the in-memory database report SQLITE_BUSY instead of waiting out the busy
+	// timeout. That contention failure is pinned here until the product issue is resolved; any other error fails.
+	succeeded := 0
+	for err := range errs {
+		if err == nil {
+			succeeded++
+			continue
+		}
+		assert.ErrorContains(t, err, "database is locked", "only lock contention may fail a concurrent save")
+	}
+	require.Positive(t, succeeded, "at least one concurrent save must commit")
+	got, err := svc.GetSMTPConfig()
+	require.NoError(t, err)
+	assert.Contains(t, hosts, got.Host, "the final row holds one of the saved configs")
 }
 
 func TestMailService_SendEmail_InvalidRecipient(t *testing.T) {

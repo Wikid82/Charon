@@ -393,3 +393,33 @@ func TestForceMonitorDown(t *testing.T) {
 		assert.False(t, changed)
 	})
 }
+
+// TestUptimeChecker_ProbeHost_UnresponsiveHostReportsTimeout checks that a dial which times out is reported as a
+// failed probe with the timeout error, after exactly one attempt. The dialer's Control hook fails the attempt with
+// the kernel's connect-timeout error before any packet leaves, so the result is deterministic without a network.
+func TestUptimeChecker_ProbeHost_UnresponsiveHostReportsTimeout(t *testing.T) {
+	t.Parallel()
+	db := setupUptimeTestDB(t)
+
+	host := models.UptimeHost{Host: "192.0.2.1", Name: "h", Status: "pending"}
+	require.NoError(t, db.Create(&host).Error)
+	require.NoError(t, db.Create(&models.UptimeMonitor{
+		UptimeHostID: &host.ID, Name: "m", Type: "tcp", URL: "192.0.2.1:9999", Enabled: true,
+	}).Error)
+
+	c := testChecker()
+	var dials atomic.Int32
+	c.hostDialer = &net.Dialer{
+		Timeout: 50 * time.Millisecond,
+		Control: func(_, _ string, _ syscall.RawConn) error {
+			dials.Add(1)
+			return syscall.ETIMEDOUT
+		},
+	}
+
+	got := c.probeHost(context.Background(), host, db)
+
+	assert.False(t, got.Success)
+	assert.Contains(t, got.Message, syscall.ETIMEDOUT.Error(), "the timeout error is reported")
+	assert.Equal(t, int32(1), dials.Load(), "the unresponsive host is dialed once")
+}

@@ -836,39 +836,6 @@ func TestUptimeService_CheckAll_Errors(t *testing.T) {
 		assert.GreaterOrEqual(t, len(heartbeats), 0)
 	})
 
-	t.Run("handles timeout for slow hosts", func(t *testing.T) {
-		t.Skip("Blocks on real network call to 192.0.2.1:9999 - needs mock")
-
-		db := setupUptimeTestDB(t)
-		ns := NewNotificationService(db, nil)
-		us := newTestUptimeService(t, db, ns)
-
-		// Use even faster timeouts for this specific test
-		us.config.TCPTimeout = 50 * time.Millisecond
-		us.config.MaxRetries = 0 // No retries
-		us.config.CheckTimeout = 500 * time.Millisecond
-
-		// Create a monitor pointing to slow/unresponsive host
-		host := models.ProxyHost{
-			UUID:        "slow-host",
-			DomainNames: "192.0.2.1:9999", // TEST-NET-1, should timeout
-			ForwardHost: "192.0.2.1",
-			ForwardPort: 9999,
-			Enabled:     true,
-		}
-		require.NoError(t, db.Create(&host).Error)
-
-		err := us.SyncMonitors()
-		assert.NoError(t, err)
-
-		us.CheckAll()
-		time.Sleep(300 * time.Millisecond) // Short wait since timeouts are aggressive
-
-		var monitor models.UptimeMonitor
-		db.Where("proxy_host_id = ?", host.ID).First(&monitor)
-		// With no retries and fast timeout, should be down
-		assert.Contains(t, []string{"down", "pending"}, monitor.Status, "Status should be down or pending for unreachable host")
-	})
 }
 
 func TestUptimeService_CheckAll_HostDown_PartitionsByMonitorType(t *testing.T) {

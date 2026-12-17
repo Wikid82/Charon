@@ -349,18 +349,6 @@ func TestCoverageBoost_SecurityService_Close(t *testing.T) {
 	})
 }
 
-// TestCoverageBoost_BackupService_GetAvailableSpace tests disk space checking
-func TestCoverageBoost_BackupService_GetAvailableSpace(t *testing.T) {
-	// Skip these tests as they require full config setup
-	t.Skip("BackupService requires full config.Config, tested elsewhere")
-}
-
-// TestCoverageBoost_CertificateService_ListCertificates tests certificate listing with errors
-func TestCoverageBoost_CertificateService_ListCertificates(t *testing.T) {
-	// Skip these tests as they require proper model imports
-	t.Skip("Certificate models tested in certificate_service_test.go")
-}
-
 // TestCoverageBoost_MailService_SendSSL tests SSL mail sending error paths
 func TestCoverageBoost_MailService_SendSSL(t *testing.T) {
 	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
@@ -409,19 +397,6 @@ func TestCoverageBoost_MailService_SendSSL(t *testing.T) {
 	})
 }
 
-// TestCoverageBoost_CredentialService_ErrorPaths tests credential service error handling
-func TestCoverageBoost_CredentialService_ErrorPaths(t *testing.T) {
-	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	}))
-
-	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
-	require.NoError(t, err)
-
-	// Note: CredentialService requires crypto.EncryptionService, tested in credential_service_test.go
-	t.Skip("CredentialService requires crypto.EncryptionService, tested elsewhere")
-}
-
 // TestCoverageBoost_GeoIPService_ErrorPaths tests GeoIP service error handling
 func TestCoverageBoost_GeoIPService_ErrorPaths(t *testing.T) {
 	t.Run("NewGeoIPService_InvalidPath", func(t *testing.T) {
@@ -429,11 +404,6 @@ func TestCoverageBoost_GeoIPService_ErrorPaths(t *testing.T) {
 		assert.Error(t, err)
 		assert.Nil(t, svc)
 	})
-}
-
-// TestCoverageBoost_DockerService_ErrorPaths tests Docker service error handling
-func TestCoverageBoost_DockerService_ErrorPaths(t *testing.T) {
-	t.Skip("Docker service tests require specific setup, tested in docker_service_test.go")
 }
 
 // TestCoverageBoost_UptimeService_FlushNotifications tests notification flushing
@@ -451,11 +421,6 @@ func TestCoverageBoost_UptimeService_FlushNotifications(t *testing.T) {
 		// Should not error even with empty pending notifications
 		svc.FlushPendingNotifications()
 	})
-}
-
-// TestCoverageBoost_LogService_NewLogService tests log service creation
-func TestCoverageBoost_LogService_NewLogService(t *testing.T) {
-	t.Skip("LogService requires full config, tested in log_service_test.go")
 }
 
 // TestCoverageBoost_UpdateService_ClearCache tests cache clearing

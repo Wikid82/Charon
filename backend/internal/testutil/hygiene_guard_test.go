@@ -441,3 +441,21 @@ func TestGuard_RawDriverExceptionsAreUsed(t *testing.T) {
 		require.True(t, rawDriverHandleCall.Match(data), "raw driver exception %s does not open a raw handle; drop the entry", rel)
 	}
 }
+
+// TestGuard_ProductCodeHasNoTestImports (G6) keeps test-only packages and the testing package out of product code
+// under internal/ and cmd/, across the whole backend module.
+func TestGuard_ProductCodeHasNoTestImports(t *testing.T) {
+	root := backendRoot(t)
+	if hits := findProductTestImports(t, root); len(hits) > 0 {
+		t.Errorf("rule G6 is violated; product code imports test-only packages:\n  %s", strings.Join(hits, "\n  "))
+	}
+}
+
+// TestGuard_NoUnconditionalSkips (G7) keeps every skip behind an environment condition and rejects build-ignore
+// constraints on test files, across the whole backend module.
+func TestGuard_NoUnconditionalSkips(t *testing.T) {
+	root := backendRoot(t)
+	if hits := findUnconditionalSkips(t, root, root); len(hits) > 0 {
+		t.Errorf("rule G7 is violated; unconditional skips or build-ignored test files:\n  %s", strings.Join(hits, "\n  "))
+	}
+}

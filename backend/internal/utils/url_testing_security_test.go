@@ -184,12 +184,6 @@ func TestResolveAllowedIP_IPLiteralIgnoresContext(t *testing.T) {
 	}
 }
 
-// TestResolveAllowedIP_NoIPsResolved tests when DNS returns no IPs.
-// Note: This is difficult to test without a custom resolver, so we skip it
-func TestResolveAllowedIP_NoIPsResolved(t *testing.T) {
-	t.Skip("Requires custom DNS resolver to return empty IP list")
-}
-
 // TestSSRFSafeDialer_PrivateIPResolution tests that ssrfSafeDialer blocks private IPs.
 // Note: This requires network access or mocking, so we test the concept
 func TestSSRFSafeDialer_Concept(t *testing.T) {
