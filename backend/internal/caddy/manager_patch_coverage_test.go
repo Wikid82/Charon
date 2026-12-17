@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,8 +16,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestManagerApplyConfig_DNSProviders_NoKey_SkipsDecryption(t *testing.T) {
@@ -29,9 +28,7 @@ func TestManagerApplyConfig_DNSProviders_NoKey_SkipsDecryption(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := "file:" + t.Name() + "?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
@@ -88,9 +85,7 @@ func TestManagerApplyConfig_DNSProviders_IgnoresUnprefixedEnvKeys(t *testing.T) 
 	ciphertext, err := encryptor.Encrypt([]byte(`{"api_token":"tok"}`))
 	require.NoError(t, err)
 
-	dsn := "file:" + t.Name() + "_fallback?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
@@ -147,9 +142,7 @@ func TestManagerApplyConfig_DNSProviders_SkipsDecryptOrJSONFailures(t *testing.T
 	badJSONCiphertext, err := encryptor.Encrypt([]byte(`not-json`))
 	require.NoError(t, err)
 
-	dsn := "file:" + t.Name() + "_skip?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
@@ -202,9 +195,7 @@ func TestManagerApplyConfig_MapsKeepaliveSettingsToGeneratedServer(t *testing.T)
 	}))
 	defer caddyServer.Close()
 
-	dsn := "file:" + t.Name() + "?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
@@ -247,9 +238,7 @@ func TestManagerApplyConfig_InvalidKeepaliveSettingsFallbackToDefaults(t *testin
 	}))
 	defer caddyServer.Close()
 
-	dsn := "file:" + t.Name() + "_invalid?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
@@ -279,8 +268,7 @@ func TestManagerApplyConfig_InvalidKeepaliveSettingsFallbackToDefaults(t *testin
 	require.False(t, bytes.Contains(loadBody, []byte(`"keepalive_count"`)))
 }
 func TestManager_SetSecretCipher(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	m := NewManager(nil, db, t.TempDir(), "", false, config.SecurityConfig{})
 	key, err := crypto.NewEncryptionService("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	require.NoError(t, err)

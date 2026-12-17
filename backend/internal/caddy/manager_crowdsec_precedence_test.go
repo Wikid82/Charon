@@ -2,11 +2,10 @@ package caddy
 
 import (
 	"context"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -55,8 +54,7 @@ func crowdSecPrecedenceCases() []crowdSecPrecedenceCase {
 
 func openCrowdSecPrecedenceDB(t *testing.T, tc crowdSecPrecedenceCase) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	for key, value := range map[string]string{

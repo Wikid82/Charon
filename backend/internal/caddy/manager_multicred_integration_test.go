@@ -3,6 +3,7 @@ package caddy
 import (
 	"context"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/google/uuid"
@@ -11,7 +12,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Auto-register DNS providers
@@ -42,11 +42,10 @@ func encryptCredentials(t *testing.T, credentials map[string]string) string {
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Auto-migrate all models including related ones
-	err = db.AutoMigrate(
+	err := db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},
 		&models.DNSProvider{},

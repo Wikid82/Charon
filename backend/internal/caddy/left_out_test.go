@@ -2,15 +2,13 @@ package caddy
 
 import (
 	"context"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -46,9 +44,7 @@ func TestManagerApplyConfig_RecordsHostsLeftOut(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 	for _, h := range []models.ProxyHost{
 		{UUID: "left-out", DomainNames: "left.example.com", ForwardHost: "169.254.1.5", ForwardPort: 80, Enabled: true},

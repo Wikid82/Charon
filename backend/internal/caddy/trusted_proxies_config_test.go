@@ -2,12 +2,12 @@ package caddy
 
 import (
 	"bytes"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -61,8 +61,7 @@ func TestWithTrustedProxies_CopiesInput(t *testing.T) {
 
 func trustedProxyManagerDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/manager.db"), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db
 }

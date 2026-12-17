@@ -11,7 +11,6 @@ import (
 
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -42,8 +41,7 @@ func newManagerRefusingAdmin(t *testing.T) *httptest.Server {
 // refusedApplyManager returns a manager whose one enabled host carries the fixture in its advanced configuration.
 func refusedApplyManager(t *testing.T, admin *httptest.Server) (*Manager, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 	host := models.ProxyHost{
 		UUID:           "refused-host",

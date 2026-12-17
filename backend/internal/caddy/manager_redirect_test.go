@@ -3,7 +3,7 @@ package caddy
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestManager_ApplyConfig_NoRedirectionHostTable confirms ApplyConfig still
@@ -26,9 +24,7 @@ func TestManager_ApplyConfig_NoRedirectionHostTable(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	tmpDir := t.TempDir()
@@ -58,9 +54,7 @@ func TestManager_ApplyConfig_FetchesAndAppliesRedirectionHosts(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.RedirectionHost{}, &models.DNSProvider{}))
 
 	tmpDir := t.TempDir()
@@ -99,9 +93,7 @@ func TestManager_ApplyConfig_RedirectionHostsFetchError(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.RedirectionHost{}, &models.DNSProvider{}))
 
 	provider := models.DNSProvider{UUID: "dns-fetch-err", Name: "Test DNS", ProviderType: "cloudflare"}
@@ -124,7 +116,7 @@ func TestManager_ApplyConfig_RedirectionHostsFetchError(t *testing.T) {
 	client := newTestClient(t, caddyServer.URL)
 	manager := NewManager(client, db, tmpDir, "", false, config.SecurityConfig{})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "fetch redirection hosts")
 }
