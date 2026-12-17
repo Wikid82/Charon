@@ -75,7 +75,7 @@ jobs:
           CHARON_ENCRYPTION_KEY: ${{ steps.test-key.outputs.encryption_key }}
         run: |
           echo "## 🔍 Running performance assertions (TestPerf)" >> "$GITHUB_STEP_SUMMARY"
-          go test -run 'TestPerf|TestUptimeSummary_PerfBudget' -v ./internal/api/handlers ./internal/caddy ./internal/services -count=1 | tee perf-output.txt
+          go test -run 'TestPerf' -v ./internal/api/handlers ./internal/caddy ./internal/services -count=1 | tee perf-output.txt
           exit "${PIPESTATUS[0]}"
 
   store:

@@ -64,8 +64,9 @@ var (
 	dummyHash     []byte
 )
 
-// comparePasswordHash is the bcrypt comparison used by every password check in this file. It is a variable
-// only so the login cost test can count comparisons; production code never reassigns it.
+// comparePasswordHash is the bcrypt comparison used by the uniform-cost login paths in this file. It is a
+// variable only so the login cost test can count comparisons. Tests that swap it must not call t.Parallel,
+// because the swap is process-wide. Production code never reassigns it.
 var comparePasswordHash = bcrypt.CompareHashAndPassword
 
 // placeholderHash returns a bcrypt hash used to keep password-check cost uniform

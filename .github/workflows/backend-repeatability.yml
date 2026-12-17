@@ -32,7 +32,7 @@ jobs:
         include:
           - family: services-a-f
             packages: ./internal/services/
-            run: '^Test[A-F]'
+            run: '^Test[A-F_]'
           - family: services-g-o
             packages: ./internal/services/
             run: '^Test[G-O]'
@@ -41,7 +41,7 @@ jobs:
             run: '^Test[P-Z]'
           - family: handlers-a-l
             packages: ./internal/api/handlers/
-            run: '^Test[A-L]'
+            run: '^Test[A-L_]'
           - family: handlers-m-z
             packages: ./internal/api/handlers/
             run: '^Test[M-Z]'
@@ -82,7 +82,7 @@ jobs:
 
           if [ "${FAMILY_PACKAGES}" = "rest" ]; then
             # Every package outside the families above, so the matrix covers the whole module.
-            PKGS=$(go list ./... | grep -Ev '/internal/(services|api/handlers|crowdsec|caddy|api/routes)(/|$)')
+            PKGS=$(go list ./... | grep -Ev '/internal/(services|api/handlers)$|/internal/(crowdsec|caddy|api/routes)(/|$)')
           else
             PKGS="${FAMILY_PACKAGES}"
           fi

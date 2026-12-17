@@ -495,9 +495,9 @@ func TestTestURLConnectivity_RequestIDConsistency(t *testing.T) {
 	}
 }
 
-// recordingTransport records the host of every request it is asked to send. Requests to the documentation range
-// 10.0.0.1 are answered locally with 200, so a request that escapes the redirect check is visible without network
-// access. Every other request goes to base.
+// recordingTransport records the host of every request it is asked to send. Requests to 10.0.0.1, a private
+// RFC1918 address, are answered locally with 200, so a request that escapes the redirect check is visible without
+// network access. Every other request goes to base.
 type recordingTransport struct {
 	base  http.RoundTripper
 	mu    sync.Mutex

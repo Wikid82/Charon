@@ -82,7 +82,7 @@ func OpenFileDB(t testing.TB, opts ...DBOption) (db *gorm.DB, path string) {
 }
 
 // OpenFileDBAt opens a second handle on an existing database file, with the same production pragmas as OpenFileDB.
-// It does not see faults injected on the first handle, so a test can read what those faults left behind.
+// It does not see faults added to the first handle, so a test can read what those faults left behind.
 func OpenFileDBAt(t testing.TB, path string, opts ...DBOption) *gorm.DB {
 	t.Helper()
 	o := newDBOptions(opts)

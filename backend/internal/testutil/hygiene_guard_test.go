@@ -16,9 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// guardRule identifies one test-hygiene rule. Rules G1-G5 are line patterns checked per package through
-// the module-wide scan. G6 (product code importing test helpers) and G7 (unconditional skips) are scans with their
-// own walkers.
+// guardRule identifies one test-hygiene rule. Rules G1-G5 and G8 are line patterns that TestGuard_ModuleTestsFollowTheOpener
+// applies to every test file in the module outside guardExemptDirs. G6 (product code importing test helpers), G7
+// (unconditional skips) and G9 (the SQLite driver imported outside the opener and its exception lists) are scans with
+// their own walkers.
 type guardRule string
 
 const (
@@ -214,6 +215,8 @@ func findProductTestImports(t *testing.T, root string) []string {
 
 // findUnconditionalSkips (G7) reports, under dir, each test or subtest whose first statement is a t.Skip call,
 // and each test file that carries a build-ignore constraint. The skip must sit behind an environment condition.
+// Only a skip that is the first statement is caught; a skip after a conditional or inside a helper is not.
+// The scan is a tripwire for the common mistake, not a proof that every test is conditional.
 func findUnconditionalSkips(t *testing.T, root, dir string) []string {
 	t.Helper()
 	var hits []string
@@ -437,10 +440,221 @@ func TestGuard_ProductCodeHasNoTestImports(t *testing.T) {
 }
 
 // TestGuard_NoUnconditionalSkips (G7) keeps every skip behind an environment condition and rejects build-ignore
-// constraints on test files, across the whole backend module.
+// constraints on test files, across the whole backend module. It catches first-statement skips only (see
+// findUnconditionalSkips).
 func TestGuard_NoUnconditionalSkips(t *testing.T) {
 	root := backendRoot(t)
 	if hits := findUnconditionalSkips(t, root, root); len(hits) > 0 {
 		t.Errorf("rule G7 is violated; unconditional skips or build-ignored test files:\n  %s", strings.Join(hits, "\n  "))
+	}
+}
+
+// driverImportPaths are the SQLite driver packages whose import a test file may hold only through the exceptions
+// below. An aliased import of the production driver would hide it from a check on the package name, so G9 matches the
+// imported package path instead.
+var driverImportPaths = map[string]bool{
+	"github.com/glebarez/sqlite": true,
+	"gorm.io/driver/sqlite":      true,
+}
+
+// dialectorOnlyImports (G9) lists test files that import the driver to wrap a connection the test already owns in a
+// GORM handle. Their only driver use must be sqlite.Dialector{Conn: ...}; any other selector on the driver package
+// (sqlite.Open, a DSN-built dialector, a type assertion) is a violation.
+var dialectorOnlyImports = map[string]string{
+	"internal/api/handlers/database_maintenance_handler_test.go": "wraps the handler's existing *sql.DB in a GORM handle",
+	"internal/dbmaint/state_test.go":                             "wraps the connection the test helper opened in a GORM handle",
+	"internal/dbmaint/convert_test.go":                           "wraps the connection the test opened in a GORM handle with prepared statements",
+}
+
+// driverImportSpecs returns the import specs of file that name a SQLite driver package.
+func driverImportSpecs(file *ast.File) []*ast.ImportSpec {
+	var specs []*ast.ImportSpec
+	for _, spec := range file.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err == nil && driverImportPaths[path] {
+			specs = append(specs, spec)
+		}
+	}
+	return specs
+}
+
+// importName is the identifier a file uses for an import: its alias, or the last element of its path.
+func importName(spec *ast.ImportSpec) string {
+	if spec.Name != nil {
+		return spec.Name.Name
+	}
+	path, _ := strconv.Unquote(spec.Path.Value)
+	return path[strings.LastIndex(path, "/")+1:]
+}
+
+// isQualifiedIdent reports whether expr is the selector pkg.name.
+func isQualifiedIdent(expr ast.Expr, pkg, name string) bool {
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == pkg && sel.Sel.Name == name
+}
+
+// driverUseViolations returns the position of every selector on the package name that is not the type of a
+// composite literal carrying a Conn key, which is the only driver use a dialectorOnlyImports file may make.
+func driverUseViolations(file *ast.File, pkg string) []token.Pos {
+	allowed := map[ast.Expr]bool{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		lit, ok := n.(*ast.CompositeLit)
+		if !ok || !isQualifiedIdent(lit.Type, pkg, "Dialector") {
+			return true
+		}
+		for _, el := range lit.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if key, ok := kv.Key.(*ast.Ident); ok && key.Name == "Conn" {
+					allowed[lit.Type] = true
+				}
+			}
+		}
+		return true
+	})
+	var bad []token.Pos
+	ast.Inspect(file, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == pkg && !allowed[sel] {
+			bad = append(bad, sel.Pos())
+		}
+		return true
+	})
+	return bad
+}
+
+// findDriverImports (G9) reports, under dir, each test file that imports a SQLite driver package without being
+// exempt. Files in guardExemptDirs and rawDriverHandleExceptions are exempt; a file in dialectorOnlyImports is
+// reported only for driver uses other than sqlite.Dialector{Conn: ...}.
+func findDriverImports(t *testing.T, root, dir string) []string {
+	t.Helper()
+	var hits []string
+	walkGoFiles(t, root, dir, isTestFile, func(rel string, data []byte) {
+		if hasPrefixAny(rel, guardExemptDirs) || rawDriverHandleExceptions[rel] {
+			return
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, rel, data, parser.ParseComments)
+		if err != nil {
+			hits = append(hits, rel+": "+err.Error())
+			return
+		}
+		specs := driverImportSpecs(file)
+		if len(specs) == 0 {
+			return
+		}
+		if _, listed := dialectorOnlyImports[rel]; !listed {
+			hits = append(hits, rel+":"+strconv.Itoa(fset.Position(specs[0].Pos()).Line))
+			return
+		}
+		for _, spec := range specs {
+			for _, pos := range driverUseViolations(file, importName(spec)) {
+				hits = append(hits, rel+":"+strconv.Itoa(fset.Position(pos).Line))
+			}
+		}
+	})
+	return hits
+}
+
+// TestGuard_DriverImportsFollowTheOpener (G9) keeps the SQLite driver out of test files that do not own a connection,
+// across the whole backend module, including aliased imports.
+func TestGuard_DriverImportsFollowTheOpener(t *testing.T) {
+	root := backendRoot(t)
+	if hits := findDriverImports(t, root, root); len(hits) > 0 {
+		t.Errorf("rule G9 is violated; test files import the SQLite driver outside the opener:\n  %s", strings.Join(hits, "\n  "))
+	}
+}
+
+// TestGuard_DialectorImportExceptionsAreUsed keeps dialectorOnlyImports honest: each listed file must still import
+// the driver, so a migrated file drops out of the list instead of staying exempt.
+func TestGuard_DialectorImportExceptionsAreUsed(t *testing.T) {
+	root := backendRoot(t)
+	for rel := range dialectorOnlyImports {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		require.NoError(t, err, "dialector exception %s is missing", rel)
+		file, err := parser.ParseFile(token.NewFileSet(), rel, data, parser.ImportsOnly)
+		require.NoError(t, err, "dialector exception %s does not parse", rel)
+		require.NotEmpty(t, driverImportSpecs(file), "dialector exception %s does not import the driver; drop the entry", rel)
+	}
+}
+
+func TestGuard_DriverImportFixtures(t *testing.T) {
+	const driverImport = `import "github.com/glebarez/sqlite"`
+	cases := []struct {
+		name string
+		path string
+		src  string
+		want []string
+	}{
+		{
+			name: "driver import in an unexempt test file is flagged",
+			path: "internal/svc/case_test.go",
+			src:  "package svc\n\n" + driverImport + "\n\nvar _ = sqlite.Open(\"x\")\n",
+			want: []string{"internal/svc/case_test.go:3"},
+		},
+		{
+			name: "aliased driver import is flagged under the alias",
+			path: "internal/svc/case_test.go",
+			src:  "package svc\n\nimport gl \"github.com/glebarez/sqlite\"\n\nvar _ = gl.Open(\"x\")\n",
+			want: []string{"internal/svc/case_test.go:3"},
+		},
+		{
+			name: "gorm driver import is flagged",
+			path: "internal/svc/case_test.go",
+			src:  "package svc\n\nimport _ \"gorm.io/driver/sqlite\"\n",
+			want: []string{"internal/svc/case_test.go:3"},
+		},
+		{
+			name: "driver import in the opener package is clean",
+			path: "internal/testutil/case_test.go",
+			src:  "package testutil\n\n" + driverImport + "\n",
+		},
+		{
+			name: "driver import in a raw-handle exception is clean",
+			path: "internal/database/database_test.go",
+			src:  "package database\n\n" + driverImport + "\n\nvar _ = sqlite.Open(\"x\")\n",
+		},
+		{
+			name: "dialector-only file with a Conn dialector is clean",
+			path: "internal/dbmaint/state_test.go",
+			src:  "package dbmaint\n\n" + driverImport + "\n\nvar _ = sqlite.Dialector{Conn: nil}\n",
+		},
+		{
+			name: "dialector-only file that opens by DSN is flagged",
+			path: "internal/dbmaint/state_test.go",
+			src:  "package dbmaint\n\n" + driverImport + "\n\nvar _ = sqlite.Open(\"x\")\n",
+			want: []string{"internal/dbmaint/state_test.go:5"},
+		},
+		{
+			name: "dialector without a Conn key is flagged",
+			path: "internal/dbmaint/state_test.go",
+			src:  "package dbmaint\n\n" + driverImport + "\n\nvar _ = sqlite.Dialector{DSN: \"x\"}\n",
+			want: []string{"internal/dbmaint/state_test.go:5"},
+		},
+		{
+			name: "non-test file is not this rule",
+			path: "internal/svc/case.go",
+			src:  "package svc\n\n" + driverImport + "\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			full := filepath.Join(root, filepath.FromSlash(tc.path))
+			require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o750))
+			require.NoError(t, os.WriteFile(full, []byte(tc.src), 0o600))
+			hits := findDriverImports(t, root, root)
+			if len(tc.want) == 0 {
+				require.Empty(t, hits)
+			} else {
+				require.Equal(t, tc.want, hits)
+			}
+		})
 	}
 }

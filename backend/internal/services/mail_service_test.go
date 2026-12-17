@@ -12,7 +12,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"github.com/styxworks/charon/backend/internal/testutil"
 	"math/big"
 	"net"
 	"net/mail"
@@ -24,12 +23,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/styxworks/charon/backend/internal/testutil"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/styxworks/charon/backend/internal/models"
-	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
 )
 
 // TestMain sets up the SSL_CERT_FILE environment variable globally BEFORE any tests run.
@@ -512,7 +514,7 @@ func TestMailService_SendInvite_TokenFormat(t *testing.T) {
 }
 
 func TestMailService_SaveSMTPConfig_Concurrent(t *testing.T) {
-	db := setupMailTestDB(t)
+	db := testutil.OpenMemoryDB(t, testutil.WithProductionPool(), testutil.WithModels(&models.Setting{}))
 	svc := NewMailService(db)
 
 	const writers = 8
@@ -530,17 +532,9 @@ func TestMailService_SaveSMTPConfig_Concurrent(t *testing.T) {
 	wg.Wait()
 	close(errs)
 
-	// Writers that meet a held lock on the in-memory database report SQLITE_BUSY instead of waiting out the busy
-	// timeout. That contention failure is pinned here until the product issue is resolved; any other error fails.
-	succeeded := 0
 	for err := range errs {
-		if err == nil {
-			succeeded++
-			continue
-		}
-		assert.ErrorContains(t, err, "database is locked", "only lock contention may fail a concurrent save")
+		require.NoError(t, err, "every concurrent save commits under the production pool")
 	}
-	require.Positive(t, succeeded, "at least one concurrent save must commit")
 	got, err := svc.GetSMTPConfig()
 	require.NoError(t, err)
 	assert.Contains(t, hosts, got.Host, "the final row holds one of the saved configs")

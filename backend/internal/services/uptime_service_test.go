@@ -11,9 +11,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/gorm"
 )
 
 func setupUptimeTestDB(t *testing.T, opts ...testutil.DBOption) *gorm.DB {
@@ -806,7 +807,7 @@ func TestUptimeService_CheckAll_Errors(t *testing.T) {
 		assert.Equal(t, 0, len(heartbeats))
 	})
 
-	t.Run("orphan monitors don't prevent check execution", func(t *testing.T) {
+	t.Run("monitors without a host still get checked", func(t *testing.T) {
 		// A monitor whose proxy host row does not exist is the state under test, so enforcement stays off here.
 		db := setupUptimeTestDB(t, testutil.WithoutForeignKeys())
 		ns := NewNotificationService(db, nil)

@@ -1,20 +1,21 @@
 package services
 
 import (
-	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
-	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/styxworks/charon/backend/internal/testutil"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/styxworks/charon/backend/internal/config"
-	"github.com/styxworks/charon/backend/internal/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 const loginTestPassword = "password123"
@@ -85,37 +86,6 @@ func TestLogin_UniformFailureResponse(t *testing.T) {
 			assert.Equal(t, "invalid credentials", err.Error())
 		})
 	}
-}
-
-func TestLogin_UnknownAccountRunsPasswordCheck(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duration comparison skipped in short mode")
-	}
-	svc, _, _ := newLoginTestService(t)
-	placeholderHash() // generate outside the measured section
-
-	median := func(email string) time.Duration {
-		const n = 5
-		d := make([]time.Duration, 0, n)
-		for i := 0; i < n; i++ {
-			start := time.Now()
-			_, _ = svc.Login(email, "wrong-password")
-			d = append(d, time.Since(start))
-		}
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
-		return d[n/2]
-	}
-	// Use a separate account for the wrong-password path so the first account's
-	// lock state does not influence the comparison.
-	_, err := registerTestUser(svc, "second@example.com", "Second")
-	require.NoError(t, err)
-
-	known := median("second@example.com")
-	unknown := median("nobody@example.com")
-	// The unknown path skips one small database write; it must still be dominated
-	// by a bcrypt comparison.
-	assert.GreaterOrEqual(t, float64(unknown), 0.5*float64(known),
-		"unknown=%v known=%v", unknown, known)
 }
 
 func TestPlaceholderHash_MatchesStoredHashCost(t *testing.T) {
@@ -448,6 +418,10 @@ func countPasswordComparisons(t *testing.T) *atomic.Int32 {
 	prev := comparePasswordHash
 	comparePasswordHash = func(hash, password []byte) error {
 		calls.Add(1)
+		// An empty or foreign-cost hash would make the comparison meaningless, so both are asserted here.
+		cost, err := bcrypt.Cost(hash)
+		require.NoError(t, err, "compared hash must be a bcrypt hash")
+		require.Equal(t, bcrypt.DefaultCost, cost, "compared hash must use the production cost")
 		return prev(hash, password)
 	}
 	t.Cleanup(func() { comparePasswordHash = prev })

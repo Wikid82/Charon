@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -620,8 +621,7 @@ func TestDefaultCrowdsecExecutor_Start_MissingBinaryFailsAtOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := NewDefaultCrowdsecExecutor()
 			dir := t.TempDir()
-			hook := logtest.NewLocal(logger.Log().Logger)
-			t.Cleanup(hook.Reset)
+			hook := captureEngineLogs(t)
 
 			pid, err := e.Start(context.Background(), bin, dir)
 			require.Error(t, err)
@@ -655,8 +655,7 @@ func TestDefaultCrowdsecExecutor_Start_ReturnsWhenProcessExitsWhileStarting(t *t
 	require.NoError(t, os.Symlink(falsePath, bin))
 	e := NewDefaultCrowdsecExecutor()
 	e.procPath = t.TempDir()
-	hook := logtest.NewLocal(logger.Log().Logger)
-	t.Cleanup(hook.Reset)
+	hook := captureEngineLogs(t)
 
 	pid, err := e.Start(context.Background(), bin, t.TempDir())
 	require.NoError(t, err)
@@ -814,6 +813,20 @@ func TestDefaultCrowdsecExecutor_findProcess_UnreadableProcDir(t *testing.T) {
 	pid, found := e.findProcess(t.TempDir())
 	assert.False(t, found)
 	assert.Zero(t, pid)
+}
+
+// captureEngineLogs attaches a test hook to the global logger and restores the original hooks when the test ends,
+// so no test hook outlives the test that installed it.
+func captureEngineLogs(t *testing.T) *logtest.Hook {
+	t.Helper()
+	lg := logger.Log().Logger
+	original := make(logrus.LevelHooks, len(lg.Hooks))
+	for level, hooks := range lg.Hooks {
+		original[level] = append([]logrus.Hook(nil), hooks...)
+	}
+	hook := logtest.NewLocal(lg)
+	t.Cleanup(func() { lg.ReplaceHooks(original) })
+	return hook
 }
 
 // awaitMessages returns the messages the engine start wait logged, in order. The wait logs exactly one of them

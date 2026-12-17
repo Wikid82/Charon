@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/network"
 )
@@ -394,10 +395,10 @@ func TestForceMonitorDown(t *testing.T) {
 	})
 }
 
-// TestUptimeChecker_ProbeHost_UnresponsiveHostReportsTimeout checks that a dial which times out is reported as a
+// TestUptimeChecker_ProbeHost_DialTimeoutErrorIsReported checks that a dial which times out is reported as a
 // failed probe with the timeout error, after exactly one attempt. The dialer's Control hook fails the attempt with
 // the kernel's connect-timeout error before any packet leaves, so the result is deterministic without a network.
-func TestUptimeChecker_ProbeHost_UnresponsiveHostReportsTimeout(t *testing.T) {
+func TestUptimeChecker_ProbeHost_DialTimeoutErrorIsReported(t *testing.T) {
 	t.Parallel()
 	db := setupUptimeTestDB(t)
 

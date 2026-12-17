@@ -130,7 +130,7 @@ func warmConnections(t *testing.T, db *gorm.DB, n int) {
 	}
 }
 
-// TestOpenMemoryDB_ConcurrentWritersWaitForTheLock is the D1 proof: in-memory databases use the memdb VFS, so a
+// TestOpenMemoryDB_ConcurrentWritersWaitForTheLock checks that in-memory databases use the memdb VFS, so a
 // second connection waits for the write lock under busy_timeout instead of failing on a shared-cache table lock.
 func TestOpenMemoryDB_ConcurrentWritersWaitForTheLock(t *testing.T) {
 	t.Run("writer proceeds once the holder commits", func(t *testing.T) {

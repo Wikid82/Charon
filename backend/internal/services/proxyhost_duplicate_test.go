@@ -4,11 +4,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/styxworks/charon/backend/internal/testutil"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -594,8 +595,9 @@ func TestDuplicateAsSnapshot_PermissionsMatchTheSourceInBothModes(t *testing.T) 
 }
 
 func TestDuplicateAsSnapshot_SourceStaysEditableAndSurvivesItsOwnDelete(t *testing.T) {
-	// Foreign keys stay off: DeleteSnapshot does not clear the permitted-user rows of the source, and enforcement
-	// rejects that delete. Those rows are part of the state this test asserts on, so they are kept as seeded.
+	// Foreign keys stay off: DeleteSnapshot does not clear the permitted-user rows of the source (#2320, related #2236),
+	// and enforcement rejects that delete on the foreign key. Those rows are part of the state this test asserts on,
+	// so they are kept as seeded.
 	db := dupTestDB(t, testutil.WithoutForeignKeys())
 	src := seedDupSource(t, db, func(h *models.ProxyHost) {
 		h.Locations = []models.Location{{UUID: uuid.NewString(), Path: "/api", ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 9001}}

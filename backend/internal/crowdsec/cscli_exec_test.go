@@ -117,7 +117,7 @@ func TestCombinedOutputLimited(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("kills a command and its orphaned child past the limit", func(t *testing.T) {
+	t.Run("kills a command and its child past the limit", func(t *testing.T) {
 		t.Parallel()
 		// The context deadline is far above the sleep, so only the output limit can end the command in time.
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
