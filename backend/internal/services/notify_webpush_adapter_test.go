@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/Hermes/providers/webpush"
-	"github.com/Wikid82/Hermes/transport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/hermes/providers/webpush"
+	"github.com/styxworks/hermes/transport"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 

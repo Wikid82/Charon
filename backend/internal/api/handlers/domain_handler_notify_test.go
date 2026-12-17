@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/Hermes/transport"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/hermes/transport"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 

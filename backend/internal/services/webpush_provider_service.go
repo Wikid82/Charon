@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/Hermes/providers/webpush"
+	"github.com/styxworks/hermes/providers/webpush"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"

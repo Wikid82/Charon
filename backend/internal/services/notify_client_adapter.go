@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/Hermes/transport"
 	"github.com/styxworks/charon/backend/internal/network"
 	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/hermes/transport"
 )
 
 // notifyClientTimeout is the outbound HTTP timeout used for every extracted

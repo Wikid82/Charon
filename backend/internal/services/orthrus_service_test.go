@@ -220,7 +220,7 @@ func TestOrthrusService_GetInstallSnippets_RenderedYAMLIsValid(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte(snippets.DockerCompose), &compose))
 	svcDef, ok := compose.Services["yaml-agent"]
 	require.True(t, ok, "compose service must be named after the agent")
-	assert.Equal(t, "wikid82/orthrus:latest", svcDef.Image)
+	assert.Equal(t, "styxworks/orthrus:latest", svcDef.Image)
 	assert.Equal(t, "always", svcDef.Restart)
 	assert.Equal(t, "orthrus", svcDef.ContainerName)
 	assert.Contains(t, svcDef.Environment, "PUID=65532")
@@ -732,17 +732,17 @@ func TestOrthrusService_GetInstallSnippets_ImageTag(t *testing.T) {
 		wantImage   string
 		wantComment string
 	}{
-		{name: "release pins the matching image", version: "0.49.1", wantImage: "wikid82/orthrus:0.49.1"},
+		{name: "release pins the matching image", version: "0.49.1", wantImage: "styxworks/orthrus:0.49.1"},
 		{
 			name:        "dev build follows the dev tag",
 			version:     "0.49.1+dev.abc1234",
-			wantImage:   "wikid82/orthrus:dev",
+			wantImage:   "styxworks/orthrus:dev",
 			wantComment: "Development build: this tag follows the development branch.",
 		},
 		{
 			name:        "unversioned build falls back to latest",
 			version:     "dev",
-			wantImage:   "wikid82/orthrus:latest",
+			wantImage:   "styxworks/orthrus:latest",
 			wantComment: "This Charon build has no release version; use the agent tag that matches your Charon release.",
 		},
 	}

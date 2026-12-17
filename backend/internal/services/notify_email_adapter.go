@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	notify "github.com/Wikid82/Hermes"
-	"github.com/Wikid82/Hermes/providers/email"
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/providers/email"
 
 	"github.com/styxworks/charon/backend/internal/logger"
 )

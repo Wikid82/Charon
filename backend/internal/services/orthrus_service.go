@@ -303,7 +303,7 @@ func insecureLinkNote(serverURL, indent string) string {
 
 const (
 	// agentImageRepo is the Docker Hub and GHCR repository for the agent image.
-	agentImageRepo = "wikid82/orthrus"
+	agentImageRepo = "styxworks/orthrus"
 	// agentLatestTag is the unpinned fallback for builds without a release version.
 	agentLatestTag = "latest"
 )
