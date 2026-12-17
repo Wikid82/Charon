@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // ErrNotIncremental is returned by Drain for a database that is not in

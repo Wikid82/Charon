@@ -26,11 +26,6 @@ jobs:
       defer: ${{ steps.check.outputs.defer }}
       reason: ${{ steps.check.outputs.reason }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -58,13 +53,8 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - id: release
-        uses: step-security/release-please-action@26a11e1978efcda4d5c2834bd4c39a74a717cab6 # v4.4.1
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
@@ -91,11 +81,6 @@ jobs:
     if: needs.guard-nightly-sequencing.outputs.defer == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Log defer reason
         env:
           REASON: ${{ needs.guard-nightly-sequencing.outputs.reason }}

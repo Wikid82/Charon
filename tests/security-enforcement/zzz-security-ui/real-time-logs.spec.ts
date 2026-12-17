@@ -439,6 +439,7 @@ test.describe('Real-Time Logs Viewer', () => {
       // Get available options
       const options = await sourceSelect.locator('option').allTextContents();
       expect(options.length).toBeGreaterThan(1);
+      expect(options).toContain('Request filter');
 
       // Select a non-default option
       await sourceSelect.selectOption({ index: 1 });

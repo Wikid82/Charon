@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Checks each request for common attack patterns, such as attempts to reach hidden files or to put database or script commands in a web address. Block answers matching requests with 403 Forbidden. Monitor lets them through and records them in the security log, which shows what Block would stop for this app. Off skips the check.",
+    "requestFilterOff": "Off",
+    "requestFilterMonitor": "Monitor (log only)",
+    "requestFilterBlock": "Block",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -193,11 +197,34 @@
       "openSecurity": "Set up the sign-in gateway on the Security page",
       "adminOnly": "Only administrators can turn on Require Charon sign-in.",
       "userAccessHint": "Users need access to this host under Users > Permissions.",
+      "basicAuthExclusive": "Turn off the password prompt to use Charon sign-in for this host.",
       "errors": {
         "notReady": "Require Charon sign-in is not available yet. Finish the sign-in gateway setup on the Security page.",
         "ipDomain": "Require Charon sign-in cannot be used with an IP address as the domain.",
         "outsideCookieDomain": "The domain of this host must be under the sign-in gateway cookie domain.",
         "selfUpstream": "Require Charon sign-in cannot protect a host that forwards to Charon itself."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Require a password",
+      "toggleHelp": "Visitors must enter this username and password before they reach this host.",
+      "username": "Username",
+      "password": "Password",
+      "passwordPlaceholderNew": "At least 8 characters",
+      "passwordPlaceholderKeep": "Leave blank to keep the current password",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "httpWarning": "Without HTTPS, the password is sent unencrypted.",
+      "clientHeaderNote": "Apps or mobile clients that send their own login header may not work behind this prompt.",
+      "forwardAuthExclusive": "Turn off Require Charon sign-in to use a password for this host.",
+      "errors": {
+        "usernameRequired": "Enter a username for the password prompt.",
+        "usernameInvalid": "The username can use letters, numbers and symbols, but no spaces, colons or braces, and at most 64 characters.",
+        "passwordRequired": "Enter a password for the password prompt.",
+        "passwordTooShort": "The password must be at least 8 characters.",
+        "passwordTooLong": "The password is too long. Use at most 72 bytes (fewer if it has accents or emoji).",
+        "forwardAuthConflict": "Choose either the password prompt or Charon sign-in for this host, not both.",
+        "selfUpstream": "The password prompt cannot protect Charon itself. Charon has its own sign-in."
       }
     },
     "icon": {
@@ -270,8 +297,10 @@
         "gateway": "the sign-in gateway",
         "accessList": "an access list",
         "blockExploits": "exploit blocking",
+        "requestFilterBlocking": "blocking of requests that match common attack patterns (this path only records them)",
         "waf": "the web application firewall",
-        "securityHeaders": "a security headers profile"
+        "securityHeaders": "a security headers profile",
+        "basicAuth": "the password prompt"
       },
       "errorStart": "Path must start with /.",
       "errorChars": "Path can only contain letters, digits, and - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -532,6 +561,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Requests stopped by the request filter appear here. Hosts set to Monitor show what would have been stopped.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1611,7 +1641,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Request filter",
+    "filterWouldBlock": "Would block"
   },
   "account": {
     "title": "Account Settings",
@@ -1669,6 +1701,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "passwordPrompt": "Password prompt",
+    "accessList": "Access list",
+    "charonSignIn": "Charon sign-in",
+    "sharedWith": "These imported sites match the same existing host: {{domains}}. Each one set to replace it changes it in turn, and the last one wins.",
+    "replaceNoChanges": "Replace updates where traffic goes. The protection settings of this host stay as they are.",
+    "replaceWithChanges": "Replace updates where traffic goes and makes these changes:",
+    "changeBasicAuthAdded": "The password prompt from the file is added to this host.",
+    "changeBasicAuthReplaced": "The password prompt of this host is replaced with the one from the file.",
+    "changeBasicAuthNotAppliedSignIn": "This host uses Charon sign-in, so the password prompt from the file is not added.",
+    "changeHostSwitchedOff": "This host is switched off because the password prompt from the file could not be imported.",
+    "warningsLabel": "Import warnings for {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2914,6 +2961,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). The old image will stop receiving updates on {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

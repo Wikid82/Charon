@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // Uploader is implemented by each remote storage backend (S3, SFTP).

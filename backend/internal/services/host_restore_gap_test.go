@@ -9,7 +9,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // seedUptimeMonitor adds a monitor linked to hostID, with one heartbeat, to a database that has the uptime tables.

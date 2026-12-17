@@ -10,7 +10,7 @@
 #   1. the exact text of the `caddy-inline` Dockerfile stage
 #   2. the exact text of the `crowdsec-inline` Dockerfile stage
 #   3. the exact text of the `toolchain-runtime` stage (the image actually
-#      published as ghcr.io/wikid82/charon-toolchain)
+#      published as ghcr.io/styxworks/charon-toolchain)
 #   4. the resolved default values of every version ARG the stages consume
 #      (including the pinned xcaddy plugins, B4 — 2 security/observability
 #      plugins plus the 27 caddy-dns/* DNS-01 provider modules and 2 forced

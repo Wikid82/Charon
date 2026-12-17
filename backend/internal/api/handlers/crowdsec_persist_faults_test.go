@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/testutil/gormfault"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil/gormfault"
 )
 
 // whereEqualsKey matches a statement whose WHERE clause compares the key column with key. The settings upsert

@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // archiveWithEntryCount builds a tar.gz with config.yaml and n zero-size files after it.

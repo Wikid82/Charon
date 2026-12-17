@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // postSettingsJSON sends body to the router and returns the recorder.

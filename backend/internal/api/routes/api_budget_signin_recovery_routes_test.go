@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // saveAPIBudget stores the strictest management API budget (one request per day, burst of one) and turns the limiter

@@ -7,7 +7,7 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 const (

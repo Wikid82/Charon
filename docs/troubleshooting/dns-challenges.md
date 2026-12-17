@@ -484,7 +484,7 @@ If you're still experiencing issues:
    - Network environment (Docker, VPS, etc.)
 
 3. **Check Known Issues:**
-   - [GitHub Issues](https://github.com/Wikid82/Charon/issues)
+   - [GitHub Issues](https://github.com/StyxWorks/charon/issues)
    - Release notes and changelogs
 
 4. **Contact Support:**

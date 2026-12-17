@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // storeFixture is a store over a temporary data folder and bundled copy. The service starts unloaded at the data copy.

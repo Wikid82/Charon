@@ -17,12 +17,12 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 const redactionTestEncryptionKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="

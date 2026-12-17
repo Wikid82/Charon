@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // gatedStopEngine is a CrowdsecExecutor whose Stop waits until the gate is opened, and which records that it ran.

@@ -18,7 +18,7 @@
   "overrides": {
     "smol-toml": "^1.9.1",
     "js-yaml": "^4.3.0",
-    "markdown-it": "^15.0.3",
+    "markdown-it": "^15.1.0",
     "braces": "^3.0.3",
     "katex": "^0.19.1"
   },
@@ -29,23 +29,23 @@
     "@playwright/test": "^1.66.0",
     "@types/eslint-plugin-jsx-a11y": "6.10.0",
     "@types/node": "^26.6.12",
-    "@typescript-eslint/eslint-plugin": "^8.75.0",
-    "@typescript-eslint/parser": "^8.75.0",
-    "@typescript-eslint/utils": "^8.75.0",
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "@typescript-eslint/utils": "^8.76.0",
     "@typescript/native": "npm:typescript@^7.1.0-dev.20261202.1",
-    "audit-ci": "^7.1.1",
+    "audit-ci": "^8.0.1",
     "dotenv": "^18.0.10",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-playwright": "^2.12.2",
-    "knip": "^6.56.0",
-    "lefthook": "^2.3.2",
+    "eslint-plugin-playwright": "^2.12.3",
+    "knip": "^6.56.2",
+    "lefthook": "^2.3.3",
     "markdownlint-cli2": "^0.24.2",
     "playwright": "^1.66.0",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "tar": "^8.1.8",
+    "tar": "^8.1.9",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   }
 }

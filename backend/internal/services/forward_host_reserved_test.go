@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // reservedForwardHostCases are forward host values that contain the reserved
@@ -69,7 +69,9 @@ func TestValidateLocationTargets_RefusesReservedEvenWhenStoredUnchanged(t *testi
 	t.Parallel()
 
 	// A stored location keeps its naming exemption, but reserved text is refused on every location of a save.
-	stored := storedLocationForwardHosts{"loc-1": selfhop.SnapshotPlaceholder}
+	stored := &hostBaseline{locations: map[string]models.Location{
+		"loc-1": {UUID: "loc-1", Path: "/api", ForwardScheme: "http", ForwardHost: selfhop.SnapshotPlaceholder, ForwardPort: 8080},
+	}}
 	locations := []models.Location{{UUID: "loc-1", Path: "/api", ForwardHost: selfhop.SnapshotPlaceholder, ForwardPort: 8080}}
 	require.ErrorIs(t, validateLocationTargets(locations, stored), errLocationForwardHostReserved)
 }

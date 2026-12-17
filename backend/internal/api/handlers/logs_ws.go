@@ -2,7 +2,8 @@ package handlers
 
 import (
 	"context"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/security"
 	"strings"
 	"time"
 
@@ -10,8 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // LogEntry represents a structured log entry sent over WebSocket.
@@ -83,7 +84,7 @@ func (h *LogsWSHandler) HandleWebSocket(c *gin.Context) {
 			Type:           "logs",
 			ConnectedAt:    time.Now(),
 			LastActivityAt: time.Now(),
-			RemoteAddr:     c.Request.RemoteAddr,
+			RemoteAddr:     clientaddr.AuditAddr(c),
 			UserAgent:      c.Request.UserAgent(),
 			Filters:        filters,
 		}

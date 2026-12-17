@@ -15,7 +15,7 @@ setup() {
 }
 
 @test "the workflow image name is the lower-case repository, as docker-build publishes it" {
-  run grep -n '^  IMAGE_NAME: wikid82/charon$' "$WORKFLOW"
+  run grep -n '^  IMAGE_NAME: styxworks/charon$' "$WORKFLOW"
   [ "$status" -eq 0 ]
 }
 

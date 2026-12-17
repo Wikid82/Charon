@@ -11,14 +11,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // serverShutdownGracePeriod bounds how long Caddy's http app waits for open
@@ -121,6 +121,10 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 	report := EnforcementReport{WAFOn: wafEnabled, RateLimitOn: rateLimitEnabled, ACLOn: aclEnabled}
 	if resolvedOpts.enforcement != nil {
 		defer func() { resolvedOpts.enforcement(report) }()
+	}
+	// Names on the API port are answered once here, so each route below reads a settled outcome.
+	if err := resolvedOpts.selfHop.prepare(selfHopTargets(hosts)); err != nil {
+		return nil, err
 	}
 
 	// The module opens only <dir>/<edition>.mmdb, so a database path that does not name such a file cannot be used by
@@ -684,6 +688,26 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			}
 		}
 
+		// The request filter follows the access list and precedes the password prompt, so a refused request gets 403 without
+		// a 401 challenge. Block answers matching requests. Monitor only records them: it has no stage mark, so the stage of
+		// the handler that answers the request stays authoritative.
+		switch requestFilterMode(&host) {
+		case filterModeBlock:
+			securityHandlers = appendStaged(securityHandlers, stageRequestFilter, requestFilterHandler(filterModeBlock))
+		case filterModeMonitor:
+			securityHandlers = append(securityHandlers, requestFilterHandler(filterModeMonitor))
+		}
+
+		// Add the password prompt after the access list, so a refused client never reaches the password check. It is the last
+		// security pre-handler, so rate limiting still throttles guessing and the security headers still reach a 401. A host
+		// with unusable stored credentials is answered 503 here instead (R9).
+		if baHandlers, built := basicAuthHandlers(&host); baHandlers != nil {
+			if !built {
+				logger.Log().WithField("host", host.UUID).Warn("Password protection is enabled but its stored credentials are unusable; the host answers 503")
+			}
+			securityHandlers = append(securityHandlers, baHandlers...)
+		}
+
 		// Add Security Headers handler
 		secHeaderHandlers := buildSecurityHeaderHandlers(&host)
 		headerHandlers = append(headerHandlers, secHeaderHandlers...)
@@ -698,18 +722,12 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			})...)
 		}
 
-		// Add exploit blocking if enabled
-		if host.BlockExploits {
-			handlers = append(handlers, BlockExploitsHandler())
-		}
-
-		// The sign-in gateway check follows the exploit block and every other security pre-handler, so refused requests
+		// The sign-in gateway check follows every security pre-handler, the request filter included, so refused requests
 		// never reach Charon. It precedes the advanced handlers and the upstream. A host that enabled the gateway but cannot
 		// get the check fails closed instead.
 		gatewayCheckBuilt := false
 		if host.ForwardAuthEnabled {
 			faHandlers, reason := resolvedOpts.forwardAuthHandlers()
-			report.ForwardAuth.record(reason == "", reason)
 			if reason == "" {
 				handlers = append(handlers, faHandlers...)
 				gatewayCheckBuilt = true
@@ -745,13 +763,13 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			if len(locDomains) == 0 {
 				continue
 			}
-			dial := forwardDial(loc.ForwardHost, loc.ForwardPort)
+			target := resolvedOpts.selfHop.resolve(forwardDial(loc.ForwardHost, loc.ForwardPort))
 			// For each location, we want the same security pre-handlers before proxy
 			locHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
 			// Determine if standard headers should be enabled (default true if nil)
 			enableStdHeaders := host.EnableStandardHeaders == nil || *host.EnableStandardHeaders
-			resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, loc.ForwardScheme)
-			locHandlers = append(locHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, loc.ForwardScheme, host.Application, enableStdHeaders))
+			resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, target, loc.ForwardScheme)
+			locHandlers = append(locHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(target, loc.ForwardScheme, host.Application, enableStdHeaders))
 			locRoute := &Route{
 				Match: []Match{
 					{
@@ -766,7 +784,7 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		}
 
 		// Main proxy handler
-		dial := forwardDial(host.ForwardHost, host.ForwardPort)
+		target := resolvedOpts.selfHop.resolve(forwardDial(host.ForwardHost, host.ForwardPort))
 		// Insert user advanced config (if present) as headers or handlers before the reverse proxy
 		// so user-specified headers/handlers are applied prior to proxying.
 		if host.AdvancedConfig != "" {
@@ -815,10 +833,11 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 		// so it is emitted only for a host whose upstream is Charon itself, and it
 		// matches the exact reset paths only. The reset endpoint performs its own
 		// token and management-network checks. A path-prefixed host gets none: its route is limited to its prefix.
-		if !host.HasPathPrefix() && resolvedOpts.selfHop.isSelfUpstream(dial) {
-			// The recovery route has no security pre-handlers, so it carries the log field, the header pair,
-			// the advanced configuration marks and the upstream mark only.
-			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
+		if !host.HasPathPrefix() && target.Proof {
+			// The recovery route skips the security pre-handlers (request filter, rate limit, access list, password prompt),
+			// so no request filter applies to it in any mode. It carries the log field, the header pair, every other host
+			// handler (sign-in gateway, cookie removal, advanced configuration) and the upstream mark.
+			recoveryHandlers := append(append(append([]Handler{stageLogHandler()}, headerHandlers...), handlers...), stageMark(stageUpstream), resolvedOpts.proxyHandler(target, host.ForwardScheme, host.Application, enableStdHeaders))
 			recoveryRoute := &Route{
 				Match: []Match{
 					{
@@ -840,9 +859,9 @@ func GenerateConfig(hosts []models.ProxyHost, storageDir, acmeEmail, frontendDir
 			pathRoutes = append(pathRoutes, keyedRoute{route: recoveryRoute, recovery: true, wildcard: isWildcardMatcher(uniqueDomains), seq: len(pathRoutes)})
 		}
 
-		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, dial, host.ForwardScheme)
+		resolvedOpts.warnIfSelfUpstreamHTTPS(host.UUID, target, host.ForwardScheme)
 		mainHandlers := append(append([]Handler{}, prefixHandlers...), handlers...)
-		mainHandlers = append(mainHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(dial, host.ForwardScheme, host.Application, enableStdHeaders))
+		mainHandlers = append(mainHandlers, stageMark(stageUpstream), resolvedOpts.proxyHandler(target, host.ForwardScheme, host.Application, enableStdHeaders))
 
 		route := &Route{
 			Match: []Match{

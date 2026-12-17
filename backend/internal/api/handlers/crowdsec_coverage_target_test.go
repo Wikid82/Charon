@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // ==========================================================

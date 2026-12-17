@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 type peerFunc func(net.IP) bool
@@ -51,7 +51,7 @@ func originRouter(t *testing.T, secret *selfhop.Secret, trustedProxies []string,
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(trustedProxies))
-	r.Use(selfHopHandler(secret, security.TrustedProxyMatcher{}, localPeers, ratelimit.NewWarnBudget(3, time.Minute, nil)))
+	r.Use(selfHopHandler(secret, testInstanceID, security.TrustedProxyMatcher{}, localPeers, ratelimit.NewWarnBudget(3, time.Minute, nil)))
 	r.GET("/probe", func(c *gin.Context) {
 		res.clientIP = c.ClientIP()
 		res.remoteAddr = c.Request.RemoteAddr
@@ -296,7 +296,7 @@ func TestSelfHop_IgnoresClientSuppliedForwardingHeadersFromPrivatePeer(t *testin
 
 func TestSelfHop_BaseChainOrder(t *testing.T) {
 	secret := newOriginSecret(t)
-	chain := BaseChain(secret, security.TrustedProxyMatcher{}, false)
+	chain := BaseChain(secret, testInstanceID, security.TrustedProxyMatcher{}, false)
 	require.Len(t, chain, 4)
 
 	names := make([]string, len(chain))
@@ -327,7 +327,7 @@ func TestSelfHop_BaseChainFeedsLaterMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(BaseChain(secret, security.TrustedProxyMatcher{}, false)...)
+	r.Use(BaseChain(secret, testInstanceID, security.TrustedProxyMatcher{}, false)...)
 	r.Use(EmergencyBypass([]string{"203.0.113.0/24"}, nil))
 	r.GET("/probe", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"bypass": IsEmergencyBypass(c), "client": c.ClientIP()})
@@ -362,7 +362,7 @@ func TestSelfHop_RealPeerCheckerIsUsedByConstructor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(SelfHop(secret, testInstanceID, security.TrustedProxyMatcher{}))
 	var seen RequestOrigin
 	var ok bool
 	r.GET("/probe", func(c *gin.Context) {
@@ -404,7 +404,7 @@ func TestSelfHop_ProofDoesNotAppearInLogsOrResponses(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(BaseChain(secret, security.TrustedProxyMatcher{}, true)...)
+	r.Use(BaseChain(secret, testInstanceID, security.TrustedProxyMatcher{}, true)...)
 	r.GET("/dump", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"headers": c.Request.Header, "client": c.ClientIP()})
 	})
@@ -433,7 +433,7 @@ func trustedOriginRouter(t *testing.T, secret *selfhop.Secret, configured []stri
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(configured))
-	r.Use(selfHopHandler(secret, security.NewTrustedProxyMatcher(configured), localPeers, ratelimit.NewWarnBudget(3, time.Minute, nil)))
+	r.Use(selfHopHandler(secret, testInstanceID, security.NewTrustedProxyMatcher(configured), localPeers, ratelimit.NewWarnBudget(3, time.Minute, nil)))
 	r.GET("/probe", func(c *gin.Context) {
 		res.clientIP = c.ClientIP()
 		res.remoteAddr = c.Request.RemoteAddr
@@ -503,7 +503,7 @@ func TestSelfHop_UnusableClientDoesNotSatisfyManagementCheck(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(BaseChain(secret, security.TrustedProxyMatcher{}, false)...)
+	r.Use(BaseChain(secret, testInstanceID, security.TrustedProxyMatcher{}, false)...)
 	r.Use(EmergencyBypass(nil, nil)) // default private and loopback networks
 	r.GET("/probe", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"bypass": IsEmergencyBypass(c)}) })
 

@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -33,10 +33,6 @@ type mockProxyHostService struct {
 
 func (m *mockProxyHostService) Create(host *models.ProxyHost) error {
 	return m.createErr
-}
-
-func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
-	return m.updateErr
 }
 
 func (m *mockProxyHostService) List() ([]models.ProxyHost, error) {
@@ -1137,12 +1133,12 @@ func TestImportHandler_Commit_OverwriteMatchesCaseVariant(t *testing.T) {
 	})
 }
 
-func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return m.Create(host)
 }
 
-func (m *mockProxyHostService) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return m.Update(host)
+func (m *mockProxyHostService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return m.Update(overwriteHostOf(id, upd))
 }
 
 // seedUploadSession stores the session row that Upload leaves next to an uploaded Caddyfile at path, with the preview
@@ -1157,4 +1153,9 @@ func seedUploadSession(t *testing.T, h *ImportHandler, sid, path string) {
 		Status:     "pending",
 		ParsedData: string(mustMarshal(result)),
 	}).Error)
+}
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
+	return m.updateErr
 }

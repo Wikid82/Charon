@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"sort"
@@ -11,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // placeholderToken matches a Caddy placeholder such as {http.vars.client_ip}. JSON objects always contain quotes, so
@@ -132,7 +133,7 @@ func featureRichConfig(t *testing.T) []byte {
 	}
 	cfg, err := GenerateConfig(hosts, "/data/caddy/data", "", "/frontend/dist", "", false,
 		true, true, true, true, "203.0.113.10", nil, nil, nil, sec, nil,
-		WithSelfHop(secret, "8080"), WithGeoIPDatabase("/data/geoip/GeoLite2-Country.mmdb", true),
+		WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}), WithGeoIPDatabase("/data/geoip/GeoLite2-Country.mmdb", true),
 		WithBouncerKeyPath(t.TempDir()+"/bouncer_key"))
 	require.NoError(t, err)
 	raw, err := json.Marshal(cfg)

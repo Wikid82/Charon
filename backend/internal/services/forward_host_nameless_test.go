@@ -3,16 +3,14 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // namelessForwardHostSpellings are forward host values that name no host or
@@ -208,37 +206,6 @@ func TestNamelessLocationOfAnotherHostIsNotExempt(t *testing.T) {
 	require.NoError(t, err)
 	stored.Locations = []models.Location{{UUID: "other-loc", Path: "/x", ForwardHost: "", ForwardPort: 9001}}
 	requireRefusedWith(t, svc.UpdateAs(stored, true), msgLocationForwardRequired)
-}
-
-// loadStoredLocationForwardHosts returns an empty set for a host without an id and
-// wraps a failed query.
-func TestLoadStoredLocationForwardHostsHandlesIDAndQueryError(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-
-	stored, err := loadStoredLocationForwardHosts(db, 0)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
-
-	_, err = loadStoredLocationForwardHosts(db, 1)
-	require.ErrorContains(t, err, "load stored locations:")
-}
-
-// checkHostWrite returns the error when the stored locations of the host cannot be read.
-func TestCheckHostWriteReturnsStoredLocationLoadError(t *testing.T) {
-	db := setupListenerPolicyDB(t)
-	useListenerSource(t, fakeListenerSource{})
-	noNameResolves(t)
-	svc := NewProxyHostService(db)
-	require.NoError(t, db.Migrator().DropTable(&models.Location{}))
-
-	host := &models.ProxyHost{DomainNames: "load-error.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080}
-	err := svc.checkHostWrite(db, host, 1, true, forwardVerdicts{})
-	require.ErrorContains(t, err, "load stored locations:")
 }
 
 func TestForwardTargetGuardRefusesEmptyForwardNameOnEveryPort(t *testing.T) {

@@ -21,13 +21,13 @@ package services
 // (or equivalent) asserts that allowlist is a subset of
 // notify.RegisteredTypes(), catching drift between the two.
 import (
-	_ "github.com/Wikid82/Hermes/providers/discord"
-	_ "github.com/Wikid82/Hermes/providers/email"
-	_ "github.com/Wikid82/Hermes/providers/gotify"
-	_ "github.com/Wikid82/Hermes/providers/ntfy"
-	_ "github.com/Wikid82/Hermes/providers/pushover"
-	_ "github.com/Wikid82/Hermes/providers/slack"
-	_ "github.com/Wikid82/Hermes/providers/telegram"
-	_ "github.com/Wikid82/Hermes/providers/webhook"
-	_ "github.com/Wikid82/Hermes/providers/webpush"
+	_ "github.com/styxworks/hermes/providers/discord"
+	_ "github.com/styxworks/hermes/providers/email"
+	_ "github.com/styxworks/hermes/providers/gotify"
+	_ "github.com/styxworks/hermes/providers/ntfy"
+	_ "github.com/styxworks/hermes/providers/pushover"
+	_ "github.com/styxworks/hermes/providers/slack"
+	_ "github.com/styxworks/hermes/providers/telegram"
+	_ "github.com/styxworks/hermes/providers/webhook"
+	_ "github.com/styxworks/hermes/providers/webpush"
 )

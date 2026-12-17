@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // CredentialHandler handles HTTP requests for DNS provider credentials.

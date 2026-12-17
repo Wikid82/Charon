@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
@@ -10,8 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // TestRestoreModuleState_FailureReachesSharedLogger describes a failed restore after a refused apply: the error line
@@ -23,7 +23,7 @@ func TestRestoreModuleState_FailureReachesSharedLogger(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	var buf bytes.Buffer
+	var buf testutil.SyncBuffer
 	logger.Init(false, &buf)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 

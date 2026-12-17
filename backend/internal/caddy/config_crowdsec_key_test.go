@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // crowdSecNoKeyLogLine is the text the no-key warning must contain exactly once per generated config.

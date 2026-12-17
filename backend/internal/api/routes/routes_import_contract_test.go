@@ -6,9 +6,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func TestRegisterImportHandler_StrictRouteMatrix(t *testing.T) {
@@ -18,7 +18,7 @@ func TestRegisterImportHandler_StrictRouteMatrix(t *testing.T) {
 	importCaddyfilePath := filepath.Join(tempDir, "import", "Caddyfile")
 
 	router := gin.New()
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", tempDir, importCaddyfilePath, middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", tempDir, importCaddyfilePath, middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	assertStrictMethodPathMatrix(t, router.Routes(), backendImportRouteMatrix(), "import")
 }

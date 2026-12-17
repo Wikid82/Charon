@@ -8,15 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/version"
 )
 
 type UpdateService struct {
 	currentVersion string
-	repoOwner      string
-	repoName       string
 	lastCheck      time.Time
 	cachedResult   *UpdateInfo
 	apiURL         string       // For testing
@@ -35,13 +33,46 @@ type githubRelease struct {
 	HTMLURL string `json:"html_url"`
 }
 
+// githubAPIHost is the only host the update checker may be redirected to.
+const githubAPIHost = "api.github.com"
+
+// githubAPIMaxRedirects is the number of redirects the update checker follows.
+const githubAPIMaxRedirects = 1
+
 func NewUpdateService() *UpdateService {
 	return &UpdateService{
 		currentVersion: version.Version,
-		repoOwner:      "Wikid82",
-		repoName:       "charon",
-		apiURL:         "https://api.github.com/repos/Wikid82/charon/releases/latest",
+		apiURL:         "https://api.github.com/repos/StyxWorks/charon/releases/latest",
 	}
+}
+
+// githubAPIRedirectPolicy wraps next (the safe client's SSRF-checking redirect
+// hook) so a redirect is only followed when it targets https://api.github.com.
+func githubAPIRedirectPolicy(next func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		// via holds the original request plus each followed hop, so a hop is
+		// allowed only while len(via) <= githubAPIMaxRedirects.
+		if len(via) > githubAPIMaxRedirects {
+			return fmt.Errorf("update check exceeded %d redirect(s)", githubAPIMaxRedirects)
+		}
+		if req.URL.Scheme != "https" || req.URL.Host != githubAPIHost {
+			return fmt.Errorf("update check refused redirect to %s", req.URL.Host)
+		}
+		return next(req, via)
+	}
+}
+
+// newGitHubAPIClient returns the default outbound client for the update checker:
+// SSRF-safe, one redirect at most, and only to api.github.com.
+func newGitHubAPIClient() *http.Client {
+	client := network.NewSafeHTTPClient(
+		network.WithTimeout(5*time.Second),
+		// The safe client refuses once len(via) >= MaxRedirects, and via counts the
+		// original request, so one followed hop needs a limit of hops+1.
+		network.WithMaxRedirects(githubAPIMaxRedirects+1),
+	)
+	client.CheckRedirect = githubAPIRedirectPolicy(client.CheckRedirect)
+	return client
 }
 
 // SetAPIURL sets the GitHub API URL for testing.
@@ -191,5 +222,5 @@ func (s *UpdateService) outboundClient() *http.Client {
 	if s.httpClient != nil {
 		return s.httpClient
 	}
-	return network.NewSafeHTTPClient(network.WithTimeout(5 * time.Second))
+	return newGitHubAPIClient()
 }

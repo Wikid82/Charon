@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 const s3TLSRequiredText = `Turn on "Use SSL", or turn on "Allow unencrypted connection" for this destination.`

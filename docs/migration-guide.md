@@ -84,7 +84,7 @@ Also remove (if present):
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     environment:
       - CHARON_ENV=production
       - CHARON_SECURITY_CROWDSEC_MODE=local  # ← Remove this
@@ -95,7 +95,7 @@ services:
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     environment:
       - CHARON_ENV=production
       # CrowdSec is now GUI-controlled
@@ -447,7 +447,7 @@ If you encounter critical issues after migration, you can temporarily roll back 
    ```
 
 3. **Report the issue:**
-   - [GitHub Issues](https://github.com/Wikid82/charon/issues)
+   - [GitHub Issues](https://github.com/StyxWorks/charon/issues)
    - Describe what went wrong
    - Attach relevant logs
 
@@ -481,11 +481,11 @@ Custom locations are reset in the same way. Charon's screens do not edit custom 
 
 **Need help?**
 
-- 📖 [Full Documentation](https://wikid82.github.io/charon/)
+- 📖 [Full Documentation](https://styxworks.github.io/charon/)
 - 🛡️ [Security Features Guide](security.md)
 - 🐛 [CrowdSec Troubleshooting](troubleshooting/crowdsec.md)
-- 💬 [Community Discussions](https://github.com/Wikid82/charon/discussions)
-- 🐛 [Report Issues](https://github.com/Wikid82/charon/issues)
+- 💬 [Community Discussions](https://github.com/StyxWorks/charon/discussions)
+- 🐛 [Report Issues](https://github.com/StyxWorks/charon/issues)
 
 ---
 

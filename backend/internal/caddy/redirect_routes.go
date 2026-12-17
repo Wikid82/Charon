@@ -4,9 +4,9 @@ import (
 	"net"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // routeKey is the claim key of one domain's route. A host-only route (pathKey "") claims the bare domain, which is how

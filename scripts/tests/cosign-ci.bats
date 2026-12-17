@@ -239,37 +239,80 @@ run_ci() {
   [ "$(cs_calls)" = "verify-blob $BLOB --bundle $BUNDLE --certificate-identity $IDENT --certificate-oidc-issuer $ISSUER" ]
 }
 
-@test "identity-for-tag maps release tags to the main docker-build identity" {
-  local tag
-  for tag in latest main 0.51.11 0.51; do
-    run_ci identity-for-tag --tag "$tag" --repo Wikid82/Charon
+# identity_regexp_of <output>: the regexp part of an identity_regexp= line.
+identity_regexp_of() { printf '%s' "${1#identity_regexp=}"; }
+
+@test "identity-for-tag maps release tags to an anchored regexp for the main docker-build identity" {
+  for tag in latest 1.2.3 v1.2.3 1.2; do
+    run_ci identity-for-tag --tag "$tag" --repo StyxWorks/charon
     [ "$status" -eq 0 ]
-    [ "$output" = "identity=$IDENT" ]
+    [ "$output" = 'identity_regexp=^https://github\.com/(Wikid82/Charon|StyxWorks/charon)/\.github/workflows/docker-build\.yml@refs/heads/main$' ]
   done
 }
 
-@test "identity-for-tag maps dev tags to the development identity" {
-  local tag
+@test "identity-for-tag maps main tags to the same main docker-build regexp" {
+  run_ci identity-for-tag --tag main --repo StyxWorks/charon
+  [ "$status" -eq 0 ]
+  [ "$output" = 'identity_regexp=^https://github\.com/(Wikid82/Charon|StyxWorks/charon)/\.github/workflows/docker-build\.yml@refs/heads/main$' ]
+}
+
+@test "identity-for-tag maps dev tags to the development docker-build regexp" {
   for tag in dev development; do
-    run_ci identity-for-tag --tag "$tag" --repo Wikid82/Charon
+    run_ci identity-for-tag --tag "$tag" --repo StyxWorks/charon
     [ "$status" -eq 0 ]
-    [ "$output" = "identity=https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/development" ]
+    [ "$output" = 'identity_regexp=^https://github\.com/(Wikid82/Charon|StyxWorks/charon)/\.github/workflows/docker-build\.yml@refs/heads/development$' ]
   done
 }
 
 @test "identity-for-tag maps nightly tags to an anchored identity regexp" {
-  local tag
-  for tag in nightly nightly-abc1234; do
-    run_ci identity-for-tag --tag "$tag" --repo Wikid82/Charon
+  for tag in nightly nightly-2026-12-17 nightly-abc1234; do
+    run_ci identity-for-tag --tag "$tag" --repo StyxWorks/charon
     [ "$status" -eq 0 ]
-    [ "$output" = 'identity_regexp=^https://github\.com/Wikid82/Charon/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' ]
+    [ "$output" = 'identity_regexp=^https://github\.com/(Wikid82/Charon|StyxWorks/charon)/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' ]
+  done
+}
+
+@test "every tag class accepts a new-owner SAN and an old-owner SAN, and rejects a foreign owner or an unanchored suffix" {
+  local -a cases=(
+    "latest|docker-build.yml|main"
+    "1.2.3|docker-build.yml|main"
+    "v1.2.3|docker-build.yml|main"
+    "dev|docker-build.yml|development"
+    "nightly|nightly-build.yml|main"
+    "nightly-2026-12-17|nightly-build.yml|nightly"
+  )
+  local case tag workflow branch re
+  for case in "${cases[@]}"; do
+    IFS='|' read -r tag workflow branch <<< "$case"
+    run_ci identity-for-tag --tag "$tag" --repo StyxWorks/charon
+    [ "$status" -eq 0 ]
+    re="$(identity_regexp_of "$output")"
+    [[ "https://github.com/StyxWorks/charon/.github/workflows/${workflow}@refs/heads/${branch}" =~ $re ]]
+    [[ "https://github.com/Wikid82/Charon/.github/workflows/${workflow}@refs/heads/${branch}" =~ $re ]]
+    ! [[ "https://github.com/Evil/Charon/.github/workflows/${workflow}@refs/heads/${branch}" =~ $re ]]
+    ! [[ "https://github.com/Wikid82/Charon/.github/workflows/${workflow}@refs/heads/${branch}.evil" =~ $re ]]
   done
 }
 
 @test "identity-for-tag escapes the dots in the repository name" {
   run_ci identity-for-tag --tag nightly --repo Owner/My.Repo
   [ "$status" -eq 0 ]
-  [ "$output" = 'identity_regexp=^https://github\.com/Owner/My\.Repo/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' ]
+  [ "$output" = 'identity_regexp=^https://github\.com/(Wikid82/Charon|Owner/My\.Repo)/\.github/workflows/nightly-build\.yml@refs/heads/(main|nightly)$' ]
+}
+
+@test "identity-for-tag accepts only the repo when it is the legacy repo itself" {
+  run_ci identity-for-tag --tag latest --repo Wikid82/Charon
+  [ "$status" -eq 0 ]
+  [ "$output" = 'identity_regexp=^https://github\.com/Wikid82/Charon/\.github/workflows/docker-build\.yml@refs/heads/main$' ]
+}
+
+@test "with LEGACY_REPO empty, identity-for-tag emits exact identities for --repo" {
+  sed "s|^readonly LEGACY_REPO=.*|readonly LEGACY_REPO=''|" "$REPO_ROOT/scripts/ci/cosign-ci.sh" > "$BATS_TEST_TMPDIR/cosign-ci-exact.sh"
+  run bash "$BATS_TEST_TMPDIR/cosign-ci-exact.sh" identity-for-tag --tag latest --repo StyxWorks/charon
+  [ "$status" -eq 0 ]
+  [ "$output" = 'identity=https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' ]
+  run bash "$BATS_TEST_TMPDIR/cosign-ci-exact.sh" identity-for-tag --tag dev --repo StyxWorks/charon
+  [ "$output" = 'identity=https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/development' ]
 }
 
 @test "identity-for-tag uses the given branch for other tags" {
@@ -279,7 +322,7 @@ run_ci() {
 }
 
 @test "identity-for-tag rejects an unknown tag without a branch ref" {
-  run_ci identity-for-tag --tag v0.51.11 --repo Wikid82/Charon
+  run_ci identity-for-tag --tag feature-x --repo Wikid82/Charon
   [ "$status" -eq 2 ]
   run_ci identity-for-tag --tag feature-x --ref refs/tags/v1 --repo Wikid82/Charon
   [ "$status" -eq 2 ]

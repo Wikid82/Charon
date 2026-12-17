@@ -8,14 +8,14 @@ import (
 
 // TestReverseProxyHandler_PlexAndOthers tests application-specific headers
 func TestReverseProxyHandler_PlexAndOthers(t *testing.T) {
-	// Plex should include X-Plex headers and standard headers when enabled
+	// Plex should include standard headers when enabled, and no X-Plex-* headers
 	h := ReverseProxyHandler("app:32400", "plex", true)
 	require.Equal(t, "reverse_proxy", h["handler"])
 	// Assert headers exist
 	if hdrs, ok := h["headers"].(map[string]any); ok {
 		req := hdrs["request"].(map[string]any)
 		set := req["set"].(map[string][]string)
-		require.Contains(t, set, "X-Plex-Client-Identifier")
+		require.NotContains(t, set, "X-Plex-Client-Identifier")
 		require.Contains(t, set, "X-Real-IP")
 		require.Contains(t, set, "X-Forwarded-Proto")
 		require.Contains(t, set, "X-Forwarded-Host")
@@ -137,9 +137,9 @@ func TestReverseProxyHandler_ApplicationSpecificHeaders(t *testing.T) {
 	hdrs := hPlex["headers"].(map[string]any)
 	set := hdrs["request"].(map[string]any)["set"].(map[string][]string)
 
-	// Verify Plex-specific headers
-	require.Contains(t, set, "X-Plex-Client-Identifier")
-	require.Contains(t, set, "X-Plex-Token")
+	// Verify Plex sets no X-Plex-* headers (Caddy forwards client headers natively)
+	require.NotContains(t, set, "X-Plex-Client-Identifier")
+	require.NotContains(t, set, "X-Plex-Token")
 
 	// Verify standard headers also present
 	require.Contains(t, set, "X-Real-IP")

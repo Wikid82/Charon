@@ -8,7 +8,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // refuseOn installs a SQLite trigger that aborts every statement of kind ("INSERT", "UPDATE" or "DELETE") on table,
@@ -177,7 +177,7 @@ func TestProxyHostRestoreColumnRestoresEveryUnchangedRow(t *testing.T) {
 	require.NoError(t, err)
 	group := uint(7)
 	current.ProxyGroupID = &group
-	_, written, err := service.UpdateAsSnapshot(current, true)
+	_, written, err := service.updateFullRow(current, defaultPatchRun(true))
 	require.NoError(t, err)
 
 	err = service.RestoreColumn("proxy_group_id", []ColumnChange{{ID: host.ID, Old: nil, WrittenAt: written.Host.UpdatedAt}})

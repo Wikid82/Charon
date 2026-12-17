@@ -50,7 +50,7 @@ Pick one of the two approaches below.
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     volumes:
       - /run/user/1000/podman/podman.sock:/var/run/docker.sock:ro # swap 1000 for your uid
 ```
@@ -60,7 +60,7 @@ services:
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     environment:
       - DOCKER_HOST=unix:///var/run/podman.sock
     volumes:

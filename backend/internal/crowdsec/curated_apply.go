@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // ErrCSCLIUnavailable is returned when a curated preset is applied without a working cscli.

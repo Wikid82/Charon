@@ -15,13 +15,14 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/util"
-	"github.com/Wikid82/charon/backend/internal/utils"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/version"
 )
 
 // seedLastSeenVersion returns the value newly-activated users should be
@@ -118,7 +119,7 @@ func (h *UserHandler) logUserAudit(c *gin.Context, action string, user *models.U
 		ResourceID:    &user.ID,
 		ResourceUUID:  user.UUID,
 		Details:       string(detailsJSON),
-		IPAddress:     c.ClientIP(),
+		IPAddress:     clientaddr.AuditAddr(c),
 		UserAgent:     c.Request.UserAgent(),
 	})
 }
@@ -201,7 +202,7 @@ func (h *UserHandler) Setup(c *gin.Context) {
 
 	// 3. Throttle per client, then check the setup code. Both run before any hashing.
 	// The rejection never says whether the code was missing or wrong.
-	if decision := h.setupLimiter.Allow(ratelimit.ClientKey(c.ClientIP())); !decision.Allowed {
+	if decision := h.setupLimiter.Allow(clientaddr.ThrottleKey(c)); !decision.Allowed {
 		ratelimit.Reject(c, decision)
 		return
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/metrics"
 )
 
 // TestRecordURLRefusal_MapsEachRefusalToItsLabels describes the refusal recorder: a private address and a metadata

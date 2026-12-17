@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	charonlogger "github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	charonlogger "github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // wsCookieDialOptions sends the session cookie on the WebSocket handshake, as a browser does.

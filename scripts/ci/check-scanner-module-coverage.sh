@@ -58,7 +58,7 @@ report() {
 has_golangci_step() {
   awk -v want="working-directory: $1" '
     /^[[:space:]]*- name:/ { in_lint = 0 }
-    /step-security\/golangci-lint-action/ { in_lint = 1; next }
+    /golangci\/golangci-lint-action/ { in_lint = 1; next }
     in_lint {
       line = $0
       sub(/^[[:space:]]+/, "", line)

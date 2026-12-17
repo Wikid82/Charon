@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/util"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -149,7 +149,7 @@ func TestRegisterImportHandler(t *testing.T) {
 	require.NoError(t, err)
 
 	// RegisterImportHandler should not panic
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	// Verify import routes exist
 	routes := router.Routes()
@@ -1195,7 +1195,7 @@ func TestRegisterImportHandler_RoutesExist(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	routes := router.Routes()
 	routeMap := make(map[string]bool)

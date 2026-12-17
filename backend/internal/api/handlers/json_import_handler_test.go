@@ -11,10 +11,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func setupJSONTestDB(t *testing.T) *gorm.DB {
@@ -76,7 +77,7 @@ func TestJSONImportHandler_Upload_CharonFormat(t *testing.T) {
 				ForwardPort:      8080,
 				SSLForced:        true,
 				WebsocketSupport: true,
-				Enabled:          true,
+				Enabled:          boolPtr(true),
 			},
 		},
 		AccessLists: []CharonAccessList{
@@ -129,7 +130,7 @@ func TestJSONImportHandler_Upload_NPMFormatFallback(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -218,7 +219,7 @@ func TestJSONImportHandler_Commit_CharonFormat(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -283,7 +284,7 @@ func TestJSONImportHandler_Commit_NPMFormatFallback(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -377,7 +378,7 @@ func TestJSONImportHandler_Cancel(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -463,7 +464,7 @@ func TestJSONImportHandler_ConflictDetection(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "new-server",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -578,30 +579,6 @@ func TestJSONImportHandler_IsCharonFormat(t *testing.T) {
 	}
 }
 
-func TestIsValidJSON(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{"valid object", `{"key": "value"}`, true},
-		{"valid array", `[1, 2, 3]`, true},
-		{"valid string", `"hello"`, true},
-		{"valid number", `123`, true},
-		{"empty string", "", true},
-		{"whitespace only", "   ", true},
-		{"invalid json", `{key: "value"}`, false},
-		{"incomplete", `{"key":`, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isValidJSON(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
 func TestJSONImportHandler_ConvertCharonToImportResult(t *testing.T) {
 	db := setupJSONTestDB(t)
 	handler := NewJSONImportHandler(db)
@@ -642,4 +619,25 @@ func TestJSONImportHandler_ConvertCharonToImportResult(t *testing.T) {
 	assert.Equal(t, 443, host.ForwardPort)
 	assert.True(t, host.SSLForced)
 	assert.True(t, host.WebsocketSupport)
+}
+
+// TestJSONImportHandler_Upload_PreviewNeverEchoesPasswordHash pins that a password hash posted inside a Charon or NPM
+// export is not echoed back in the preview. The export structs carry no hash field, so the key is dropped on parse.
+func TestJSONImportHandler_Upload_PreviewNeverEchoesPasswordHash(t *testing.T) {
+	db := setupJSONTestDB(t)
+	router := gin.New()
+	NewJSONImportHandler(db).RegisterRoutes(router.Group("/api/v1"))
+	hash, err := models.HashPasswordCost("correct horse", bcrypt.MinCost)
+	require.NoError(t, err)
+
+	charon := `{"version":"1.0.0","proxy_hosts":[{"uuid":"h1","domain_names":"echo.example.com","forward_scheme":"http","forward_host":"app","forward_port":80,"enabled":true,"basic_auth_password_hash":"` + hash + `"}]}`
+	npm := `{"proxy_hosts":[{"id":1,"domain_names":["echo.example.com"],"forward_scheme":"http","forward_host":"app","forward_port":80,"enabled":true,"basic_auth_password_hash":"` + hash + `"}]}`
+	for name, content := range map[string]string{"charon format": charon, "npm format": npm} {
+		t.Run(name, func(t *testing.T) {
+			w := postImportJSON(router, "/api/v1/import/json/upload", map[string]string{"content": content})
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			assert.NotContains(t, w.Body.String(), hash)
+			assert.NotContains(t, w.Body.String(), "basic_auth_password_hash")
+		})
+	}
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // jsonImportSession stores the parsed content for a JSON import session.
@@ -34,25 +34,27 @@ type CharonExport struct {
 	DNSRecords  []CharonDNSRecord  `json:"dns_records"`
 }
 
-// CharonProxyHost represents a proxy host in Charon export format.
+// CharonProxyHost represents a proxy host in Charon export format. The toggles are pointers so an absent key (nil) is
+// told apart from an exported false.
 type CharonProxyHost struct {
-	UUID             string `json:"uuid"`
-	Name             string `json:"name"`
-	DomainNames      string `json:"domain_names"`
-	ForwardScheme    string `json:"forward_scheme"`
-	ForwardHost      string `json:"forward_host"`
-	ForwardPort      int    `json:"forward_port"`
-	SSLForced        bool   `json:"ssl_forced"`
-	HTTP2Support     bool   `json:"http2_support"`
-	HSTSEnabled      bool   `json:"hsts_enabled"`
-	HSTSSubdomains   bool   `json:"hsts_subdomains"`
-	BlockExploits    bool   `json:"block_exploits"`
-	WebsocketSupport bool   `json:"websocket_support"`
-	Application      string `json:"application"`
-	Enabled          bool   `json:"enabled"`
-	AdvancedConfig   string `json:"advanced_config"`
-	WAFDisabled      bool   `json:"waf_disabled"`
-	UseDNSChallenge  bool   `json:"use_dns_challenge"`
+	UUID                 string `json:"uuid"`
+	Name                 string `json:"name"`
+	DomainNames          string `json:"domain_names"`
+	ForwardScheme        string `json:"forward_scheme"`
+	ForwardHost          string `json:"forward_host"`
+	ForwardPort          int    `json:"forward_port"`
+	SSLForced            bool   `json:"ssl_forced"`
+	HTTP2Support         *bool  `json:"http2_support"`
+	HSTSEnabled          *bool  `json:"hsts_enabled"`
+	HSTSSubdomains       *bool  `json:"hsts_subdomains"`
+	BlockExploits        *bool  `json:"block_exploits"`
+	BlockExploitsMonitor *bool  `json:"block_exploits_monitor"`
+	WebsocketSupport     bool   `json:"websocket_support"`
+	Application          string `json:"application"`
+	Enabled              *bool  `json:"enabled"`
+	AdvancedConfig       string `json:"advanced_config"`
+	WAFDisabled          *bool  `json:"waf_disabled"`
+	UseDNSChallenge      bool   `json:"use_dns_challenge"`
 }
 
 // CharonAccessList represents an access list in Charon export format.
@@ -157,7 +159,7 @@ func (h *JSONImportHandler) handleCharonUpload(c *gin.Context, export CharonExpo
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "charon"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"charon_export": gin.H{
 			"version":      export.Version,
@@ -196,7 +198,7 @@ func (h *JSONImportHandler) handleNPMUpload(c *gin.Context, export NPMExport) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "npm"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"npm_export": gin.H{
 			"proxy_hosts":  len(export.ProxyHosts),
@@ -263,138 +265,42 @@ func (h *JSONImportHandler) Cancel(c *gin.Context) {
 
 // commitCharonImport commits a Charon format import.
 func (h *JSONImportHandler) commitCharonImport(c *gin.Context, export CharonExport, resolutions, names map[string]string, sessionUUID string) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	result := h.convertCharonToImportResult(export)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, resolutions, names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := resolutions[host.DomainNames]
-
-		if customName, ok := names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	jsonImportSessions.Delete(sessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
 // commitNPMImport commits an NPM format import.
 func (h *JSONImportHandler) commitNPMImport(c *gin.Context, export NPMExport, resolutions, names map[string]string, sessionUUID string) {
-	budget := services.NewImportNameBudget()
-	defer budget.Close()
 	npmHandler := NewNPMImportHandler(h.db)
 	result := npmHandler.convertNPMToImportResult(export)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, resolutions, names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := resolutions[host.DomainNames]
-
-		if customName, ok := names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	jsonImportSessions.Delete(sessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
@@ -422,10 +328,24 @@ func (h *JSONImportHandler) convertCharonToImportResult(export CharonExport) *ca
 			port = 80
 		}
 
+		// advanced_config is not imported: the create path that imports use skips the admin-only check, so a file must
+		// not set it. The warning tells the user to re-enter it on the host.
 		warnings := []string{}
-		if ch.AdvancedConfig != "" && !isValidJSON(ch.AdvancedConfig) {
-			warnings = append(warnings, "Advanced config may need review")
+		if ch.AdvancedConfig != "" {
+			warnings = append(warnings, "Advanced config is not imported")
 		}
+
+		toggles := caddy.HostToggles{
+			Enabled:              ch.Enabled,
+			HTTP2Support:         ch.HTTP2Support,
+			HSTSEnabled:          ch.HSTSEnabled,
+			HSTSSubdomains:       ch.HSTSSubdomains,
+			BlockExploits:        ch.BlockExploits,
+			BlockExploitsMonitor: ch.BlockExploitsMonitor,
+			WAFDisabled:          ch.WAFDisabled,
+			Application:          ch.Application,
+		}
+		warnings = append(warnings, toggles.Warnings()...)
 
 		host := caddy.ParsedHost{
 			DomainNames:      ch.DomainNames,
@@ -435,6 +355,7 @@ func (h *JSONImportHandler) convertCharonToImportResult(export CharonExport) *ca
 			SSLForced:        ch.SSLForced,
 			WebsocketSupport: ch.WebsocketSupport,
 			Warnings:         warnings,
+			Toggles:          toggles,
 		}
 
 		rawJSON, _ := json.Marshal(ch)
@@ -444,14 +365,4 @@ func (h *JSONImportHandler) convertCharonToImportResult(export CharonExport) *ca
 	}
 
 	return result
-}
-
-// isValidJSON checks if a string is valid JSON.
-func isValidJSON(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return true
-	}
-	var js json.RawMessage
-	return json.Unmarshal([]byte(s), &js) == nil
 }

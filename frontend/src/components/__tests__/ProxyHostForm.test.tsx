@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosResponse } from 'axios'
+import { toast } from 'react-hot-toast'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
 import { testProxyHostConnection, type ProxyHost  } from '../../api/proxyHosts'
@@ -625,6 +626,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -668,6 +670,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -713,6 +716,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -778,6 +782,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: false,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'plex' as const,
         locations: [],
@@ -947,17 +952,38 @@ describe('ProxyHostForm', () => {
       await userEvent.click(http2Checkbox)
       expect(http2Checkbox).not.toBeChecked()
 
-      // Toggle Block Exploits (default is true)
-      const blockExploitsCheckbox = screen.getByLabelText('Block Exploits')
-      expect(blockExploitsCheckbox).toBeChecked()
-      await userEvent.click(blockExploitsCheckbox)
-      expect(blockExploitsCheckbox).not.toBeChecked()
+      // Block Exploits is a three-way request filter select (default is Block)
+      const blockExploitsSelect = screen.getByLabelText('proxyHosts.blockExploits')
+      expect(blockExploitsSelect).toHaveValue('block')
+      await userEvent.selectOptions(blockExploitsSelect, 'off')
+      expect(blockExploitsSelect).toHaveValue('off')
 
       // Toggle HSTS Subdomains (default is true)
       const hstsSubdomainsCheckbox = screen.getByLabelText('HSTS Subdomains')
       expect(hstsSubdomainsCheckbox).toBeChecked()
       await userEvent.click(hstsSubdomainsCheckbox)
       expect(hstsSubdomainsCheckbox).not.toBeChecked()
+    })
+
+    it.each([
+      ['block', { block_exploits: true, block_exploits_monitor: false }],
+      ['monitor', { block_exploits: true, block_exploits_monitor: true }],
+      ['off', { block_exploits: false, block_exploits_monitor: false }],
+    ] as const)('submits the request filter %s as its two flags', async (choice, flags) => {
+      renderWithClient(
+        <ProxyHostForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />
+      )
+
+      await userEvent.type(screen.getByPlaceholderText('My Service'), 'Filter Choice')
+      await userEvent.type(screen.getByPlaceholderText('example.com, www.example.com'), 'filter.existing.com')
+      await userEvent.type(screen.getByLabelText(/^Host$/), '192.168.1.10')
+      await userEvent.selectOptions(screen.getByLabelText('proxyHosts.blockExploits'), choice)
+
+      await userEvent.click(screen.getByText('Save'))
+
+      await waitFor(() => {
+        expect(mockOnSubmit).toHaveBeenCalledWith(expect.objectContaining(flags))
+      })
     })
 
     it('submits updated hsts_subdomains flag', async () => {
@@ -1178,6 +1204,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -1207,6 +1234,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: true,
         application: 'none' as const,
         locations: [],
@@ -1259,6 +1287,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: false,
         enable_standard_headers: true,
         application: 'none' as const,
@@ -1309,6 +1338,7 @@ describe('ProxyHostForm', () => {
         hsts_enabled: true,
         hsts_subdomains: true,
         block_exploits: true,
+        block_exploits_monitor: false,
         websocket_support: false,
         enable_standard_headers: true,
         application: 'none' as const,
@@ -1883,5 +1913,74 @@ describe('ProxyHostForm connection and save refusals', () => {
     await userEvent.click(screen.getByTitle('Test connection to the forward host'))
 
     expect(await screen.findByTestId('proxy-host-test-message')).toHaveTextContent('errors.connectionTestFailed')
+  })
+
+  describe('refused save', () => {
+    const fillHostForm = async () => {
+      await userEvent.type(screen.getByLabelText(/^Name/), 'My Service')
+      await userEvent.type(screen.getByPlaceholderText('example.com, www.example.com'), 'myservice.existing.com')
+      await userEvent.type(screen.getByLabelText(/^Host/), '192.168.1.100')
+      await userEvent.clear(screen.getByLabelText(/^Port/))
+      await userEvent.type(screen.getByLabelText(/^Port/), '8080')
+    }
+
+    it('keeps the dialog open and shows the text of a refused forward port', async () => {
+      const message = 'invalid forward_port: must be between 1 and 65535'
+      // A plain async function, not vi.fn: a spy wrapping a rejected promise reports it as unhandled.
+      const onSubmit = async (): Promise<void> => {
+        throw new Error(message)
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(toast.error).toHaveBeenCalledWith(message)
+      expect(onCancel).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByTestId('proxy-host-save')).toBeEnabled())
+    })
+
+    it('shows the permissions text for an administrator-only refusal', async () => {
+      const onSubmit = async (): Promise<void> => {
+        throw refusal(403, { error_code: 'permissions_admin_only' })
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText('permissions.adminOnlyError')).toBeInTheDocument()
+      expect(onCancel).not.toHaveBeenCalled()
+      await waitFor(() => expect(screen.getByTestId('proxy-host-save')).toBeEnabled())
+    })
+
+    it('shows the forward target text when the save is refused for a listener target', async () => {
+      const onSubmit = async (): Promise<void> => {
+        throw refusal(400, { error_code: 'forward_target_refused' })
+      }
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      expect(await screen.findByText('errors.forwardTargetRefused')).toBeInTheDocument()
+      expect(onCancel).not.toHaveBeenCalled()
+    })
+
+    it('closes the dialog once after a successful save', async () => {
+      const onSubmit = vi.fn(() => Promise.resolve())
+      const onCancel = vi.fn()
+      renderWithClient(<ProxyHostForm onSubmit={onSubmit} onCancel={onCancel} />)
+      await fillHostForm()
+
+      await userEvent.click(screen.getByTestId('proxy-host-save'))
+
+      await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    })
   })
 })

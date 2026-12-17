@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // TestPluginSmoke verifies that a freshly built powerdns.so loads through the real loader in a host process built

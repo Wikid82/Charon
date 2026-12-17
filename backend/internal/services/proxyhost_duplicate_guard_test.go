@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // dispKind is what a clone must do with one field of its source.
@@ -156,12 +156,17 @@ func TestCloneForDuplicate_FieldDispositions(t *testing.T) {
 		"HSTSEnabled":             copied(),
 		"HSTSSubdomains":          copied(),
 		"BlockExploits":           copied(),
+		"BlockExploitsMonitor":    copied(),
 		"WebsocketSupport":        copied(),
 		"Application":             copied(),
 		"CertificateID":           copied(),
 		"AccessListID":            copied(),
 		"AdvancedConfig":          copied(),
 		"ForwardAuthEnabled":      copied(),
+		"BasicAuthEnabled":        copied(),
+		"BasicAuthUsername":       copied(),
+		"BasicAuthPasswordHash":   copied(),
+		"BasicAuthPasswordSet":    copied(),
 		"WAFDisabled":             copied(),
 		"SecurityHeaderProfileID": copied(),
 		"SecurityHeadersEnabled":  copied(),

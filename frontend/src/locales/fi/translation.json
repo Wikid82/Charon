@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Tarkistaa jokaisen pyynnön tavallisten hyökkäysmallien varalta, kuten yritykset päästä piilotettuihin tiedostoihin tai lisätä tietokanta- tai skriptikomentoja verkko-osoitteeseen. Estä vastaa osuviin pyyntöihin virheellä 403 Forbidden. Seuraa päästää ne läpi ja kirjaa ne turvallisuuslokiin, joka näyttää, mitä Estä olisi pysäyttänyt tälle sovellukselle. Pois jättää tarkistuksen pois.",
+    "requestFilterOff": "Pois",
+    "requestFilterMonitor": "Seuraa (vain kirjaa)",
+    "requestFilterBlock": "Estä",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "kirjautumisyhdyskäytävä",
         "accessList": "käyttöluettelo",
         "blockExploits": "hyökkäysten esto",
+        "requestFilterBlocking": "tavallisiin hyökkäysmalleihin osuvien pyyntöjen estäminen (tämä polku vain kirjaa ne)",
         "waf": "web-sovelluspalomuuri",
-        "securityHeaders": "suojausotsikkoprofiili"
+        "securityHeaders": "suojausotsikkoprofiili",
+        "basicAuth": "salasanakehote"
       },
       "errorStart": "Polun on alettava merkillä /.",
       "errorChars": "Polku voi sisältää vain kirjaimia, numeroita ja merkit - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Välityspalvelimen isännän kopiointi epäonnistui.",
       "notice": "Tämä on kopio kohteesta {{name}}. Se on pois päältä, ja sen verkkotunnukset alkavat sanalla \"copy\". Anna verkkotunnukset, joita sen tulee käyttää, tallenna ja kytke se sitten päälle listasta.",
       "certificateNotice": "Tämä kopio käyttää samaa mukautettua varmennetta. Tarkista, että varmenne kattaa syöttämäsi verkkotunnukset."
+    },
+    "basicAuth": {
+      "toggleLabel": "Vaadi salasana",
+      "toggleHelp": "Vierailijoiden on annettava tämä käyttäjätunnus ja salasana ennen kuin he pääsevät tähän isäntään.",
+      "username": "Käyttäjätunnus",
+      "password": "Salasana",
+      "passwordPlaceholderNew": "Vähintään 8 merkkiä",
+      "passwordPlaceholderKeep": "Jätä tyhjäksi, jos haluat säilyttää nykyisen salasanan",
+      "showPassword": "Näytä salasana",
+      "hidePassword": "Piilota salasana",
+      "httpWarning": "Ilman HTTPS:ää salasana lähetetään salaamattomana.",
+      "clientHeaderNote": "Sovellukset tai mobiiliasiakkaat, jotka lähettävät oman kirjautumisotsikkonsa, eivät ehkä toimi tämän kehotteen takana.",
+      "forwardAuthExclusive": "Poista Vaadi Charon-kirjautuminen käytöstä, jos haluat käyttää salasanaa tässä isännässä.",
+      "errors": {
+        "usernameRequired": "Anna käyttäjätunnus salasanakehotetta varten.",
+        "usernameInvalid": "Käyttäjätunnus voi sisältää kirjaimia, numeroita ja merkkejä, mutta ei välilyöntejä, kaksoispisteitä tai aaltosulkeita, ja enintään 64 merkkiä.",
+        "passwordRequired": "Anna salasana salasanakehotetta varten.",
+        "passwordTooShort": "Salasanan on oltava vähintään 8 merkkiä pitkä.",
+        "passwordTooLong": "Salasana on liian pitkä. Käytä enintään 72 tavua (vähemmän, jos siinä on ääkkösiä tai emojeja).",
+        "forwardAuthConflict": "Valitse tälle isännälle joko salasanakehote tai Charon-kirjautuminen, ei molempia.",
+        "selfUpstream": "Salasanakehote ei voi suojata Charonia itseään. Charonilla on oma kirjautuminen."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Poista salasanakehote käytöstä, jos haluat käyttää Charon-kirjautumista tässä isännässä."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tässä näkyvät pyynnöt, jotka pyyntösuodatin pysäytti. Seuraa-tilassa olevat palvelimet näyttävät pyynnöt, jotka olisi pysäytetty.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Pyyntösuodatin",
+    "filterWouldBlock": "Olisi estetty"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Käytössä",
+    "disabled": "Pois käytöstä",
+    "passwordPrompt": "Salasanakehote",
+    "accessList": "Käyttöluettelo",
+    "charonSignIn": "Charon-kirjautuminen",
+    "sharedWith": "Nämä tuodut sivustot vastaavat samaa olemassa olevaa isäntää: {{domains}}. Jokainen, joka korvaa sen, muuttaa sitä vuorollaan, ja viimeinen jää voimaan.",
+    "replaceNoChanges": "Korvaaminen muuttaa, minne liikenne ohjataan. Tämän isännän suojausasetukset säilyvät ennallaan.",
+    "replaceWithChanges": "Korvaaminen muuttaa, minne liikenne ohjataan, ja tekee nämä muutokset:",
+    "changeBasicAuthAdded": "Tiedoston salasanakehote lisätään tähän isäntään.",
+    "changeBasicAuthReplaced": "Tämän isännän salasanakehote korvataan tiedoston kehotteella.",
+    "changeBasicAuthNotAppliedSignIn": "Tämä isäntä käyttää Charon-kirjautumista, joten tiedoston salasanakehotetta ei lisätä.",
+    "changeHostSwitchedOff": "Tämä isäntä on poistettu käytöstä, koska tiedoston salasanakehotetta ei voitu tuoda.",
+    "warningsLabel": "Tuontivaroitukset kohteelle {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon on siirtynyt. Jos kuvan nimessä on wikid82, vaihda se muotoon styxworks (esimerkiksi styxworks/charon). Vanha kuva ei saa enää päivityksiä {{date}} jälkeen.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

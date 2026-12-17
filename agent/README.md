@@ -1,6 +1,6 @@
 # Orthrus Agent
 
-Orthrus is a lightweight reverse-proxy agent that dials out to a [Charon](https://github.com/Wikid82/Charon) server over a secure WebSocket connection. It allows Charon to route traffic to remote services that are not directly reachable via a public IP — without requiring firewall port-forwarding.
+Orthrus is a lightweight reverse-proxy agent that dials out to a [Charon](https://github.com/StyxWorks/charon) server over a secure WebSocket connection. It allows Charon to route traffic to remote services that are not directly reachable via a public IP — without requiring firewall port-forwarding.
 
 Once connected, Charon multiplexes Docker socket and TCP port-forward streams back to the host running the agent using [yamux](https://github.com/hashicorp/yamux).
 
@@ -9,7 +9,7 @@ Once connected, Charon multiplexes Docker socket and TCP port-forward streams ba
 ### Docker
 
 ```bash
-docker run wikid82/orthrus \
+docker run styxworks/orthrus \
   --server-url wss://charon.example.com/api/v1/ws/orthrus/connect \
   --auth-key ch_orthrus_<your-key-here>
 ```
@@ -29,7 +29,7 @@ docker run \
   -e TZ=UTC \
   -e ORTHRUS_DOCKER_SOCKET=/var/run/docker.sock \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  wikid82/orthrus
+  styxworks/orthrus
 ```
 
 ### Environment Variables
@@ -43,7 +43,7 @@ docker run \
   -e TZ=UTC \
   -e ORTHRUS_DOCKER_SOCKET=/var/run/docker.sock \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  wikid82/orthrus
+  styxworks/orthrus
 ```
 
 The agent runs as an unprivileged user. `PGID` must be the group that owns the Docker socket on the host (the `$(stat ...)` part above looks it up for you on Linux). See [docs/features/orthrus.md](../docs/features/orthrus.md#set-the-permissions-puid-pgid-and-tz) for a plain-language explanation.

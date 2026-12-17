@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // hubLink creates the symlink an installed hub item leaves behind.

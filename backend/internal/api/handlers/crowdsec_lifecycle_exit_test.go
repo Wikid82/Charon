@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // exitScriptEngine is a CrowdSec engine stand-in for the LAPI wait. Status reports not running until Start, then

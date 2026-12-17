@@ -20,7 +20,7 @@ set -euo pipefail
 # lists them, and no documented, verifiable API exists to enumerate or delete
 # them (see docs/ci/container-prune.md).
 
-OWNER=${OWNER:-${GITHUB_REPOSITORY_OWNER:-Wikid82}}
+OWNER=${OWNER:-${GITHUB_REPOSITORY_OWNER:-styxworks}}
 IMAGE_NAME=${IMAGE_NAME:-charon}
 
 KEEP_DAYS=${KEEP_DAYS:-30}
@@ -41,6 +41,14 @@ require curl
 require jq
 prune_init_state
 load_tag_patterns
+
+# Refuses to prune a Docker Hub namespace other than the one the credentials own. The
+# comparison ignores case, because Docker Hub namespaces are lowercase while OWNER may
+# arrive as StyxWorks from the repository context.
+if [[ -n "${DOCKERHUB_USERNAME:-}" && "${DOCKERHUB_USERNAME,,}" != "${OWNER,,}" ]]; then
+  echo "$LOG_PREFIX ERROR: DOCKERHUB_USERNAME (${DOCKERHUB_USERNAME}) does not match OWNER (${OWNER}); refusing to prune another namespace" >&2
+  exit 2
+fi
 
 echo "$LOG_PREFIX starting with OWNER=$OWNER IMAGE_NAME=$IMAGE_NAME KEEP_DAYS=$KEEP_DAYS BUILD_KEEP_DAYS=$BUILD_KEEP_DAYS KEEP_LAST_N=$KEEP_LAST_N DRY_RUN=$dry_run"
 echo "$LOG_PREFIX PROTECTED_REGEX=$PROTECTED_REGEX"

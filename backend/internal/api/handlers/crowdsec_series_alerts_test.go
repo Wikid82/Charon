@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 const alertsURL = "/api/v1/admin/crowdsec/alerts"

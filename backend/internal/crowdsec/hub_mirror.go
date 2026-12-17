@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 
 	"gopkg.in/yaml.v3"
 )

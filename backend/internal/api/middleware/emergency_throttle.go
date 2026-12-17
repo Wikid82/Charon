@@ -9,10 +9,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 const (
@@ -121,7 +122,7 @@ func mustNewKeyedLimiter(cfg ratelimit.Config) *ratelimit.KeyedLimiter {
 // reaches the handler.
 func (t *EmergencyResetThrottle) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		key := ratelimit.ClientKey(c.ClientIP())
+		key := clientaddr.ThrottleKey(c)
 		if !t.budgetAdmits(c, key) {
 			return
 		}
@@ -263,8 +264,8 @@ func (g *addressGates) drop(key string, gate *addressGate) {
 // and logged at Debug; the count rides on the next audited row for that address.
 // A failed write is logged and never changes the response.
 func (t *EmergencyResetThrottle) audit(c *gin.Context, reason string) {
-	actor := util.CanonicalizeIPForSecurity(c.ClientIP())
-	record, suppressed := t.takeAuditSlot(ratelimit.ClientKey(c.ClientIP()))
+	actor := util.CanonicalizeIPForSecurity(clientaddr.AuditAddr(c))
+	record, suppressed := t.takeAuditSlot(clientaddr.ThrottleKey(c))
 	fields := map[string]any{
 		"ip":       util.SanitizeForLog(actor),
 		"listener": util.SanitizeForLog(t.listener),

@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/caddy/caddymatchtest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy/caddymatchtest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // routingMatrixGolden holds what the generator reached before the path-prefix routing change: for each fixture, the
@@ -41,7 +42,7 @@ type routingFixture struct {
 // routingMatrixFixtures returns the fixtures of the equivalence matrix. Each names the Section 3.4.3 situation it models.
 func routingMatrixFixtures(t *testing.T) []routingFixture {
 	t.Helper()
-	selfOpt := []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080")}
+	selfOpt := []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"})}
 	app := models.ProxyHost{UUID: "app", DomainNames: "app.example.com", ForwardHost: "10.0.0.5", ForwardPort: 8080, Enabled: true}
 	return []routingFixture{
 		// Rows 1 and 2: a newer wildcard host over an older host with a Location.

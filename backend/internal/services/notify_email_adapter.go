@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	notify "github.com/Wikid82/Hermes"
-	"github.com/Wikid82/Hermes/providers/email"
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/providers/email"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // mailServiceMailerAdapter implements email.Mailer by delegating to Charon's

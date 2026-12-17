@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 	"gorm.io/gorm"
 )
 

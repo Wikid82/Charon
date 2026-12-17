@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 func TestProxyHostHandler_BulkUpdateACL_LookupFailureIsInternal(t *testing.T) {
@@ -54,7 +54,8 @@ func TestProxyHostHandler_BulkUpdateACL_WriteFailureIsReported(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, resp.Code)
 	assert.Contains(t, resp.Body.String(), `"updated":0`)
-	assert.Contains(t, resp.Body.String(), "refused by test")
+	assert.Contains(t, resp.Body.String(), msgHostStorage)
+	assert.NotContains(t, resp.Body.String(), "refused by test")
 }
 
 func TestDeleteProfile_StorageFailureIsInternal(t *testing.T) {

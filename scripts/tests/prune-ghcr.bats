@@ -916,3 +916,9 @@ T
   [ "$status" -eq 0 ]
   [ "$(pf_deleted_id 2)" -eq 1 ]
 }
+
+@test "OWNER defaults to styxworks when neither OWNER nor GITHUB_REPOSITORY_OWNER is set" {
+  unset OWNER GITHUB_REPOSITORY_OWNER
+  run_prune
+  [[ "$output" == *"starting with OWNER=styxworks"* ]]
+}

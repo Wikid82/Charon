@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/metrics"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // LogWatcher provides real-time tailing of Caddy access logs.
@@ -290,22 +290,32 @@ func blockKindForStage(stage string) (source, reason string, ok bool) {
 		return "waf", "WAF rule triggered", true
 	case "rate_limit":
 		return "ratelimit", "Rate limit exceeded", true
+	case "request_filter":
+		return filterSourceName, "Request matched a blocked pattern", true
 	default:
 		return "", "", false
 	}
 }
 
-// detectSecurityEvent classifies the entry by the charon_stage mark only. A request is blocked when a blocking
-// handler of Charon's own config answered it with 403 or 429; the status code alone never makes it a block, so an
-// upstream's own refusal is ordinary traffic.
+// detectSecurityEvent classifies the entry by the charon_stage mark, then marks Monitor matches on the requests that
+// were not refused. A request is blocked when a blocking handler of Charon's own config answered it with 403 or 429;
+// the status code alone never makes it a block, so an upstream's own refusal is ordinary traffic.
 func (w *LogWatcher) detectSecurityEvent(entry *models.SecurityLogEntry, caddyLog *models.CaddyAccessLog) {
 	entry.Stage = caddyLog.CharonStage
+	classifySecurityEvent(entry, caddyLog)
+	markWouldBlock(entry, caddyLog)
+}
 
+// classifySecurityEvent sets the block, source and level of an entry from its stage and status.
+func classifySecurityEvent(entry *models.SecurityLogEntry, caddyLog *models.CaddyAccessLog) {
 	if source, reason, ok := blockKindForStage(caddyLog.CharonStage); ok && (caddyLog.Status == 403 || caddyLog.Status == 429) {
 		entry.Blocked = true
 		entry.Source = source
 		entry.Level = "warn"
 		entry.BlockReason = reason
+		if caddyLog.CharonStage == "request_filter" {
+			blockFilterDetails(entry, caddyLog)
+		}
 		return
 	}
 

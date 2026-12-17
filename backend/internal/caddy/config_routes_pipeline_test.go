@@ -1,13 +1,14 @@
 package caddy
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // handlerIndex returns the position of the first handler named name, or -1.
@@ -66,7 +67,7 @@ func TestGeneratedRoutesKeepPipelineOrder(t *testing.T) {
 			host: models.ProxyHost{
 				UUID: "self", DomainNames: "self.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true,
 			},
-			opts: []GenerateConfigOption{WithSelfHop(secret, "8080")},
+			opts: []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"})},
 		},
 		{
 			name:   "host with locations",
@@ -132,7 +133,7 @@ func TestRecoveryRouteCarriesHeaderPairFirst(t *testing.T) {
 		UUID: "recovery", DomainNames: "recovery.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true,
 		SecurityHeaderProfile: pipelineHeaderProfile(),
 	}
-	routes := pipelineRoutesFor(t, []models.ProxyHost{host}, WithSelfHop(secret, "8080"))
+	routes := pipelineRoutesFor(t, []models.ProxyHost{host}, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 
 	var recovery *Route
 	for _, r := range routes {

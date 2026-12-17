@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // Defaults for how long Stop waits for the engine to exit after SIGTERM, and

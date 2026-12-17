@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	notify "github.com/Wikid82/Hermes"
-	"github.com/Wikid82/Hermes/transport"
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/transport"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // legacyDetailedTemplate reproduces, verbatim in JSON key structure, the old

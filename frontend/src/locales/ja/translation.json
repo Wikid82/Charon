@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "すべてのリクエストを、よくある攻撃パターンについて確認します。たとえば、隠しファイルへのアクセスや、Webアドレスへのデータベースコマンドやスクリプトの埋め込みを検出します。ブロックは一致したリクエストに 403 Forbidden を返します。モニターはリクエストを通したうえで、セキュリティログに記録します。ログには、ブロックした場合に止まっていたはずのものが表示されます。オフは確認を行いません。",
+    "requestFilterOff": "オフ",
+    "requestFilterMonitor": "モニター（ログのみ）",
+    "requestFilterBlock": "ブロック",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "サインインゲートウェイ",
         "accessList": "アクセスリスト",
         "blockExploits": "エクスプロイトのブロック",
+        "requestFilterBlocking": "よくある攻撃パターンに一致するリクエストのブロック（このパスでは記録のみ行います）",
         "waf": "Web アプリケーションファイアウォール",
-        "securityHeaders": "セキュリティヘッダープロファイル"
+        "securityHeaders": "セキュリティヘッダープロファイル",
+        "basicAuth": "パスワード画面"
       },
       "errorStart": "パスは / で始める必要があります。",
       "errorChars": "パスには英数字と - . _ ~ ! $ & ' ( ) + , ; = : @ / のみ使用できます。",
@@ -236,6 +242,31 @@
       "failed": "プロキシホストを複製できませんでした。",
       "notice": "これは {{name}} のコピーです。オフになっており、ドメイン名は \"copy\" で始まります。使用するドメイン名を入力して保存し、一覧からオンにしてください。",
       "certificateNotice": "このコピーは同じカスタム証明書を使用しています。入力するドメイン名を証明書がカバーしているか確認してください。"
+    },
+    "basicAuth": {
+      "toggleLabel": "パスワードを必須にする",
+      "toggleHelp": "訪問者は、このホストにアクセスする前に、このユーザー名とパスワードを入力する必要があります。",
+      "username": "ユーザー名",
+      "password": "パスワード",
+      "passwordPlaceholderNew": "8文字以上",
+      "passwordPlaceholderKeep": "現在のパスワードを維持する場合は空欄のままにします",
+      "showPassword": "パスワードを表示",
+      "hidePassword": "パスワードを非表示",
+      "httpWarning": "HTTPSを使用しない場合、パスワードは暗号化されずに送信されます。",
+      "clientHeaderNote": "独自のログインヘッダーを送信するアプリやモバイルクライアントは、このパスワード画面の背後では動作しない場合があります。",
+      "forwardAuthExclusive": "このホストでパスワードを使うには、「Charonへのサインインを必須にする」をオフにしてください。",
+      "errors": {
+        "usernameRequired": "パスワード画面用のユーザー名を入力してください。",
+        "usernameInvalid": "ユーザー名には英数字と記号を使用できますが、空白、コロン、波かっこは使えず、最大64文字です。",
+        "passwordRequired": "パスワード画面用のパスワードを入力してください。",
+        "passwordTooShort": "パスワードは8文字以上にしてください。",
+        "passwordTooLong": "パスワードが長すぎます。最大72バイトまでにしてください（アクセント記号や絵文字を含む場合はさらに少なくなります）。",
+        "forwardAuthConflict": "このホストでは、パスワード画面かCharonへのサインインのどちらか一方を選んでください。両方は使えません。",
+        "selfUpstream": "パスワード画面でCharon自体を保護することはできません。Charonには独自のサインインがあります。"
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "このホストでCharonへのサインインを使うには、パスワード画面をオフにしてください。"
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "リクエストフィルターが停止したリクエストがここに表示されます。モニターに設定したホストでは、停止していたはずのリクエストが表示されます。",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "リクエストフィルター",
+    "filterWouldBlock": "ブロック対象"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "有効",
+    "disabled": "無効",
+    "passwordPrompt": "パスワード入力画面",
+    "accessList": "アクセスリスト",
+    "charonSignIn": "Charonサインイン",
+    "sharedWith": "同じ既存のホストに一致するインポート済みサイト: {{domains}}。置き換えに設定された各サイトが順番に変更し、最後のサイトの設定が残ります。",
+    "replaceNoChanges": "置き換えると、トラフィックの転送先が更新されます。このホストの保護設定はそのままです。",
+    "replaceWithChanges": "置き換えるとトラフィックの転送先が更新され、次の変更が行われます:",
+    "changeBasicAuthAdded": "ファイルのパスワード入力画面がこのホストに追加されます。",
+    "changeBasicAuthReplaced": "このホストのパスワード入力画面が、ファイルのものに置き換えられます。",
+    "changeBasicAuthNotAppliedSignIn": "このホストはCharonサインインを使用しているため、ファイルのパスワード入力画面は追加されません。",
+    "changeHostSwitchedOff": "ファイルのパスワード入力画面をインポートできなかったため、このホストは無効になります。",
+    "warningsLabel": "{{domain}} のインポート警告"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon は移転しました。イメージ名に wikid82 が含まれる場合は、styxworks に変更してください（例: styxworks/charon）。旧イメージは {{date}} に更新を停止します。",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

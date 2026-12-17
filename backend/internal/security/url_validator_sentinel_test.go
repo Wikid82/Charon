@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 func TestValidateExternalURL_WrapsBlockedAddressSentinel(t *testing.T) {

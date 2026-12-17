@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // TestEmergencyServer_WithCrowdsecLifecycleStoresInstanceOrNil pins the Tier 2 wiring: the server keeps the

@@ -10,10 +10,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/util"
 	"github.com/distribution/reference"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/util"
 	"golang.org/x/time/rate"
 )
 
@@ -21,7 +21,7 @@ import (
 // logging. Satisfied by *services.SecurityService at the call site in
 // session.go, where the concrete type is available. Muzzle cannot import
 // services directly: services/orthrus_service.go already imports
-// "github.com/Wikid82/charon/backend/internal/orthrus", so an orthrus →
+// "github.com/styxworks/charon/backend/internal/orthrus", so an orthrus →
 // services import would create a cycle.
 type AuditLogger interface {
 	LogAudit(a *models.SecurityAudit) error

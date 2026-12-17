@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "בודק כל בקשה לאיתור דפוסי תקיפה נפוצים, כמו ניסיונות להגיע לקבצים מוסתרים או להכניס פקודות של מסד נתונים או סקריפט לכתובת אתר. חסום משיב לבקשות תואמות בקוד 403 Forbidden. עקוב מאפשר להן לעבור ומתעד אותן ביומן האבטחה, שמראה מה חסום היה עוצר עבור האפליקציה הזו. כבוי מדלג על הבדיקה.",
+    "requestFilterOff": "כבוי",
+    "requestFilterMonitor": "עקוב (תיעוד בלבד)",
+    "requestFilterBlock": "חסום",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "שער הכניסה",
         "accessList": "רשימת גישה",
         "blockExploits": "חסימת ניצול",
+        "requestFilterBlocking": "חסימת בקשות התואמות לדפוסי תקיפה נפוצים (נתיב זה רק מתעד אותן)",
         "waf": "חומת האש ליישומי רשת",
-        "securityHeaders": "פרופיל כותרות אבטחה"
+        "securityHeaders": "פרופיל כותרות אבטחה",
+        "basicAuth": "בקשת הסיסמה"
       },
       "errorStart": "הנתיב חייב להתחיל ב-/.",
       "errorChars": "הנתיב יכול להכיל רק אותיות, ספרות והתווים - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "לא ניתן לשכפל את מארח הפרוקסי.",
       "notice": "זהו עותק של {{name}}. הוא כבוי, ושמות הדומיין שלו מתחילים ב-\"copy\". הזן את שמות הדומיין שהוא צריך להשתמש בהם, שמור, ואז הפעל אותו מהרשימה.",
       "certificateNotice": "עותק זה משתמש באותו אישור מותאם אישית. ודא שהאישור מכסה את שמות הדומיין שאתה מזין."
+    },
+    "basicAuth": {
+      "toggleLabel": "נדרשת סיסמה",
+      "toggleHelp": "מבקרים חייבים להזין שם משתמש וסיסמה אלה לפני שייכנסו למארח זה.",
+      "username": "שם משתמש",
+      "password": "סיסמה",
+      "passwordPlaceholderNew": "לפחות 8 תווים",
+      "passwordPlaceholderKeep": "השאירו ריק כדי לשמור על הסיסמה הנוכחית",
+      "showPassword": "הצג סיסמה",
+      "hidePassword": "הסתר סיסמה",
+      "httpWarning": "ללא HTTPS, הסיסמה נשלחת ללא הצפנה.",
+      "clientHeaderNote": "אפליקציות או לקוחות נייד ששולחים כותרת התחברות משלהם עלולים לא לעבוד מאחורי בקשה זו.",
+      "forwardAuthExclusive": "כבו את «דרישת כניסה ל-Charon» כדי להשתמש בסיסמה למארח זה.",
+      "errors": {
+        "usernameRequired": "הזינו שם משתמש עבור בקשת הסיסמה.",
+        "usernameInvalid": "שם המשתמש יכול לכלול אותיות, ספרות וסמלים, אך לא רווחים, נקודותיים או סוגריים מסולסלים, ולכל היותר 64 תווים.",
+        "passwordRequired": "הזינו סיסמה עבור בקשת הסיסמה.",
+        "passwordTooShort": "הסיסמה חייבת להכיל לפחות 8 תווים.",
+        "passwordTooLong": "הסיסמה ארוכה מדי. השתמשו בעד 72 בייטים (פחות אם יש בה תווים מיוחדים או אמוג'י).",
+        "forwardAuthConflict": "בחרו למארח זה או בבקשת סיסמה או בכניסה ל-Charon, לא בשניהם.",
+        "selfUpstream": "בקשת הסיסמה אינה יכולה להגן על Charon עצמו. ל-Charon יש כניסה משלו."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "כבו את בקשת הסיסמה כדי להשתמש בכניסה ל-Charon למארח זה."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "כאן מופיעות בקשות שנעצרו על ידי מסנן הבקשות. מארחים במצב עקוב מציגים בקשות שהיו נעצרות.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "מסנן בקשות",
+    "filterWouldBlock": "היה נחסם"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "מופעל",
+    "disabled": "מושבת",
+    "passwordPrompt": "בקשת סיסמה",
+    "accessList": "רשימת גישה",
+    "charonSignIn": "כניסה ל-Charon",
+    "sharedWith": "אתרים מיובאים אלה תואמים לאותו מארח קיים: {{domains}}. כל אחד מהם שמחליף אותו משנה אותו בתורו, והאחרון הוא שקובע.",
+    "replaceNoChanges": "החלפה משנה את יעד התעבורה. הגדרות ההגנה של מארח זה נשארות כפי שהן.",
+    "replaceWithChanges": "החלפה משנה את יעד התעבורה ומבצעת את השינויים הבאים:",
+    "changeBasicAuthAdded": "בקשת הסיסמה מהקובץ נוספת למארח זה.",
+    "changeBasicAuthReplaced": "בקשת הסיסמה של מארח זה מוחלפת בזו שבקובץ.",
+    "changeBasicAuthNotAppliedSignIn": "מארח זה משתמש בכניסה ל-Charon, ולכן בקשת הסיסמה מהקובץ אינה נוספת.",
+    "changeHostSwitchedOff": "מארח זה כבוי מפני שלא ניתן היה לייבא את בקשת הסיסמה מהקובץ.",
+    "warningsLabel": "אזהרות ייבוא עבור {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon עבר. אם שם התמונה שלכם מכיל את wikid82, שנו אותו ל-styxworks (לדוגמה styxworks/charon). התמונה הישנה תפסיק לקבל עדכונים ב-{{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

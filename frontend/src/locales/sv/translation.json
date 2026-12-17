@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontrollerar varje förfrågan efter vanliga attackmönster, till exempel försök att nå dolda filer eller att lägga in databas- eller skriptkommandon i en webbadress. Blockera svarar på matchande förfrågningar med 403 Forbidden. Övervaka släpper igenom dem och registrerar dem i säkerhetsloggen, som visar vad Blockera skulle ha stoppat för den här appen. Av hoppar över kontrollen.",
+    "requestFilterOff": "Av",
+    "requestFilterMonitor": "Övervaka (bara logga)",
+    "requestFilterBlock": "Blockera",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "inloggningsgatewayen",
         "accessList": "en åtkomstlista",
         "blockExploits": "blockering av exploater",
+        "requestFilterBlocking": "blockering av förfrågningar som matchar vanliga attackmönster (den här sökvägen loggar dem bara)",
         "waf": "brandväggen för webbappar",
-        "securityHeaders": "en profil för säkerhetshuvuden"
+        "securityHeaders": "en profil för säkerhetshuvuden",
+        "basicAuth": "lösenordsfrågan"
       },
       "errorStart": "Sökvägen måste börja med /.",
       "errorChars": "Sökvägen får bara innehålla bokstäver, siffror och tecknen - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Proxyvärden kunde inte dupliceras.",
       "notice": "Detta är en kopia av {{name}}. Den är avstängd och dess domännamn börjar med \"copy\". Ange de domännamn den ska använda, spara och slå sedan på den från listan.",
       "certificateNotice": "Den här kopian använder samma anpassade certifikat. Kontrollera att certifikatet täcker de domännamn du anger."
+    },
+    "basicAuth": {
+      "toggleLabel": "Kräv lösenord",
+      "toggleHelp": "Besökare måste ange detta användarnamn och lösenord innan de når den här värden.",
+      "username": "Användarnamn",
+      "password": "Lösenord",
+      "passwordPlaceholderNew": "Minst 8 tecken",
+      "passwordPlaceholderKeep": "Lämna tomt för att behålla det nuvarande lösenordet",
+      "showPassword": "Visa lösenord",
+      "hidePassword": "Dölj lösenord",
+      "httpWarning": "Utan HTTPS skickas lösenordet okrypterat.",
+      "clientHeaderNote": "Appar eller mobilklienter som skickar sin egen inloggningshuvud kanske inte fungerar bakom den här förfrågan.",
+      "forwardAuthExclusive": "Stäng av ”Kräv inloggning till Charon” för att använda ett lösenord för den här värden.",
+      "errors": {
+        "usernameRequired": "Ange ett användarnamn för lösenordsfrågan.",
+        "usernameInvalid": "Användarnamnet kan innehålla bokstäver, siffror och symboler, men inga mellanslag, kolon eller klammerparenteser, och högst 64 tecken.",
+        "passwordRequired": "Ange ett lösenord för lösenordsfrågan.",
+        "passwordTooShort": "Lösenordet måste vara minst 8 tecken långt.",
+        "passwordTooLong": "Lösenordet är för långt. Använd högst 72 byte (färre om det innehåller accenter eller emoji).",
+        "forwardAuthConflict": "Välj antingen lösenordsfrågan eller inloggning till Charon för den här värden, inte båda.",
+        "selfUpstream": "Lösenordsfrågan kan inte skydda Charon själv. Charon har en egen inloggning."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Stäng av lösenordsfrågan för att använda inloggning till Charon för den här värden."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Här visas förfrågningar som förfrågansfiltret stoppade. Värdar som är inställda på Övervaka visar förfrågningar som skulle ha stoppats.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Förfrågansfilter",
+    "filterWouldBlock": "Skulle blockera"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Aktiverad",
+    "disabled": "Inaktiverad",
+    "passwordPrompt": "Lösenordsfråga",
+    "accessList": "Åtkomstlista",
+    "charonSignIn": "Charon-inloggning",
+    "sharedWith": "Dessa importerade webbplatser matchar samma befintliga värd: {{domains}}. Var och en som ersätter den ändrar den i tur och ordning, och den sista gäller.",
+    "replaceNoChanges": "Ersätt uppdaterar vart trafiken går. Skyddsinställningarna för den här värden förblir oförändrade.",
+    "replaceWithChanges": "Ersätt uppdaterar vart trafiken går och gör dessa ändringar:",
+    "changeBasicAuthAdded": "Lösenordsfrågan från filen läggs till på den här värden.",
+    "changeBasicAuthReplaced": "Lösenordsfrågan för den här värden ersätts med den från filen.",
+    "changeBasicAuthNotAppliedSignIn": "Den här värden använder Charon-inloggning, så lösenordsfrågan från filen läggs inte till.",
+    "changeHostSwitchedOff": "Den här värden är avstängd eftersom lösenordsfrågan från filen inte kunde importeras.",
+    "warningsLabel": "Importvarningar för {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon har flyttat. Om ditt image-namn innehåller wikid82 ändrar du det till styxworks (till exempel styxworks/charon). Den gamla imagen slutar ta emot uppdateringar {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

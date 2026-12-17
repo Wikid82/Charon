@@ -9,9 +9,9 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func TestEndpointInventory_FrontendCanonicalSaveImportContractsExistInBackend(t *testing.T) {
@@ -22,7 +22,7 @@ func TestEndpointInventory_FrontendCanonicalSaveImportContractsExistInBackend(t 
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	assertStrictMethodPathMatrix(t, router.Routes(), backendImportSaveInventoryCanonical(), "backend canonical save/import inventory")
 }
@@ -35,7 +35,7 @@ func TestEndpointInventory_FrontendParityMatchesCurrentContract(t *testing.T) {
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	assertStrictMethodPathMatrix(t, router.Routes(), frontendObservedImportSaveInventory(), "frontend observed save/import inventory")
 }
@@ -48,7 +48,7 @@ func TestEndpointInventory_FrontendParityDetectsActualMismatch(t *testing.T) {
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	contractWithMismatch := append([]endpointInventoryEntry{}, frontendObservedImportSaveInventory()...)
 	for i := range contractWithMismatch {

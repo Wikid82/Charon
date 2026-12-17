@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS aktiviert",
     "hstsSubdomains": "HSTS-Subdomains",
     "blockExploits": "Exploits blockieren",
+    "blockExploitsHelp": "Prüft jede Anfrage auf gängige Angriffsmuster, etwa Versuche, versteckte Dateien aufzurufen oder Datenbank- oder Skriptbefehle in eine Web-Adresse zu setzen. Blockieren beantwortet passende Anfragen mit 403 Forbidden. Überwachen lässt sie durch und protokolliert sie im Sicherheitslog, das zeigt, was Blockieren für diese App stoppen würde. Aus überspringt die Prüfung.",
+    "requestFilterOff": "Aus",
+    "requestFilterMonitor": "Überwachen (nur protokollieren)",
+    "requestFilterBlock": "Blockieren",
     "websocketSupport": "WebSocket-Unterstützung",
     "apply": "Anwenden",
     "applyCount": "Anwenden ({{count}})",
@@ -193,11 +197,34 @@
       "openSecurity": "Anmeldegateway auf der Sicherheitsseite einrichten",
       "adminOnly": "Nur Administratoren können die Charon-Anmeldung erforderlich aktivieren.",
       "userAccessHint": "Benutzer benötigen unter Benutzer > Berechtigungen Zugriff auf diesen Host.",
+      "basicAuthExclusive": "Deaktivieren Sie die Passwortabfrage, um die Charon-Anmeldung für diesen Host zu verwenden.",
       "errors": {
         "notReady": "Die Charon-Anmeldung ist noch nicht verfügbar. Schließe die Einrichtung des Anmeldegateways auf der Sicherheitsseite ab.",
         "ipDomain": "Die Charon-Anmeldung kann nicht mit einer IP-Adresse als Domain verwendet werden.",
         "outsideCookieDomain": "Die Domain dieses Hosts muss unter der Cookie-Domain des Anmeldegateways liegen.",
         "selfUpstream": "Die Charon-Anmeldung kann keinen Host schützen, der an Charon selbst weiterleitet."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Passwort erforderlich",
+      "toggleHelp": "Besucher müssen diesen Benutzernamen und dieses Passwort eingeben, bevor sie diesen Host erreichen.",
+      "username": "Benutzername",
+      "password": "Passwort",
+      "passwordPlaceholderNew": "Mindestens 8 Zeichen",
+      "passwordPlaceholderKeep": "Leer lassen, um das aktuelle Passwort beizubehalten",
+      "showPassword": "Passwort anzeigen",
+      "hidePassword": "Passwort ausblenden",
+      "httpWarning": "Ohne HTTPS wird das Passwort unverschlüsselt übertragen.",
+      "clientHeaderNote": "Apps oder mobile Clients, die einen eigenen Anmeldeheader senden, funktionieren hinter dieser Abfrage möglicherweise nicht.",
+      "forwardAuthExclusive": "Deaktivieren Sie „Charon-Anmeldung erforderlich“, um für diesen Host ein Passwort zu verwenden.",
+      "errors": {
+        "usernameRequired": "Geben Sie einen Benutzernamen für die Passwortabfrage ein.",
+        "usernameInvalid": "Der Benutzername darf Buchstaben, Ziffern und Symbole enthalten, aber keine Leerzeichen, Doppelpunkte oder geschweiften Klammern, und höchstens 64 Zeichen lang sein.",
+        "passwordRequired": "Geben Sie ein Passwort für die Passwortabfrage ein.",
+        "passwordTooShort": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+        "passwordTooLong": "Das Passwort ist zu lang. Verwenden Sie höchstens 72 Byte (weniger bei Akzenten oder Emoji).",
+        "forwardAuthConflict": "Wählen Sie für diesen Host entweder die Passwortabfrage oder die Charon-Anmeldung, nicht beides.",
+        "selfUpstream": "Die Passwortabfrage kann Charon selbst nicht schützen. Charon hat eine eigene Anmeldung."
       }
     },
     "icon": {
@@ -270,8 +297,10 @@
         "gateway": "das Anmeldegateway",
         "accessList": "eine Zugriffsliste",
         "blockExploits": "das Blockieren von Exploits",
+        "requestFilterBlocking": "Blockieren von Anfragen, die gängigen Angriffsmustern entsprechen (dieser Pfad protokolliert sie nur)",
         "waf": "die Web-Application-Firewall",
-        "securityHeaders": "ein Sicherheits-Header-Profil"
+        "securityHeaders": "ein Sicherheits-Header-Profil",
+        "basicAuth": "die Passwortabfrage"
       },
       "errorStart": "Der Pfad muss mit / beginnen.",
       "errorChars": "Der Pfad darf nur Buchstaben, Ziffern und - . _ ~ ! $ & ' ( ) + , ; = : @ / enthalten.",
@@ -532,6 +561,7 @@
   },
   "security": {
     "title": "Sicherheit",
+    "liveLogFilterNote": "Hier erscheinen Anfragen, die der Anfragefilter gestoppt hat. Hosts auf Überwachen zeigen Anfragen, die gestoppt worden wären.",
     "description": "Sicherheitsebenen für Ihren Reverse-Proxy konfigurieren",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Aktiv",
@@ -1610,7 +1640,9 @@
     "columnPath": "Pfad",
     "columnIp": "IP",
     "columnLatency": "Latenz",
-    "columnMessage": "Nachricht"
+    "columnMessage": "Nachricht",
+    "sourceRequestFilter": "Anfragefilter",
+    "filterWouldBlock": "Würde blockieren"
   },
   "account": {
     "title": "Kontoeinstellungen",
@@ -1668,6 +1700,21 @@
     "processing": "Wird verarbeitet...",
     "parseAndReview": "Analysieren und überprüfen",
     "multiSiteImport": "Multi-Site-Import"
+  },
+  "importReview": {
+    "enabled": "Aktiviert",
+    "disabled": "Deaktiviert",
+    "passwordPrompt": "Passwortabfrage",
+    "accessList": "Zugriffsliste",
+    "charonSignIn": "Charon-Anmeldung",
+    "sharedWith": "Diese importierten Websites gehören zum selben bestehenden Host: {{domains}}. Jede, die ihn ersetzt, ändert ihn der Reihe nach, und die letzte gewinnt.",
+    "replaceNoChanges": "Ersetzen ändert, wohin der Datenverkehr geht. Die Schutzeinstellungen dieses Hosts bleiben unverändert.",
+    "replaceWithChanges": "Ersetzen ändert, wohin der Datenverkehr geht, und nimmt diese Änderungen vor:",
+    "changeBasicAuthAdded": "Die Passwortabfrage aus der Datei wird diesem Host hinzugefügt.",
+    "changeBasicAuthReplaced": "Die Passwortabfrage dieses Hosts wird durch die aus der Datei ersetzt.",
+    "changeBasicAuthNotAppliedSignIn": "Dieser Host verwendet die Charon-Anmeldung, daher wird die Passwortabfrage aus der Datei nicht hinzugefügt.",
+    "changeHostSwitchedOff": "Dieser Host ist deaktiviert, weil die Passwortabfrage aus der Datei nicht importiert werden konnte.",
+    "warningsLabel": "Importwarnungen für {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec-Konfigurationspakete",
@@ -2913,6 +2960,7 @@
   },
   "whatsNew": {
     "title": "Neuigkeiten",
+    "imageMoveNotice": "Charon ist umgezogen. Wenn Ihr Image-Name wikid82 enthält, ändern Sie ihn in styxworks (zum Beispiel styxworks/charon). Das alte Image erhält ab dem {{date}} keine Updates mehr.",
     "newFeatures": "Neue Funktionen",
     "fixes": "Fehlerbehebungen",
     "security": "Sicherheit",

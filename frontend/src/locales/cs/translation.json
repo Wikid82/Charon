@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontroluje každý požadavek na běžné vzory útoků, například pokusy o přístup ke skrytým souborům nebo vložení příkazů databáze či skriptu do webové adresy. Blokovat odpoví na odpovídající požadavky stavem 403 Forbidden. Monitorovat je propustí a zapíše do bezpečnostního protokolu, který ukazuje, co by blokování u této aplikace zastavilo. Vypnuto kontrolu neprovádí.",
+    "requestFilterOff": "Vypnuto",
+    "requestFilterMonitor": "Monitorovat (jen zaznamenat)",
+    "requestFilterBlock": "Blokovat",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "přihlašovací bránu",
         "accessList": "seznam přístupu",
         "blockExploits": "blokování zneužití",
+        "requestFilterBlocking": "blokování požadavků odpovídajících běžným vzorům útoků (tato cesta je jen zaznamenává)",
         "waf": "webový aplikační firewall",
-        "securityHeaders": "profil bezpečnostních hlaviček"
+        "securityHeaders": "profil bezpečnostních hlaviček",
+        "basicAuth": "výzva k heslu"
       },
       "errorStart": "Cesta musí začínat znakem /.",
       "errorChars": "Cesta smí obsahovat jen písmena, číslice a znaky - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Proxy hostitele se nepodařilo duplikovat.",
       "notice": "Toto je kopie hostitele {{name}}. Je vypnutá a názvy její domény začínají na \"copy\". Zadejte názvy domén, které má používat, uložte a pak ji zapněte v seznamu.",
       "certificateNotice": "Tato kopie používá stejný vlastní certifikát. Zkontrolujte, zda certifikát pokrývá názvy domén, které zadáte."
+    },
+    "basicAuth": {
+      "toggleLabel": "Vyžadovat heslo",
+      "toggleHelp": "Návštěvníci musí před přístupem na tohoto hostitele zadat toto uživatelské jméno a heslo.",
+      "username": "Uživatelské jméno",
+      "password": "Heslo",
+      "passwordPlaceholderNew": "Alespoň 8 znaků",
+      "passwordPlaceholderKeep": "Ponechte prázdné, chcete-li zachovat stávající heslo",
+      "showPassword": "Zobrazit heslo",
+      "hidePassword": "Skrýt heslo",
+      "httpWarning": "Bez HTTPS se heslo odesílá nešifrovaně.",
+      "clientHeaderNote": "Aplikace nebo mobilní klienti, kteří posílají vlastní přihlašovací hlavičku, za touto výzvou nemusí fungovat.",
+      "forwardAuthExclusive": "Chcete-li pro tohoto hostitele použít heslo, vypněte možnost Vyžadovat přihlášení do Charonu.",
+      "errors": {
+        "usernameRequired": "Zadejte uživatelské jméno pro výzvu k heslu.",
+        "usernameInvalid": "Uživatelské jméno může obsahovat písmena, číslice a symboly, ale ne mezery, dvojtečky nebo složené závorky, a nejvýše 64 znaků.",
+        "passwordRequired": "Zadejte heslo pro výzvu k heslu.",
+        "passwordTooShort": "Heslo musí mít alespoň 8 znaků.",
+        "passwordTooLong": "Heslo je příliš dlouhé. Použijte nejvýše 72 bajtů (méně, pokud obsahuje diakritiku nebo emoji).",
+        "forwardAuthConflict": "Pro tohoto hostitele zvolte buď výzvu k heslu, nebo přihlášení do Charonu, ne obojí.",
+        "selfUpstream": "Výzva k heslu nemůže chránit samotný Charon. Charon má vlastní přihlášení."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Chcete-li pro tohoto hostitele použít přihlášení do Charonu, vypněte výzvu k heslu."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Zde se zobrazují požadavky zastavené filtrem požadavků. Hostitelé nastavení na Monitorovat ukazují požadavky, které by byly zastaveny.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtr požadavků",
+    "filterWouldBlock": "Byl by blokován"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Zapnuto",
+    "disabled": "Vypnuto",
+    "passwordPrompt": "Výzva k heslu",
+    "accessList": "Seznam přístupu",
+    "charonSignIn": "Přihlášení do Charonu",
+    "sharedWith": "Tyto importované weby odpovídají stejnému existujícímu hostiteli: {{domains}}. Každý, který ho nahrazuje, ho postupně změní a platí poslední.",
+    "replaceNoChanges": "Nahrazení mění, kam směřuje provoz. Nastavení ochrany tohoto hostitele zůstávají beze změny.",
+    "replaceWithChanges": "Nahrazení mění, kam směřuje provoz, a provede tyto změny:",
+    "changeBasicAuthAdded": "K tomuto hostiteli se přidá výzva k heslu ze souboru.",
+    "changeBasicAuthReplaced": "Výzva k heslu tohoto hostitele se nahradí výzvou ze souboru.",
+    "changeBasicAuthNotAppliedSignIn": "Tento hostitel používá přihlášení do Charonu, takže výzva k heslu ze souboru se nepřidá.",
+    "changeHostSwitchedOff": "Tento hostitel je vypnutý, protože výzvu k heslu ze souboru nebylo možné importovat.",
+    "warningsLabel": "Varování importu pro {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon se přestěhoval. Pokud název vašeho obrazu obsahuje wikid82, změňte jej na styxworks (například styxworks/charon). Starý obraz přestane dostávat aktualizace dne {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

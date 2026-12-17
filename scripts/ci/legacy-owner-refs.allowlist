@@ -1,0 +1,73 @@
+# Live files that may keep a legacy `wikid82` owner reference.
+# Read by scripts/ci/check-legacy-owner-refs.sh. Keep this list narrow.
+#
+# Format: <path-glob> :: <text>
+#   An entry allows a line when the file matches the glob AND the line contains
+#   <text> (case-sensitive, literal). Lines are matched, never whole files,
+#   except where the file is a migration guide whose every line is intentional.
+#   An entry that matches no live line fails the guard (stale), so delete it
+#   as soon as the reference it covers is gone.
+#
+# Historical records (CHANGELOG.md, docs/plans, docs/reports, archives, ...) are
+# excluded in the guard itself and do not need entries here.
+
+# Copyright holder is the person, not the project owner (SPEC 2.2).
+LICENSE :: Copyright (c) 2025 Wikid82
+
+# Personal sponsor and support links (Q6).
+.github/FUNDING.yml :: github: Wikid82
+.github/FUNDING.yml :: ko_fi: wikid82
+.github/FUNDING.yml :: buy_me_a_coffee: Wikid82
+README.md :: https://github.com/sponsors/Wikid82
+README.md :: https://buymeacoffee.com/Wikid82
+frontend/src/components/Layout.tsx :: https://github.com/sponsors/Wikid82
+frontend/src/components/Layout.tsx :: https://buymeacoffee.com/Wikid82
+frontend/src/components/__tests__/Layout.test.tsx :: https://github.com/sponsors/Wikid82
+frontend/src/components/__tests__/Layout.test.tsx :: https://buymeacoffee.com/Wikid82
+
+# Notice of the move and pre-move identity.
+README.md :: Charon has moved. If your image name contains wikid82
+frontend/src/locales/*/translation.json :: "imageMoveNotice": "
+frontend/src/constants/links.ts :: the legacy `wikid82` image names keep receiving updates
+frontend/src/constants/__tests__/docs.test.ts :: const forbidden = [/\/docs\//, /wikid82/i
+frontend/src/constants/__tests__/links.test.ts :: const forbidden = [/wikid82/i
+tests/settings/whats-new-changelog.spec.ts-snapshots/*.aria.yml :: Charon has moved. If your image name contains wikid82
+SECURITY.md :: Images released before the move to StyxWorks
+docs/guides/supply-chain-security-user-guide.md :: cosign verify ghcr.io/wikid82/charon:0.51.11
+docs/guides/supply-chain-security-user-guide.md :: --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main'
+docs/guides/moving-to-styxworks.md :: wikid82
+docs/guides/moving-to-styxworks.md :: Wikid82
+
+# Personal project board (docs/index.md:48).
+docs/index.md :: users/Wikid82/projects/7
+
+# Legacy image aliases until 2027-03-31 (publish-legacy-aliases.sh).
+.github/workflows/docker-build.yml :: LEGACY_IMAGE_NAME: wikid82/charon
+.github/workflows/docker-build.yml :: Legacy wikid82 aliases until
+.github/workflows/docker-build.yml :: Publish legacy wikid82
+.github/workflows/nightly-build.yml :: LEGACY_IMAGE_NAME: wikid82/charon
+.github/workflows/nightly-build.yml :: ORTHRUS_LEGACY_IMAGE_NAME: wikid82/orthrus
+.github/workflows/nightly-build.yml :: Legacy wikid82 alias until
+.github/workflows/nightly-build.yml :: Legacy wikid82/orthrus alias until
+.github/workflows/nightly-build.yml :: Publish legacy wikid82
+.github/workflows/orthrus-build.yml :: LEGACY_IMAGE_NAME: wikid82/orthrus
+.github/workflows/orthrus-build.yml :: Legacy wikid82/orthrus alias until
+.github/workflows/orthrus-build.yml :: Publish legacy wikid82
+.github/workflows/toolchain-image.yml :: LEGACY_TOOLCHAIN_IMAGE: ghcr.io/wikid82/charon-toolchain
+scripts/ci/cosign-ci.sh :: readonly LEGACY_REPO="Wikid82/Charon"
+scripts/ci/publish-legacy-aliases.sh :: legacy wikid82 names
+scripts/ci/publish-legacy-aliases.sh :: owner/name for the aliases, e.g. wikid82/charon
+
+# Toolchain key inputs: deferred until the next real toolchain bump (C2 issue).
+# Remove these two entries with that bump.
+Dockerfile :: org.opencontainers.image.source="https://github.com/Wikid82/charon"
+.docker/scripts/strip-openssl.sh :: (the published ghcr.io/wikid82/charon-toolchain carrier image)
+
+# Test fixtures that exercise the legacy identity or the lowercasing of mixed-case owners.
+scripts/tests/cosign-ci.bats :: Wikid82/Charon
+scripts/tests/cosign-ci.bats :: ghcr.io/wikid82/charon
+scripts/tests/publish-legacy-aliases.bats :: wikid82
+scripts/tests/prune-dockerhub.bats :: DOCKERHUB_USERNAME=wikid82
+scripts/tests/prune-ghcr.bats :: Wikid82
+scripts/tests/prune-ghcr.bats :: wikid82
+scripts/tests/supply-chain-workflow.bats :: github.repository_owner is "Wikid82"

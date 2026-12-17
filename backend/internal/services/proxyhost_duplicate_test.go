@@ -15,9 +15,9 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // dupTestDB opens a private in-memory database with every table a proxy host copy reads or writes.
@@ -610,10 +610,14 @@ func TestDuplicateAsSnapshot_SourceStaysEditableAndSurvivesItsOwnDelete(t *testi
 
 	var edited models.ProxyHost
 	require.NoError(t, db.Preload("Locations").First(&edited, src.ID).Error)
-	edited.Locations = nil
+	// An empty set removes the source's own location; the copy's location rows are different rows and must not follow.
+	edited.Locations = []models.Location{}
 	edited.DomainNames = "moved.example.com"
 	edited.PathPrefix = "/web"
 	require.NoError(t, svc.UpdateAs(&edited, true))
+	var sourceLocations int64
+	require.NoError(t, db.Model(&models.Location{}).Where("proxy_host_id = ?", src.ID).Count(&sourceLocations).Error)
+	assert.Zero(t, sourceLocations, "an empty location set removes the source's locations")
 
 	edited.DomainNames = "plex.example.com"
 	edited.PathPrefix = ""

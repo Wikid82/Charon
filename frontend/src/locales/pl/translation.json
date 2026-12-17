@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Sprawdza każde żądanie pod kątem typowych wzorców ataków, na przykład prób dotarcia do ukrytych plików lub wstawienia poleceń bazy danych albo skryptu do adresu internetowego. Blokuj odpowiada na pasujące żądania kodem 403 Forbidden. Monitoruj przepuszcza je i zapisuje w dzienniku bezpieczeństwa, który pokazuje, co Blokuj zatrzymałoby dla tej aplikacji. Wyłączone pomija sprawdzanie.",
+    "requestFilterOff": "Wyłączone",
+    "requestFilterMonitor": "Monitoruj (tylko zapisuj)",
+    "requestFilterBlock": "Blokuj",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "bramka logowania",
         "accessList": "lista dostępu",
         "blockExploits": "blokowanie exploitów",
+        "requestFilterBlocking": "blokowanie żądań pasujących do typowych wzorców ataków (ta ścieżka tylko je zapisuje)",
         "waf": "zapora aplikacji webowych",
-        "securityHeaders": "profil nagłówków bezpieczeństwa"
+        "securityHeaders": "profil nagłówków bezpieczeństwa",
+        "basicAuth": "monit o hasło"
       },
       "errorStart": "Ścieżka musi zaczynać się od /.",
       "errorChars": "Ścieżka może zawierać tylko litery, cyfry oraz znaki - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Nie udało się zduplikować hosta proxy.",
       "notice": "To kopia hosta {{name}}. Jest wyłączona, a jej nazwy domen zaczynają się od \"copy\". Wpisz nazwy domen, których ma używać, zapisz, a następnie włącz ją na liście.",
       "certificateNotice": "Ta kopia używa tego samego certyfikatu niestandardowego. Sprawdź, czy certyfikat obejmuje nazwy domen, które wpisujesz."
+    },
+    "basicAuth": {
+      "toggleLabel": "Wymagaj hasła",
+      "toggleHelp": "Odwiedzający muszą podać tę nazwę użytkownika i hasło, zanim uzyskają dostęp do tego hosta.",
+      "username": "Nazwa użytkownika",
+      "password": "Hasło",
+      "passwordPlaceholderNew": "Co najmniej 8 znaków",
+      "passwordPlaceholderKeep": "Pozostaw puste, aby zachować obecne hasło",
+      "showPassword": "Pokaż hasło",
+      "hidePassword": "Ukryj hasło",
+      "httpWarning": "Bez HTTPS hasło jest wysyłane w postaci niezaszyfrowanej.",
+      "clientHeaderNote": "Aplikacje lub klienty mobilne, które wysyłają własny nagłówek logowania, mogą nie działać za tym monitem.",
+      "forwardAuthExclusive": "Wyłącz opcję „Wymagaj logowania do Charon”, aby użyć hasła dla tego hosta.",
+      "errors": {
+        "usernameRequired": "Wpisz nazwę użytkownika dla monitu o hasło.",
+        "usernameInvalid": "Nazwa użytkownika może zawierać litery, cyfry i symbole, ale nie spacje, dwukropki ani nawiasy klamrowe, i może mieć najwyżej 64 znaki.",
+        "passwordRequired": "Wpisz hasło dla monitu o hasło.",
+        "passwordTooShort": "Hasło musi mieć co najmniej 8 znaków.",
+        "passwordTooLong": "Hasło jest za długie. Użyj najwyżej 72 bajtów (mniej, jeśli zawiera znaki diakrytyczne lub emoji).",
+        "forwardAuthConflict": "Dla tego hosta wybierz monit o hasło albo logowanie do Charon, nie oba naraz.",
+        "selfUpstream": "Monit o hasło nie może chronić samego Charon. Charon ma własne logowanie."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Wyłącz monit o hasło, aby użyć logowania do Charon dla tego hosta."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tutaj pojawiają się żądania zatrzymane przez filtr żądań. Hosty ustawione na Monitoruj pokazują żądania, które zostałyby zatrzymane.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtr żądań",
+    "filterWouldBlock": "Zablokowałoby"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Włączone",
+    "disabled": "Wyłączone",
+    "passwordPrompt": "Monit o hasło",
+    "accessList": "Lista dostępu",
+    "charonSignIn": "Logowanie Charon",
+    "sharedWith": "Te zaimportowane witryny odpowiadają temu samemu istniejącemu hostowi: {{domains}}. Każda, która go zastępuje, zmienia go po kolei, a wygrywa ostatnia.",
+    "replaceNoChanges": "Zastąpienie zmienia miejsce, do którego trafia ruch. Ustawienia ochrony tego hosta pozostają bez zmian.",
+    "replaceWithChanges": "Zastąpienie zmienia miejsce, do którego trafia ruch, i wprowadza te zmiany:",
+    "changeBasicAuthAdded": "Monit o hasło z pliku zostanie dodany do tego hosta.",
+    "changeBasicAuthReplaced": "Monit o hasło tego hosta zostanie zastąpiony monitem z pliku.",
+    "changeBasicAuthNotAppliedSignIn": "Ten host używa logowania Charon, dlatego monit o hasło z pliku nie zostanie dodany.",
+    "changeHostSwitchedOff": "Ten host został wyłączony, ponieważ nie udało się zaimportować monitu o hasło z pliku.",
+    "warningsLabel": "Ostrzeżenia importu dla {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon został przeniesiony. Jeśli nazwa obrazu zawiera wikid82, zmień ją na styxworks (na przykład styxworks/charon). Stary obraz przestanie otrzymywać aktualizacje {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

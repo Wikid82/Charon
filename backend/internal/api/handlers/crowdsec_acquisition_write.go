@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // backupCreateAttempts bounds how many consecutive microsecond timestamps are tried when a backup name

@@ -3,8 +3,8 @@ package routes
 import (
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/caddy"
 )
 
 // newCrowdsecHandler builds the CrowdSec handler wired to the proxy. Start re-applies the proxy configuration

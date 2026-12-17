@@ -27,7 +27,7 @@ shopt -s inherit_errexit
 # Exits 1 when any delete is refused or the referenced set could not be built. The GHCR
 # versions API reports no size, so no byte accounting is done.
 
-OWNER=${OWNER:-${GITHUB_REPOSITORY_OWNER:-Wikid82}}
+OWNER=${OWNER:-${GITHUB_REPOSITORY_OWNER:-styxworks}}
 IMAGE_NAME=${IMAGE_NAME:-charon}
 
 KEEP_DAYS=${KEEP_DAYS:-30}

@@ -10,7 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 const (
@@ -64,9 +64,10 @@ func removeUploadArtifact(importDir, sourceFile string) error {
 // sweepImportUploads applies the retention rules of Caddyfile uploads under importDir/uploads, at now:
 //   - pending or reviewing upload sessions older than the TTL become expired and their files are removed;
 //   - entries under uploads/ older than the TTL that no live session refers to are removed;
-//   - rejected, expired and failed session rows older than the retention are deleted.
+//   - rejected, expired and failed session rows older than the retention are deleted;
+//   - stored passwords and raw JSON are removed from every session that is neither pending nor reviewing.
 //
-// Sessions that read the mounted Caddyfile (mountPath) are never touched.
+// Upload expiry and retention skip the mounted Caddyfile (mountPath). The scrub covers mounted sessions too.
 func sweepImportUploads(db *gorm.DB, importDir, mountPath string, now time.Time) error {
 	cutoff := now.Add(-uploadSessionTTL)
 	var stale []models.ImportSession
@@ -94,18 +95,20 @@ func sweepImportUploads(db *gorm.DB, importDir, mountPath string, now time.Time)
 	if err := query.Delete(&models.ImportSession{}).Error; err != nil {
 		return fmt.Errorf("delete closed import sessions: %w", err)
 	}
-	return nil
+	return scrubClosedSessionData(db)
 }
 
 // liveSessionStatuses are the statuses of sessions that still wait for a commit.
 var liveSessionStatuses = []string{"pending", "reviewing"}
 
-// expireUploadSession marks an upload session expired and removes its files. Mounted sessions are left alone.
+// expireUploadSession marks an upload session expired, scrubs its stored passwords and removes its files. Mounted
+// sessions are left alone.
 func expireUploadSession(db *gorm.DB, importDir string, session models.ImportSession) error {
 	if _, ok := uploadArtifactOf(importDir, session.SourceFile); !ok {
 		return nil
 	}
-	if err := db.Model(&models.ImportSession{}).Where("id = ?", session.ID).Update("status", "expired").Error; err != nil {
+	updates := map[string]any{"status": "expired", "parsed_data": scrubParsedData(session.ParsedData)}
+	if err := db.Model(&models.ImportSession{}).Where("id = ?", session.ID).Updates(updates).Error; err != nil {
 		return fmt.Errorf("expire import session %s: %w", session.UUID, err)
 	}
 	return removeUploadArtifact(importDir, session.SourceFile)

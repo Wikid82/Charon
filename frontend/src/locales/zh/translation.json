@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS已启用",
     "hstsSubdomains": "HSTS子域名",
     "blockExploits": "阻止漏洞利用",
+    "blockExploitsHelp": "检查每个请求是否符合常见攻击模式，例如试图访问隐藏文件，或在网址中加入数据库或脚本命令。阻止会对匹配的请求返回 403 Forbidden。监控会放行这些请求，并记录到安全日志中，日志会显示“阻止”会为此应用拦截哪些请求。关闭则不进行检查。",
+    "requestFilterOff": "关闭",
+    "requestFilterMonitor": "监控（仅记录）",
+    "requestFilterBlock": "阻止",
     "websocketSupport": "WebSocket支持",
     "apply": "应用",
     "applyCount": "应用 ({{count}})",
@@ -193,11 +197,34 @@
       "openSecurity": "在安全页面中设置登录网关",
       "adminOnly": "只有管理员可以开启“需要 Charon 登录”。",
       "userAccessHint": "用户需要在“用户 > 权限”中获得此主机的访问权限。",
+      "basicAuthExclusive": "若要为此主机使用 Charon 登录，请关闭密码提示。",
       "errors": {
         "notReady": "“需要 Charon 登录”暂不可用。请在安全页面完成登录网关设置。",
         "ipDomain": "“需要 Charon 登录”不能用于以 IP 地址作为域名的主机。",
         "outsideCookieDomain": "此主机的域名必须位于登录网关的 Cookie 域之下。",
         "selfUpstream": "“需要 Charon 登录”无法保护转发到 Charon 自身的主机。"
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "需要密码",
+      "toggleHelp": "访问者必须输入此用户名和密码，才能访问此主机。",
+      "username": "用户名",
+      "password": "密码",
+      "passwordPlaceholderNew": "至少 8 个字符",
+      "passwordPlaceholderKeep": "留空以保留当前密码",
+      "showPassword": "显示密码",
+      "hidePassword": "隐藏密码",
+      "httpWarning": "未使用 HTTPS 时，密码将以明文发送。",
+      "clientHeaderNote": "发送自有登录请求头的应用或移动客户端可能无法通过此密码提示正常工作。",
+      "forwardAuthExclusive": "若要为此主机使用密码，请关闭“需要 Charon 登录”。",
+      "errors": {
+        "usernameRequired": "请输入密码提示所用的用户名。",
+        "usernameInvalid": "用户名可包含字母、数字和符号，但不能包含空格、冒号或花括号，最多 64 个字符。",
+        "passwordRequired": "请输入密码提示所用的密码。",
+        "passwordTooShort": "密码至少需要 8 个字符。",
+        "passwordTooLong": "密码过长。最多使用 72 字节（含重音符号或表情符号时会更少）。",
+        "forwardAuthConflict": "此主机只能选择密码提示或 Charon 登录其中一种，不能同时使用。",
+        "selfUpstream": "密码提示无法保护 Charon 本身。Charon 有自己的登录页面。"
       }
     },
     "icon": {
@@ -270,8 +297,10 @@
         "gateway": "登录网关",
         "accessList": "访问列表",
         "blockExploits": "漏洞利用拦截",
+        "requestFilterBlocking": "阻止符合常见攻击模式的请求（此路径仅记录这些请求）",
         "waf": "Web 应用防火墙",
-        "securityHeaders": "安全响应头配置"
+        "securityHeaders": "安全响应头配置",
+        "basicAuth": "密码提示"
       },
       "errorStart": "路径必须以 / 开头。",
       "errorChars": "路径只能包含字母、数字以及 - . _ ~ ! $ & ' ( ) + , ; = : @ / 字符。",
@@ -532,6 +561,7 @@
   },
   "security": {
     "title": "安全",
+    "liveLogFilterNote": "这里显示被请求过滤器拦截的请求。设为监控的主机会显示本会被拦截的请求。",
     "description": "为反向代理配置安全层",
     "cerberusDashboard": "Cerberus 控制面板",
     "cerberusActive": "活动",
@@ -1610,7 +1640,9 @@
     "columnPath": "路径",
     "columnIp": "IP",
     "columnLatency": "延迟",
-    "columnMessage": "消息"
+    "columnMessage": "消息",
+    "sourceRequestFilter": "请求过滤器",
+    "filterWouldBlock": "将被阻止"
   },
   "account": {
     "title": "账户设置",
@@ -1668,6 +1700,21 @@
     "processing": "处理中……",
     "parseAndReview": "解析并审查",
     "multiSiteImport": "多站点导入"
+  },
+  "importReview": {
+    "enabled": "已启用",
+    "disabled": "已禁用",
+    "passwordPrompt": "密码提示",
+    "accessList": "访问列表",
+    "charonSignIn": "Charon 登录",
+    "sharedWith": "这些导入的站点与同一个现有主机匹配：{{domains}}。每个设为替换的站点会依次修改它，最后一个生效。",
+    "replaceNoChanges": "替换会更新流量的去向。该主机的保护设置保持不变。",
+    "replaceWithChanges": "替换会更新流量的去向，并进行以下更改：",
+    "changeBasicAuthAdded": "文件中的密码提示将添加到此主机。",
+    "changeBasicAuthReplaced": "此主机的密码提示将替换为文件中的密码提示。",
+    "changeBasicAuthNotAppliedSignIn": "此主机使用 Charon 登录，因此不会添加文件中的密码提示。",
+    "changeHostSwitchedOff": "由于无法导入文件中的密码提示，此主机已被关闭。",
+    "warningsLabel": "{{domain}} 的导入警告"
   },
   "importCrowdSec": {
     "title": "CrowdSec 配置包",
@@ -2913,6 +2960,7 @@
   },
   "whatsNew": {
     "title": "新版本说明",
+    "imageMoveNotice": "Charon 已迁移。如果您的镜像名称包含 wikid82，请将其改为 styxworks（例如 styxworks/charon）。旧镜像将于 {{date}} 停止接收更新。",
     "newFeatures": "新功能",
     "fixes": "修复",
     "security": "安全",

@@ -12,13 +12,16 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/google/uuid"
+
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // CertificateCacheInvalidator is the minimal interface ProxyHostService needs
@@ -108,16 +111,8 @@ func (s *ProxyHostService) validateProxyHost(host *models.ProxyHost) error {
 
 	// Validate target
 	if net.ParseIP(target) == nil {
-		// Not a valid IP, check hostname rules
-		// Allow: a-z, 0-9, -, ., _ (for docker service names)
-		validHostname := true
-		for _, r := range target {
-			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '.' && r != '-' && r != '_' {
-				validHostname = false
-				break
-			}
-		}
-		if !validHostname || !hasLetterOrDigit(target) {
+		// Not a valid IP, check hostname rules (see isForwardHostName)
+		if !isForwardHostName(target) {
 			return errors.New("forward host must be a valid IP address or hostname")
 		}
 	}
@@ -166,39 +161,49 @@ var errPathPrefixWithLocations = errors.New("a proxy host with a path cannot als
 // and the subsequent write are atomic. A non-nil certificate_id must reference
 // an existing certificate. When admin is false, the write must not change the
 // admin-only fields relative to the stored row. The path prefix is normalized in
-// place (see NormalizePathPrefix) before any comparison or write.
-func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, excludeID uint, admin bool, v forwardVerdicts) error {
+// place (see NormalizePathPrefix) before any comparison or write. New or changed forward values and location paths are
+// checked; values the baseline holds are kept with the checks they had before (see hostWrite).
+func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, w hostWrite) error {
 	prefix, prefixErr := NormalizePathPrefix(host.PathPrefix)
 	if prefixErr != nil {
 		return prefixErr
 	}
 	host.PathPrefix = prefix
+	if err := normalizeNewLocationPaths(host, w.baseline); err != nil {
+		return err
+	}
 	if host.HasPathPrefix() && len(host.Locations) > 0 {
 		return errPathPrefixWithLocations
 	}
-	if err := checkSameTableRouteConflict(tx, host.DomainNames, host.PathPrefix, excludeID); err != nil {
+	if err := checkSameTableRouteConflict(tx, host.DomainNames, host.PathPrefix, w.excludeID); err != nil {
 		return err
 	}
 	if err := checkCrossTableDomainConflict(tx, host.DomainNames, &models.RedirectionHost{}); err != nil {
 		return err
 	}
-	if err := checkLocationPathConflict(tx, host.DomainNames, host.PathPrefix, host.Locations, excludeID); err != nil {
+	if err := checkLocationPathConflict(tx, host.DomainNames, host.PathPrefix, host.Locations, w.excludeID); err != nil {
 		return err
 	}
 	if err := s.validateProxyHost(host); err != nil {
 		return err
 	}
-	storedLocations, loadErr := loadStoredLocationForwardHosts(tx, excludeID)
-	if loadErr != nil {
-		return loadErr
-	}
-	if err := validateLocationTargets(host.Locations, storedLocations); err != nil {
+	if err := validateLocationTargets(host.Locations, w.baseline); err != nil {
 		return err
 	}
-	if err := refuseListenerHostTargets(tx, host, v, storedLocations); err != nil {
+	if err := refuseListenerHostTargets(tx, host, w.verdicts, w.baseline); err != nil {
 		return err
 	}
-	if err := s.gateway().CheckHostWrite(tx, host, excludeID); err != nil {
+	if err := checkNewOrChangedForwardValues(host, w.baseline); err != nil {
+		return err
+	}
+	var storedRow *models.ProxyHost
+	if w.baseline != nil {
+		storedRow = w.baseline.storedRow
+	}
+	if err := s.gateway().checkHostWriteStored(tx, host, w.excludeID, storedRow); err != nil {
+		return err
+	}
+	if err := s.checkBasicAuth(host); err != nil {
 		return err
 	}
 	if err := ensureCertificateExists(tx, host.CertificateID); err != nil {
@@ -210,17 +215,17 @@ func (s *ProxyHostService) checkHostWrite(tx *gorm.DB, host *models.ProxyHost, e
 	if err := checkAdvancedConfigReserved(host.AdvancedConfig); err != nil {
 		return err
 	}
-	if err := refuseAdvancedConfigTargets(tx, host.AdvancedConfig, v); err != nil {
+	if err := refuseAdvancedConfigTargets(tx, host.AdvancedConfig, w.verdicts); err != nil {
 		return err
 	}
-	stored, err := storedProxyAdminFields(tx, excludeID)
+	stored, err := storedProxyAdminFields(tx, w.excludeID, storedRow)
 	if err != nil {
 		return err
 	}
-	if err := checkAdvancedConfigSize(host, excludeID, stored); err != nil {
+	if err := checkAdvancedConfigSize(host, w.excludeID, stored); err != nil {
 		return err
 	}
-	return ensureAdminOnlyFieldsUnchanged(admin, stored, proxyAdminFieldsOf(host))
+	return ensureAdminOnlyFieldsUnchanged(w.admin, stored, proxyAdminFieldsOf(host))
 }
 
 // MaxAdvancedConfigBytes is the size limit of a host advanced configuration after normalisation.
@@ -228,6 +233,9 @@ const MaxAdvancedConfigBytes = 256 << 10
 
 // ErrAdvancedConfigTooLarge reports an advanced configuration above MaxAdvancedConfigBytes.
 var ErrAdvancedConfigTooLarge = errors.New("advanced config too large")
+
+// ErrForwardPortRange reports a host forward port outside 1..65535.
+var ErrForwardPortRange = errors.New("invalid forward_port: must be between 1 and 65535")
 
 // checkAdvancedConfigSize refuses an advanced configuration above the limit. A new host is always checked. A stored
 // host is checked only when its configuration changes, so a configuration stored before the limit keeps working through
@@ -246,13 +254,13 @@ func checkAdvancedConfigSize(host *models.ProxyHost, excludeID uint, stored host
 // target reaches an agent listener. A stored location that names no host and is
 // left as it is stored is skipped here; the generator guard still leaves its host
 // out of the active configuration. It runs inside the caller's transaction.
-func refuseListenerHostTargets(tx *gorm.DB, host *models.ProxyHost, v forwardVerdicts, stored storedLocationForwardHosts) error {
+func refuseListenerHostTargets(tx *gorm.DB, host *models.ProxyHost, v forwardVerdicts, base *hostBaseline) error {
 	if err := refuseForwardTarget(tx, host.ForwardHost, host.ForwardPort, v); err != nil {
 		return err
 	}
 	for i := range host.Locations {
 		loc := host.Locations[i]
-		if stored.unchanged(loc) && forwardNameMissing(loc.ForwardHost) {
+		if locationUnchanged(base, loc) && forwardNameMissing(loc.ForwardHost) {
 			continue
 		}
 		if err := refuseForwardTarget(tx, loc.ForwardHost, loc.ForwardPort, v); err != nil {
@@ -346,66 +354,10 @@ func checkForwardHostReserved(raw string) error {
 // errLocationForwardHostRequired is returned for a location whose forward host names no host or address.
 var errLocationForwardHostRequired = errors.New("location forward host is required")
 
-// storedLocationForwardHosts maps the uuid of each location stored for a host to
-// its forward host. A host being created has none.
-type storedLocationForwardHosts map[string]string
-
-// loadStoredLocationForwardHosts reads the stored locations of the host with the
-// given id inside the caller's transaction. A zero id yields an empty set.
-func loadStoredLocationForwardHosts(tx *gorm.DB, hostID uint) (storedLocationForwardHosts, error) {
-	stored := storedLocationForwardHosts{}
-	if hostID == 0 {
-		return stored, nil
-	}
-	var rows []models.Location
-	if err := tx.Select("uuid", "forward_host").Where("proxy_host_id = ?", hostID).Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("load stored locations: %w", err)
-	}
-	for _, row := range rows {
-		stored[row.UUID] = row.ForwardHost
-	}
-	return stored, nil
-}
-
-// unchanged reports whether a location of the request keeps the forward host it
-// is stored with. Such a location is not checked again for naming, so an edit
-// that does not touch it still saves. Rule: a stored nameless row is exempt only
-// because the generator guard leaves its host out of the active configuration.
-// Any future location upsert must key on this host's own location uuids.
-func (s storedLocationForwardHosts) unchanged(loc models.Location) bool {
-	prev, ok := s[loc.UUID]
-	return ok && prev == loc.ForwardHost
-}
-
-// forwardNameMissing reports whether a forward host names no host or address
-// once normalized.
-func forwardNameMissing(raw string) bool {
-	return forwardTargetName(raw) == ""
-}
-
-// checkLocationForwardName applies the naming rule to a location's forward host.
-func checkLocationForwardName(raw string) error {
-	name := forwardTargetName(raw)
-	if name == "" {
-		return errLocationForwardHostRequired
-	}
-	if !hasLetterOrDigit(name) {
-		return errForwardHostForm
-	}
-	return nil
-}
-
-// hasLetterOrDigit reports whether s contains a letter or a digit.
-func hasLetterOrDigit(s string) bool {
-	return strings.ContainsFunc(s, func(r rune) bool {
-		return unicode.IsLetter(r) || unicode.IsDigit(r)
-	})
-}
-
 // validateLocationTargets applies the forward target rules to each location and
 // normalizes its forward scheme in place. A location the request leaves as it is
-// stored is exempt from the naming rule.
-func validateLocationTargets(locations []models.Location, stored storedLocationForwardHosts) error {
+// baseline is exempt from the naming rule.
+func validateLocationTargets(locations []models.Location, base *hostBaseline) error {
 	for i := range locations {
 		scheme, err := normalizeForwardScheme(locations[i].ForwardScheme)
 		if err != nil {
@@ -418,7 +370,7 @@ func validateLocationTargets(locations []models.Location, stored storedLocationF
 		if selfhop.ContainsReservedText(locations[i].ForwardHost) {
 			return errLocationForwardHostReserved
 		}
-		if stored.unchanged(locations[i]) {
+		if locationUnchanged(base, locations[i]) {
 			continue
 		}
 		if err := checkLocationForwardName(locations[i].ForwardHost); err != nil {
@@ -452,88 +404,42 @@ func (s *ProxyHostService) CreateAsSnapshot(host *models.ProxyHost, admin bool, 
 	return s.createChecked(host, admin, preflightHostNames(host), sentKeys...)
 }
 
-// createChecked is CreateAs with the name verdicts already collected.
+// createChecked is CreateAs with the name verdicts already collected. Every location of the new host gets a new uuid.
 func (s *ProxyHostService) createChecked(host *models.ProxyHost, admin bool, verdicts forwardVerdicts, sentKeys ...string) (ProxyHostSnapshot, error) {
+	for i := range host.Locations {
+		host.Locations[i].UUID = uuid.NewString()
+	}
 	var written ProxyHostSnapshot
-	err := WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
-		if err := s.checkHostWrite(tx, host, 0, admin, verdicts); err != nil {
+	err := s.withHostWriteLock(func(tx *gorm.DB) error {
+		if err := s.checkHostWrite(tx, host, hostWrite{admin: admin, verdicts: verdicts}); err != nil {
 			return err
 		}
 		sentColumns, err := SentDefaultColumns(tx, &models.ProxyHost{}, sentKeys, reflect.Bool)
 		if err != nil {
-			return err
+			return hostStorageError(err)
 		}
 		if createErr := CreateKeepingSent(tx, host, sentColumns); createErr != nil {
-			return createErr
+			return hostStorageError(createErr)
 		}
 		var readErr error
 		written, readErr = readProxyHostSnapshot(tx, host.ID)
-		return readErr
+		if readErr != nil {
+			return hostStorageError(readErr)
+		}
+		return nil
 	})
 	if err != nil {
 		return ProxyHostSnapshot{}, err
 	}
+	host.RefreshBasicAuthState()
 	s.invalidateCertCache()
 	return written, nil
 }
 
-// Update validates and updates an existing proxy host. It is the trusted
-// internal entry point and applies no admin-only field restriction. HTTP
-// handlers acting for a user must call UpdateAs.
-func (s *ProxyHostService) Update(host *models.ProxyHost) error {
-	return s.UpdateAs(host, true)
-}
-
-// UpdateAs validates and updates an existing proxy host on behalf of a caller.
-// When admin is false, the admin-only fields must match the stored row. The
-// uniqueness checks and the write run in one write-locked transaction (see
-// WithWriteLock).
-func (s *ProxyHostService) UpdateAs(host *models.ProxyHost, admin bool) error {
-	_, _, err := s.UpdateAsSnapshot(host, admin)
-	return err
-}
-
-// UpdateAsSnapshot is UpdateAs that also returns the stored state the update replaced (before) and the state it left
-// (written). Both are read in the same write-locked transaction as the write, so a concurrent writer cannot slip
-// between the read and the update. A row that is gone matches nothing and returns empty snapshots.
-func (s *ProxyHostService) UpdateAsSnapshot(host *models.ProxyHost, admin bool) (before, written ProxyHostSnapshot, err error) {
-	return s.updateChecked(host, admin, preflightHostNames(host))
-}
-
-// updateChecked is UpdateAsSnapshot with the name verdicts already collected.
-func (s *ProxyHostService) updateChecked(host *models.ProxyHost, admin bool, verdicts forwardVerdicts) (before, written ProxyHostSnapshot, err error) {
-	err = WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
-		if checkErr := s.checkHostWrite(tx, host, host.ID, admin, verdicts); checkErr != nil {
-			return checkErr
-		}
-		stored, readErr := readProxyHostSnapshot(tx, host.ID)
-		if errors.Is(readErr, gorm.ErrRecordNotFound) {
-			return nil // a row that is gone matches nothing, as UpdateAs always did
-		}
-		if readErr != nil {
-			return readErr
-		}
-		before = stored
-		// Use Updates to handle nullable foreign keys properly
-		// Must use Select to explicitly allow setting nullable fields to nil
-		if updErr := tx.Model(&models.ProxyHost{}).
-			Where("id = ?", host.ID).
-			Select("*").
-			Updates(host).Error; updErr != nil {
-			return updErr
-		}
-		left, leftErr := readProxyHostSnapshot(tx, host.ID)
-		if leftErr != nil {
-			return leftErr
-		}
-		written = left
-		return nil
-	})
-	if err != nil {
-		return ProxyHostSnapshot{}, ProxyHostSnapshot{}, err
-	}
-	s.invalidateCertCache()
-	return before, written, nil
+// writeHostRow writes every column of host, nullable foreign keys included (Select("*") lets them be set to nil). The
+// location rows are not written here: associations are omitted, so the stored locations are left as they are.
+func writeHostRow(tx *gorm.DB, host *models.ProxyHost) error {
+	return tx.Model(&models.ProxyHost{}).Where("id = ?", host.ID).Select("*").Omit(clause.Associations).Updates(host).Error
 }
 
 // Delete removes a proxy host and its locations.

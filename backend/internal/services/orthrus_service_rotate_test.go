@@ -10,8 +10,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/orthrus"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/orthrus"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 func ptrTo[T any](v T) *T { return &v }

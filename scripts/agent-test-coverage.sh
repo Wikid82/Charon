@@ -26,7 +26,7 @@ cd "$AGENT_DIR"
 # CLI bootstrap/flag-parsing code that doesn't benefit from unit tests, per
 # codecov.yml's "entrypoints and infrastructure code" exclusion precedent.
 EXCLUDE_PACKAGES=(
-    "github.com/Wikid82/charon/agent"
+    "github.com/styxworks/charon/agent"
 )
 
 GO_TEST_STATUS=0

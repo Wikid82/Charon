@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services/remotestorage"
-	"github.com/Wikid82/charon/backend/internal/util"
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services/remotestorage"
+	"github.com/styxworks/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/utils"
 	"golang.org/x/oauth2"
 	"gorm.io/gorm"
 )

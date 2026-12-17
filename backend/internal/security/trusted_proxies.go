@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // ipv4InIPv6Bits is the prefix length of the ::ffff:0:0/96 IPv4-mapped block.

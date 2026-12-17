@@ -14,13 +14,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 func setupTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
@@ -1371,13 +1372,14 @@ func TestProxyHostUpdate_Locations_Replace(t *testing.T) {
 	router.ServeHTTP(resp, req)
 	require.Equal(t, http.StatusOK, resp.Code)
 
+	// The response carries the stored state: the sent set replaces the stored one, and the old row is gone.
 	var updated models.ProxyHost
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &updated))
 	require.Len(t, updated.Locations, 2)
-	for _, loc := range updated.Locations {
-		require.NotEmpty(t, loc.UUID)
-		require.Contains(t, []string{"/new1", "/new2"}, loc.Path)
-	}
+	assert.Equal(t, "/new1", updated.Locations[0].Path)
+	assert.Equal(t, "/new2", updated.Locations[1].Path)
+	assert.NotEmpty(t, updated.Locations[0].UUID)
+	assert.NotEqual(t, host.Locations[0].UUID, updated.Locations[0].UUID)
 }
 
 func TestProxyHostCreate_WithCertificateAndLocations(t *testing.T) {

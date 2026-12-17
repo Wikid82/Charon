@@ -1,44 +1,24 @@
 package routes
 
 import (
-	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
-
-// syncBuffer is a goroutine-safe log sink. Register starts background workers
-// that may log while the test is reading the output.
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
-}
-
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
-}
 
 // bootstrapForSetupCodeLog registers the routes against an empty database with the
 // given CHARON_SETUP_TOKEN value and returns the router plus everything logged
@@ -47,7 +27,7 @@ func bootstrapForSetupCodeLog(t *testing.T, setupToken string) (router *gin.Engi
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	var sink syncBuffer
+	var sink testutil.SyncBuffer
 	logger.Init(false, &sink)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 
@@ -119,7 +99,7 @@ func TestRegister_ShortSetupTokenFailsRegistration(t *testing.T) {
 // TestLogStartupSetupCode_NothingPendingLogsNothing verifies that no setup code line
 // is written once an account exists.
 func TestLogStartupSetupCode_NothingPendingLogsNothing(t *testing.T) {
-	var sink syncBuffer
+	var sink testutil.SyncBuffer
 	logger.Init(false, &sink)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 

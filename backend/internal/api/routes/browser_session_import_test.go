@@ -13,10 +13,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // The import routes accept admin cookie sessions, so they carry the origin check. A cross-site cookie POST is refused
@@ -38,7 +38,7 @@ func TestRegisterImportHandler_CookieSessionsCheckOrigin(t *testing.T) {
 	guard := middleware.NewBrowserOriginGuard(setting.source)
 
 	router := gin.New()
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", guard).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", guard, nil).Close)
 
 	send := func(method, path string, cookie bool, headers map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/patchreport"
+	"github.com/styxworks/charon/backend/internal/patchreport"
 )
 
 type thresholdJSON struct {

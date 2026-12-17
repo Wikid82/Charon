@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Revisa cada sol·licitud per detectar patrons d'atac habituals, com intents d'accedir a fitxers ocults o d'afegir ordres de base de dades o de script en una adreça web. Bloquejar respon a les sol·licituds coincidents amb 403 Forbidden. Monitorar les deixa passar i les registra al registre de seguretat, que mostra què hauria aturat Bloquejar per a aquesta aplicació. Desactivat omet la revisió.",
+    "requestFilterOff": "Desactivat",
+    "requestFilterMonitor": "Monitorar (només registrar)",
+    "requestFilterBlock": "Bloquejar",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "la passarel·la d'inici de sessió",
         "accessList": "una llista d'accés",
         "blockExploits": "el bloqueig d'explotacions",
+        "requestFilterBlocking": "el bloqueig de sol·licituds que coincideixen amb patrons d'atac habituals (aquest camí només les registra)",
         "waf": "el tallafoc d'aplicacions web",
-        "securityHeaders": "un perfil de capçaleres de seguretat"
+        "securityHeaders": "un perfil de capçaleres de seguretat",
+        "basicAuth": "la sol·licitud de contrasenya"
       },
       "errorStart": "El camí ha de començar amb /.",
       "errorChars": "El camí només pot contenir lletres, xifres i - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "No s'ha pogut duplicar l'amfitrió intermediari.",
       "notice": "Aquesta és una còpia de {{name}}. Està desactivada i els noms de domini comencen per \"copy\". Introdueix els noms de domini que ha d'usar, desa i després activa-la des de la llista.",
       "certificateNotice": "Aquesta còpia usa el mateix certificat personalitzat. Comprova que el certificat cobreix els noms de domini que introdueixis."
+    },
+    "basicAuth": {
+      "toggleLabel": "Requereix una contrasenya",
+      "toggleHelp": "Els visitants han d'introduir aquest nom d'usuari i aquesta contrasenya abans d'arribar a aquest amfitrió.",
+      "username": "Nom d'usuari",
+      "password": "Contrasenya",
+      "passwordPlaceholderNew": "Almenys 8 caràcters",
+      "passwordPlaceholderKeep": "Deixeu-ho en blanc per mantenir la contrasenya actual",
+      "showPassword": "Mostra la contrasenya",
+      "hidePassword": "Amaga la contrasenya",
+      "httpWarning": "Sense HTTPS, la contrasenya s'envia sense xifrar.",
+      "clientHeaderNote": "És possible que les aplicacions o els clients mòbils que envien la seva pròpia capçalera d'inici de sessió no funcionin darrere d'aquesta sol·licitud.",
+      "forwardAuthExclusive": "Desactiveu «Requereix inici de sessió a Charon» per utilitzar una contrasenya en aquest amfitrió.",
+      "errors": {
+        "usernameRequired": "Introduïu un nom d'usuari per a la sol·licitud de contrasenya.",
+        "usernameInvalid": "El nom d'usuari pot tenir lletres, números i símbols, però no espais, dos punts ni claus, i com a màxim 64 caràcters.",
+        "passwordRequired": "Introduïu una contrasenya per a la sol·licitud de contrasenya.",
+        "passwordTooShort": "La contrasenya ha de tenir almenys 8 caràcters.",
+        "passwordTooLong": "La contrasenya és massa llarga. Feu servir com a màxim 72 bytes (menys si té accents o emojis).",
+        "forwardAuthConflict": "Trieu la sol·licitud de contrasenya o l'inici de sessió a Charon per a aquest amfitrió, no les dues coses.",
+        "selfUpstream": "La sol·licitud de contrasenya no pot protegir el mateix Charon. Charon té el seu propi inici de sessió."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Desactiveu la sol·licitud de contrasenya per utilitzar l'inici de sessió a Charon en aquest amfitrió."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Aquí apareixen les sol·licituds que ha aturat el filtre de sol·licituds. Els hosts en mode Monitorar mostren les que s'haurien aturat.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtre de sol·licituds",
+    "filterWouldBlock": "Bloquejaria"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Activat",
+    "disabled": "Desactivat",
+    "passwordPrompt": "Sol·licitud de contrasenya",
+    "accessList": "Llista d'accés",
+    "charonSignIn": "Inici de sessió de Charon",
+    "sharedWith": "Aquests llocs importats coincideixen amb el mateix amfitrió existent: {{domains}}. Cadascun que el substitueixi el canvia per torn, i guanya l'últim.",
+    "replaceNoChanges": "Substituir actualitza on van les peticions. La configuració de protecció d'aquest amfitrió es manté tal com és.",
+    "replaceWithChanges": "Substituir actualitza on van les peticions i fa aquests canvis:",
+    "changeBasicAuthAdded": "La sol·licitud de contrasenya del fitxer s'afegeix a aquest amfitrió.",
+    "changeBasicAuthReplaced": "La sol·licitud de contrasenya d'aquest amfitrió se substitueix per la del fitxer.",
+    "changeBasicAuthNotAppliedSignIn": "Aquest amfitrió utilitza l'inici de sessió de Charon, així que no s'afegeix la sol·licitud de contrasenya del fitxer.",
+    "changeHostSwitchedOff": "Aquest amfitrió s'ha desactivat perquè no s'ha pogut importar la sol·licitud de contrasenya del fitxer.",
+    "warningsLabel": "Avisos d'importació per a {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon s'ha mogut. Si el nom de la imatge conté wikid82, canvia'l per styxworks (per exemple, styxworks/charon). La imatge antiga deixarà de rebre actualitzacions el {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

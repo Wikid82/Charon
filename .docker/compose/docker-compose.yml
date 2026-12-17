@@ -1,8 +1,8 @@
 services:
   charon:
     # Override for local testing:
-    # CHARON_IMAGE=ghcr.io/wikid82/charon:latest
-    image: wikid82/charon:latest
+    # CHARON_IMAGE=ghcr.io/styxworks/charon:latest
+    image: styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     # Time for Charon's graceful shutdown (job drain, server stop) before docker sends SIGKILL.
@@ -62,7 +62,7 @@ services:
       start_period: 40s
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     # Opt-in: start the agent with `docker compose --profile orthrus up -d` after saving its key (see the secrets section).

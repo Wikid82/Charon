@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 const importableConfig = "api:\n  server:\n    listen_uri: 0.0.0.0:8080\nconfig_paths:\n  config_dir: /etc/crowdsec\n"

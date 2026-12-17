@@ -62,9 +62,6 @@ type EnforcementReport struct {
 	WAF   ModuleEnforcement
 	// RateLimit is the rate limit's enforcement across the eligible hosts.
 	RateLimit ModuleEnforcement
-	// ForwardAuth is the sign-in gateway check's coverage across the hosts that enabled it. A host that could not get
-	// the check is counted as eligible but not protected.
-	ForwardAuth ModuleEnforcement
 	// CountryListsWithoutDatabase names the enabled country lists on enabled hosts that were built without country
 	// matching because no GeoIP database was usable. The names are sorted and unique.
 	CountryListsWithoutDatabase []string

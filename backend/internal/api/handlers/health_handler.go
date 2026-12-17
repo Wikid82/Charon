@@ -4,8 +4,8 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/Wikid82/charon/backend/internal/version"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/version"
 )
 
 // getLocalIP returns the non-loopback local IP of the host

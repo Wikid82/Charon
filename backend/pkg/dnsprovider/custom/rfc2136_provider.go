@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // RFC 2136 provider constants.

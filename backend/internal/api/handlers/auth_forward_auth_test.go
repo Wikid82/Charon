@@ -13,13 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/forwardauth"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/utils"
 )
 
 const (
@@ -63,7 +63,7 @@ func newGatewayFixture(t testing.TB) *gatewayFixture {
 
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	handler.SetForwardAuth(services.NewForwardAuthService(db))
 	require.NoError(t, db.Create(&models.Setting{Key: services.ForwardAuthCookieDomainKey, Value: testCookieDomain, Category: "security", Type: "string"}).Error)
 	r.GET("/verify", handler.Verify)

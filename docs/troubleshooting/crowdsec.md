@@ -566,7 +566,7 @@ docker exec charon sqlite3 /app/data/charon.db ".dump settings" >> db-state.sql
 docker exec charon ps aux > process-state.txt
 ```
 
-**Report issue:** <https://github.com/Wikid82/charon/issues>
+**Report issue:** <https://github.com/StyxWorks/charon/issues>
 
 Include:
 

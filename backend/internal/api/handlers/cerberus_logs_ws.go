@@ -3,7 +3,8 @@ package handlers
 
 import (
 	"context"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/security"
 	"strings"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // CerberusLogsHandler handles WebSocket connections for streaming security logs.
@@ -50,7 +51,7 @@ func NewCerberusLogsHandler(watcher *services.LogWatcher, tracker *services.WebS
 // and streams SecurityLogEntry as JSON to connected clients.
 //
 // Query parameters for filtering:
-//   - source: filter by source (waf, crowdsec, ratelimit, acl, normal)
+//   - source: filter by source (waf, crowdsec, ratelimit, acl, auth, filter, normal)
 //   - blocked_only: only show blocked requests (true/false)
 //   - level: filter by log level (info, warn, error)
 //   - ip: filter by client IP (partial match)
@@ -86,7 +87,7 @@ func (h *CerberusLogsHandler) LiveLogs(c *gin.Context) {
 			Type:           "cerberus",
 			ConnectedAt:    time.Now(),
 			LastActivityAt: time.Now(),
-			RemoteAddr:     c.Request.RemoteAddr,
+			RemoteAddr:     clientaddr.AuditAddr(c),
 			UserAgent:      c.Request.UserAgent(),
 			Filters:        filters,
 		}
@@ -95,7 +96,7 @@ func (h *CerberusLogsHandler) LiveLogs(c *gin.Context) {
 	}
 
 	// Parse query filters
-	sourceFilter := strings.ToLower(c.Query("source")) // waf, crowdsec, ratelimit, acl, normal
+	sourceFilter := strings.ToLower(c.Query("source")) // waf, crowdsec, ratelimit, acl, auth, filter, normal
 	levelFilter := strings.ToLower(c.Query("level"))   // info, warn, error
 	ipFilter := c.Query("ip")                          // Partial match on client IP
 	hostFilter := strings.ToLower(c.Query("host"))     // Partial match on host

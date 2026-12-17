@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	notify "github.com/Wikid82/Hermes"
-	"github.com/Wikid82/Hermes/providers/email"
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/providers/email"
 )
 
 // fakeMailServiceForEmailAdapter is a dedicated MailServiceInterface fake for

@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -8,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/caddy/caddymatchtest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy/caddymatchtest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestPathPrefixMatch(t *testing.T) {
@@ -192,7 +193,7 @@ func TestPathRecoveryRouteSortsFirstOnKeyTie(t *testing.T) {
 	cfg, raw := pathPrefixGenerate(t, []models.ProxyHost{
 		selfHostConfig("self", "app.example.com"),
 		prefixedHost("tied", "app.example.com", tiedPrefix, "10.0.0.5", 8080),
-	}, WithSelfHop(testHopSecret(t), "8080"))
+	}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}))
 
 	routes := pathPrefixRoutes(cfg)
 	recovery := routeIndexWithPath(routes, recoveryKey)
@@ -206,10 +207,10 @@ func TestPathRecoveryRouteSortsFirstOnKeyTie(t *testing.T) {
 // TestPrefixedSelfUpstreamHasNoRecoveryRoute checks that only host-only hosts get a recovery route, even when the
 // prefixed host forwards to Charon itself.
 func TestPrefixedSelfUpstreamHasNoRecoveryRoute(t *testing.T) {
-	cfg, raw := pathPrefixGenerate(t, []models.ProxyHost{selfHostConfig("self", "app.example.com")}, WithSelfHop(testHopSecret(t), "8080"))
+	cfg, raw := pathPrefixGenerate(t, []models.ProxyHost{selfHostConfig("self", "app.example.com")}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}))
 	cfgPrefixed, rawPrefixed := pathPrefixGenerate(t, []models.ProxyHost{
 		{UUID: "self-prefixed", DomainNames: "app.example.com", PathPrefix: "/deploy", ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true},
-	}, WithSelfHop(testHopSecret(t), "8080"))
+	}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}))
 
 	require.NotEqual(t, -1, routeIndexWithPath(pathPrefixRoutes(cfg), resetRecoveryPaths[1]), "the host-only self upstream keeps its recovery route")
 	for _, path := range resetRecoveryPaths {

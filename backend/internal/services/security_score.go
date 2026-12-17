@@ -3,7 +3,7 @@ package services
 import (
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ScoreBreakdown represents the detailed score calculation

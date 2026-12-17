@@ -293,7 +293,7 @@ $ .claude/skills/scripts/skill-runner.sh \
 
 ```yaml
 - name: Install Cosign
-  uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+  uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
   with:
     cosign-release: 'v3.1.6'
 
@@ -301,14 +301,14 @@ $ .claude/skills/scripts/skill-runner.sh \
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
     # Image names must be lower case; github.repository is not (Docker rejects upper case).
-    IMAGE: ghcr.io/wikid82/charon
+    IMAGE: ghcr.io/styxworks/charon
   run: |
     cosign sign --yes "${IMAGE}@${DIGEST}"
 
 - name: Verify Signature
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
-    IMAGE: ghcr.io/wikid82/charon
+    IMAGE: ghcr.io/styxworks/charon
     SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
   run: |
     cosign verify "${IMAGE}@${DIGEST}" \

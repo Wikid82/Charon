@@ -13,7 +13,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func setupNPMTestDB(t *testing.T) *gorm.DB {
@@ -72,7 +72,7 @@ func TestNPMImportHandler_Upload_ValidNPMExport(t *testing.T) {
 				ForwardPort:           8080,
 				SSLForced:             true,
 				AllowWebsocketUpgrade: true,
-				Enabled:               true,
+				Enabled:               boolPtr(true),
 			},
 			{
 				ID:            2,
@@ -80,7 +80,7 @@ func TestNPMImportHandler_Upload_ValidNPMExport(t *testing.T) {
 				ForwardScheme: "https",
 				ForwardHost:   "192.168.1.101",
 				ForwardPort:   443,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 		AccessLists: []NPMAccessList{
@@ -185,7 +185,7 @@ func TestNPMImportHandler_Upload_ConflictDetection(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "new-server",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -226,7 +226,7 @@ func TestNPMImportHandler_Commit_CreateNew(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -294,7 +294,7 @@ func TestNPMImportHandler_Commit_SkipAction(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}
@@ -386,7 +386,7 @@ func TestNPMImportHandler_Cancel(t *testing.T) {
 				ForwardScheme: "http",
 				ForwardHost:   "192.168.1.100",
 				ForwardPort:   8080,
-				Enabled:       true,
+				Enabled:       boolPtr(true),
 			},
 		},
 	}

@@ -2,7 +2,8 @@ package handlers
 
 import (
 	"context"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/security"
 	"net/http"
 	"time"
 
@@ -10,8 +11,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // HecateWSHandler streams tunnel log entries over WebSocket.
@@ -77,7 +78,7 @@ func (h *HecateWSHandler) StreamLogs(c *gin.Context) {
 			Type:           "hecate",
 			ConnectedAt:    time.Now(),
 			LastActivityAt: time.Now(),
-			RemoteAddr:     c.Request.RemoteAddr,
+			RemoteAddr:     clientaddr.AuditAddr(c),
 			UserAgent:      c.Request.UserAgent(),
 		}
 		h.tracker.Register(connInfo)

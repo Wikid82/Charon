@@ -15,14 +15,13 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/util"
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/utils"
 )
 
 // ProxyHostWarning represents an advisory warning about proxy host configuration.
@@ -46,6 +45,7 @@ type ProxyHostResponse struct {
 	HSTSEnabled             bool                          `json:"hsts_enabled"`
 	HSTSSubdomains          bool                          `json:"hsts_subdomains"`
 	BlockExploits           bool                          `json:"block_exploits"`
+	BlockExploitsMonitor    bool                          `json:"block_exploits_monitor"`
 	WebsocketSupport        bool                          `json:"websocket_support"`
 	Application             string                        `json:"application"`
 	Enabled                 bool                          `json:"enabled"`
@@ -53,6 +53,9 @@ type ProxyHostResponse struct {
 	Certificate             *models.SSLCertificate        `json:"certificate,omitempty"`
 	AccessListID            *uint                         `json:"access_list_id"`
 	AccessList              *models.AccessList            `json:"access_list,omitempty"`
+	BasicAuthEnabled        bool                          `json:"basic_auth_enabled"`
+	BasicAuthUsername       string                        `json:"basic_auth_username"`
+	BasicAuthPasswordSet    bool                          `json:"basic_auth_password_set"`
 	Locations               []models.Location             `json:"locations"`
 	AdvancedConfig          string                        `json:"advanced_config"`
 	AdvancedConfigBackup    string                        `json:"advanced_config_backup"`
@@ -121,6 +124,7 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		HSTSEnabled:             host.HSTSEnabled,
 		HSTSSubdomains:          host.HSTSSubdomains,
 		BlockExploits:           host.BlockExploits,
+		BlockExploitsMonitor:    host.BlockExploitsMonitor,
 		WebsocketSupport:        host.WebsocketSupport,
 		Application:             host.Application,
 		Enabled:                 host.Enabled,
@@ -132,6 +136,9 @@ func NewProxyHostResponse(host *models.ProxyHost, warnings []ProxyHostWarning) P
 		AdvancedConfig:          host.AdvancedConfig,
 		AdvancedConfigBackup:    host.AdvancedConfigBackup,
 		ForwardAuthEnabled:      host.ForwardAuthEnabled,
+		BasicAuthEnabled:        host.BasicAuthEnabled,
+		BasicAuthUsername:       host.BasicAuthUsername,
+		BasicAuthPasswordSet:    host.BasicAuthPasswordSet,
 		WAFDisabled:             host.WAFDisabled,
 		SecurityHeaderProfileID: host.SecurityHeaderProfileID,
 		SecurityHeaderProfile:   host.SecurityHeaderProfile,
@@ -158,7 +165,7 @@ func generateForwardHostWarnings(forwardHost string) []ProxyHostWarning {
 			Field:   "forward_host",
 			Message: "This looks like a Docker container IP address. Docker IPs can change when containers restart. Consider using the container name for more reliable connections.",
 		})
-	} else if ip := net.ParseIP(forwardHost); ip != nil && network.IsPrivateIP(ip) {
+	} else if ip := net.ParseIP(forwardHost); ip != nil && (network.IsPrivateIP(ip) || network.IsCGNAT(ip)) {
 		warnings = append(warnings, ProxyHostWarning{
 			Field:   "forward_host",
 			Message: "Using a private IP address. Make sure Charon can reach it (for example over your LAN or VPN). If this is a Docker container, its IP may change on restart; container names are more reliable.",
@@ -406,25 +413,25 @@ func parseForwardPortField(value any) (int, error) {
 		}
 		port := int(v)
 		if port < 1 || port > 65535 {
-			return 0, fmt.Errorf("invalid forward_port: must be between 1 and 65535")
+			return 0, services.ErrForwardPortRange
 		}
 		return port, nil
 	case int:
 		if v < 1 || v > 65535 {
-			return 0, fmt.Errorf("invalid forward_port: must be between 1 and 65535")
+			return 0, services.ErrForwardPortRange
 		}
 		return v, nil
 	case string:
 		trimmed := strings.TrimSpace(v)
 		if trimmed == "" {
-			return 0, fmt.Errorf("invalid forward_port: must be between 1 and 65535")
+			return 0, services.ErrForwardPortRange
 		}
 		port, err := strconv.Atoi(trimmed)
 		if err != nil {
 			return 0, fmt.Errorf("invalid forward_port: must be an integer")
 		}
 		if port < 1 || port > 65535 {
-			return 0, fmt.Errorf("invalid forward_port: must be between 1 and 65535")
+			return 0, services.ErrForwardPortRange
 		}
 		return port, nil
 	default:
@@ -588,6 +595,23 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 		payload["dns_provider_id"] = resolvedDNSProviderID
 	}
 
+	// forward_port takes the same forms as an update and is read before the round-trip, which only accepts a number.
+	if rawPort, ok := payload["forward_port"]; ok {
+		port, portErr := parseForwardPortField(rawPort)
+		if portErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": portErr.Error()})
+			return
+		}
+		payload["forward_port"] = port
+	}
+
+	// The password is taken out of the payload before it is marshaled, so the plaintext never reaches the round-trip.
+	password, _, passwordErr := extractBasicAuthPassword(payload)
+	if passwordErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": passwordErr.Error()})
+		return
+	}
+
 	payloadBytes, marshalErr := json.Marshal(payload)
 	if marshalErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request payload"})
@@ -609,27 +633,33 @@ func (h *ProxyHostHandler) Create(c *gin.Context) {
 		return
 	}
 
+	// A password prompt is session-only too, and is refused before anything is hashed.
+	if createCarriesBasicAuth(&host, password) && middleware.RefuseAPIKeyCaller(c) {
+		return
+	}
+	// The password prompt is checked here and hashed only just before the write, after the other refusals.
+	username := host.BasicAuthUsername
+	basicAuthInput := services.BasicAuthInput{Username: &username, Password: password}
+	if err := services.CheckBasicAuthInput(&host, basicAuthInput); err != nil {
+		respondHostWriteError(c, err)
+		return
+	}
+
 	// Validate and normalize advanced config if present
 	if host.AdvancedConfig != "" {
-		var parsed any
-		if err := json.Unmarshal([]byte(host.AdvancedConfig), &parsed); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "advanced_config must be valid Caddy JSON (not Caddyfile syntax). See https://caddyserver.com/docs/json/ for the correct format."})
+		norm, normErr := normalizeAdvancedConfigField(host.AdvancedConfig)
+		if normErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": normErr.Error()})
 			return
 		}
-		parsed = caddy.NormalizeAdvancedConfig(parsed)
-		if norm, err := json.Marshal(parsed); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid advanced_config after normalization: " + err.Error()})
-			return
-		} else {
-			host.AdvancedConfig = string(norm)
-		}
+		host.AdvancedConfig = norm
 	}
 
 	host.UUID = uuid.NewString()
 
-	// Assign UUIDs to locations
-	for i := range host.Locations {
-		host.Locations[i].UUID = uuid.NewString()
+	if err := services.ApplyBasicAuthInput(&host, basicAuthInput); err != nil {
+		respondHostWriteError(c, err)
+		return
 	}
 
 	created, err := h.service.CreateAsSnapshot(&host, isAdmin(c), requestKeys(payload)...)
@@ -685,196 +715,26 @@ func (h *ProxyHostHandler) Get(c *gin.Context) {
 	jsonForRoleWithFlags(c, http.StatusOK, *host, proxyHostRedactedFields, proxyHostFlagsWith(h.leftOutHosts(), isAdmin(c)))
 }
 
-// Update updates an existing proxy host.
+// Update updates an existing proxy host. The payload becomes a patch, and the stored row is read, changed and written
+// inside one write-locked transaction (see services.ProxyHostService.UpdateByUUIDAsSnapshot).
 func (h *ProxyHostHandler) Update(c *gin.Context) {
 	uuidStr := c.Param("uuid")
 
-	host, err := h.service.GetByUUID(uuidStr)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "proxy host not found"})
-		return
-	}
-	stored := *host
-	// Perform a partial update: only mutate fields present in payload
+	// Perform a partial update: only the fields present in the payload change.
 	var payload map[string]any
 	if !bindJSON(c, &payload) {
 		return
 	}
-
-	// Handle simple scalar fields by json tag names (snake_case)
-	if v, ok := payload["name"].(string); ok {
-		host.Name = v
-	}
-	if v, ok := payload["domain_names"].(string); ok {
-		host.DomainNames = strings.TrimSpace(v)
-	}
-	if raw, ok := payload["path_prefix"]; ok {
-		prefix, isString := raw.(string)
-		if !isString {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "path_prefix must be a string"})
-			return
-		}
-		host.PathPrefix = prefix
-	}
-	if v, ok := payload["forward_scheme"].(string); ok {
-		host.ForwardScheme = v
-	}
-	if v, ok := payload["forward_host"].(string); ok {
-		host.ForwardHost = strings.TrimSpace(v)
-	}
-	if v, ok := payload["forward_port"]; ok {
-		port, parseErr := parseForwardPortField(v)
-		if parseErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": parseErr.Error()})
-			return
-		}
-		host.ForwardPort = port
-	}
-	if v, ok := payload["ssl_forced"].(bool); ok {
-		host.SSLForced = v
-	}
-	if v, ok := payload["http2_support"].(bool); ok {
-		host.HTTP2Support = v
-	}
-	if v, ok := payload["hsts_enabled"].(bool); ok {
-		host.HSTSEnabled = v
-	}
-	if v, ok := payload["hsts_subdomains"].(bool); ok {
-		host.HSTSSubdomains = v
-	}
-	if v, ok := payload["security_headers_enabled"].(bool); ok {
-		host.SecurityHeadersEnabled = v
-	}
-	if v, ok := payload["block_exploits"].(bool); ok {
-		host.BlockExploits = v
-	}
-	if v, ok := payload["websocket_support"].(bool); ok {
-		host.WebsocketSupport = v
-	}
-	if v, ok := payload["application"].(string); ok {
-		host.Application = v
-	}
-	if v, ok := payload["enabled"].(bool); ok {
-		host.Enabled = v
-	}
-
-	// Handle enable_standard_headers (nullable bool - uses pointer pattern like certificate_id)
-	if v, ok := payload["enable_standard_headers"]; ok {
-		if v == nil {
-			host.EnableStandardHeaders = nil // Explicit null → use default behavior
-		} else if b, ok := v.(bool); ok {
-			host.EnableStandardHeaders = &b // Explicit true/false
-		}
-	}
-
-	// Handle forward_auth_enabled (regular bool)
-	if v, ok := payload["forward_auth_enabled"].(bool); ok {
-		host.ForwardAuthEnabled = v
-	}
-
-	// Handle waf_disabled (regular bool)
-	if v, ok := payload["waf_disabled"].(bool); ok {
-		host.WAFDisabled = v
-	}
-
-	// Nullable foreign keys
-	if v, ok := payload["certificate_id"]; ok {
-		resolvedCertID, resolveErr := h.resolveCertificateReference(v)
-		if resolveErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resolveErr.Error()})
-			return
-		}
-		host.CertificateID = resolvedCertID
-	}
-	if v, ok := payload["access_list_id"]; ok {
-		resolvedAccessListID, resolveErr := h.resolveAccessListReference(v)
-		if resolveErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resolveErr.Error()})
-			return
-		}
-		host.AccessListID = resolvedAccessListID
-	}
-
-	if v, ok := payload["proxy_group_id"]; ok {
-		resolvedGroupID, resolveErr := h.resolveProxyGroupReference(v)
-		if resolveErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resolveErr.Error()})
-			return
-		}
-		host.ProxyGroupID = resolvedGroupID
-	}
-
-	if v, ok := payload["dns_provider_id"]; ok {
-		resolvedDNSProviderID, resolveErr := h.resolveDNSProviderReference(v)
-		if resolveErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resolveErr.Error()})
-			return
-		}
-		host.DNSProviderID = resolvedDNSProviderID
-	}
-
-	if v, ok := payload["use_dns_challenge"].(bool); ok {
-		host.UseDNSChallenge = v
-	}
-
-	// Security Header Profile: update only if provided
-	if v, ok := payload["security_header_profile_id"]; ok {
-		resolvedSecurityHeaderID, resolveErr := h.resolveSecurityHeaderProfileReference(v)
-		if resolveErr != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": resolveErr.Error()})
-			return
-		}
-		host.SecurityHeaderProfileID = resolvedSecurityHeaderID
-	}
-
-	// Locations: replace only if provided
-	if v, ok := payload["locations"].([]any); ok {
-		// Rebind to []models.Location
-		b, _ := json.Marshal(v)
-		var locs []models.Location
-		if unmarshalErr := json.Unmarshal(b, &locs); unmarshalErr == nil {
-			// Ensure UUIDs exist for any new location entries
-			for i := range locs {
-				if locs[i].UUID == "" {
-					locs[i].UUID = uuid.New().String()
-				}
-			}
-			host.Locations = locs
-		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid locations payload"})
-			return
-		}
-	}
-
-	// Advanced config: normalize if provided and changed
-	if v, ok := payload["advanced_config"].(string); ok {
-		if v != "" && v != host.AdvancedConfig {
-			var parsed any
-			if parseErr := json.Unmarshal([]byte(v), &parsed); parseErr != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "advanced_config must be valid Caddy JSON (not Caddyfile syntax). See https://caddyserver.com/docs/json/ for the correct format."})
-				return
-			}
-			parsed = caddy.NormalizeAdvancedConfig(parsed)
-			if norm, marshalErr := json.Marshal(parsed); marshalErr != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid advanced_config after normalization: " + marshalErr.Error()})
-				return
-			} else {
-				// Backup previous
-				host.AdvancedConfigBackup = host.AdvancedConfig
-				host.AdvancedConfig = string(norm)
-			}
-		} else if v == "" { // allow clearing advanced config
-			host.AdvancedConfigBackup = host.AdvancedConfig
-			host.AdvancedConfig = ""
-		}
-	}
-
-	// An API key may not change raw configuration or the access control and headers of a host. Every other field is open.
-	if keyChangesProtectedHostFields(&stored, host) && middleware.RefuseAPIKeyCaller(c) {
+	patch, ok := h.buildProxyHostPatch(c, payload)
+	if !ok {
 		return
 	}
 
-	before, written, err := h.service.UpdateAsSnapshot(host, isAdmin(c))
+	before, written, err := h.service.UpdateByUUIDAsSnapshot(uuidStr, isAdmin(c), patch)
+	if errors.Is(err, errAPIKeyProtectedField) {
+		middleware.RefuseAPIKeyCaller(c)
+		return
+	}
 	if err != nil {
 		respondHostWriteError(c, err)
 		return
@@ -885,6 +745,12 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 	}); applyErr != nil {
 		respondProxyApplyFailed(c, applyErr, nil)
 		return
+	}
+
+	// The response is read again, so its reference objects and associations reflect the saved state.
+	host := written.Host
+	if reloaded, getErr := h.service.GetByUUID(uuidStr); getErr == nil {
+		host = *reloaded
 	}
 
 	// Sync associated uptime monitor with updated proxy host values
@@ -900,11 +766,11 @@ func (h *ProxyHostHandler) Update(c *gin.Context) {
 
 	// Return response with warnings if any
 	if len(warnings) > 0 {
-		jsonForRole(c, http.StatusOK, NewProxyHostResponse(host, warnings), proxyHostRedactedFields, proxyHostResponseFlags)
+		jsonForRole(c, http.StatusOK, NewProxyHostResponse(&host, warnings), proxyHostRedactedFields, proxyHostResponseFlags)
 		return
 	}
 
-	jsonForRole(c, http.StatusOK, *host, proxyHostRedactedFields, proxyHostFlags)
+	jsonForRole(c, http.StatusOK, host, proxyHostRedactedFields, proxyHostFlags)
 }
 
 // Delete removes a proxy host.
@@ -1011,15 +877,6 @@ func (h *ProxyHostHandler) TestConnection(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Connection successful"})
 }
 
-// bulkFailureText is the message a bulk host failure reports. A reference violation means an item the request named
-// was deleted meanwhile, so the message does not echo the database error.
-func bulkFailureText(err error) string {
-	if database.IsForeignKeyViolation(err) {
-		return "a selected item was deleted"
-	}
-	return err.Error()
-}
-
 // uniqueHostUUIDs returns the uuids with repeats removed, keeping the first occurrence. A bulk write changes each host
 // once: a repeated uuid would record two changes for one row, and restoring the first would make the second look
 // superseded.
@@ -1070,26 +927,16 @@ func (h *ProxyHostHandler) BulkUpdateACL(c *gin.Context) {
 	var changes []services.ColumnChange
 
 	for _, hostUUID := range uniqueHostUUIDs(req.HostUUIDs) {
-		host, err := h.service.GetByUUID(hostUUID)
+		before, written, err := h.service.UpdateByUUIDAsSnapshot(hostUUID, isAdmin(c), accessListPatch(req.AccessListID))
 		if err != nil {
 			failures = append(failures, map[string]string{
 				"uuid":  hostUUID,
-				"error": "proxy host not found",
+				"error": hostWriteFailure(c, err),
 			})
 			continue
 		}
 
-		host.AccessListID = req.AccessListID
-		before, written, err := h.service.UpdateAsSnapshot(host, isAdmin(c))
-		if err != nil {
-			failures = append(failures, map[string]string{
-				"uuid":  hostUUID,
-				"error": bulkFailureText(err),
-			})
-			continue
-		}
-
-		changes = append(changes, services.ColumnChange{ID: host.ID, Old: before.Host.AccessListID, WrittenAt: written.Host.UpdatedAt})
+		changes = append(changes, services.ColumnChange{ID: before.Host.ID, Old: before.Host.AccessListID, WrittenAt: written.Host.UpdatedAt})
 		updated++
 	}
 
@@ -1139,24 +986,15 @@ func (h *ProxyHostHandler) BulkUpdateGroup(c *gin.Context) {
 	var changes []services.ColumnChange
 
 	for _, hostUUID := range uniqueHostUUIDs(req.HostUUIDs) {
-		host, err := h.service.GetByUUID(hostUUID)
+		before, written, err := h.service.UpdateByUUIDAsSnapshot(hostUUID, isAdmin(c), proxyGroupPatch(resolvedGroupID))
 		if err != nil {
 			failures = append(failures, map[string]string{
 				"uuid":  hostUUID,
-				"error": "proxy host not found",
+				"error": hostWriteFailure(c, err),
 			})
 			continue
 		}
-		host.ProxyGroupID = resolvedGroupID
-		before, written, err := h.service.UpdateAsSnapshot(host, isAdmin(c))
-		if err != nil {
-			failures = append(failures, map[string]string{
-				"uuid":  hostUUID,
-				"error": bulkFailureText(err),
-			})
-			continue
-		}
-		changes = append(changes, services.ColumnChange{ID: host.ID, Old: before.Host.ProxyGroupID, WrittenAt: written.Host.UpdatedAt})
+		changes = append(changes, services.ColumnChange{ID: before.Host.ID, Old: before.Host.ProxyGroupID, WrittenAt: written.Host.UpdatedAt})
 		updated++
 	}
 
@@ -1242,7 +1080,7 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 		if err := tx.Model(&host).Where("id = ?", host.ID).Select("SecurityHeaderProfileID", "UpdatedAt").Updates(&host).Error; err != nil {
 			failures = append(failures, map[string]string{
 				"uuid":  hostUUID,
-				"error": bulkFailureText(err),
+				"error": hostWriteFailure(c, err),
 			})
 			continue
 		}
@@ -1291,13 +1129,18 @@ func (h *ProxyHostHandler) BulkUpdateSecurityHeaders(c *gin.Context) {
 	})
 }
 
-// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or the access list and
-// security header profile of a host. Those fields are session-only for API keys. A value that is sent unchanged is not
-// a change, so a key can still update the rest of a host that already carries its configuration.
+// keyChangesProtectedHostFields reports whether an update changes raw Caddy configuration or any sign-in or
+// access-control setting of a host: the access list, the security header profile, Charon sign-in (forward auth) and the
+// password prompt. Those fields are session-only for API keys. A value that is sent unchanged is not a change, so a key
+// can still update the rest of a host that already carries its configuration.
 func keyChangesProtectedHostFields(before, after *models.ProxyHost) bool {
 	return before.AdvancedConfig != after.AdvancedConfig ||
 		!sameUintRef(before.AccessListID, after.AccessListID) ||
-		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID)
+		!sameUintRef(before.SecurityHeaderProfileID, after.SecurityHeaderProfileID) ||
+		before.ForwardAuthEnabled != after.ForwardAuthEnabled ||
+		before.BasicAuthEnabled != after.BasicAuthEnabled ||
+		before.BasicAuthUsername != after.BasicAuthUsername ||
+		before.BasicAuthPasswordHash != after.BasicAuthPasswordHash
 }
 
 // sameUintRef reports whether two optional IDs hold the same value, or are both unset.

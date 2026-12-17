@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Wikid82/Hermes/transport"
+	"github.com/styxworks/hermes/transport"
 )
 
 func TestResolveNotifyAllowHTTP(t *testing.T) {

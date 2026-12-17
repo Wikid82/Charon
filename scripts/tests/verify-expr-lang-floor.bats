@@ -5,7 +5,7 @@
 # and the go stub prints canned `go version -m` output keyed by binary name.
 
 SCRIPT_REL="scripts/ci/verify-expr-lang-floor.sh"
-DIGEST_REF="ghcr.io/wikid82/charon@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+DIGEST_REF="ghcr.io/styxworks/charon@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -202,7 +202,7 @@ go_dump() {
 }
 
 @test "requires an image referenced by digest" {
-  run bash "$SCRIPT" --image "ghcr.io/wikid82/charon:latest"
+  run bash "$SCRIPT" --image "ghcr.io/styxworks/charon:latest"
   [ "$status" -ne 0 ]
   [[ "$output" == *"referenced by digest"* ]]
 }

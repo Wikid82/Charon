@@ -1,14 +1,15 @@
 package caddy
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/caddy/caddymatchtest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy/caddymatchtest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // TestExactHostMainRouteBeatsNewerWildcard reproduces #2226: a newer *.example.com host-only route must not shadow the
@@ -103,7 +104,7 @@ func recoveryRouteIndex(routes []*Route, host string) int {
 // TestRecoveryRoutesKeepNewestFirstAcrossExactAndWildcard checks that two reset-endpoint routes, one on an exact host and
 // one on a wildcard host, both pointing at Charon, still order by newest first and not by exact-before-wildcard.
 func TestRecoveryRoutesKeepNewestFirstAcrossExactAndWildcard(t *testing.T) {
-	opts := []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080")}
+	opts := []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"})}
 
 	t.Run("wildcard newer", func(t *testing.T) {
 		cfg, _ := pathPrefixGenerate(t, []models.ProxyHost{

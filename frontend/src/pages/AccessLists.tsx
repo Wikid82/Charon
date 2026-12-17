@@ -26,6 +26,7 @@ import {
   Card,
   type Column,
 } from '../components/ui';
+import { ACL_BEST_PRACTICES_DOCS_URL } from '../constants/docs'
 import {
   useAccessLists,
   useCreateAccessList,
@@ -296,7 +297,7 @@ export default function AccessLists() {
       )}
       <Button
         variant="secondary"
-        onClick={() => window.open('https://wikid82.github.io/charon/security#acl-best-practices-by-service-type', '_blank')}
+        onClick={() => window.open(ACL_BEST_PRACTICES_DOCS_URL, '_blank')}
       >
         <ExternalLink className="h-4 w-4 mr-2" />
         {t('accessLists.bestPractices')}

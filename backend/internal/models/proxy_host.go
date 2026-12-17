@@ -14,15 +14,17 @@ type ProxyHost struct {
 	DomainNames string `json:"domain_names" gorm:"not null;index"` // Comma-separated list
 	// PathPrefix limits the host to requests whose path is PathPrefix or lies under it ("/deploy" matches "/deploy" and
 	// "/deploy/..."). Empty means every path. Stored as normalized by the service.
-	PathPrefix           string          `json:"path_prefix" gorm:"not null;default:''"`
-	ForwardScheme        string          `json:"forward_scheme" gorm:"default:http"`
-	ForwardHost          string          `json:"forward_host" gorm:"not null;index"`
-	ForwardPort          int             `json:"forward_port" gorm:"not null"`
-	SSLForced            bool            `json:"ssl_forced" gorm:"default:false"`
-	HTTP2Support         bool            `json:"http2_support" gorm:"default:true"`
-	HSTSEnabled          bool            `json:"hsts_enabled" gorm:"default:false"`
-	HSTSSubdomains       bool            `json:"hsts_subdomains" gorm:"default:false"`
-	BlockExploits        bool            `json:"block_exploits" gorm:"default:true"`
+	PathPrefix     string `json:"path_prefix" gorm:"not null;default:''"`
+	ForwardScheme  string `json:"forward_scheme" gorm:"default:http"`
+	ForwardHost    string `json:"forward_host" gorm:"not null;index"`
+	ForwardPort    int    `json:"forward_port" gorm:"not null"`
+	SSLForced      bool   `json:"ssl_forced" gorm:"default:false"`
+	HTTP2Support   bool   `json:"http2_support" gorm:"default:true"`
+	HSTSEnabled    bool   `json:"hsts_enabled" gorm:"default:false"`
+	HSTSSubdomains bool   `json:"hsts_subdomains" gorm:"default:false"`
+	BlockExploits  bool   `json:"block_exploits" gorm:"default:true"`
+	// BlockExploitsMonitor, when on together with BlockExploits, records matching requests instead of refusing them.
+	BlockExploitsMonitor bool            `json:"block_exploits_monitor" gorm:"default:false"`
 	WebsocketSupport     bool            `json:"websocket_support" gorm:"default:false"`
 	Application          string          `json:"application" gorm:"default:none"` // none, plex, jellyfin, emby, homeassistant, nextcloud, vaultwarden
 	Enabled              bool            `json:"enabled" gorm:"default:true;index"`
@@ -37,6 +39,14 @@ type ProxyHost struct {
 	// Forward Auth / User Gateway settings
 	// When enabled, Caddy will use forward_auth to verify user access via Charon
 	ForwardAuthEnabled bool `json:"forward_auth_enabled" gorm:"default:false"`
+
+	// Basic auth gate: one username and password that Caddy checks before the upstream. Independent of forward auth.
+	// The password is stored only as a bcrypt hash and is never serialized. BasicAuthPasswordSet is computed from the
+	// hash (AfterFind and RefreshBasicAuthState), never persisted, and never trusted from client input.
+	BasicAuthEnabled      bool   `json:"basic_auth_enabled" gorm:"default:false"`
+	BasicAuthUsername     string `json:"basic_auth_username" gorm:"not null;default:''"`
+	BasicAuthPasswordHash string `json:"-" gorm:"not null;default:''"`
+	BasicAuthPasswordSet  bool   `json:"basic_auth_password_set" gorm:"-"`
 
 	// WAF override - when true, disables WAF for this specific host
 	WAFDisabled bool `json:"waf_disabled" gorm:"default:false"`
@@ -116,4 +126,13 @@ func (h *ProxyHost) DisplayName(domain string) string {
 		return domain + h.PathPrefix
 	}
 	return h.Name
+}
+
+// IsKnownApplication reports whether app is one of the application presets a ProxyHost can use ("none" included).
+func IsKnownApplication(app string) bool {
+	switch app {
+	case "none", "plex", "jellyfin", "emby", "homeassistant", "nextcloud", "vaultwarden":
+		return true
+	}
+	return false
 }

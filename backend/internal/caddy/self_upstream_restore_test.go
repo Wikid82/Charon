@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // hopSnapshotDoc builds a snapshot document with one reverse_proxy handler whose
@@ -215,7 +215,7 @@ func TestManager_Rollback_HopSnapshotRestoration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, client, _, dir := newHopManager(t)
 			secret := testHopSecret(t)
-			m.SetSelfHop(secret, "8080")
+			m.SetSelfHop(secret, "8080", testHopInstance)
 			writeSnapshotFile(t, dir, tc.doc(t))
 
 			err := m.rollback(context.Background())
@@ -236,7 +236,7 @@ func TestManager_Rollback_HopSnapshotRestoration(t *testing.T) {
 
 func TestManager_ApplyConfig_StoredRowWithReservedTextStillGenerates(t *testing.T) {
 	m, client, db, _ := newHopManager(t)
-	m.SetSelfHop(testHopSecret(t), "8080")
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID: "u-stored", DomainNames: "stored.example.com",
 		ForwardHost: selfhop.SnapshotPlaceholder, ForwardPort: 3000, Enabled: true,
@@ -262,7 +262,7 @@ func TestRestoreHopSecret_MixedUpstreamsAreRefused(t *testing.T) {
 
 func TestRestoreHopSecret_ForeignUpstreamRollbackLoadsNothing(t *testing.T) {
 	m, client, _, dir := newHopManager(t)
-	m.SetSelfHop(testHopSecret(t), "8080")
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	writeSnapshotFile(t, dir, hopSnapshotDoc(t, "203.0.113.5:80", placeholderSlot(), nil))
 
 	err := m.rollback(context.Background())
@@ -291,7 +291,7 @@ func TestRestoreHopSecret_ProxyWithoutUpstreamsIsRefused(t *testing.T) {
 
 func TestManager_Rollback_UnreadableSnapshotLoadsNothing(t *testing.T) {
 	m, client, _, dir := newHopManager(t)
-	m.SetSelfHop(testHopSecret(t), "8080")
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	writeSnapshotFile(t, dir, []byte("{"))
 
 	err := m.rollback(context.Background())
@@ -330,7 +330,7 @@ func decodeKeepingNumbers(t *testing.T, raw []byte) any {
 func TestRedactRestore_ForwardAuthCheckRoundTrip(t *testing.T) {
 	secret := testHopSecret(t)
 	m := &Manager{hopSecret: secret, hopPort: "8080"}
-	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(secret, "8080"), WithForwardAuth(true))
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}), WithForwardAuth(true))
 	live, err := json.Marshal(cfg)
 	require.NoError(t, err)
 

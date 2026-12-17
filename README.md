@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Wikid82/Charon/refs/heads/main/frontend/public/banner.webp" alt="Charon — self-hosted reverse proxy manager and web UI for Caddy" width="350">
+  <img src="https://raw.githubusercontent.com/StyxWorks/charon/refs/heads/main/frontend/public/banner.webp" alt="Charon — self-hosted reverse proxy manager and web UI for Caddy" width="350">
 </p>
 
 <h1 align="center">Charon</h1>
@@ -13,17 +13,21 @@
   No config files. No cryptic syntax. No networking degree required.
 </p>
 
+Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). The old image will stop receiving updates on March 31, 2027.
+
+Step-by-step help: [Moving Charon to StyxWorks](https://styxworks.github.io/charon/guides/moving-to-styxworks/)
+
 <p align="center">
   A self-hosted, open-source alternative to Nginx Proxy Manager, Traefik, and hand-written Caddyfiles.<br>
   The friendly web UI for Caddy—automatic HTTPS and built-in security, zero config files.
 </p>
 
 <p align="center">
-  <a href="https://hub.docker.com/r/wikid82/charon">
-    <img src="https://img.shields.io/docker/pulls/wikid82/charon.svg" alt="Docker Pulls">
+  <a href="https://hub.docker.com/r/styxworks/charon">
+    <img src="https://img.shields.io/docker/pulls/styxworks/charon.svg" alt="Docker Pulls">
   </a>
-  <a href="https://github.com/Wikid82/charon/releases">
-    <img src="https://img.shields.io/github/v/release/Wikid82/charon?include_prereleases" alt="Latest Release">
+  <a href="https://github.com/StyxWorks/charon/releases">
+    <img src="https://img.shields.io/github/v/release/StyxWorks/charon?include_prereleases" alt="Latest Release">
   </a>
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License">
@@ -70,7 +74,7 @@ Charon includes security features that normally require multiple tools:
 
 Secure by default. No extra containers required.
 
-📖 [Learn more about security →](https://wikid82.github.io/charon/security)
+📖 [Learn more about security →](https://styxworks.github.io/charon/security)
 
 ---
 
@@ -81,7 +85,7 @@ Secure by default. No extra containers required.
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -103,7 +107,7 @@ services:
       start_period: 40s
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     # Opt-in: start the agent with `docker compose --profile orthrus up -d` after saving its key (see the secrets section).
@@ -139,7 +143,7 @@ On the remote machine, this is the only service you need. Use the same `.env` fi
 ```yaml
 services:
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     environment:
@@ -233,7 +237,7 @@ http://localhost:8080
 
 ### Getting Started
 
-Full setup instructions and documentation are available at [https://wikid82.github.io/Charon/docs/getting-started](https://wikid82.github.io/Charon/docs/getting-started).
+Full setup instructions and documentation are available at [https://styxworks.github.io/charon/getting-started](https://styxworks.github.io/charon/getting-started).
 
 --- ## ✨ Top 10 Features
 
@@ -274,6 +278,7 @@ See exactly what's happening with live request logs, uptime monitoring, and inst
 Already invested in another reverse proxy? Bring your work with you by importing your existing configurations with one click:
 
 - **Caddyfile** — Migrate from other Caddy setups
+- **Nginx Proxy Manager** — Partial: import an exported NPM JSON file. Direct database import is not supported yet
 - **Nginx** — Import from Nginx based configurations (Coming Soon)
 - **Traefik** - Import from Traefik based configurations (Coming Soon)
 - **CrowdSec** - Import from CrowdSec configurations
@@ -295,7 +300,7 @@ One Docker container. No databases to install. No external services required. No
 
 No premium tiers. No feature paywalls. No usage limits. Everything you see is yours to use, forever, backed by the MIT license. <sup>* Note: Initial security engine setup (CrowdSec) requires a one-time container restart to initialize the protection layer. All subsequent changes happen live.</sup> **
 
-[Explore All Features →](https://github.com/Wikid82/Charon/blob/main/docs/features.md)**
+[Explore All Features →](https://github.com/StyxWorks/charon/blob/main/docs/features.md)**
 
 ---
 
@@ -303,8 +308,8 @@ No premium tiers. No feature paywalls. No usage limits. Everything you see is yo
 
 <!-- markdownlint-disable MD033 -->
 <div align="center">
-  <a href="https://www.star-history.com/?repos=wikid82%2Fcharon&type=date&legend=top-left">
-    <img src="https://api.star-history.com/chart?repos=wikid82/charon&type=date&legend=top-left" alt="Star History Chart" width="40%">
+  <a href="https://www.star-history.com/?repos=StyxWorks%2Fcharon&type=date&legend=top-left">
+    <img src="https://api.star-history.com/chart?repos=StyxWorks/charon&type=date&legend=top-left" alt="Star History Chart" width="40%">
   </a>
 </div>
 <!-- markdownlint-restore -->
@@ -313,9 +318,9 @@ No premium tiers. No feature paywalls. No usage limits. Everything you see is yo
 
 ### 🐛 Get Help
 
-<p align="center">   <a href="https://github.com/Wikid82/Charon/issues">
+<p align="center">   <a href="https://github.com/StyxWorks/charon/issues">
     <img alt="GitHub issues"
-         src="https://img.shields.io/github/issues/Wikid82/Charon"><a href="https://github.com/Wikid82/Charon/issues/new/choose"> <img alt="Open an issue" src="https://img.shields.io/badge/Support-Open%20Issue-blue?logo=github"></a> </p>
+         src="https://img.shields.io/github/issues/StyxWorks/charon"><a href="https://github.com/StyxWorks/charon/issues/new/choose"> <img alt="Open an issue" src="https://img.shields.io/badge/Support-Open%20Issue-blue?logo=github"></a> </p>
 
 ---
 

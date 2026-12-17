@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // Error codes of the sign-in gateway settings endpoint (GET and PUT /api/v1/security/forward-auth).

@@ -106,8 +106,12 @@ Enforcement points:
 
 ### Available Tags
 
-Images are published to GitHub Container Registry (`ghcr.io/wikid82/charon`)
-and Docker Hub (`wikid82/charon`) with the same tags.
+Images are published to GitHub Container Registry (`ghcr.io/styxworks/charon`)
+and Docker Hub (`styxworks/charon`) with the same tags.
+
+Charon has moved to StyxWorks. Until 2027-03-31, release tags, `latest`, `dev`
+and `nightly` are also published under the previous GHCR and Docker Hub names.
+See [Moving to StyxWorks](docs/guides/moving-to-styxworks.md).
 
 | Tag | What it is | Updated when |
 | --- | --- | --- |
@@ -136,25 +140,25 @@ not covered by the build version rules below.
 
 ```bash
 # Use latest stable release
-docker pull ghcr.io/wikid82/charon:latest
+docker pull ghcr.io/styxworks/charon:latest
 
 # Use a specific release
-docker pull ghcr.io/wikid82/charon:0.46.6
+docker pull ghcr.io/styxworks/charon:0.46.6
 
 # Use latest nightly build (automated daily at 02:00 UTC)
-docker pull ghcr.io/wikid82/charon:nightly
+docker pull ghcr.io/styxworks/charon:nightly
 
 # Use date-specific nightly build
-docker pull ghcr.io/wikid82/charon:nightly-2026-01-13
+docker pull ghcr.io/styxworks/charon:nightly-2026-01-13
 
 # Use commit-specific nightly build
-docker pull ghcr.io/wikid82/charon:nightly-a1b2c3d
+docker pull ghcr.io/styxworks/charon:nightly-a1b2c3d
 
 # Use development builds (unstable, every commit)
-docker pull ghcr.io/wikid82/charon:dev
+docker pull ghcr.io/styxworks/charon:dev
 
 # Use specific commit from main
-docker pull ghcr.io/wikid82/charon:main-a1b2c3d
+docker pull ghcr.io/styxworks/charon:main-a1b2c3d
 ```
 
 ### Nightly Builds
@@ -244,7 +248,7 @@ Response includes:
 View version metadata:
 
 ```bash
-docker inspect ghcr.io/wikid82/charon:latest \
+docker inspect ghcr.io/styxworks/charon:latest \
   --format='{{json .Config.Labels}}' | jq
 ```
 

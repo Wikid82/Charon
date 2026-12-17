@@ -3,7 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,14 +17,13 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 type importCoverageProxyHostSvcStub struct{}
 
 func (importCoverageProxyHostSvcStub) Create(host *models.ProxyHost) error { return nil }
-func (importCoverageProxyHostSvcStub) Update(host *models.ProxyHost) error { return nil }
 func (importCoverageProxyHostSvcStub) List() ([]models.ProxyHost, error) {
 	return []models.ProxyHost{}, nil
 }
@@ -521,10 +520,13 @@ func TestCancel_ReadOnlyDBSaveRespondsWithPermissionError(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "permissions_db_readonly")
 }
 
-func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (s importCoverageProxyHostSvcStub) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return s.Create(host)
 }
 
-func (s importCoverageProxyHostSvcStub) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return s.Update(host)
+func (s importCoverageProxyHostSvcStub) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return s.Update(overwriteHostOf(id, upd))
 }
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (importCoverageProxyHostSvcStub) Update(host *models.ProxyHost) error { return nil }

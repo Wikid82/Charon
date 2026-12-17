@@ -117,12 +117,12 @@
     },
     {
       "customType": "regex",
-      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_25/libxml2) and must follow the ALPINE_IMAGE branch.",
+      "description": "Track Alpine apk package floors (libxml2, ca-certificates-bundle, musl, busybox runtime) via Repology in Dockerfile. depName is <alpine repo>/<package> (e.g. alpine_3_25/libxml2) and must follow the ALPINE_IMAGE branch.",
       "managerFilePatterns": [
         "/^Dockerfile$/"
       ],
       "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>repology)\\s+depName=(?<depName>[^\\s]+)\\s+versioning=(?<versioning>[^\\s]+)\\s*\\nARG (?:LIBXML2|CA_CERTIFICATES|MUSL)_VERSION=(?<currentValue>[^\\s]+)"
+        "#\\s*renovate:\\s*datasource=(?<datasource>repology)\\s+depName=(?<depName>[^\\s]+)\\s+versioning=(?<versioning>[^\\s]+)\\s*\\nARG (?:LIBXML2|CA_CERTIFICATES|MUSL|BUSYBOX_RUNTIME)_VERSION=(?<currentValue>[^\\s]+)"
       ]
     },
     {
@@ -964,9 +964,9 @@
       "semanticCommitType": "chore(deps)"
     },
     {
-      "description": "The ghcr.io/wikid82/charon-toolchain digest pin (Dockerfile ARG CHARON_TOOLCHAIN_TAG / CHARON_TOOLCHAIN_DIGEST) is owned by .github/workflows/toolchain-image.yml's bot PR, NOT Renovate: its content-hash tag (caddy-crowdsec-<hex>) has no version series to follow (spec N7). Disabled here so a stray digest bump cannot land without the matching key change the freshness guard requires.",
+      "description": "The ghcr.io/styxworks/charon-toolchain digest pin (Dockerfile ARG CHARON_TOOLCHAIN_TAG / CHARON_TOOLCHAIN_DIGEST) is owned by .github/workflows/toolchain-image.yml's bot PR, NOT Renovate: its content-hash tag (caddy-crowdsec-<hex>) has no version series to follow (spec N7). Disabled here so a stray digest bump cannot land without the matching key change the freshness guard requires.",
       "matchPackageNames": [
-        "ghcr.io/wikid82/charon-toolchain"
+        "ghcr.io/styxworks/charon-toolchain"
       ],
       "enabled": false
     },
@@ -1003,7 +1003,7 @@
         "plugins/powerdns/go.mod"
       ],
       "matchPackageNames": [
-        "github.com/Wikid82/charon/backend"
+        "github.com/styxworks/charon/backend"
       ],
       "enabled": false
     },

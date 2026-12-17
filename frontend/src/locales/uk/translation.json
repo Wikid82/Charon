@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Перевіряє кожен запит на поширені шаблони атак, наприклад спроби дістатися до прихованих файлів або вставити команди бази даних чи скрипта у веб-адресу. «Блокувати» відповідає на відповідні запити кодом 403 Forbidden. «Моніторинг» пропускає їх і записує в журнал безпеки, де видно, що «Блокувати» зупинило б для цього застосунку. «Вимк.» пропускає перевірку.",
+    "requestFilterOff": "Вимк.",
+    "requestFilterMonitor": "Моніторинг (лише журнал)",
+    "requestFilterBlock": "Блокувати",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "шлюз входу",
         "accessList": "список доступу",
         "blockExploits": "блокування експлойтів",
+        "requestFilterBlocking": "блокування запитів, що відповідають поширеним шаблонам атак (цей шлях лише записує їх)",
         "waf": "веб-файрвол",
-        "securityHeaders": "профіль заголовків безпеки"
+        "securityHeaders": "профіль заголовків безпеки",
+        "basicAuth": "запит пароля"
       },
       "errorStart": "Шлях має починатися з /.",
       "errorChars": "Шлях може містити лише літери, цифри та символи - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Не вдалося дублювати проксі-хост.",
       "notice": "Це копія {{name}}. Вона вимкнена, а її доменні імена починаються з \"copy\". Введіть доменні імена, які вона має використовувати, збережіть і потім увімкніть її у списку.",
       "certificateNotice": "Ця копія використовує той самий власний сертифікат. Перевірте, що сертифікат охоплює доменні імена, які ви введете."
+    },
+    "basicAuth": {
+      "toggleLabel": "Вимагати пароль",
+      "toggleHelp": "Відвідувачі повинні ввести це ім'я користувача та пароль, перш ніж отримати доступ до цього хоста.",
+      "username": "Ім'я користувача",
+      "password": "Пароль",
+      "passwordPlaceholderNew": "Щонайменше 8 символів",
+      "passwordPlaceholderKeep": "Залиште порожнім, щоб зберегти поточний пароль",
+      "showPassword": "Показати пароль",
+      "hidePassword": "Приховати пароль",
+      "httpWarning": "Без HTTPS пароль надсилається незашифрованим.",
+      "clientHeaderNote": "Застосунки або мобільні клієнти, які надсилають власний заголовок входу, можуть не працювати за цим запитом.",
+      "forwardAuthExclusive": "Вимкніть «Вимагати вхід до Charon», щоб використовувати пароль для цього хоста.",
+      "errors": {
+        "usernameRequired": "Введіть ім'я користувача для запиту пароля.",
+        "usernameInvalid": "Ім'я користувача може містити літери, цифри та символи, але не пробіли, двокрапки чи фігурні дужки, і не більше 64 символів.",
+        "passwordRequired": "Введіть пароль для запиту пароля.",
+        "passwordTooShort": "Пароль має містити щонайменше 8 символів.",
+        "passwordTooLong": "Пароль занадто довгий. Використовуйте не більше 72 байтів (менше, якщо є діакритичні знаки або емодзі).",
+        "forwardAuthConflict": "Для цього хоста виберіть або запит пароля, або вхід до Charon, але не обидва.",
+        "selfUpstream": "Запит пароля не може захистити сам Charon. Charon має власний вхід."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Вимкніть запит пароля, щоб використовувати вхід до Charon для цього хоста."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Тут показано запити, зупинені фільтром запитів. Хости в режимі «Моніторинг» показують запити, які були б зупинені.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Фільтр запитів",
+    "filterWouldBlock": "Був би заблокований"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Увімкнено",
+    "disabled": "Вимкнено",
+    "passwordPrompt": "Запит пароля",
+    "accessList": "Список доступу",
+    "charonSignIn": "Вхід у Charon",
+    "sharedWith": "Ці імпортовані сайти відповідають одному й тому самому наявному хосту: {{domains}}. Кожен, хто його замінює, змінює його по черзі, і останній має силу.",
+    "replaceNoChanges": "Заміна змінює, куди надсилається трафік. Налаштування захисту цього хоста залишаються без змін.",
+    "replaceWithChanges": "Заміна змінює, куди надсилається трафік, і вносить такі зміни:",
+    "changeBasicAuthAdded": "Запит пароля з файлу додається до цього хоста.",
+    "changeBasicAuthReplaced": "Запит пароля цього хоста замінюється запитом з файлу.",
+    "changeBasicAuthNotAppliedSignIn": "Цей хост використовує вхід у Charon, тому запит пароля з файлу не додається.",
+    "changeHostSwitchedOff": "Цей хост вимкнено, оскільки запит пароля з файлу не вдалося імпортувати.",
+    "warningsLabel": "Попередження імпорту для {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon переїхав. Якщо назва образу містить wikid82, замініть її на styxworks (наприклад, styxworks/charon). Старий образ перестане отримувати оновлення {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

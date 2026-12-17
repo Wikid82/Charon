@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Her isteği yaygın saldırı kalıpları açısından denetler. Örneğin gizli dosyalara erişme veya bir web adresine veritabanı ya da betik komutları yerleştirme girişimlerini algılar. Engelle, eşleşen istekleri 403 Forbidden yanıtıyla reddeder. İzle, istekleri geçirir ve güvenlik günlüğüne kaydeder; bu günlükte Engelle modunun bu uygulama için durduracağı istekler görünür. Kapalı denetimi atlar.",
+    "requestFilterOff": "Kapalı",
+    "requestFilterMonitor": "İzle (yalnızca kaydet)",
+    "requestFilterBlock": "Engelle",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "oturum açma ağ geçidi",
         "accessList": "erişim listesi",
         "blockExploits": "istismar engelleme",
+        "requestFilterBlocking": "yaygın saldırı kalıplarıyla eşleşen isteklerin engellenmesi (bu yol bunları yalnızca kaydeder)",
         "waf": "web uygulama güvenlik duvarı",
-        "securityHeaders": "güvenlik başlığı profili"
+        "securityHeaders": "güvenlik başlığı profili",
+        "basicAuth": "parola istemi"
       },
       "errorStart": "Yol / ile başlamalıdır.",
       "errorChars": "Yol yalnızca harf, rakam ve - . _ ~ ! $ & ' ( ) + , ; = : @ / karakterlerini içerebilir.",
@@ -236,6 +242,31 @@
       "failed": "Ara sunucu çoğaltılamadı.",
       "notice": "Bu, {{name}} ana makinesinin bir kopyasıdır. Kapalıdır ve alan adları \"copy\" ile başlar. Kullanması gereken alan adlarını girin, kaydedin ve ardından listeden açın.",
       "certificateNotice": "Bu kopya aynı özel sertifikayı kullanır. Girdiğiniz alan adlarını sertifikanın kapsadığını kontrol edin."
+    },
+    "basicAuth": {
+      "toggleLabel": "Parola iste",
+      "toggleHelp": "Ziyaretçilerin bu ana bilgisayara ulaşmadan önce bu kullanıcı adını ve parolayı girmesi gerekir.",
+      "username": "Kullanıcı adı",
+      "password": "Parola",
+      "passwordPlaceholderNew": "En az 8 karakter",
+      "passwordPlaceholderKeep": "Mevcut parolayı korumak için boş bırakın",
+      "showPassword": "Parolayı göster",
+      "hidePassword": "Parolayı gizle",
+      "httpWarning": "HTTPS kullanılmazsa parola şifrelenmeden gönderilir.",
+      "clientHeaderNote": "Kendi oturum açma üst bilgisini gönderen uygulamalar veya mobil istemciler bu parola isteminin arkasında çalışmayabilir.",
+      "forwardAuthExclusive": "Bu ana bilgisayar için parola kullanmak amacıyla “Charon oturum açmasını iste” seçeneğini kapatın.",
+      "errors": {
+        "usernameRequired": "Parola istemi için bir kullanıcı adı girin.",
+        "usernameInvalid": "Kullanıcı adı harf, rakam ve sembol içerebilir; boşluk, iki nokta veya süslü parantez içeremez ve en fazla 64 karakter olabilir.",
+        "passwordRequired": "Parola istemi için bir parola girin.",
+        "passwordTooShort": "Parola en az 8 karakter olmalıdır.",
+        "passwordTooLong": "Parola çok uzun. En fazla 72 bayt kullanın (aksan veya emoji içeriyorsa daha az).",
+        "forwardAuthConflict": "Bu ana bilgisayar için parola istemi veya Charon oturum açma seçeneklerinden yalnızca birini seçin.",
+        "selfUpstream": "Parola istemi Charon'un kendisini koruyamaz. Charon'un kendi oturum açma ekranı vardır."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Bu ana bilgisayarda Charon oturum açmasını kullanmak için parola istemini kapatın."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Burada istek filtresinin durdurduğu istekler görünür. İzle moduna alınmış sunucular durdurulmuş olacak istekleri gösterir.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "İstek filtresi",
+    "filterWouldBlock": "Engellenirdi"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Etkin",
+    "disabled": "Devre dışı",
+    "passwordPrompt": "Parola istemi",
+    "accessList": "Erişim listesi",
+    "charonSignIn": "Charon oturum açma",
+    "sharedWith": "Bu içe aktarılan siteler aynı mevcut ana makineyle eşleşiyor: {{domains}}. Onu değiştirmek üzere ayarlanan her site sırayla değiştirir ve son olan geçerli olur.",
+    "replaceNoChanges": "Değiştirme, trafiğin nereye gideceğini günceller. Bu ana makinenin koruma ayarları olduğu gibi kalır.",
+    "replaceWithChanges": "Değiştirme, trafiğin nereye gideceğini günceller ve şu değişiklikleri yapar:",
+    "changeBasicAuthAdded": "Dosyadaki parola istemi bu ana makineye eklenir.",
+    "changeBasicAuthReplaced": "Bu ana makinenin parola istemi, dosyadakiyle değiştirilir.",
+    "changeBasicAuthNotAppliedSignIn": "Bu ana makine Charon oturum açmayı kullandığından dosyadaki parola istemi eklenmez.",
+    "changeHostSwitchedOff": "Dosyadaki parola istemi içe aktarılamadığı için bu ana makine kapatıldı.",
+    "warningsLabel": "{{domain}} için içe aktarma uyarıları"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon taşındı. Image adınız wikid82 içeriyorsa bunu styxworks olarak değiştirin (örneğin styxworks/charon). Eski image {{date}} tarihinden itibaren güncelleme almayacak.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

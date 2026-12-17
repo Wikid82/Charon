@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestGenerateConfig_ZerosslAndBothProviders(t *testing.T) {
@@ -85,7 +85,7 @@ func TestGenerateConfig_SecurityPipeline_Order_Locations(t *testing.T) {
 		}
 	}
 
-	// Expected pipeline: headers (HSTS pair) -> crowdsec -> waf -> rate_limit -> subroute (acl) -> vars (BlockExploits) -> reverse_proxy
+	// Expected pipeline: headers (HSTS pair) -> crowdsec -> waf -> rate_limit -> subroute (acl) -> subroute (request filter)
 	require.GreaterOrEqual(t, len(names), 6)
 	require.Equal(t, "headers", names[0])
 	require.Equal(t, "headers", names[1])
@@ -93,6 +93,7 @@ func TestGenerateConfig_SecurityPipeline_Order_Locations(t *testing.T) {
 	require.Equal(t, "waf", names[3])
 	require.Equal(t, "rate_limit", names[4])
 	require.Equal(t, "subroute", names[5])
+	require.Equal(t, "subroute", names[6])
 }
 
 func TestGenerateConfig_ACLLogWarning(t *testing.T) {

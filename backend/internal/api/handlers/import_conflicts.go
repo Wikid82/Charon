@@ -5,10 +5,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // proxyHostLister is the subset of the proxy host service needed for import
@@ -47,34 +47,75 @@ func findOverlappingHost(existing []models.ProxyHost, domainNames string) (model
 	return models.ProxyHost{}, false
 }
 
-// detectImportConflicts returns the imported domain strings that overlap an
-// existing host, plus per-domain existing/imported comparison details.
+// detectImportConflicts returns the imported domain strings that overlap an existing host, plus per-domain
+// existing/imported comparison details. Each detail names the protection changes a Replace would make (the codes of
+// services.MergeImportedHost with no name entered). When other imported domains overlap the same existing host, their
+// names are listed under shared_with.
 func detectImportConflicts(existing []models.ProxyHost, imported []caddy.ParsedHost) (conflicts []string, details map[string]gin.H) {
 	conflicts = []string{}
 	details = make(map[string]gin.H)
+	matched := make(map[uint][]string) // existing host id → imported domains that overlap it
+	for _, ph := range imported {
+		if eh, found := findOverlappingHost(existing, ph.DomainNames); found {
+			conflicts = append(conflicts, ph.DomainNames)
+			matched[eh.ID] = append(matched[eh.ID], ph.DomainNames)
+		}
+	}
 	for _, ph := range imported {
 		eh, found := findOverlappingHost(existing, ph.DomainNames)
 		if !found {
 			continue
 		}
-		conflicts = append(conflicts, ph.DomainNames)
-		details[ph.DomainNames] = gin.H{
+		_, codes := services.MergeImportedHost(eh, importedUpdateForConflict(ph))
+		if codes == nil {
+			codes = []string{}
+		}
+		detail := gin.H{
 			"existing": gin.H{
-				"forward_scheme": eh.ForwardScheme,
-				"forward_host":   eh.ForwardHost,
-				"forward_port":   eh.ForwardPort,
-				"ssl_forced":     eh.SSLForced,
-				"websocket":      eh.WebsocketSupport,
-				"enabled":        eh.Enabled,
+				"name":                 eh.Name,
+				"forward_scheme":       eh.ForwardScheme,
+				"forward_host":         eh.ForwardHost,
+				"forward_port":         eh.ForwardPort,
+				"ssl_forced":           eh.SSLForced,
+				"websocket":            eh.WebsocketSupport,
+				"enabled":              eh.Enabled,
+				"basic_auth_enabled":   eh.BasicAuthEnabled,
+				"access_list_enabled":  eh.AccessListID != nil,
+				"forward_auth_enabled": eh.ForwardAuthEnabled,
 			},
 			"imported": gin.H{
-				"forward_scheme": ph.ForwardScheme,
-				"forward_host":   ph.ForwardHost,
-				"forward_port":   ph.ForwardPort,
-				"ssl_forced":     ph.SSLForced,
-				"websocket":      ph.WebsocketSupport,
+				"forward_scheme":     ph.ForwardScheme,
+				"forward_host":       ph.ForwardHost,
+				"forward_port":       ph.ForwardPort,
+				"ssl_forced":         ph.SSLForced,
+				"websocket":          ph.WebsocketSupport,
+				"basic_auth_enabled": ph.BasicAuthEnabled,
 			},
+			"protection_changes": codes,
 		}
+		if shared := otherDomains(matched[eh.ID], ph.DomainNames); len(shared) > 0 {
+			detail["shared_with"] = shared
+		}
+		details[ph.DomainNames] = detail
 	}
 	return conflicts, details
+}
+
+// importedUpdateForConflict is the update a Replace of an existing host would carry, with no name entered.
+func importedUpdateForConflict(ph caddy.ParsedHost) services.ImportedHostUpdate {
+	return services.ImportedHostUpdate{
+		BasicAuth:         importedBasicAuth(ph.BasicAuthEnabled, ph.BasicAuthUsername, ph.BasicAuthPasswordHash),
+		PromptNotImported: ph.PromptNotImported,
+	}
+}
+
+// otherDomains returns the domains of all that differ from domain, in order.
+func otherDomains(all []string, domain string) []string {
+	var others []string
+	for _, d := range all {
+		if d != domain {
+			others = append(others, d)
+		}
+	}
+	return others
 }

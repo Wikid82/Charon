@@ -76,7 +76,7 @@ build-versioned:
 	VERSION=$$(bash $(CURDIR)/scripts/ci/resolve-build-version.sh --channel local) || exit 1; \
 	GIT_COMMIT=$$(git rev-parse --short HEAD); \
 	BUILD_DATE=$$(date -u +'%Y-%m-%dT%H:%M:%SZ'); \
-	go build -ldflags "-X github.com/Wikid82/charon/backend/internal/version.Version=$$VERSION -X github.com/Wikid82/charon/backend/internal/version.GitCommit=$$GIT_COMMIT -X github.com/Wikid82/charon/backend/internal/version.BuildTime=$$BUILD_DATE" -o bin/api ./cmd/api
+	go build -ldflags "-X github.com/styxworks/charon/backend/internal/version.Version=$$VERSION -X github.com/styxworks/charon/backend/internal/version.GitCommit=$$GIT_COMMIT -X github.com/styxworks/charon/backend/internal/version.BuildTime=$$BUILD_DATE" -o bin/api ./cmd/api
 
 # Run backend in development mode
 run:

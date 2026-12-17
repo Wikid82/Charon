@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // The shared chain owns request logging and panic recovery on the router.
@@ -26,7 +26,7 @@ func TestNewRouter_BaseChainLogsOnceAndRecoversPanics(t *testing.T) {
 	require.NoError(t, err)
 
 	router := NewRouter("", "", nil)
-	router.Use(middleware.BaseChain(secret, security.TrustedProxyMatcher{}, false)...)
+	router.Use(middleware.BaseChain(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}, false)...)
 	router.GET("/ok", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	router.GET("/boom", func(_ *gin.Context) { panic("boom") })
 

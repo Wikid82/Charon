@@ -13,11 +13,11 @@ import (
 	"net/url"
 	"time"
 
-	charonconfig "github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/network"
-	"github.com/Wikid82/charon/backend/internal/redact"
-	"github.com/Wikid82/charon/backend/internal/security"
+	charonconfig "github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/redact"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // Test hook for json marshalling to allow simulating failures in tests

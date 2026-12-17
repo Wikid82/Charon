@@ -7,8 +7,8 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ForwardTargetGuard decides whether a stored, literal forward target must be
@@ -81,6 +81,9 @@ func advancedConfigRefused(guard ForwardTargetGuard, raw string) (bool, error) {
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return true, nil
 	}
+	if err := NormalizeFieldNames(doc); err != nil {
+		return true, nil
+	}
 	if HasDynamicUpstreams(doc) || HasTransportResolver(doc) || NameUpstreamWithoutResolver(doc) {
 		return true, nil
 	}
@@ -122,6 +125,9 @@ func snapshotRoutesRefusedTarget(guard ForwardTargetGuard, conf *Config) (bool, 
 	var doc any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return false, fmt.Errorf("decode snapshot: %w", err)
+	}
+	if err := NormalizeFieldNames(doc); err != nil {
+		return true, nil
 	}
 	return walkDialsRefused(guard, doc)
 }

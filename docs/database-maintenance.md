@@ -374,7 +374,7 @@ and you are comfortable with the command line.
    ```bash
    docker run --rm -it --user 1000:1000 --entrypoint sqlite3 \
      -v /path/to/your/charon/data:/app/data \
-     wikid82/charon:latest /app/data/charon.db
+     styxworks/charon:latest /app/data/charon.db
    ```
 
    At the `sqlite>` prompt, type these lines one at a time:
@@ -566,5 +566,5 @@ If recovery fails or you're unsure what to do:
 
 1. **Don't panic** — Your backup was created before recovery attempts
 2. **Check backups** — Look in `data/backups/` for recent copies
-3. **Ask for help** — Open an issue on [GitHub](https://github.com/Wikid82/charon/issues)
+3. **Ask for help** — Open an issue on [GitHub](https://github.com/StyxWorks/charon/issues)
    with your error messages

@@ -851,7 +851,7 @@ CMD ["/app/charon"]
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -906,7 +906,7 @@ services:
 2. **Clone Repository:**
 
    ```bash
-   git clone https://github.com/Wikid82/Charon.git
+   git clone https://github.com/StyxWorks/charon.git
    cd Charon
    ```
 
@@ -1236,8 +1236,8 @@ go test ./integration/...
    ```bash
    docker buildx build \
      --platform linux/amd64,linux/arm64 \
-     --tag wikid82/charon:latest \
-     --tag wikid82/charon:1.2.0 \
+     --tag styxworks/charon:latest \
+     --tag styxworks/charon:1.2.0 \
      --push .
    ```
 
@@ -1280,15 +1280,15 @@ go test ./integration/...
 
 ```bash
 # Verify image signature (exact identity, case-sensitive)
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
-syft wikid82/charon:latest -o json
+syft styxworks/charon:latest -o json
 
 # Scan for vulnerabilities
-grype wikid82/charon:latest
+grype styxworks/charon:latest
 ```
 
 ### Rollback Strategy
@@ -1297,11 +1297,11 @@ grype wikid82/charon:latest
 
 ```bash
 # List available versions
-docker images wikid82/charon
+docker images styxworks/charon
 
 # Roll back to previous version
 docker-compose down
-docker-compose up -d --pull always wikid82/charon:1.1.1
+docker-compose up -d --pull always styxworks/charon:1.1.1
 ```
 
 **Database Rollback:**
@@ -1561,4 +1561,4 @@ graph TB
 ---
 
 **Maintained by:** Charon Development Team
-**Questions?** Open an issue on [GitHub](https://github.com/Wikid82/Charon/issues) or join our community.
+**Questions?** Open an issue on [GitHub](https://github.com/StyxWorks/charon/issues) or join our community.

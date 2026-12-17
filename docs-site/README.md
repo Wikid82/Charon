@@ -2,7 +2,7 @@
 
 The public, browsable Charon documentation site, built with
 [Zensical](https://zensical.org/) (a Python-based static site generator). Deployed
-to GitHub Pages at `https://wikid82.github.io/Charon/`.
+to GitHub Pages at `https://styxworks.github.io/charon/`.
 
 This is docs tooling only. Python is used here and nowhere else in the project,
 and nothing in this directory ships in the Charon container or the `frontend/`

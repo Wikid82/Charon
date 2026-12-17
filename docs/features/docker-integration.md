@@ -200,7 +200,7 @@ services:
       - proxy-internal
 
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     environment:
       - DOCKER_HOST=tcp://socket-proxy:2375
     # No docker.sock volume needed!

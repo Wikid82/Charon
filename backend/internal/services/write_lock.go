@@ -3,7 +3,7 @@ package services
 import (
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/database"
 )
 
 // WithWriteLock delegates to database.WithWriteLock. The helper lives in the

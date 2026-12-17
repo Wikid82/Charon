@@ -14,14 +14,15 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // When every hub candidate fails, the pull failure log names each URL that was requested and does not attribute the
 // failure to the configured base alone, and it carries no credentials from the configured base.
 func TestPullPresetHandlerLogNamesEveryAttemptedHubURL(t *testing.T) {
-	var logs bytes.Buffer
+	var logs testutil.SyncBuffer
 	logger.Init(false, &logs)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 
@@ -62,7 +63,7 @@ func TestPullPresetHandlerLogNamesEveryAttemptedHubURL(t *testing.T) {
 
 // An operator-set HUB_BASE_URL that cannot be parsed never reaches the pull API error body or the log.
 func TestPullPresetHandlerOmitsUnparseableHubBaseCredentials(t *testing.T) {
-	var logs bytes.Buffer
+	var logs testutil.SyncBuffer
 	logger.Init(false, &logs)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 

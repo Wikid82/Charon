@@ -38,9 +38,17 @@ export interface ProxyHost {
   hsts_enabled: boolean;
   hsts_subdomains: boolean;
   block_exploits: boolean;
+  /** With block_exploits on: true records matching requests (Monitor) instead of refusing them (Block). */
+  block_exploits_monitor: boolean;
   websocket_support: boolean;
   enable_standard_headers?: boolean;
   forward_auth_enabled?: boolean;
+  basic_auth_enabled?: boolean;
+  basic_auth_username?: string;
+  /** Read-only. True when a password hash is stored; the password itself is never returned. */
+  basic_auth_password_set?: boolean;
+  /** Write-only. Sent only when the user typed a new password; never present in responses. */
+  basic_auth_password?: string;
   waf_disabled?: boolean;
   application: ApplicationPreset;
   locations: Location[];

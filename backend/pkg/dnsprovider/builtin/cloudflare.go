@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // CloudflareProvider implements the ProviderPlugin interface for Cloudflare DNS.

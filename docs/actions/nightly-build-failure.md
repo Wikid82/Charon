@@ -50,4 +50,4 @@ Fixed by updating `.goreleaser.yml` to properly configure Zig toolchain for macO
 - .goreleaser.yml
 
 [nightly-run]:
-  https://github.com/Wikid82/Charon/actions/runs/21503512215/job/61955865462
+  https://github.com/StyxWorks/charon/actions/runs/21503512215/job/61955865462

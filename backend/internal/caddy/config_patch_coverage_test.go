@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 
-	_ "github.com/Wikid82/charon/backend/pkg/dnsprovider/builtin" // Auto-register DNS providers
+	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Auto-register DNS providers
 )
 
 type multiCredTestProvider struct{}

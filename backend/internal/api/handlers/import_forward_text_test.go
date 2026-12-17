@@ -3,22 +3,15 @@ package handlers
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 )
-
-func TestImportErrorTextUsesTheForwardTargetMessageForARefusal(t *testing.T) {
-	t.Parallel()
-	for _, refusal := range []error{services.ErrOrthrusListenerTarget, services.ErrAgentForwardTarget, services.ErrForwardTargetAddress} {
-		wrapped := fmt.Errorf("check: %w", refusal)
-		assert.Equal(t, forwardTargetRefusedText, importErrorText(wrapped))
-	}
-	assert.Equal(t, "database is locked", importErrorText(fmt.Errorf("database is locked")))
-}
 
 // A refused forward target in an import commit is reported with the same text the host form shows.
 func TestImportCommitReportsARefusedForwardTargetWithTheHostFormText(t *testing.T) {
@@ -37,4 +30,14 @@ func TestImportCommitReportsARefusedForwardTargetWithTheHostFormText(t *testing.
 	require.True(t, ok, "errors is a list")
 	require.Len(t, errs, 1)
 	assert.Equal(t, "upload.example.com: "+forwardTargetRefusedText, errs[0])
+}
+
+func TestHostWriteFailureTextUsesTheForwardTargetMessageForARefusal(t *testing.T) {
+	t.Parallel()
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	for _, refusal := range []error{services.ErrOrthrusListenerTarget, services.ErrAgentForwardTarget, services.ErrForwardTargetAddress} {
+		wrapped := fmt.Errorf("check: %w", refusal)
+		assert.Equal(t, forwardTargetRefusedText, hostWriteFailure(c, wrapped))
+	}
+	assert.Equal(t, "database is locked", hostWriteFailure(c, fmt.Errorf("database is locked")))
 }

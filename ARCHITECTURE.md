@@ -131,7 +131,7 @@ graph TB
 | **WebSocket** | coder/websocket | Latest | Real-time log streaming |
 | **Crypto** | golang.org/x/crypto | Latest | Password hashing, encryption |
 | **Metrics** | Prometheus Client | Latest | Application metrics |
-| **Notifications** | github.com/Wikid82/Hermes | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied outbound-request, SMTP and template adapters — see Service Layer below |
+| **Notifications** | github.com/styxworks/hermes v0.4.0 | Current | External delivery-engine module (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push, and email) consumed via Charon-supplied outbound-request, SMTP and template adapters — see Service Layer below |
 | **Docker Client** | Docker SDK | Latest | Container discovery |
 | **Logging** | Logrus + Lumberjack | Latest | Structured logging with rotation |
 | **Backup Archive Encryption** | filippo.io/age | Latest | Passphrase (scrypt) encryption of backup archives; audited, pure Go, streaming AEAD — avoids buffering whole archives in RAM or hand-rolling chunked AES-GCM |
@@ -164,7 +164,7 @@ graph TB
 | **Base Image** | Debian Trixie Slim | Latest | Security-hardened base |
 | **CI/CD** | GitHub Actions | N/A | Automated testing and deployment |
 | **Registry** | Docker Hub + GHCR | N/A | Image distribution |
-| **Bundled proxy toolchain** | `ghcr.io/wikid82/charon-toolchain` | digest-pinned | Multi-arch prebuilt custom Caddy + CrowdSec binaries; deterministic daily `--no-cache --pull` rebuild + blocking Trivy gate; digest pinned in `Dockerfile` and freshness-guarded per-PR |
+| **Bundled proxy toolchain** | `ghcr.io/styxworks/charon-toolchain` | digest-pinned | Multi-arch prebuilt custom Caddy + CrowdSec binaries; deterministic daily `--no-cache --pull` rebuild + blocking Trivy gate; digest pinned in `Dockerfile` and freshness-guarded per-PR |
 | **Security Scanning** | Trivy + Grype + Semgrep | Latest | Vulnerability detection |
 | **SBOM Generation** | Syft | Latest | Software Bill of Materials |
 | **Signature Verification** | Cosign | Latest | Supply chain integrity |
@@ -328,7 +328,7 @@ graph TB
 - **`docs/ci/`**: CI/build operator runbooks (`toolchain-image.md`)
 - **`test-results/`**: Test artifacts (gitignored)
 - **`docs-site/`**: A standalone [Zensical](https://zensical.org/) static site that publishes `docs/`
-  as a browsable website at <https://wikid82.github.io/Charon/>, deployed by
+  as a browsable website at <https://styxworks.github.io/charon/>, deployed by
   `.github/workflows/docs-deploy.yml` on push to `main` (or manual dispatch).
   It is entirely separate from `frontend/` (the app's React SPA) — never
   bundled into the Docker image and never served by `backend/internal/server`.
@@ -385,7 +385,7 @@ fork/offline fallback.
 - **CertificateService:** ACME certificate provisioning and renewal
 - **DockerService:** Container discovery and monitoring; also exposes a lightweight local-socket availability probe (`GET /docker/status`) that the Proxy Host form uses to grey out the "Local (Docker Socket)" source when no usable socket is mounted
 - **MailService:** SMTP transport and branded HTML templates for certificate-expiry and other system emails
-- **NotificationService:** GORM CRUD for providers/templates and event-type-to-provider routing (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/Wikid82/Hermes` module (`v0.3.0+`) through three Charon-supplied adapters — `notify_client_adapter.go` (outbound address checks and URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. Start-up and post-restore reconciliation (`services/notification_provider_states.go`, `ReconcileNotificationProviderStates`) disables only providers whose type `isSupportedNotificationProviderType` does not accept and leaves a supported provider's `enabled` setting alone. `SendExternal` runs each send on a context detached from the originating request (values kept, cancellation ignored), with a per-send limit (`notificationSendTimeout`, 60 s; Web Push fan-out `webPushFanOutTimeout`, 3 min), and ends in-flight sends when the service lifetime context (`WithLifetime`) is cancelled at shutdown.
+- **NotificationService:** GORM CRUD for providers/templates and event-type-to-provider routing (`internal/services/notification_service.go`); outbound dispatch for all eight provider types (Discord, Slack, Gotify, Pushover, Ntfy, Telegram, generic webhook, Web Push) plus email is delegated to the external `github.com/styxworks/hermes` module (`v0.4.0`) through three Charon-supplied adapters — `notify_client_adapter.go` (outbound address checks and URL validation, wired to `internal/network`/`internal/security`), `notify_provider_adapter.go`, and `notify_email_adapter.go` (wraps `MailService` behind the module's `Mailer`/`TemplateRenderer` interfaces). `notify_provider_adapter.go`'s `buildNotifySender` maps a `NotificationProvider` row into a `map[string]any` config (`providerConfigMap`) and constructs the `Sender` by calling the module's self-registering provider factory registry (`notify.New(provider.Type, config)`) rather than a hardcoded per-provider switch/constructor call — `notify_providers_import.go` hand-picks the blank imports (`providers/discord`, `providers/slack`, `providers/gotify`, `providers/pushover`, `providers/ntfy`, `providers/telegram`, `providers/webhook`, `providers/webpush`, `providers/email`) that register those factories at `init()` time, deliberately not importing `providers/all`. Charon's own supported-provider allowlist (`isSupportedNotificationProviderType`, `notification_service.go`) remains independently hardcoded and is not derived from the registry; a unit test asserts it stays a subset of `notify.RegisteredTypes()`. Start-up and post-restore reconciliation (`services/notification_provider_states.go`, `ReconcileNotificationProviderStates`) disables only providers whose type `isSupportedNotificationProviderType` does not accept and leaves a supported provider's `enabled` setting alone. `SendExternal` runs each send on a context detached from the originating request (values kept, cancellation ignored), with a per-send limit (`notificationSendTimeout`, 60 s; Web Push fan-out `webPushFanOutTimeout`, 3 min), and ends in-flight sends when the service lifetime context (`WithLifetime`) is cancelled at shutdown.
   - **Web Push** is the one provider type that isn't a single destination: one `NotificationProvider` row (`Type = "webpush"`, a DB-enforced singleton) holds the shared VAPID application identity, while each subscribed browser/device is a row in a separate `WebPushSubscription` model (`internal/models/webpush_subscription.go`) — FK'd to that provider row, with its own `notify_webpush_adapter.go` fan-out path that sends to every subscription individually and auto-prunes rows the push service reports as gone.
 - **SecurityEventNotifier** (`internal/services/security_event_notifier.go`): sends the four security event kinds (`security_waf`, `security_acl`, `security_rate_limit`, `security_crowdsec`) through `SendExternal`, the same path as every other kind. Notices come from two origins. Charon's own management interface reports access list refusals from `Cerberus.managementAllows` and groups them per kind for one minute. Proxied hosts report blocked entries from `LogWatcher` (`NotifyLogEntry`) and group them per kind for five minutes. The grouped count is appended to the next notice of that kind. Before the grouping bucket is touched, the notifier checks `SecurityEventSubscriptions`, a set of kinds that at least one enabled provider receives, cached for 5 seconds (`securitySubscriptionTTL`); a kind nobody receives never consumes a bucket. `NotificationService.SecurityNotificationSummary` (`notification_security_summary.go`) reports the same set for `GET /notifications/settings/security`. Each provider's security event boxes are the only control; there is no separate switch.
 - **SettingsService:** Application settings management
@@ -611,7 +611,7 @@ Key behaviour:
 4. Handle rollback on configuration errors
 5. Integrate security layers (WAF, ACL, Rate Limiting)
 
-**Host writes and refused applies:** A proxy or redirection host write (create, update, delete, bulk edit) is applied to Caddy before it is kept. If Caddy refuses the config, `applyOrRestore` (`internal/api/handlers/proxy_apply.go`) puts the database back to its pre-write state through `internal/services/host_restore.go` (row, IDs and locations, guarded so a newer edit by another writer is not overwritten), then answers 500 `proxy_apply_failed`. When Caddy's own rollback also failed, Charon makes one best-effort re-apply after the restore.
+**Host writes and refused applies:** A proxy or redirection host write (create, update, delete, bulk edit) is applied to Caddy before it is kept; an update reads and changes the stored host inside the write lock and writes its location rows in the same transaction. If Caddy refuses the config, `applyOrRestore` (`internal/api/handlers/proxy_apply.go`) puts the database back to its pre-write state through `internal/services/host_restore.go` (row, IDs and locations, guarded so a newer edit by another writer is not overwritten), then answers 500 `proxy_apply_failed`. When Caddy's own rollback also failed, Charon makes one best-effort re-apply after the restore.
 
 **Apply error text:** The error the client returns for a non-200 admin API answer (`AdminError`, `internal/caddy/client.go`) carries Caddy's message, cut to at most 2 KiB. Before the cut, every credential value in the JSON config that was sent is replaced with `[redacted]` (`configSecretValues` in `internal/caddy/admin_error_secrets.go` collects the values; `redact.Text` in `internal/redact` replaces them and `redact.URLPassword` covers URL passwords). The same text is stored in `caddy_configs.error_msg`, and `GET /security/status` returns it to administrators only. The stored text of earlier results is cleared once at start-up, and again after a live restore when the restored settings lack the marker `migration.caddy_apply_error_text_v1` (`ClearStoredApplyErrorText` in `internal/services/caddy_apply_history.go`, registered as a restore fix-up with `BackupService.AddRestoreFixup`). Caddy's `admin.api` log is excluded in `GenerateConfig` (`internal/caddy/config.go`), so Charon's own apply log lines are the record of each apply.
 
@@ -779,11 +779,11 @@ For each proxy host, Charon generates a **main route** with the domain and no pa
 2. **Recovery Route** (exact path matchers, only for a host that proxies Charon itself):
    - Matches: exactly `/api/v1/emergency/security-reset` and `/emergency/security-reset`, with no wildcards
    - Purpose: Recovery route for the reset endpoint. The endpoint performs its own token and management-network checks.
-   - Handlers: Skips the security pre-handlers; no other path under `/emergency/` takes this route, token endpoints included
+   - Handlers: Skips the security pre-handlers, including the request filter; no other path under `/emergency/` takes this route, token endpoints included
 
 A host that proxies Charon gets a recovery route for the reset endpoint. Every other host gets only its main route and its locations.
 
-Caddy processes routes in order, so the recovery route (when present) is evaluated before the main route. Validator allows duplicate hosts when one has paths and one doesn't.
+Caddy processes routes in order, so the recovery route (when present) is evaluated before the main route. The validator refuses a second route with the same host and path set (paths compared case-insensitively, in any order), and refuses a path route for a host whose catch-all route (no path) comes earlier in the same server. A host may have several routes with different path sets.
 
 **Example:**
 
@@ -1057,7 +1057,7 @@ deterministic hub access (an operator-set value is preserved).
 **Supply-chain hardening:** the CrowdSec agent + `cscli` and the bouncer-enabled
 Caddy binary are built from source with pinned, in-place-patched transitive
 dependencies and shipped via the scanned, digest-pinned toolchain image
-(`ghcr.io/wikid82/charon-toolchain`). The CVE-2026-84304-class recurrence
+(`ghcr.io/styxworks/charon-toolchain`). The CVE-2026-84304-class recurrence
 guarantee ("upstream ships a fix, no repo pin changes") is mechanised by: the
 **daily** deterministic `--no-cache --pull` toolchain rebuild + **blocking**
 Trivy gate + digest-bump bot PR, plus the per-PR `verify-toolchain-pin` check for
@@ -1168,7 +1168,7 @@ pin (the stage already carries ~40 such pins).
 - **Format and storage:** a key is `charon_` followed by 32 random bytes in unpadded base64url. Only its SHA-256 hash is stored (`users.api_key_hash`, unique, nullable); the plaintext is returned once by `POST /api/v1/user/api-key` and never persisted. One key per user; regenerating replaces the hash. `DELETE /api/v1/user/api-key` clears the hash, prefix and timestamps. Last use is written at most once a minute, best-effort: a failed write is logged (user ID only) and the key still authenticates.
 - **Where read:** only from the `Authorization: Bearer` header, and only when the value starts with `charon_`. A cookie, query-string token or the gateway check (`/auth/verify`, which reads only the gateway cookie) never carries a key. A header that begins with the prefix is always treated as a key, even when malformed, so wrong keys are always charged.
 - **Who:** a valid key authenticates as its user and inherits that user's role. Disabled, locked and deleted users are refused with the same `ErrAPIKeyInvalid` as an unknown key.
-- **Route classes:** `credentialRouteClasses` (`middleware/credential_routes.go`) marks every `/api/v1` route `api_key_ok` or `session_only`. `EnforceCredentialPolicy` answers `403` `{"error_code":"session_required"}` for a key on a `session_only` route. A route missing from the table is `session_only`, so new routes never grant keys by default. An inventory test fails when the table and the registered routes disagree. Non-table checks: access lists that protect Charon's own interface refuse key updates and deletes, and a proxy host refuses key changes to its raw advanced configuration, access list and security header profile (`middleware.RefuseAPIKeyCaller`).
+- **Route classes:** `credentialRouteClasses` (`middleware/credential_routes.go`) marks every `/api/v1` route `api_key_ok` or `session_only`. `EnforceCredentialPolicy` answers `403` `{"error_code":"session_required"}` for a key on a `session_only` route. A route missing from the table is `session_only`, so new routes never grant keys by default. An inventory test fails when the table and the registered routes disagree. Non-table checks: access lists that protect Charon's own interface refuse key updates and deletes, and a proxy host refuses key changes to its raw advanced configuration, access list, security header profile, Charon sign-in requirement and password prompt, and key creates that set a password prompt (`middleware.RefuseAPIKeyCaller`).
 - **Fail closed:** when the throttle is not wired, the resolver refuses keys rather than accepting them unthrottled.
 - **Profile fields:** `GET /api/v1/user/profile` reports `has_api_key`, `api_key_prefix`, `api_key_created_at`, `api_key_last_used_at` and `auth_method` (`session` or `api_key`). The key is never returned there.
 - **Upgrade:** the legacy plaintext column (`users.api_key`, mapped by `LegacyAPIKey`) is discarded at start-up; those keys were never accepted, so no user loses a working credential.
@@ -1221,7 +1221,7 @@ newly added privileged route cannot silently land on an under-guarded group.
 
 Blocked-request counters (`charon_waf_blocked_total`, `charon_crowdsec_blocked_total`) are fed by the access-log watcher (`LogWatcher`), not by the request middleware. Every metric collector is registered through `metrics.Register`, never on the default registry.
 
-**Block classification (`LogWatcher`, `internal/services/log_watcher.go`).** Every proxy host route starts with a `log_append` handler that records the `charon_stage` variable in the access log. Each blocking handler sets its own mark just before it runs: `address_block`, `access_list`, `waf`, `crowdsec` or `rate_limit`. The upstream reverse proxy sets `upstream`, and a response from it is never a block. `LogWatcher` classifies an entry by that mark alone and counts it as blocked only when the status is 403 or 429. Blocked entries feed the Security dashboard, the blocked counters and the `SecurityEventNotifier`. Upstream 403 and 429 responses are not counted.
+**Block classification (`LogWatcher`, `internal/services/log_watcher.go`).** Every proxy host route starts with a `log_append` handler that records the `charon_stage` variable in the access log. Each blocking handler sets its own mark just before it runs: `address_block`, `access_list`, `waf`, `crowdsec`, `rate_limit` or `request_filter`. The password prompt sets `basic_auth`, but it is **not** a block stage: its `401` challenge (a request without valid credentials) is a prompt, never a block, and is never counted as one. The upstream reverse proxy sets `upstream`, and a response from it is never a block. `LogWatcher` classifies an entry by that mark alone and counts it as blocked only when the status is 403 or 429. Blocked entries feed the Security dashboard, the blocked counters and the `SecurityEventNotifier`. Upstream 403 and 429 responses are not counted. The request filter sets its own `request_filter` mark only in Block mode, and its access-log fields are `charon_filter_rule` (the matched category) and `charon_filter_action` (`block`). In Monitor mode it sets no mark and writes `charon_filter_action=monitor`; the request continues, and `LogWatcher` records it as a would-block entry (`WouldBlock`, source `filter`) that is never counted as blocked.
 
 **Role-aware response helpers** (`backend/internal/api/handlers/permission_helpers.go`):
 `redactForRole` and `redactListForRole` return the item unchanged for administrators.
@@ -1288,17 +1288,32 @@ A proxy host with **Require Charon sign-in** on is protected by Charon's own log
 - **Check:** `GET /api/v1/auth/verify` accepts only the verified Caddy self-hop (`selfhop`), reads only the gateway cookie, and resolves the host from the hop. It answers `200` with `X-Forwarded-User`, `X-Forwarded-Groups` (role) and `X-Forwarded-Name`; `302` to the sign-in page for browser page loads; `401` for other callers without a valid cookie; `403` for an unknown host or a user without access to it. Each token carries the cookie domain it was issued under, and `Verify` refuses it once that domain changes. Decisions are cached per user, session version and host, and any logout, permission change, or settings write bumps the generation so stale allows are not reused. Invalid cookies are charged to the auth `session` budget (`ChargeFailedVerify`).
 - **Caddy pipeline:** for each route of a gateway host (`internal/caddy/config.go`, `forward_auth.go`), the order is:
   1. stage log field and header pair;
-  2. security pre-handlers (ACL, WAF, CrowdSec, rate limit and the other Cerberus handlers, as today);
-  3. `BlockExploits`, when enabled;
-  4. the forward-auth stage: delete client-supplied identity headers, run the `reverse_proxy` sub-request to the self-hop verify path, copy the three identity headers only from a `2xx` answer, then strip `charon_fwd_auth` from the `Cookie` header;
-  5. the host's advanced handlers (`advanced_config`);
-  6. the upstream stage mark and `reverse_proxy` to the app.
+  2. security pre-handlers (ACL, WAF, CrowdSec, rate limit and the other Cerberus handlers, then the request filter when it is in Block or Monitor mode; a gateway host never has the password prompt, see [Per-Host Basic Auth](#per-host-basic-auth));
+  3. the forward-auth stage: delete client-supplied identity headers, run the `reverse_proxy` sub-request to the self-hop verify path, copy the three identity headers only from a `2xx` answer, then strip `charon_fwd_auth` from the `Cookie` header;
+  4. the host's advanced handlers (`advanced_config`);
+  5. the upstream stage mark and `reverse_proxy` to the app.
 
-  A gateway host whose check cannot be built (no readiness or no self-hop secret) gets a fail-closed `503` in place of step 4, and the upstream is never reached. The Caddy generation report counts these hosts (`ReasonForwardAuthNotReady`, `ReasonForwardAuthNoSelfHop`).
+  A gateway host whose check cannot be built (no readiness or no self-hop secret) gets a fail-closed `503` in place of step 3, and the upstream is never reached. The Caddy generation report counts these hosts (`ReasonForwardAuthNotReady`, `ReasonForwardAuthNoSelfHop`).
 - **Cookie scoping:** while a cookie domain is saved, every proxy host whose domain falls under it (main route and locations) strips `charon_fwd_auth` from the `Cookie` header, even without the check, so a sibling app never receives it. Hosts outside the cookie domain generate the same configuration as before (`WithForwardAuthCookieDomain`, `SetForwardAuthCookieDomain`).
 - **Data plane during database maintenance (exception):** most proxy routes keep serving while the database is being optimized. A gateway host is the exception: its check needs the database to verify the account, so it answers `503` until maintenance ends. This is deliberate: it fails closed instead of admitting an unverified visitor.
 - **Legacy flags:** an older `forward_auth_enabled` flag that was stored but never enforced is reset once per database by `services.ResetLegacyForwardAuthFlags`, which logs a warning and writes a `SecurityAudit` row per host. Restored backups from before the reset run the reset again (restore fix-up `forward_auth_legacy_reset`).
 - **Known scope (v1):** Caddy-only. Nginx or Traefik external forward-auth integrations are not supported, and there is no path or CIDR bypass list.
+
+### Per-Host Basic Auth
+
+A proxy host with **Require a password** on is protected by a single shared username and password, checked by Caddy's built-in `http_basic` provider before any request reaches the app. It is a simpler alternative to the sign-in gateway above and is mutually exclusive with it. It is the feature for GitHub #2247, with Caddyfile import support from GitHub #2258.
+
+- **Storage:** the username is stored in `basic_auth_username`. The password is never stored in plain text. `models.HashPassword` (bcrypt) turns it into `BasicAuthPasswordHash`, which is tagged `json:"-"` so no response can carry it. The read-only `basic_auth_password_set` flag is computed from the hash in `AfterFind` and `RefreshBasicAuthState`. Client input for that flag is never trusted.
+- **Validation:** `models.ValidBasicAuthUsername` (1 to 64 printable ASCII characters, no `:`, `{` or `}`) and `models.ValidBasicAuthPasswordHash` (a `$2a$`, `$2b$` or `$2y$` hash whose cost is at most 14) are the only implementations of those rules. `services.ApplyBasicAuthInput` applies a request's username and password changes on a copy and writes back only when every step passes. Password length is 8 to 72 bytes. `checkBasicAuth` runs inside `checkHostWrite` for every write, including imports and restores. Refusals use the coded errors in `services/proxyhost_basic_auth.go`.
+- **Empty password means keep:** an update with no password keeps the stored hash. A username of `""` clears both the username and the hash.
+- **Pipeline position:** the gate is the last security pre-handler, after the access list, the other Cerberus handlers and the request filter (`internal/caddy/config.go`, `basic_auth.go`). The request filter therefore runs before the password prompt, so a request it refuses never reaches the prompt. Rate limiting still throttles password guessing, and security headers still reach the `401`.
+- **Enforcement:** the handlers are a stage mark (`basic_auth`), the `http_basic` check with bcrypt, and removal of the `Authorization` header. The header is removed before the upstream, so the app never receives the client's credentials.
+- **Fail closed:** a host whose gate is on but whose stored credentials are not usable gets the stage mark and a `503` ("This site is temporarily unavailable.") in place of the check, and the upstream is never reached. The `401` challenge is never a block for `LogWatcher`.
+- **Recovery route exempt:** the emergency recovery route for a host that forwards to Charon skips the security pre-handlers (the request filter included), so the password prompt and the request filter do not apply to it. It keeps its own token and management-network checks.
+- **Mutual exclusion with the sign-in gateway:** the UI disables the toggle on the other option, and `checkBasicAuth` refuses a host that has both on with `basic_auth_forward_auth_conflict`. Forward-auth checks only run when its own switch is on, so the server-side refusal is the real guarantee.
+- **Self-upstream refusal:** a host that forwards to Charon's own API port is refused with `basic_auth_self_upstream` (`ProxyHostService.gateway().targetsSelf`).
+- **API keys:** a key cannot set or change a password prompt, or create a host with one. The proxy host write handler refuses those key changes (`middleware.RefuseAPIKeyCaller`, see the non-table checks in the API Keys section above), while a key can still update other fields of a host.
+- **Caddyfile import:** `ExtractHosts` reads each site through the shared walker (`caddy/importer_walk.go`), and `importSite` (`caddy/importer.go`) uses the first unscoped `reverse_proxy` as the upstream and skips `forward_auth` hops. `ConvertToProxyHosts` only maps the parsed fields to host models. The prompt is read from `basic_auth` (`caddy/importer_basic_auth.go`); a prompt that is found but cannot be imported sets `PromptNotImported`, and the host is created switched off. The hash is redacted from preview responses. On `overwrite` (Replace), the import merges into the stored host through `MergeImportedHost` and `OverwriteImported`, so only the upstream address, forced HTTPS, websocket support and the prompt come from the file. A Charon sign-in on the host wins over a prompt in the file. The host is switched off only when a prompt was not imported and no prompt or sign-in remains.
 
 ### Emergency Break-Glass Protocol
 
@@ -1602,7 +1617,7 @@ image build. Instead:
 - The recipe lives in the main `Dockerfile` as the `caddy-inline` /
   `crowdsec-inline` stages (single source of truth).
 - `.github/workflows/toolchain-image.yml` builds `--target toolchain-runtime`
-  into `ghcr.io/wikid82/charon-toolchain` — a **multi-arch** (`linux/amd64` +
+  into `ghcr.io/styxworks/charon-toolchain` — a **multi-arch** (`linux/amd64` +
   `linux/arm64`) manifest list, cross-compiled without QEMU. The build is
   **deterministic** (`--provenance=false --sbom=false`, fixed
   `SOURCE_DATE_EPOCH`, `rewrite-timestamp`): an unchanged recipe reproduces an
@@ -1698,7 +1713,7 @@ Operator runbook: `docs/ci/toolchain-image.md`.
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -1752,7 +1767,7 @@ services:
 2. **Clone Repository:**
 
    ```bash
-   git clone https://github.com/Wikid82/Charon.git
+   git clone https://github.com/StyxWorks/charon.git
    cd Charon
    ```
 
@@ -1784,7 +1799,7 @@ services:
 6. **Building the container image locally:**
 
    `docker build .` pulls the digest-pinned toolchain image
-   (`ghcr.io/wikid82/charon-toolchain`, ~30 MB) for the custom Caddy/CrowdSec
+   (`ghcr.io/styxworks/charon-toolchain`, ~30 MB) for the custom Caddy/CrowdSec
    binaries — a `docker login ghcr.io` is required (the package is private).
    Offline / air-gapped, or to compile the binaries from source instead:
 
@@ -2175,20 +2190,20 @@ go test ./integration/...
    ```bash
    # build-amd64 job (native, timeout 15m)
    docker buildx build --platform linux/amd64 --push \
-     --tag ghcr.io/wikid82/charon:build-<run_id>-amd64 \
+     --tag ghcr.io/styxworks/charon:build-<run_id>-amd64 \
      --iidfile /tmp/image-digest-amd64.txt .
 
    # build-arm64 job (QEMU-emulated, timeout 25m) — runs concurrently with build-amd64
    docker buildx build --platform linux/arm64 --push \
-     --tag ghcr.io/wikid82/charon:build-<run_id>-arm64 \
+     --tag ghcr.io/styxworks/charon:build-<run_id>-arm64 \
      --iidfile /tmp/image-digest-arm64.txt .
 
    # merge-and-publish job — composes both digests into one manifest list,
    # pushed under all real tags (latest, 1.2.0, pr-123, nightly, ...)
    docker buildx imagetools create \
-     --tag wikid82/charon:latest --tag wikid82/charon:1.2.0 \
-     ghcr.io/wikid82/charon@<amd64-digest> \
-     ghcr.io/wikid82/charon@<arm64-digest>
+     --tag styxworks/charon:latest --tag styxworks/charon:1.2.0 \
+     ghcr.io/styxworks/charon@<amd64-digest> \
+     ghcr.io/styxworks/charon@<arm64-digest>
    ```
 
    The two throwaway per-arch tags are never exposed to end users; the same
@@ -2296,15 +2311,15 @@ keeps its own `nightly-<sha>` naming. See `VERSION.md` ("Build Versions") for th
 
 ```bash
 # Verify image signature (exact identity, case-sensitive)
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
 # Inspect SBOM
-syft ghcr.io/wikid82/charon@sha256:<index-digest> -o json
+syft ghcr.io/styxworks/charon@sha256:<index-digest> -o json
 
 # Scan for vulnerabilities
-grype ghcr.io/wikid82/charon@sha256:<index-digest>
+grype ghcr.io/styxworks/charon@sha256:<index-digest>
 ```
 
 ### Rollback Strategy
@@ -2313,11 +2328,11 @@ grype ghcr.io/wikid82/charon@sha256:<index-digest>
 
 ```bash
 # List available versions
-docker images wikid82/charon
+docker images styxworks/charon
 
 # Roll back to previous version
 docker-compose down
-docker-compose up -d --pull always wikid82/charon:1.1.1
+docker-compose up -d --pull always styxworks/charon:1.1.1
 ```
 
 **Database Rollback:**
@@ -2588,4 +2603,4 @@ graph TB
 ---
 
 **Maintained by:** Charon Development Team
-**Questions?** Open an issue on [GitHub](https://github.com/Wikid82/Charon/issues) or join our community.
+**Questions?** Open an issue on [GitHub](https://github.com/StyxWorks/charon/issues) or join our community.

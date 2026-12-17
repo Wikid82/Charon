@@ -20,7 +20,7 @@ Charon is designed for Docker-first deployment, making it easy for home users to
 
 ```bash
 # Clone the repository
-git clone https://github.com/Wikid82/charon.git
+git clone https://github.com/StyxWorks/charon.git
 cd charon
 
 # Start the stack (using new location)
@@ -106,7 +106,7 @@ Configure the application via `docker-compose.yml`:
 ### Synology (Container Manager / Docker)
 
 1. **Prepare Folders**: Create a folder `docker/charon` (or `docker/cpmp` for backward compatibility) and subfolders `data`, `caddy_data`, and `caddy_config`.
-2. **Download Image**: Search for `ghcr.io/wikid82/charon` in the Registry and download the `latest` tag.
+2. **Download Image**: Search for `ghcr.io/styxworks/charon` in the Registry and download the `latest` tag.
 3. **Launch Container**:
    - **Network**: Use `Host` mode (recommended for Caddy to see real client IPs) OR bridge mode mapping ports `80:80`, `443:443`, and `8080:8080`.
    - **Volume Settings**:
@@ -122,7 +122,7 @@ Configure the application via `docker-compose.yml`:
 2. **Manual Install**:
    - Click **Add Container**.
    - **Name**: Charon
-   - **Repository**: `ghcr.io/wikid82/charon:latest`
+   - **Repository**: `ghcr.io/styxworks/charon:latest`
    - **Network Type**: Bridge
    - **WebUI**: `http://[IP]:[PORT:8080]`
    - **Port mappings**:
@@ -187,7 +187,7 @@ For specific versions:
 
 ```bash
 # Edit docker-compose.yml to pin version
-image: ghcr.io/wikid82/charon:v1.0.0
+image: ghcr.io/styxworks/charon:v1.0.0
 
 docker compose -f .docker/compose/docker-compose.yml up -d
 ```

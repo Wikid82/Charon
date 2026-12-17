@@ -3,9 +3,9 @@ package handlers
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // A prefixed host is never an overwrite target: overwriting it would reset its prefix to "" and collide with the

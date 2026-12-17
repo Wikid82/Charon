@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 type UpdateHandler struct {

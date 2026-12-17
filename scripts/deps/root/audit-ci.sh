@@ -15,5 +15,5 @@ for MODULE in "${NPM_MODULES[@]}"; do
 
     cd "$MODULE" || exit 1
     rm -rf node_modules package-lock.json
-    npm install audit-ci --save-dev
+    npm install audit-ci@latest --save-dev
 done

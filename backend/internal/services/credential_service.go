@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/google/uuid"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 	"golang.org/x/net/idna"
 	"gorm.io/gorm"
 )

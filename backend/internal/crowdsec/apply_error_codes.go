@@ -3,7 +3,7 @@ package crowdsec
 import (
 	"errors"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ApplyErrorCode maps a failed hub preset apply to its stable error code, or "" when the failure has none.

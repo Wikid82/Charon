@@ -14,10 +14,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/forwardauth"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/utils"
 )
 
 // ForwardAuthCookieDomainKey is the settings row that holds the domain the sign-in gateway cookie is scoped to.
@@ -170,7 +170,7 @@ func (s *ForwardAuthService) statusIn(db *gorm.DB) (ForwardAuthStatus, error) {
 
 	var protected int64
 	if err := db.Model(&models.ProxyHost{}).Where("forward_auth_enabled = ?", true).Count(&protected).Error; err != nil {
-		return ForwardAuthStatus{}, fmt.Errorf("count gateway hosts: %w", err)
+		return ForwardAuthStatus{}, hostStorageError(fmt.Errorf("count gateway hosts: %w", err))
 	}
 	return ForwardAuthStatus{
 		CookieDomain:   domain,
@@ -220,7 +220,7 @@ func (s *ForwardAuthService) SetCookieDomain(raw string) (ForwardAuthStatus, err
 func validateDomainAgainstState(tx *gorm.DB, domain string) error {
 	var hosts []models.ProxyHost
 	if err := tx.Select("uuid", "name", "domain_names").Where("forward_auth_enabled = ?", true).Find(&hosts).Error; err != nil {
-		return fmt.Errorf("load gateway hosts: %w", err)
+		return hostStorageError(fmt.Errorf("load gateway hosts: %w", err))
 	}
 	var outside []ForwardAuthHostRef
 	for _, h := range hosts {
@@ -243,10 +243,16 @@ func validateDomainAgainstState(tx *gorm.DB, domain string) error {
 // own domains and upstreams only, so an unrelated edit is not blocked by a later change in the settings. excludeID is
 // the stored row being updated, or 0 for a new host. tx must be the write transaction.
 func (s *ForwardAuthService) CheckHostWrite(tx *gorm.DB, host *models.ProxyHost, excludeID uint) error {
+	return s.checkHostWriteStored(tx, host, excludeID, nil)
+}
+
+// checkHostWriteStored is CheckHostWrite with the stored row the caller has already read in tx. A nil stored row is
+// read from tx.
+func (s *ForwardAuthService) checkHostWriteStored(tx *gorm.DB, host *models.ProxyHost, excludeID uint, stored *models.ProxyHost) error {
 	if !host.ForwardAuthEnabled {
 		return nil
 	}
-	storedEnabled, err := storedGatewayEnabled(tx, excludeID)
+	storedEnabled, err := storedGatewayEnabled(tx, excludeID, stored)
 	if err != nil {
 		return err
 	}
@@ -271,15 +277,24 @@ func (s *ForwardAuthService) CheckHostWrite(tx *gorm.DB, host *models.ProxyHost,
 				Message: "This domain is outside the cookie domain set on the Security page."}
 		}
 	}
-	if s.isSelfUpstream(host.ForwardHost, host.ForwardPort) {
+	if s.targetsSelf(host) {
 		return selfUpstreamRefusal()
+	}
+	return nil
+}
+
+// targetsSelf reports whether the host's main upstream or any custom location's upstream is Charon itself. Every
+// gate that refuses Charon as an upstream shares this check.
+func (s *ForwardAuthService) targetsSelf(host *models.ProxyHost) bool {
+	if s.isSelfUpstream(host.ForwardHost, host.ForwardPort) {
+		return true
 	}
 	for _, loc := range host.Locations {
 		if s.isSelfUpstream(loc.ForwardHost, loc.ForwardPort) {
-			return selfUpstreamRefusal()
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 func selfUpstreamRefusal() error {
@@ -337,7 +352,7 @@ func (s *ForwardAuthService) gatewayHostsFor(host string) ([]models.ProxyHost, e
 		Where("forward_auth_enabled = ? AND enabled = ?", true, true).
 		Find(&hosts).Error
 	if err != nil {
-		return nil, fmt.Errorf("load gateway hosts: %w", err)
+		return nil, hostStorageError(fmt.Errorf("load gateway hosts: %w", err))
 	}
 	return MatchProxyHosts(hosts, host)
 }
@@ -424,14 +439,18 @@ func cookieDomainUsable(status ForwardAuthStatus) bool {
 	return true
 }
 
-// storedGatewayEnabled reports whether the stored row excludeID has the gateway on. excludeID 0 is a new host.
-func storedGatewayEnabled(tx *gorm.DB, excludeID uint) (bool, error) {
+// storedGatewayEnabled reports whether the stored row excludeID has the gateway on. excludeID 0 is a new host. A
+// non-nil stored row is the row excludeID as the caller read it, and no query runs.
+func storedGatewayEnabled(tx *gorm.DB, excludeID uint, stored *models.ProxyHost) (bool, error) {
 	if excludeID == 0 {
 		return false, nil
 	}
+	if stored != nil {
+		return stored.ForwardAuthEnabled, nil
+	}
 	var rows []models.ProxyHost
 	if err := tx.Select("id", "forward_auth_enabled").Where("id = ?", excludeID).Limit(1).Find(&rows).Error; err != nil {
-		return false, fmt.Errorf("read stored proxy host: %w", err)
+		return false, hostStorageError(fmt.Errorf("read stored proxy host: %w", err))
 	}
 	return len(rows) == 1 && rows[0].ForwardAuthEnabled, nil
 }
@@ -440,7 +459,7 @@ func storedGatewayEnabled(tx *gorm.DB, excludeID uint) (bool, error) {
 func countGatewayHosts(tx *gorm.DB) (int64, error) {
 	var n int64
 	if err := tx.Model(&models.ProxyHost{}).Where("forward_auth_enabled = ?", true).Count(&n).Error; err != nil {
-		return 0, fmt.Errorf("count gateway hosts: %w", err)
+		return 0, hostStorageError(fmt.Errorf("count gateway hosts: %w", err))
 	}
 	return n, nil
 }

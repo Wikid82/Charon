@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontroleer elke versoek vir algemene aanvalspatrone, soos pogings om versteekte lêers te bereik of databasis- of skripopdragte in 'n webadres te plaas. Blokkeer antwoord passende versoeke met 403 Forbidden. Monitor laat hulle deur en teken hulle aan in die sekuriteitslogboek, wat wys wat Blokkeer vir hierdie app sou gestop het. Af slaan die kontrole oor.",
+    "requestFilterOff": "Af",
+    "requestFilterMonitor": "Monitor (slegs aanteken)",
+    "requestFilterBlock": "Blokkeer",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "die aanmeldhek",
         "accessList": "'n toegangslys",
         "blockExploits": "blokkering van uitbuiting",
+        "requestFilterBlocking": "blokkering van versoeke wat by algemene aanvalspatrone pas (hierdie pad teken hulle net aan)",
         "waf": "die webtoepassingsfirewall",
-        "securityHeaders": "'n profiel vir sekuriteitskopteks"
+        "securityHeaders": "'n profiel vir sekuriteitskopteks",
+        "basicAuth": "die wagwoordvraag"
       },
       "errorStart": "Pad moet met / begin.",
       "errorChars": "Pad kan slegs letters, syfers en - . _ ~ ! $ & ' ( ) + , ; = : @ / bevat.",
@@ -236,6 +242,31 @@
       "failed": "Kon nie die proxy-gasheer dupliseer nie.",
       "notice": "Dit is 'n kopie van {{name}}. Dit is af, en die domeinname begin met \"copy\". Tik die domeinname wat dit moet gebruik, stoor, en skakel dit dan aan vanaf die lys.",
       "certificateNotice": "Hierdie kopie gebruik dieselfde pasgemaakte sertifikaat. Kontroleer dat die sertifikaat die domeinname wat jy invoer, dek."
+    },
+    "basicAuth": {
+      "toggleLabel": "Vereis 'n wagwoord",
+      "toggleHelp": "Besoekers moet hierdie gebruikersnaam en wagwoord invoer voordat hulle hierdie gasheer bereik.",
+      "username": "Gebruikersnaam",
+      "password": "Wagwoord",
+      "passwordPlaceholderNew": "Minstens 8 karakters",
+      "passwordPlaceholderKeep": "Laat leeg om die huidige wagwoord te behou",
+      "showPassword": "Wys wagwoord",
+      "hidePassword": "Verberg wagwoord",
+      "httpWarning": "Sonder HTTPS word die wagwoord onversleuteld gestuur.",
+      "clientHeaderNote": "Apps of mobiele kliënte wat hul eie aanmeldkop stuur, werk dalk nie agter hierdie vra nie.",
+      "forwardAuthExclusive": "Skakel 'Vereis Charon-aanmelding' af om 'n wagwoord vir hierdie gasheer te gebruik.",
+      "errors": {
+        "usernameRequired": "Voer 'n gebruikersnaam vir die wagwoordvraag in.",
+        "usernameInvalid": "Die gebruikersnaam kan letters, syfers en simbole bevat, maar geen spasies, dubbelpunte of krulhakies nie, en hoogstens 64 karakters.",
+        "passwordRequired": "Voer 'n wagwoord vir die wagwoordvraag in.",
+        "passwordTooShort": "Die wagwoord moet minstens 8 karakters wees.",
+        "passwordTooLong": "Die wagwoord is te lank. Gebruik hoogstens 72 grepe (minder as dit aksente of emoji bevat).",
+        "forwardAuthConflict": "Kies vir hierdie gasheer óf die wagwoordvraag óf Charon-aanmelding, nie albei nie.",
+        "selfUpstream": "Die wagwoordvraag kan Charon self nie beskerm nie. Charon het sy eie aanmelding."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Skakel die wagwoordvraag af om Charon-aanmelding vir hierdie gasheer te gebruik."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Hier verskyn versoeke wat deur die versoekfilter gestop is. Gashere wat op Monitor gestel is, wys versoeke wat gestop sou gewees het.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Versoekfilter",
+    "filterWouldBlock": "Sou blokkeer"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Aangeskakel",
+    "disabled": "Afgeskakel",
+    "passwordPrompt": "Wagwoordvraag",
+    "accessList": "Toegangslys",
+    "charonSignIn": "Charon-aanmelding",
+    "sharedWith": "Hierdie ingevoerde webwerwe pas by dieselfde bestaande gasheer: {{domains}}. Elke een wat dit vervang, verander dit op sy beurt, en die laaste een geld.",
+    "replaceNoChanges": "Vervang verander waarheen verkeer gaan. Die beskermingsinstellings van hierdie gasheer bly soos hulle is.",
+    "replaceWithChanges": "Vervang verander waarheen verkeer gaan en maak hierdie veranderinge:",
+    "changeBasicAuthAdded": "Die wagwoordvraag uit die lêer word by hierdie gasheer gevoeg.",
+    "changeBasicAuthReplaced": "Die wagwoordvraag van hierdie gasheer word met die een uit die lêer vervang.",
+    "changeBasicAuthNotAppliedSignIn": "Hierdie gasheer gebruik Charon-aanmelding, so die wagwoordvraag uit die lêer word nie bygevoeg nie.",
+    "changeHostSwitchedOff": "Hierdie gasheer is afgeskakel omdat die wagwoordvraag uit die lêer nie ingevoer kon word nie.",
+    "warningsLabel": "Invoerwaarskuwings vir {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon het verhuis. As jou image-naam wikid82 bevat, verander dit na styxworks (byvoorbeeld styxworks/charon). Die ou image sal vanaf {{date}} nie meer opdaterings ontvang nie.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

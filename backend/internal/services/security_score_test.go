@@ -3,8 +3,8 @@ package services
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestCalculateSecurityScore_AllEnabled(t *testing.T) {

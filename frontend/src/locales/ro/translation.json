@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Verifică fiecare cerere pentru tipare de atac frecvente, cum ar fi încercări de a ajunge la fișiere ascunse sau de a plasa comenzi de bază de date ori de script într-o adresă web. Blochează răspunde cererilor care se potrivesc cu 403 Forbidden. Monitorizează le lasă să treacă și le înregistrează în jurnalul de securitate, care arată ce ar fi oprit Blochează pentru această aplicație. Dezactivat omite verificarea.",
+    "requestFilterOff": "Dezactivat",
+    "requestFilterMonitor": "Monitorizează (doar înregistrează)",
+    "requestFilterBlock": "Blochează",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "poarta de autentificare",
         "accessList": "o listă de acces",
         "blockExploits": "blocarea exploatărilor",
+        "requestFilterBlocking": "blocarea cererilor care se potrivesc cu tipare de atac frecvente (această cale doar le înregistrează)",
         "waf": "paravanul de protecție pentru aplicații web",
-        "securityHeaders": "un profil de anteturi de securitate"
+        "securityHeaders": "un profil de anteturi de securitate",
+        "basicAuth": "solicitarea parolei"
       },
       "errorStart": "Calea trebuie să înceapă cu /.",
       "errorChars": "Calea poate conține doar litere, cifre și caracterele - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Gazda proxy nu a putut fi duplicată.",
       "notice": "Aceasta este o copie a {{name}}. Este dezactivată, iar numele ei de domeniu încep cu \"copy\". Introdu numele de domeniu pe care trebuie să le folosească, salvează, apoi activeaz-o din listă.",
       "certificateNotice": "Această copie folosește același certificat personalizat. Verifică dacă certificatul acoperă numele de domeniu pe care le introduci."
+    },
+    "basicAuth": {
+      "toggleLabel": "Solicită o parolă",
+      "toggleHelp": "Vizitatorii trebuie să introducă acest nume de utilizator și această parolă înainte de a ajunge la această gazdă.",
+      "username": "Nume de utilizator",
+      "password": "Parolă",
+      "passwordPlaceholderNew": "Cel puțin 8 caractere",
+      "passwordPlaceholderKeep": "Lăsați câmpul gol pentru a păstra parola actuală",
+      "showPassword": "Afișează parola",
+      "hidePassword": "Ascunde parola",
+      "httpWarning": "Fără HTTPS, parola este trimisă necriptată.",
+      "clientHeaderNote": "Aplicațiile sau clienții mobili care trimit propriul antet de autentificare pot să nu funcționeze în spatele acestei solicitări.",
+      "forwardAuthExclusive": "Dezactivați „Solicită autentificare în Charon” pentru a folosi o parolă pentru această gazdă.",
+      "errors": {
+        "usernameRequired": "Introduceți un nume de utilizator pentru solicitarea parolei.",
+        "usernameInvalid": "Numele de utilizator poate conține litere, cifre și simboluri, dar nu spații, două puncte sau acolade, și cel mult 64 de caractere.",
+        "passwordRequired": "Introduceți o parolă pentru solicitarea parolei.",
+        "passwordTooShort": "Parola trebuie să aibă cel puțin 8 caractere.",
+        "passwordTooLong": "Parola este prea lungă. Folosiți cel mult 72 de octeți (mai puțin dacă are diacritice sau emoji).",
+        "forwardAuthConflict": "Alegeți pentru această gazdă fie solicitarea parolei, fie autentificarea în Charon, nu pe amândouă.",
+        "selfUpstream": "Solicitarea parolei nu poate proteja Charon însuși. Charon are propria autentificare."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Dezactivați solicitarea parolei pentru a folosi autentificarea în Charon pentru această gazdă."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Aici apar cererile oprite de filtrul de cereri. Gazdele setate pe Monitorizează arată cererile care ar fi fost oprite.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filtru cereri",
+    "filterWouldBlock": "Ar fi blocat"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Activat",
+    "disabled": "Dezactivat",
+    "passwordPrompt": "Solicitare de parolă",
+    "accessList": "Listă de acces",
+    "charonSignIn": "Autentificare Charon",
+    "sharedWith": "Aceste site-uri importate corespund aceleiași gazde existente: {{domains}}. Fiecare care o înlocuiește o modifică pe rând, iar ultimul rămâne.",
+    "replaceNoChanges": "Înlocuirea actualizează unde ajunge traficul. Setările de protecție ale acestei gazde rămân neschimbate.",
+    "replaceWithChanges": "Înlocuirea actualizează unde ajunge traficul și face aceste modificări:",
+    "changeBasicAuthAdded": "Solicitarea de parolă din fișier este adăugată la această gazdă.",
+    "changeBasicAuthReplaced": "Solicitarea de parolă a acestei gazde este înlocuită cu cea din fișier.",
+    "changeBasicAuthNotAppliedSignIn": "Această gazdă folosește autentificarea Charon, deci solicitarea de parolă din fișier nu este adăugată.",
+    "changeHostSwitchedOff": "Această gazdă este oprită deoarece solicitarea de parolă din fișier nu a putut fi importată.",
+    "warningsLabel": "Avertismente de import pentru {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon s-a mutat. Dacă numele imaginii dvs. conține wikid82, schimbați-l în styxworks (de exemplu, styxworks/charon). Imaginea veche nu va mai primi actualizări după {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

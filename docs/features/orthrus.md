@@ -114,7 +114,7 @@ ORTHRUS_AGENT_ID=<agent ID from Charon>
 ```yaml
 services:
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     environment:
@@ -179,7 +179,7 @@ DOCKER_SOCK=/run/user/1000/docker.sock   # replace 1000 with your number from id
 ```yaml
 services:
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     environment:

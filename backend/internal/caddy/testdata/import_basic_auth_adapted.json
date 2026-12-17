@@ -1,0 +1,61 @@
+{
+	"apps": {
+		"http": {
+			"servers": {
+				"srv0": {
+					"listen": [
+						":443"
+					],
+					"routes": [
+						{
+							"match": [
+								{
+									"host": [
+										"ba-import.example.test"
+									]
+								}
+							],
+							"handle": [
+								{
+									"handler": "subroute",
+									"routes": [
+										{
+											"handle": [
+												{
+													"handler": "authentication",
+													"providers": {
+														"http_basic": {
+															"accounts": [
+																{
+																	"password": "$2a$14$j0UDwcWKb7l.DmsfznmtieLYDqEfJlH3xx8PcGqARZKeJ22sz9qYa",
+																	"username": "alice"
+																}
+															],
+															"hash": {
+																"algorithm": "bcrypt"
+															},
+															"hash_cache": {}
+														}
+													}
+												},
+												{
+													"handler": "reverse_proxy",
+													"upstreams": [
+														{
+															"dial": "upstream-headers:8080"
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							],
+							"terminal": true
+						}
+					]
+				}
+			}
+		}
+	}
+}

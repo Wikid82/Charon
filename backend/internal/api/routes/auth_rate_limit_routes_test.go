@@ -19,11 +19,11 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 type throttledApp struct {
@@ -50,7 +50,7 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	require.NoError(t, router.SetTrustedProxies(nil))
 	RegisterForTest(t, router, db, cfg)
 	// The import routes are mounted outside Register (cmd/api); mount them so the key refusal test covers them too.
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 	return &throttledApp{t: t, router: router, db: db, auth: services.NewAuthService(db, cfg)}
 }
 

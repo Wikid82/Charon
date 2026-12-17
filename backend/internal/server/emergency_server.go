@@ -12,13 +12,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/dbmaint"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/dbmaint"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // EmergencyServer provides a minimal HTTP server for emergency operations.
@@ -122,6 +123,8 @@ func (s *EmergencyServer) Start() error {
 
 	// Middleware 1: Recovery (panic handler)
 	router.Use(gin.Recovery())
+	// A relayed request has no verified client address here, so it is an unknown client.
+	router.Use(middleware.RelayedUnknownClient())
 
 	// Middleware 2: Simple request logging (minimal)
 	router.Use(func(c *gin.Context) {
@@ -140,7 +143,7 @@ func (s *EmergencyServer) Start() error {
 			"path":    util.SanitizeForLog(path),
 			"status":  status,
 			"latency": fmt.Sprintf("%dms", latency),
-			"ip":      util.SanitizeForLog(c.ClientIP()),
+			"ip":      util.SanitizeForLog(clientaddr.AuditAddr(c)),
 		}).Info("Emergency server request")
 	})
 

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 func writeRawArchive(t *testing.T, entries [][2]string) string {

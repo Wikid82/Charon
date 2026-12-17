@@ -2,6 +2,12 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 
 import i18n from '../i18n'
 
+// Every locale bundle on disk, not just the lazily loaded ones the suite inspects through i18n.
+const LOCALE_BUNDLES = import.meta.glob<{ whatsNew?: { imageMoveNotice?: unknown } }>('../locales/*/translation.json', {
+  eager: true,
+  import: 'default',
+})
+
 // English is bundled; the other locales are lazy chunks that must be loaded before they can be inspected
 const LAZY_LOCALES = ['es', 'fr', 'de', 'zh']
 const loadLazyLocales = () => i18n.loadLanguages(LAZY_LOCALES)
@@ -81,7 +87,7 @@ describe('locale parity', () => {
     flatten(i18n.getResourceBundle(locale, 'translation')[root], root).sort()
 
   // Sign-in throttle strings are added in every locale in the same change
-  it.each(['errors', 'auth.rateLimitAdminHint', 'auth.rateLimitAdminHintLink', 'security.loginProtection', 'security.settingUpdated', 'security.settingUpdateFailed', 'security.enforcement', 'crowdsecConfig.whitelist', 'crowdsecConfig.reloadPending', 'wafConfig.rulesSource', 'wafConfig.errors', 'crowdsec.errors', 'passthrough', 'proxyHosts', 'backups.types', 'apiRateLimit', 'users.grantMeaningHelp', 'users.grantEnforced', 'users.grantListedOnly'])(
+  it.each(['errors', 'auth.rateLimitAdminHint', 'auth.rateLimitAdminHintLink', 'security.loginProtection', 'security.settingUpdated', 'security.settingUpdateFailed', 'security.enforcement', 'crowdsecConfig.whitelist', 'crowdsecConfig.reloadPending', 'wafConfig.rulesSource', 'wafConfig.errors', 'crowdsec.errors', 'passthrough', 'proxyHosts', 'backups.types', 'apiRateLimit', 'users.grantMeaningHelp', 'users.grantEnforced', 'users.grantListedOnly', 'whatsNew.imageMoveNotice'])(
     'has the same %s keys in every locale',
     (root) => {
       const read = (locale: string) =>
@@ -117,5 +123,17 @@ describe('locale parity', () => {
     expect(i18n.t('errors.tooManyRequestsSeconds', { count: 1 })).toContain('1 second and')
     expect(i18n.t('errors.tooManyRequestsSeconds', { count: 30 })).toContain('30 seconds')
     expect(i18n.t('errors.tooManyRequestsMinutes', { count: 2 })).toContain('2 minutes')
+  })
+
+  it('carries the image move notice with a {{date}} placeholder in every locale file', () => {
+    const entries = Object.entries(LOCALE_BUNDLES)
+    expect(entries.length).toBe(28)
+    const missingDate = entries
+      .filter(([, bundle]) => {
+        const notice = bundle.whatsNew?.imageMoveNotice
+        return typeof notice !== 'string' || !notice.includes('{{date}}')
+      })
+      .map(([path]) => path)
+    expect(missingDate).toEqual([])
   })
 })

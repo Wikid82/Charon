@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Controleert elk verzoek op veelvoorkomende aanvalspatronen, zoals pogingen om verborgen bestanden te bereiken of database- of scriptopdrachten in een webadres te plaatsen. Blokkeren beantwoordt overeenkomende verzoeken met 403 Forbidden. Monitoren laat ze door en registreert ze in het beveiligingslogboek, dat laat zien wat Blokkeren voor deze app zou hebben gestopt. Uit slaat de controle over.",
+    "requestFilterOff": "Uit",
+    "requestFilterMonitor": "Monitoren (alleen loggen)",
+    "requestFilterBlock": "Blokkeren",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "de inlogpoort",
         "accessList": "een toegangslijst",
         "blockExploits": "het blokkeren van exploits",
+        "requestFilterBlocking": "blokkeren van verzoeken die overeenkomen met veelvoorkomende aanvalspatronen (dit pad registreert ze alleen)",
         "waf": "de webapplicatiefirewall",
-        "securityHeaders": "een profiel met beveiligingsheaders"
+        "securityHeaders": "een profiel met beveiligingsheaders",
+        "basicAuth": "de wachtwoordprompt"
       },
       "errorStart": "Het pad moet beginnen met /.",
       "errorChars": "Het pad mag alleen letters, cijfers en de tekens - . _ ~ ! $ & ' ( ) + , ; = : @ / bevatten.",
@@ -236,6 +242,31 @@
       "failed": "De proxyhost kon niet worden gedupliceerd.",
       "notice": "Dit is een kopie van {{name}}. Hij staat uit en de domeinnamen beginnen met \"copy\". Vul de domeinnamen in die hij moet gebruiken, sla op en zet hem daarna aan vanuit de lijst.",
       "certificateNotice": "Deze kopie gebruikt hetzelfde aangepaste certificaat. Controleer of het certificaat de domeinnamen dekt die je invoert."
+    },
+    "basicAuth": {
+      "toggleLabel": "Wachtwoord vereist",
+      "toggleHelp": "Bezoekers moeten deze gebruikersnaam en dit wachtwoord invoeren voordat ze deze host bereiken.",
+      "username": "Gebruikersnaam",
+      "password": "Wachtwoord",
+      "passwordPlaceholderNew": "Minimaal 8 tekens",
+      "passwordPlaceholderKeep": "Laat leeg om het huidige wachtwoord te behouden",
+      "showPassword": "Wachtwoord tonen",
+      "hidePassword": "Wachtwoord verbergen",
+      "httpWarning": "Zonder HTTPS wordt het wachtwoord onversleuteld verzonden.",
+      "clientHeaderNote": "Apps of mobiele clients die hun eigen inloggegevens-header meesturen, werken mogelijk niet achter deze prompt.",
+      "forwardAuthExclusive": "Schakel 'Inloggen bij Charon vereisen' uit om een wachtwoord voor deze host te gebruiken.",
+      "errors": {
+        "usernameRequired": "Vul een gebruikersnaam in voor de wachtwoordprompt.",
+        "usernameInvalid": "De gebruikersnaam mag letters, cijfers en symbolen bevatten, maar geen spaties, dubbele punten of accolades, en maximaal 64 tekens.",
+        "passwordRequired": "Vul een wachtwoord in voor de wachtwoordprompt.",
+        "passwordTooShort": "Het wachtwoord moet minimaal 8 tekens lang zijn.",
+        "passwordTooLong": "Het wachtwoord is te lang. Gebruik maximaal 72 bytes (minder bij accenten of emoji).",
+        "forwardAuthConflict": "Kies voor deze host de wachtwoordprompt of inloggen bij Charon, niet allebei.",
+        "selfUpstream": "De wachtwoordprompt kan Charon zelf niet beschermen. Charon heeft een eigen inlogscherm."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Schakel de wachtwoordprompt uit om inloggen bij Charon voor deze host te gebruiken."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Hier verschijnen verzoeken die het verzoekfilter heeft gestopt. Hosts op Monitoren tonen verzoeken die gestopt zouden zijn.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Verzoekfilter",
+    "filterWouldBlock": "Zou blokkeren"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Ingeschakeld",
+    "disabled": "Uitgeschakeld",
+    "passwordPrompt": "Wachtwoordvraag",
+    "accessList": "Toegangslijst",
+    "charonSignIn": "Charon-aanmelding",
+    "sharedWith": "Deze geïmporteerde sites komen overeen met dezelfde bestaande host: {{domains}}. Elke site die hem vervangt, past hem beurtelings aan, en de laatste wint.",
+    "replaceNoChanges": "Vervangen werkt bij waar het verkeer naartoe gaat. De beveiligingsinstellingen van deze host blijven zoals ze zijn.",
+    "replaceWithChanges": "Vervangen werkt bij waar het verkeer naartoe gaat en maakt deze wijzigingen:",
+    "changeBasicAuthAdded": "De wachtwoordvraag uit het bestand wordt aan deze host toegevoegd.",
+    "changeBasicAuthReplaced": "De wachtwoordvraag van deze host wordt vervangen door die uit het bestand.",
+    "changeBasicAuthNotAppliedSignIn": "Deze host gebruikt Charon-aanmelding, dus de wachtwoordvraag uit het bestand wordt niet toegevoegd.",
+    "changeHostSwitchedOff": "Deze host is uitgeschakeld omdat de wachtwoordvraag uit het bestand niet kon worden geïmporteerd.",
+    "warningsLabel": "Importwaarschuwingen voor {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon is verhuisd. Als je image-naam wikid82 bevat, wijzig deze dan in styxworks (bijvoorbeeld styxworks/charon). Het oude image ontvangt vanaf {{date}} geen updates meer.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

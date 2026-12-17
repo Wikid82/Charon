@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 

@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestAccessListHandler_RulesRequiredErrorCode(t *testing.T) {

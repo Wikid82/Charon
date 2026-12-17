@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // stageSequence projects a handler list onto one entry per handler: "mark:<stage>" for a stage mark,
@@ -61,14 +62,13 @@ func TestGeneratedMainRouteMarksEachSecurityStage(t *testing.T) {
 	routes := cfg.Apps.HTTP.Servers["charon_server"].Routes
 	main := hostRouteFor(t, routes, "stages.example.com")
 
-	// The unmarked vars entry is the placeholder handler; it stays without a stage.
 	assert.Equal(t, []string{
 		"log_append",
 		"mark:address_block", "subroute",
 		"mark:crowdsec", "crowdsec",
 		"mark:rate_limit", "rate_limit",
 		"mark:access_list", "subroute",
-		"vars",
+		"mark:request_filter", "subroute",
 		"mark:waf", "waf",
 		"mark:custom", "headers",
 		"mark:upstream", "reverse_proxy",
@@ -82,7 +82,7 @@ func TestGeneratedRecoveryRouteMarksUpstreamWithoutSecurityStages(t *testing.T) 
 		AdvancedConfig: `{"handler":"headers","response":{"set":{"X-Stage":["custom"]}}}`,
 	}
 	cfg, err := GenerateConfig([]models.ProxyHost{host}, "/tmp/caddy-data", "admin@example.com", "", "", false,
-		false, false, false, false, "", nil, nil, nil, nil, nil, WithSelfHop(secret, "8080"))
+		false, false, false, false, "", nil, nil, nil, nil, nil, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 	require.NoError(t, err)
 	routes := cfg.Apps.HTTP.Servers["charon_server"].Routes
 

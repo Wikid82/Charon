@@ -12,8 +12,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // bodyLimitedRoutes lists every route that reads a request body and must carry the body limit: the proxy and
@@ -88,7 +88,7 @@ func TestRegister_BodyLimitIsAttachedToEveryBodyRoute(t *testing.T) {
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil, nil).Close)
 	chains := routeHandlerChains(router)
 
 	for _, route := range bodyLimitedRoutes {

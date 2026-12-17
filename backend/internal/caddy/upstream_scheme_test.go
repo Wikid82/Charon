@@ -1,16 +1,17 @@
 package caddy
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // httpsTLSTransport is the transport an HTTPS forward scheme produces: TLS on, all defaults.
@@ -127,7 +128,7 @@ func TestUpstreamScheme_SelfUpstreamKeepsPlainTransportAndWarnsOnce(t *testing.T
 		ForwardHost: "127.0.0.1", ForwardPort: 8080, ForwardScheme: "https", Enabled: true,
 	}
 
-	cfg := generateWithOpts(t, []models.ProxyHost{self}, WithSelfHop(secret, "8080"))
+	cfg := generateWithOpts(t, []models.ProxyHost{self}, WithSelfHop(context.Background(), SelfHopSettings{Secret: secret, Port: "8080"}))
 
 	// Main route and reset recovery route both dial the API: neither gets TLS, both keep hop headers.
 	uses := proxyByDial(t, cfg, "127.0.0.1:8080")

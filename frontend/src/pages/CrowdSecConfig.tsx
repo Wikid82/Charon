@@ -9,6 +9,7 @@ import { createBackup } from '../api/backups'
 import { exportCrowdsecConfig, importCrowdsecConfig, listCrowdsecFiles, readCrowdsecFile, writeCrowdsecFile, listCrowdsecDecisions, banIP, unbanIP, type CrowdSecDecision, type CrowdSecWhitelistEntry, statusCrowdsec, type CrowdSecStatus, startCrowdsec, type ImportHubItems, getCrowdsecImportError, getCrowdsecBanError, getCrowdsecExportError, type CrowdsecBanErrorCode } from '../api/crowdsec'
 import { crowdsecBusyMessage, crowdsecErrorMessage } from '../api/errorBody'
 import { getFeatureFlags } from '../api/featureFlags'
+import { requireClientAddress } from '../api/myIP'
 import {
   listCrowdsecPresets,
   pullCrowdsecPreset,
@@ -31,6 +32,7 @@ import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Skeleton } from '../components/ui/Skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/Tabs'
+import { SECURITY_DOCS_URL } from '../constants/docs'
 import { CROWDSEC_PRESETS, type CrowdsecPreset } from '../data/crowdsecPresets'
 import { useConsoleStatus, useEnrollConsole, useClearConsoleEnrollment } from '../hooks/useConsoleEnrollment'
 import { useCrowdsecApplyJob } from '../hooks/useCrowdsecApplyJob'
@@ -421,7 +423,7 @@ export default function CrowdSecConfig() {
   const isConsolePendingAcceptance = normalizedConsoleStatus === 'pending_acceptance'
   const consoleStatusLabel = normalizedConsoleStatus.replace('_', ' ')
   const canRotateKey = normalizedConsoleStatus === 'enrolled' || normalizedConsoleStatus === 'degraded' || isConsolePendingAcceptance
-  const consoleDocsHref = 'https://wikid82.github.io/charon/security/'
+  const consoleDocsHref = SECURITY_DOCS_URL
 
   const sanitizeErrorMessage = (err: unknown) => {
     if (isAxiosError(err)) {
@@ -557,7 +559,7 @@ export default function CrowdSecConfig() {
 
   const handleAddMyIP = async () => {
     try {
-      const result = await getMyIP()
+      const result = requireClientAddress(await getMyIP())
       setWhitelistForm((prev) => ({ ...prev, ip_or_cidr: result.ip }))
     } catch {
       toast.error(t('crowdsecConfig.toasts.ipDetectFailed'))

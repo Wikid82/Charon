@@ -14,15 +14,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/util"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ErrCertInUse is returned when a certificate is linked to one or more proxy hosts.
@@ -72,7 +72,7 @@ func ensureCertificateExists(tx *gorm.DB, certID *uint) error {
 	}
 	var count int64
 	if err := tx.Model(&models.SSLCertificate{}).Where("id = ?", *certID).Count(&count).Error; err != nil {
-		return fmt.Errorf("checking certificate existence: %w", err)
+		return hostStorageError(fmt.Errorf("checking certificate existence: %w", err))
 	}
 	if count == 0 {
 		return ErrCertNotFound

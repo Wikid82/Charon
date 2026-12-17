@@ -37,11 +37,6 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -55,11 +50,6 @@ jobs:
     name: Auth Route Protection Contract
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -97,11 +87,6 @@ jobs:
     name: Muzzle Allowlist Parity (backend/agent, #1160/#1161)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -123,11 +108,6 @@ jobs:
     name: current_spec citation guard (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -135,8 +115,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -149,15 +128,34 @@ jobs:
       - name: bats
         run: bats scripts/tests/check-no-current-spec-refs.bats
 
+  legacy-owner-refs-guard:
+    name: Legacy owner reference guard (bats)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          bash scripts/ci/apt-install.sh bats shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/check-legacy-owner-refs.sh
+
+      - name: Reject live references to the legacy owner outside the allowlist
+        run: |
+          bash scripts/ci/check-legacy-owner-refs.sh --all
+
+      - name: bats
+        run: bats scripts/tests/check-legacy-owner-refs.bats
+
   codecov-trigger-parity-guard:
     name: Codecov Trigger/Comment Parity Guard
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -169,8 +167,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -178,6 +175,12 @@ jobs:
 
       - name: bats
         run: bats scripts/tests/check-codecov-trigger-parity.bats
+
+      - name: shellcheck (apt install helper)
+        run: shellcheck --severity=error scripts/ci/apt-install.sh
+
+      - name: bats (apt install helper)
+        run: bats scripts/tests/apt-install.bats
 
       - name: shellcheck (Playwright container helpers)
         run: shellcheck --severity=error scripts/ci/check-playwright-image-version.sh scripts/ci/run-playwright-container.sh
@@ -193,11 +196,6 @@ jobs:
     name: Scanner module coverage guard
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -209,8 +207,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (scanner module coverage guard)
         run: |
@@ -223,11 +220,6 @@ jobs:
     name: Vulnerability suppression expiry guard
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -235,8 +227,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (suppression expiry guard)
         run: |
@@ -253,11 +244,6 @@ jobs:
     name: Container registry prune scripts (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -265,8 +251,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck jq
+          bash scripts/ci/apt-install.sh bats shellcheck jq
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -283,11 +268,6 @@ jobs:
     name: Cosign CI helper (shell + bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -295,8 +275,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck jq
+          bash scripts/ci/apt-install.sh bats shellcheck jq
 
       - name: shellcheck (shell severity=error)
         run: shellcheck --severity=error scripts/ci/cosign-ci.sh scripts/ci/release-assets.sh scripts/ci/supply-chain-binding.sh scripts/ci/verify-expr-lang-floor.sh scripts/ci/vuln-report.sh
@@ -308,11 +287,6 @@ jobs:
     name: CrowdSec hub mirror helper (shell)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -320,8 +294,7 @@ jobs:
       - name: Install shellcheck, dash and busybox
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y shellcheck dash busybox
+          bash scripts/ci/apt-install.sh shellcheck dash busybox
 
       - name: shellcheck (hub mirror helper, entrypoint, install script and its test)
         run: |
@@ -341,11 +314,6 @@ jobs:
     name: Toolchain key / freshness-guard scripts (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -353,8 +321,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -372,11 +339,6 @@ jobs:
     name: release-please nightly sequencing guard (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -384,8 +346,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -400,11 +361,6 @@ jobs:
     name: Changelog generator and data guard (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -412,8 +368,7 @@ jobs:
       - name: Install bats + shellcheck + jq
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck jq
+          bash scripts/ci/apt-install.sh bats shellcheck jq
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -428,11 +383,6 @@ jobs:
     name: Build version resolver (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -440,8 +390,7 @@ jobs:
       - name: Install bats + shellcheck + jq
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck jq
+          bash scripts/ci/apt-install.sh bats shellcheck jq
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -456,11 +405,6 @@ jobs:
     name: Coverage sharding scripts (bats)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -468,8 +412,7 @@ jobs:
       - name: Install bats + shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bats shellcheck
+          bash scripts/ci/apt-install.sh bats shellcheck
 
       - name: shellcheck (coverage sharding and merge scripts)
         run: |
@@ -486,11 +429,6 @@ jobs:
     name: Security shard balancer (self-test)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -498,8 +436,7 @@ jobs:
       - name: Install shellcheck
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y shellcheck
+          bash scripts/ci/apt-install.sh shellcheck
 
       - name: shellcheck (shell severity=error)
         run: |
@@ -521,11 +458,6 @@ jobs:
         # Keep this list in sync with BACKEND_TEST_SHARDS below.
         shard: [1, 2, 3]
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -558,11 +490,6 @@ jobs:
     # surface, matching the single-job behaviour this replaced.
     if: ${{ !cancelled() }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -609,7 +536,7 @@ jobs:
       # Full lint for the bundled PowerDNS plugin module (go.work member). Uses
       # the same shared config as backend/ and agent/ (not duplicated).
       - name: Run golangci-lint (plugins/powerdns, full config)
-        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
           version: v2.16.0
@@ -688,8 +615,10 @@ jobs:
           PERF_MAX_MS_GETSTATUS_P95: 500ms
           PERF_MAX_MS_GETSTATUS_P95_PARALLEL: 1500ms
           PERF_MAX_MS_LISTDECISIONS_P95: 2000ms
+          PERF_MAX_US_REQUEST_FILTER_ASSET: 60us
+          PERF_MAX_US_REQUEST_FILTER_QUERY: 400us
         run: |
-          go test -run TestPerf -v ./internal/api/handlers -count=1 2>&1 | tee perf-output.txt; PERF_STATUS="${PIPESTATUS[0]}"
+          go test -run TestPerf -v ./internal/api/handlers ./internal/caddy -count=1 2>&1 | tee perf-output.txt; PERF_STATUS="${PIPESTATUS[0]}"
           {
             echo "## 🔍 Running performance assertions (TestPerf)"
             cat perf-output.txt
@@ -701,7 +630,7 @@ jobs:
       # continue-on-error.
       - name: Run golangci-lint
         if: ${{ !cancelled() }}
-        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
           version: v2.16.0
@@ -713,11 +642,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: [verify-toolchain-pin]
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -782,7 +706,7 @@ jobs:
       # lives in backend/ (not duplicated); blocking, no continue-on-error.
       - name: Run golangci-lint (full config)
         if: ${{ !cancelled() }}
-        uses: step-security/golangci-lint-action@2697867e9c204558ca23d0decdd0039dc21f2b93 # v9.3.0
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # renovate: datasource=github-releases depName=golangci/golangci-lint
           version: v2.16.0
@@ -801,11 +725,6 @@ jobs:
         # Keep this list in sync with FRONTEND_TEST_SHARDS below.
         shard: [1, 2, 3, 4]
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -835,11 +754,6 @@ jobs:
     # surface, matching the single-job behaviour this replaced.
     if: ${{ !cancelled() }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -959,11 +873,6 @@ jobs:
     name: E2E Test Lint (Playwright)
     runs-on: ubuntu-latest
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false

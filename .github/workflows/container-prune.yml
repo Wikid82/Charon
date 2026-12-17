@@ -39,7 +39,8 @@ jobs:
       matrix:
         image: [charon, orthrus, charon-toolchain]
     env:
-      OWNER: ${{ github.repository_owner }}
+      # Literal lowercase owner. Never derived from the repository context (see prune-ghcr.sh).
+      OWNER: styxworks
       IMAGE_NAME: ${{ matrix.image }}
       KEEP_DAYS: ${{ github.event.inputs.keep_days || '30' }}
       BUILD_KEEP_DAYS: ${{ github.event.inputs.build_keep_days || '7' }}
@@ -55,11 +56,6 @@ jobs:
       PIN_COLLECTOR: ${{ matrix.image == 'charon-toolchain' && 'scripts/ci/collect-toolchain-pins.sh' || '' }}
       BUILD_TAG_REGEX: ${{ matrix.image == 'charon-toolchain' && '["^build-","^sha256-"]' || '' }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -69,7 +65,7 @@ jobs:
 
       - name: Install tools
         run: |
-          sudo apt-get update && sudo apt-get install -y jq curl
+          bash scripts/ci/apt-install.sh jq curl
 
       - name: Run GHCR prune
         env:
@@ -127,7 +123,8 @@ jobs:
       matrix:
         image: [charon, orthrus]
     env:
-      OWNER: ${{ github.repository_owner }}
+      # Literal lowercase owner. Never derived from the repository context (see prune-ghcr.sh).
+      OWNER: styxworks
       IMAGE_NAME: ${{ matrix.image }}
       KEEP_DAYS: ${{ github.event.inputs.keep_days || '30' }}
       BUILD_KEEP_DAYS: ${{ github.event.inputs.build_keep_days || '7' }}
@@ -135,11 +132,6 @@ jobs:
       DRY_RUN: ${{ github.event_name == 'pull_request' && 'true' || github.event.inputs.dry_run || 'false' }}
       PROTECTED_REGEX: '["^v?[0-9]+\\.[0-9]+\\.[0-9]+$","^[0-9]+\\.[0-9]+$","^latest$","^main$","^develop$"]'
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -147,12 +139,12 @@ jobs:
 
       - name: Install tools
         run: |
-          sudo apt-get update && sudo apt-get install -y jq curl
+          bash scripts/ci/apt-install.sh jq curl
 
       - name: Run Docker Hub prune
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
         run: |
           # pipefail so the script's exit code is not masked by tee
           set -o pipefail
@@ -219,11 +211,6 @@ jobs:
     needs: [prune-ghcr, prune-dockerhub]
     if: always() && (github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:

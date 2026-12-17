@@ -201,11 +201,27 @@ Put Charon's own sign-in page in front of any app that has no login of its own. 
 
 ---
 
+### 🔑 Require a Password
+
+Put a simple username and password prompt in front of a proxy host, with no sign-in setup. It is a quick lock for an app you share with a few trusted people. Turn it on in the proxy host editor.
+
+→ [Learn More](features/basic-auth.md)
+
+---
+
 ### 🧱 Web Application Firewall (WAF)
 
 Stop common attacks like SQL injection, cross-site scripting (XSS), and path traversal before they reach your applications. Powered by Coraza, the WAF protects your apps from the OWASP Top 10 vulnerabilities.
 
 → [Learn More](features/waf.md)
+
+---
+
+### 🧹 Request Filtering
+
+Check each request to an app for common attack patterns, such as attempts to reach hidden files or to run commands through a web address. Choose **Block** to refuse matching requests, **Monitor** to only record them, or **Off** per app. New apps start on Block.
+
+→ [Learn More](features/request-filtering.md)
 
 ---
 
@@ -340,13 +356,13 @@ Migrating from another Caddy setup? Import your existing Caddyfile configuration
 
 ### � Nginx Proxy Manager Import
 
-Migrating from Nginx Proxy Manager? Import your proxy host configurations directly from NPM export files. Charon parses your domains, upstream servers, SSL settings, and access lists, giving you a preview before committing.
+Migrating from Nginx Proxy Manager? Import the proxy hosts from an NPM JSON export file. Charon carries over domains, upstream servers, SSL forcing, WebSocket, HTTP/2, HSTS, enabled state, and Block Exploits, and shows a preview before committing. Direct database import is not supported yet.
 
 ---
 
 ### 📄 JSON Configuration Import
 
-Import configurations from generic JSON exports or Charon backup files. Supports both Charon's native export format and Nginx Proxy Manager format with automatic detection. Perfect for restoring backups or migrating between Charon instances.
+Import configurations from generic JSON exports or Charon backup files. Supports both Charon's native export format and Nginx Proxy Manager format with automatic detection. Charon's format also carries each host's enabled state, Block Exploits (with monitor), HTTP/2, HSTS, application, and WAF settings. Advanced config is not imported. Perfect for restoring backups or migrating between Charon instances.
 
 ---
 
@@ -368,7 +384,7 @@ Know immediately when something goes wrong. Charon continuously monitors your ap
 
 Planning disk space for many monitors? See [Performance and Sizing](guides/performance-and-sizing.md).
 
-For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/Wikid82/Charon/blob/main/docs/performance/database.md).
+For contributors: how the uptime summary queries behave on large installs is measured in [Database performance](https://github.com/StyxWorks/charon/blob/main/docs/performance/database.md).
 
 ### 🗄️ Automatic Database Maintenance
 
@@ -478,7 +494,7 @@ Never wonder what changed after an update. The next time you log in after Charon
 
 Found a bug or have an idea? The feedback button sits in the corner of every page—click it to report a bug or request a feature on GitHub without leaving Charon. No copy-pasting URLs, no digging through bookmarks—just click and go.
 
-→ [Open an Issue](https://github.com/Wikid82/Charon/issues)
+→ [Open an Issue](https://github.com/StyxWorks/charon/issues)
 
 ---
 
@@ -513,7 +529,7 @@ Step-by-step checks are in the [Supply Chain Security guide](guides/supply-chain
 
 One container. No external databases. No extra services. Just pull the image and run. Charon includes everything it needs, making deployment as simple as it gets.
 
-→ [Learn More](https://github.com/Wikid82/Charon/blob/main/README.md#quick-start-5-minutes)
+→ [Learn More](https://github.com/StyxWorks/charon/blob/main/README.md#quick-start-5-minutes)
 
 ---
 
@@ -521,12 +537,12 @@ One container. No external databases. No extra services. Just pull the image and
 
 No premium tiers. No feature paywalls. No usage limits. Everything you see here is yours to use forever, backed by the MIT license.
 
-→ [View on GitHub](https://github.com/Wikid82/Charon)
+→ [View on GitHub](https://github.com/StyxWorks/charon)
 
 ---
 
 ## What's Next?
 
-Ready to get started? Check out our [Quick Start Guide](https://github.com/Wikid82/Charon/blob/main/README.md#quick-start-5-minutes) to have Charon running in minutes.
+Ready to get started? Check out our [Quick Start Guide](https://github.com/StyxWorks/charon/blob/main/README.md#quick-start-5-minutes) to have Charon running in minutes.
 
-Have questions? Visit our [Documentation](getting-started.md) or [open an issue](https://github.com/Wikid82/Charon/issues) on GitHub.
+Have questions? Visit our [Documentation](getting-started.md) or [open an issue](https://github.com/StyxWorks/charon/issues) on GitHub.

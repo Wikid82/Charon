@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/network"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // mockTransport is a custom http.RoundTripper for testing that bypasses network calls

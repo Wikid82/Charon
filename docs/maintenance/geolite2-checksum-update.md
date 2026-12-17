@@ -245,14 +245,14 @@ chmod +x scripts/verify-geolite2-checksum.sh
 1. **Use cached Docker layer** (if available):
 
    ```bash
-   docker build --cache-from ghcr.io/wikid82/charon:latest -t charon:latest .
+   docker build --cache-from ghcr.io/styxworks/charon:latest -t charon:latest .
    ```
 
 2. **Use local copy** (temporary):
 
    ```bash
    # Download from a working container
-   docker run --rm ghcr.io/wikid82/charon:latest cat /app/geoip/GeoLite2-Country.mmdb > /tmp/GeoLite2-Country.mmdb
+   docker run --rm ghcr.io/styxworks/charon:latest cat /app/geoip/GeoLite2-Country.mmdb > /tmp/GeoLite2-Country.mmdb
 
    # Calculate checksum
    sha256sum /tmp/GeoLite2-Country.mmdb
@@ -344,7 +344,7 @@ chmod +x scripts/verify-geolite2-checksum.sh
 
 **Solution:** Updated one line in `Dockerfile` (line 352) with the correct checksum and implemented an automated workflow to prevent future occurrences.
 
-**Build Failure URL:** <https://github.com/Wikid82/Charon/actions/runs/21584236523/job/62188372617>
+**Build Failure URL:** <https://github.com/StyxWorks/charon/actions/runs/21584236523/job/62188372617>
 
 **Related PRs:**
 

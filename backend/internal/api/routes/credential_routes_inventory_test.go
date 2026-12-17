@@ -10,8 +10,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // inventoryEncryptionKey enables the encryption-gated routes (DNS providers, Hecate, Orthrus, plugins) so the
@@ -27,7 +27,7 @@ func registeredAPIRoutes(t *testing.T) map[string]bool {
 	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey}
 	RegisterForTest(t, router, db, cfg)
 	// The import routes are mounted outside Register (cmd/api), so the inventory mounts them too.
-	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil)).Close)
+	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	out := make(map[string]bool)
 	for _, route := range router.Routes() {

@@ -29,28 +29,12 @@ CVE-2026-116587
 CVE-2026-116585
 CVE-2026-116586
 
-# SQLite 3.54.1-r0 (Alpine `sqlite` CLI + `sqlite-libs`, Alpine 3.25 base) — HIGH, no Alpine fix yet
-# CVE-2026-119586: sqlite3 CLI shell `.recover` command injection
-# Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine packages exist
-# for the operator-run `sqlite3` CLI (scripts/db-recovery.sh, docs/database-maintenance.md), which only
-# touches the operator's own database.
-# See also: .grype.yaml for full justification
-# Review by: 2027-01-01 (re-verified still present 2026-12-04; CVE-2026-119373/119374/119379 fixed
-# upstream in SQLite 3.54.0 and confirmed gone now that Alpine 3.25 ships 3.54.1-r0 — removed below)
-# exp: 2027-01-01
-CVE-2026-119586
-
-# CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755: BusyBox ash/awk heap overflow + use-after-free (DoS)
-# Severity: HIGH — Packages: busybox / busybox-binsh / busybox-extras 1.38.0-r9 (Alpine 3.25 base)
-# No upstream fix: BusyBox has not tagged a release carrying these patches.
-# CVE-2026-38753: use-after-free in awk_sub() (editors/awk.c) via a crafted AWK script.
-# CVE-2026-38754 / CVE-2026-38755: heap overflow in ifsbreakup()/evalcommand() (shell/ash.c) via
-# crafted shell input. busybox provides /bin/sh (ash) at runtime only for the static
-# .docker/docker-entrypoint.sh (no attacker-controlled script content); awk runs only at Docker
-# build time against trusted build output. No runtime path hands untrusted input to either.
+# CVE-2026-38755: BusyBox ash heap overflow (DoS)
+# Severity: HIGH — Packages: busybox / busybox-binsh / busybox-extras 1.38.0-r10 (Alpine 3.25 base)
+# Heap overflow in evalcommand() (shell/ash.c) via crafted shell input. busybox provides /bin/sh
+# (ash) at runtime only for the static .docker/docker-entrypoint.sh (no attacker-controlled script
+# content). Grype still reports it at 1.38.0-r10 (2026-12-17); kept here in sync with .grype.yaml.
 # Review by: 2027-01-01 (added 2026-12-04)
 # See also: .grype.yaml for full justification
 # exp: 2027-01-01
-CVE-2026-38753
-CVE-2026-38754
 CVE-2026-38755

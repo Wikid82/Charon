@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 )
 
 // TestGetCrowdSecAPIKeyUsesHeldKey: a key that could not be saved is the key the proxy config carries, ahead of a

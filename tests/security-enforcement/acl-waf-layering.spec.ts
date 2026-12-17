@@ -2,7 +2,7 @@ import { test, expect, createUserApiContext, loginUser, logoutUser, TEST_PASSWOR
 
 import { dismissNewDomainPromptIfPresent, retryAction, waitForLoadingComplete } from '../utils/wait-helpers';
 import { caddyProxyOrigin, createUserViaApi, getAuthTokenFromPage } from '../utils/api-helpers';
-import { deleteAccessList, deleteProxyHostByDomain } from '../utils/proxy-refusal-helpers';
+import { deleteAccessList, deleteProxyHostByDomain, disableRequestFilter } from '../utils/proxy-refusal-helpers';
 
 /**
  * Integration: ACL & WAF Layering (Defense in Depth)
@@ -205,6 +205,8 @@ test.describe('ACL & WAF Layering', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('User logs in', async () => {
@@ -270,6 +272,8 @@ test.describe('ACL & WAF Layering', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     // Both WAF-check requests below are wrapped in `retryAction` - CI
@@ -368,6 +372,8 @@ test.describe('ACL & WAF Layering', () => {
       await dismissNewDomainPromptIfPresent(page);
       await proxySubmit.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     // Both WAF-check requests below are wrapped in `retryAction` (2s/4s/8s
@@ -515,6 +521,8 @@ test.describe('ACL & WAF Layering', () => {
       await dismissNewDomainPromptIfPresent(page);
       await submitButton.click();
       await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15000 });
+      // The request filter is switched off so a 403 from it cannot stand in for the stage this test proves.
+      await disableRequestFilter(page.request, testProxy.domain);
     });
 
     await test.step('User with ACL restriction gets blocked', async () => {

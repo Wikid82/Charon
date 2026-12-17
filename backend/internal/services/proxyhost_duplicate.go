@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // maxDuplicateAttempts bounds the copy-label search (copy, copy-2, ... copy-50).
@@ -116,6 +116,9 @@ func cloneForDuplicate(src *models.ProxyHost, name, domainNames string) models.P
 	dup.Name = name
 	dup.DomainNames = domainNames
 	dup.Enabled = false
+	// The basic auth gate (switch, username and hash) is configuration and is copied, so a copy never loses its prompt.
+	// The computed flag is re-derived from the copied hash.
+	dup.RefreshBasicAuthState()
 	// The backup is the source's edit history, not configuration.
 	dup.AdvancedConfigBackup = ""
 	dup.Locations = cloneLocationsForDuplicate(src.Locations)
@@ -212,7 +215,10 @@ func chooseDuplicateDomains(tx *gorm.DB, src *models.ProxyHost) (string, error) 
 func readDuplicateSource(db *gorm.DB, sourceUUID string) (*models.ProxyHost, error) {
 	var src models.ProxyHost
 	if err := db.Preload("Locations").Where("uuid = ?", sourceUUID).First(&src).Error; err != nil {
-		return nil, fmt.Errorf("read source proxy host: %w", err)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("read source proxy host: %w", err)
+		}
+		return nil, hostStorageError(fmt.Errorf("read source proxy host: %w", err))
 	}
 	return &src, nil
 }
@@ -236,7 +242,7 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 	}
 
 	var written ProxyHostSnapshot
-	err = WithWriteLock(s.db, &models.ProxyHost{}, func(tx *gorm.DB) error {
+	err = s.withHostWriteLock(func(tx *gorm.DB) error {
 		src, readErr := readDuplicateSource(tx, sourceUUID)
 		if readErr != nil {
 			return readErr
@@ -247,62 +253,67 @@ func (s *ProxyHostService) DuplicateAsSnapshot(sourceUUID string, admin bool, op
 		}
 		domains, chooseErr := chooseDuplicateDomains(tx, src)
 		if chooseErr != nil {
-			return chooseErr
+			return duplicateStorageError(chooseErr)
 		}
 
 		dup := cloneForDuplicate(src, duplicateName(src.Name, opts.Name), domains)
-		if writeErr := s.checkHostWrite(tx, &dup, 0, admin, verdicts); writeErr != nil {
+		write := hostWrite{admin: admin, verdicts: verdicts, baseline: duplicateBaseline(src, dup.Locations)}
+		if writeErr := s.checkHostWrite(tx, &dup, write); writeErr != nil {
 			return writeErr
 		}
 
-		// The host is inserted alone; its locations are inserted one by one below, each with its own defaulted columns.
+		// The host is inserted alone; its locations are inserted after it, each keeping its sent values.
 		locations := dup.Locations
 		dup.Locations = nil
 		hostColumns, colErr := AllDefaultColumns(tx, &models.ProxyHost{})
 		if colErr != nil {
-			return colErr
+			return hostStorageError(colErr)
 		}
 		if createErr := CreateKeepingSent(tx, &dup, hostColumns); createErr != nil {
-			return createErr
+			return hostStorageError(createErr)
 		}
-
-		locationColumns, locColErr := AllDefaultColumns(tx, &models.Location{})
-		if locColErr != nil {
-			return locColErr
-		}
-		for i := range locations {
-			locations[i].ProxyHostID = dup.ID
-			if createErr := CreateKeepingSent(tx, &locations[i], locationColumns); createErr != nil {
-				return createErr
-			}
+		if locErr := insertLocationRows(tx, dup.ID, locations); locErr != nil {
+			return locErr
 		}
 
 		icon, iconErr := readHostIcon(tx, src.ID)
 		if iconErr != nil {
-			return iconErr
+			return hostStorageError(iconErr)
 		}
 		if icon != nil {
 			copyIcon := cloneIconForDuplicate(icon, dup.ID)
 			iconColumns, iconColErr := AllDefaultColumns(tx, &models.ProxyHostIcon{})
 			if iconColErr != nil {
-				return iconColErr
+				return hostStorageError(iconColErr)
 			}
 			if iconCreateErr := CreateKeepingSent(tx, &copyIcon, iconColumns); iconCreateErr != nil {
-				return iconCreateErr
+				return hostStorageError(iconCreateErr)
 			}
 		}
 
 		if permErr := copyHostPermissions(tx, src.ID, dup.ID); permErr != nil {
-			return permErr
+			return hostStorageError(permErr)
 		}
 
 		snapshot, snapErr := readProxyHostSnapshot(tx, dup.ID)
+		if snapErr != nil {
+			return hostStorageError(snapErr)
+		}
 		written = snapshot
-		return snapErr
+		return nil
 	})
 	if err != nil {
 		return ProxyHostSnapshot{}, err
 	}
 	s.invalidateCertCache()
 	return written, nil
+}
+
+// duplicateStorageError passes the copy's own refusals through and wraps any other failure of the label search as a
+// storage error, so the handler answers it without driver text.
+func duplicateStorageError(err error) error {
+	if errors.Is(err, ErrDuplicateSourceDomainInvalid) || errors.Is(err, ErrDuplicateNameUnavailable) {
+		return err
+	}
+	return hostStorageError(err)
 }

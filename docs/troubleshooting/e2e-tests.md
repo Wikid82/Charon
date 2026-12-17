@@ -474,7 +474,7 @@ Enables all debug output.
 2. **Pre-pull Docker image:**
 
    ```bash
-   docker pull wikid82/charon:latest
+   docker pull styxworks/charon:latest
    ```
 
 3. **Check Docker resource limits:**
@@ -491,7 +491,7 @@ Enables all debug output.
 If you're still stuck after trying these solutions:
 
 1. **Check known issues:**
-   - Search [GitHub Issues](https://github.com/Wikid82/charon/issues)
+   - Search [GitHub Issues](https://github.com/StyxWorks/charon/issues)
 
 2. **Collect diagnostic info:**
 
@@ -517,7 +517,7 @@ If you're still stuck after trying these solutions:
    - Tag with `testing` and `e2e` labels
 
 4. **Ask in community:**
-   - [GitHub Discussions](https://github.com/Wikid82/charon/discussions)
+   - [GitHub Discussions](https://github.com/StyxWorks/charon/discussions)
    - Include relevant error messages (mask any secrets!)
 
 ---

@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Proverava svaki zahtev na uobičajene obrasce napada, na primer pokušaje pristupa skrivenim datotekama ili stavljanja komandi baze podataka ili skripti u web adresu. Blokiraj odgovara na podudarne zahteve kodom 403 Forbidden. Prati ih propušta i beleži u bezbednosni dnevnik, koji prikazuje šta bi Blokiraj zaustavio za ovu aplikaciju. Isključeno preskače proveru.",
+    "requestFilterOff": "Isključeno",
+    "requestFilterMonitor": "Prati (samo beleži)",
+    "requestFilterBlock": "Blokiraj",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "prijavni gateway",
         "accessList": "lista pristupa",
         "blockExploits": "blokiranje eksploata",
+        "requestFilterBlocking": "blokiranje zahteva koji odgovaraju uobičajenim obrascima napada (ova putanja ih samo beleži)",
         "waf": "vatrozid za veb aplikacije",
-        "securityHeaders": "profil bezbednosnih zaglavlja"
+        "securityHeaders": "profil bezbednosnih zaglavlja",
+        "basicAuth": "upit za lozinku"
       },
       "errorStart": "Putanja mora početi znakom /.",
       "errorChars": "Putanja može sadržati samo slova, cifre i znakove - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Proxy host nije moguće duplirati.",
       "notice": "Ovo je kopija hosta {{name}}. Isključena je, a nazivi njenih domena počinju sa \"copy\". Unesite nazive domena koje treba da koristi, sačuvajte, zatim je uključite sa liste.",
       "certificateNotice": "Ova kopija koristi isti prilagođeni sertifikat. Proverite da sertifikat pokriva nazive domena koje unesete."
+    },
+    "basicAuth": {
+      "toggleLabel": "Zahtevaj lozinku",
+      "toggleHelp": "Posetioci moraju da unesu ovo korisničko ime i lozinku pre nego što pristupe ovom hostu.",
+      "username": "Korisničko ime",
+      "password": "Lozinka",
+      "passwordPlaceholderNew": "Najmanje 8 znakova",
+      "passwordPlaceholderKeep": "Ostavite prazno da biste zadržali trenutnu lozinku",
+      "showPassword": "Prikaži lozinku",
+      "hidePassword": "Sakrij lozinku",
+      "httpWarning": "Bez HTTPS-a, lozinka se šalje nešifrovana.",
+      "clientHeaderNote": "Aplikacije ili mobilni klijenti koji šalju sopstveno zaglavlje za prijavu možda neće raditi iza ovog upita.",
+      "forwardAuthExclusive": "Isključite „Zahtevaj Charon prijavu” da biste koristili lozinku za ovaj host.",
+      "errors": {
+        "usernameRequired": "Unesite korisničko ime za upit za lozinku.",
+        "usernameInvalid": "Korisničko ime može sadržati slova, brojeve i simbole, ali ne razmake, dvotačke ili vitičaste zagrade, i najviše 64 znaka.",
+        "passwordRequired": "Unesite lozinku za upit za lozinku.",
+        "passwordTooShort": "Lozinka mora imati najmanje 8 znakova.",
+        "passwordTooLong": "Lozinka je predugačka. Koristite najviše 72 bajta (manje ako sadrži dijakritičke znakove ili emodžije).",
+        "forwardAuthConflict": "Za ovaj host izaberite ili upit za lozinku ili Charon prijavu, ne oboje.",
+        "selfUpstream": "Upit za lozinku ne može da zaštiti sam Charon. Charon ima sopstvenu prijavu."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Isključite upit za lozinku da biste koristili Charon prijavu za ovaj host."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Ovde se prikazuju zahtevi koje je filter zahteva zaustavio. Hostovi podešeni na Prati prikazuju zahteve koji bi bili zaustavljeni.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Filter zahteva",
+    "filterWouldBlock": "Bi blokirao"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Укључено",
+    "disabled": "Искључено",
+    "passwordPrompt": "Упит за лозинку",
+    "accessList": "Листа приступа",
+    "charonSignIn": "Charon пријава",
+    "sharedWith": "Ови увезени сајтови одговарају истом постојећем хосту: {{domains}}. Сваки који га замењује мења га редом, а последњи остаје.",
+    "replaceNoChanges": "Замена мења куда иде саобраћај. Подешавања заштите овог хоста остају иста.",
+    "replaceWithChanges": "Замена мења куда иде саобраћај и прави ове измене:",
+    "changeBasicAuthAdded": "Упит за лозинку из фајла се додаје овом хосту.",
+    "changeBasicAuthReplaced": "Упит за лозинку овог хоста замењује се оним из фајла.",
+    "changeBasicAuthNotAppliedSignIn": "Овај хост користи Charon пријаву, па се упит за лозинку из фајла не додаје.",
+    "changeHostSwitchedOff": "Овај хост је искључен јер упит за лозинку из фајла није могао да се увезе.",
+    "warningsLabel": "Упозорења увоза за {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon se preselio. Ako naziv vaše slike sadrži wikid82, promenite ga u styxworks (na primer, styxworks/charon). Stara slika će prestati da prima ažuriranja {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

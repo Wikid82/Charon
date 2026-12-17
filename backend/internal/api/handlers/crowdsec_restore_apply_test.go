@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // TestApplyFlavoursRefuseAtOnceWhileARestoreRuns pins #1796: while a hub restore runs, every preset apply flavour

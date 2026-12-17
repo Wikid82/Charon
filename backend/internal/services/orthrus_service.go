@@ -9,9 +9,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/orthrus"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/orthrus"
+	"github.com/styxworks/charon/backend/internal/version"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -303,7 +303,7 @@ func insecureLinkNote(serverURL, indent string) string {
 
 const (
 	// agentImageRepo is the Docker Hub and GHCR repository for the agent image.
-	agentImageRepo = "wikid82/orthrus"
+	agentImageRepo = "styxworks/orthrus"
 	// agentLatestTag is the unpinned fallback for builds without a release version.
 	agentLatestTag = "latest"
 )

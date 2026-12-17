@@ -502,7 +502,7 @@ var moduleFallbackPrefixes = map[string][]string{
 
 // normalizeGoCoveragePath converts a Go coverage profile's file path
 // (typically a full import path such as
-// "github.com/Wikid82/charon/<moduleDir>/internal/service.go") into a
+// "github.com/styxworks/charon/<moduleDir>/internal/service.go") into a
 // repo-relative path (e.g. "<moduleDir>/internal/service.go"), so it can be
 // intersected with diff-parsed changed-line paths, which are always
 // repo-relative. moduleDir is the module's repo-relative directory name

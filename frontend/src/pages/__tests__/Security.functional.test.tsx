@@ -462,7 +462,7 @@ describe('Security Page - Functional Tests', () => {
       })
     })
 
-    it('should not show live log viewer when Cerberus is disabled', async () => {
+    it('should show live log viewer and its passive note when Cerberus is disabled', async () => {
       vi.mocked(securityApi.getSecurityStatus).mockResolvedValue(mockSecurityStatusCerberusDisabled)
 
       await renderSecurityPage()
@@ -471,7 +471,8 @@ describe('Security Page - Functional Tests', () => {
         expect(screen.getByText(/Security Features Unavailable/i)).toBeInTheDocument()
       })
 
-      expect(screen.queryByTestId('live-log-viewer')).not.toBeInTheDocument()
+      expect(screen.getByTestId('live-log-viewer')).toBeInTheDocument()
+      expect(screen.getByText('security.liveLogFilterNote')).toBeInTheDocument()
     })
   })
 
@@ -703,7 +704,7 @@ describe('Security Page - Functional Tests', () => {
 
       await user.click(screen.getByRole('button', { name: /Docs/i }))
 
-      expect(mockOpen).toHaveBeenCalledWith('https://wikid82.github.io/charon/security', '_blank')
+      expect(mockOpen).toHaveBeenCalledWith('https://styxworks.github.io/charon/security/', '_blank')
     })
   })
 })

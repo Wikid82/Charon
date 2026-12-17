@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // Executor defines an interface for executing shell commands.
@@ -78,8 +78,12 @@ type CaddyHandler struct {
 	Upstreams any    `json:"upstreams,omitempty"`
 	Headers   any    `json:"headers,omitempty"`
 	Routes    any    `json:"routes,omitempty"` // For subroute handlers
+	// HandleResponse is a reverse_proxy's response routes. forward_auth adapts to a reverse_proxy that has them.
+	HandleResponse any `json:"handle_response,omitempty"`
 	// Transport is the reverse_proxy transport; its tls object marks an HTTPS upstream.
 	Transport map[string]any `json:"transport,omitempty"`
+	// Providers is the authentication handler's provider map (for example http_basic).
+	Providers map[string]any `json:"providers,omitempty"`
 }
 
 // upstreamScheme derives the forward scheme from a reverse_proxy transport. An
@@ -96,14 +100,25 @@ func upstreamScheme(transport map[string]any) (scheme string, unsupportedTLS boo
 
 // ParsedHost represents a single host detected during Caddyfile import.
 type ParsedHost struct {
-	DomainNames      string   `json:"domain_names"`
-	ForwardScheme    string   `json:"forward_scheme"`
-	ForwardHost      string   `json:"forward_host"`
-	ForwardPort      int      `json:"forward_port"`
-	SSLForced        bool     `json:"ssl_forced"`
-	WebsocketSupport bool     `json:"websocket_support"`
-	RawJSON          string   `json:"raw_json"` // Original Caddy JSON for this route
-	Warnings         []string `json:"warnings"` // Unsupported features
+	DomainNames      string `json:"domain_names"`
+	ForwardScheme    string `json:"forward_scheme"`
+	ForwardHost      string `json:"forward_host"`
+	ForwardPort      int    `json:"forward_port"`
+	SSLForced        bool   `json:"ssl_forced"`
+	WebsocketSupport bool   `json:"websocket_support"`
+	// Toggles are the per-host switches the file carries (see HostToggles). Caddyfile and Caddy JSON leave them unset.
+	Toggles  HostToggles `json:"toggles"`
+	RawJSON  string      `json:"raw_json"` // Original Caddy JSON for this route
+	Warnings []string    `json:"warnings"` // Unsupported features
+
+	// Password prompt carried from a site's basic_auth block. The hash is the stored session data (it is blanked in
+	// every preview by ImportResult.ForPreview).
+	BasicAuthEnabled      bool   `json:"basic_auth_enabled,omitempty"`
+	BasicAuthUsername     string `json:"basic_auth_username,omitempty"`
+	BasicAuthPasswordHash string `json:"basic_auth_password_hash,omitempty"`
+	// PromptNotImported is set when the site has a password prompt and none could be mapped. The host is then imported
+	// switched off (D5).
+	PromptNotImported bool `json:"prompt_not_imported,omitempty"`
 }
 
 // ImportResult contains parsed hosts and detected conflicts.
@@ -196,54 +211,80 @@ func (i *Importer) ParseCaddyfile(caddyfilePath string) ([]byte, error) {
 	return output, nil
 }
 
-// extractHandlers recursively extracts handlers from a list, flattening subroutes.
-func (i *Importer) extractHandlers(handles []*CaddyHandler) []*CaddyHandler {
-	var result []*CaddyHandler
+// parseDial splits an upstream dial address into its host and port. A port that is missing or not a number defaults to
+// defaultForwardPort.
+func parseDial(dial string) (host string, port int) {
+	hostStr, portStr, err := net.SplitHostPort(dial)
+	if err == nil && !forceSplitFallback {
+		return hostStr, portOrDefault(portStr)
+	}
+	// Fallback for dials that net.SplitHostPort rejects: one colon splits host and port, anything else is a host.
+	parts := strings.Split(dial, ":")
+	if len(parts) == 2 {
+		return parts[0], portOrDefault(parts[1])
+	}
+	return dial, defaultForwardPort
+}
 
-	for _, handler := range handles {
-		// Regular handler, add it directly
-		if handler.Handler != "subroute" {
-			result = append(result, handler)
-			continue
-		}
+// portOrDefault parses a port number, or returns defaultForwardPort when s is not one.
+func portOrDefault(s string) int {
+	var port int
+	if _, err := fmt.Sscanf(s, "%d", &port); err != nil {
+		return defaultForwardPort
+	}
+	return port
+}
 
-		// It's a subroute; extract handlers from its first route
-		routes, ok := handler.Routes.([]any)
-		if !ok || len(routes) == 0 {
-			continue
-		}
-		subroute, ok := routes[0].(map[string]any)
-		if !ok {
-			continue
-		}
-		subhandles, ok := subroute["handle"].([]any)
-		if !ok {
-			continue
-		}
-		// Convert the subhandles to CaddyHandler objects
-		for _, sh := range subhandles {
-			shMap, ok := sh.(map[string]any)
-			if !ok {
-				continue
-			}
-			subHandler := &CaddyHandler{}
-			if handlerType, ok := shMap["handler"].(string); ok {
-				subHandler.Handler = handlerType
-			}
-			if upstreams, ok := shMap["upstreams"]; ok {
-				subHandler.Upstreams = upstreams
-			}
-			if headers, ok := shMap["headers"]; ok {
-				subHandler.Headers = headers
-			}
-			if transport, ok := shMap["transport"].(map[string]any); ok {
-				subHandler.Transport = transport
-			}
-			result = append(result, subHandler)
+// isWebsocketUpgrade reports whether a reverse_proxy's request headers ask for a websocket upgrade.
+func isWebsocketUpgrade(headers any) bool {
+	headerMap, ok := headers.(map[string]any)
+	if !ok {
+		return false
+	}
+	upgrade, _ := headerMap["Upgrade"].([]any)
+	for _, v := range upgrade {
+		if v == "websocket" {
+			return true
 		}
 	}
+	return false
+}
 
-	return result
+// applyUpstream copies the address, scheme and websocket setting of the site's app proxy onto host.
+func applyUpstream(host *ParsedHost, upstream *CaddyHandler) {
+	if dial := upstreamDial(upstream); dial != "" {
+		host.ForwardHost, host.ForwardPort = parseDial(dial)
+	}
+	host.WebsocketSupport = isWebsocketUpgrade(upstream.Headers)
+
+	// The scheme follows the upstream address, not the site's TLS state.
+	var unsupportedTLS bool
+	host.ForwardScheme, unsupportedTLS = upstreamScheme(upstream.Transport)
+	if unsupportedTLS {
+		host.Warnings = append(host.Warnings, warnUpstreamTLS)
+	}
+}
+
+// importSite fills host from the scanned site: its upstream, unsupported features and password prompt.
+func importSite(host *ParsedHost, scan siteScan) {
+	upstream, upstreamWarnings := pickUpstream(scan)
+	if upstream != nil {
+		applyUpstream(host, upstream)
+	}
+	host.Warnings = append(host.Warnings, upstreamWarnings...)
+	host.Warnings = append(host.Warnings, unsupportedFeatureWarnings(scan.handlers)...)
+
+	auth, authWarnings := findBasicAuth(scan)
+	host.Warnings = append(host.Warnings, authWarnings...)
+	if auth != nil {
+		host.BasicAuthEnabled = true
+		host.BasicAuthUsername = auth.Username
+		host.BasicAuthPasswordHash = auth.PasswordHash
+	}
+	host.PromptNotImported = auth == nil && len(scan.basicAuthPrompts()) > 0
+	if host.PromptNotImported {
+		host.Warnings = append(host.Warnings, hostWarnPromptNotImported)
+	}
 }
 
 // ExtractHosts parses Caddy JSON and extracts proxy host information.
@@ -277,6 +318,8 @@ func (i *Importer) ExtractHosts(caddyJSON []byte) (*ImportResult, error) {
 		}
 
 		for routeIdx, route := range server.Routes {
+			// Every host of a route shares the route's handlers, so the route is scanned once.
+			scan := scanSite(route.Handle)
 			for _, match := range route.Match {
 				for _, hostMatcher := range match.Host {
 					domain := hostMatcher
@@ -288,75 +331,11 @@ func (i *Importer) ExtractHosts(caddyJSON []byte) (*ImportResult, error) {
 					}
 					seenDomains[domain] = true
 
-					// Extract reverse proxy handler
 					host := ParsedHost{
 						DomainNames: domain,
 						SSLForced:   strings.HasPrefix(domain, "https") || serverUsesSSL,
 					}
-
-					// Find reverse_proxy handler (may be nested in subroute)
-					handlers := i.extractHandlers(route.Handle)
-
-					for _, handler := range handlers {
-						if handler.Handler == "reverse_proxy" {
-							upstreams, _ := handler.Upstreams.([]any)
-							if len(upstreams) > 0 {
-								if upstream, ok := upstreams[0].(map[string]any); ok {
-									dial, _ := upstream["dial"].(string)
-									if dial != "" {
-										hostStr, portStr, err := net.SplitHostPort(dial)
-										if err == nil && !forceSplitFallback {
-											host.ForwardHost = hostStr
-											if _, err := fmt.Sscanf(portStr, "%d", &host.ForwardPort); err != nil {
-												host.ForwardPort = 80
-											}
-										} else {
-											// Fallback: assume dial is just the host or has some other format
-											// Try to handle simple "host:port" manually if net.SplitHostPort failed for some reason
-											// or assume it's just a host
-											parts := strings.Split(dial, ":")
-											if len(parts) == 2 {
-												host.ForwardHost = parts[0]
-												if _, err := fmt.Sscanf(parts[1], "%d", &host.ForwardPort); err != nil {
-													host.ForwardPort = 80
-												}
-											} else {
-												host.ForwardHost = dial
-												host.ForwardPort = 80
-											}
-										}
-									}
-								}
-							}
-
-							// Check for websocket support
-							if headers, ok := handler.Headers.(map[string]any); ok {
-								if upgrade, ok := headers["Upgrade"].([]any); ok {
-									for _, v := range upgrade {
-										if v == "websocket" {
-											host.WebsocketSupport = true
-											break
-										}
-									}
-								}
-							}
-
-							// The scheme follows the upstream address, not the site's TLS state.
-							var unsupportedTLS bool
-							host.ForwardScheme, unsupportedTLS = upstreamScheme(handler.Transport)
-							if unsupportedTLS {
-								host.Warnings = append(host.Warnings, "Upstream TLS options are not supported; the certificate is checked with the default settings")
-							}
-						}
-
-						// Detect unsupported features
-						if handler.Handler == "rewrite" {
-							host.Warnings = append(host.Warnings, "Rewrite rules not supported - manual configuration required")
-						}
-						if handler.Handler == "file_server" {
-							host.Warnings = append(host.Warnings, "File server directives not supported")
-						}
-					}
+					importSite(&host, scan)
 
 					// Store raw JSON for this route
 					routeJSON, _ := json.Marshal(map[string]any{
@@ -385,24 +364,30 @@ func (i *Importer) ImportFile(caddyfilePath string) (*ImportResult, error) {
 	return i.ExtractHosts(caddyJSON)
 }
 
-// ConvertToProxyHosts converts parsed hosts to ProxyHost models.
-func ConvertToProxyHosts(parsedHosts []ParsedHost) []models.ProxyHost {
-	hosts := make([]models.ProxyHost, 0, len(parsedHosts))
+// ConvertToProxyHosts converts parsed hosts to hosts ready to create. An absent block_exploits key lands in Block mode.
+func ConvertToProxyHosts(parsedHosts []ParsedHost) []ImportedHost {
+	hosts := make([]ImportedHost, 0, len(parsedHosts))
 
 	for _, parsed := range parsedHosts {
 		if parsed.ForwardHost == "" || parsed.ForwardPort == 0 {
 			continue // Skip invalid entries
 		}
 
-		hosts = append(hosts, models.ProxyHost{
-			Name:             parsed.DomainNames, // Can be customized by user during review
-			DomainNames:      parsed.DomainNames,
-			ForwardScheme:    parsed.ForwardScheme,
-			ForwardHost:      parsed.ForwardHost,
-			ForwardPort:      parsed.ForwardPort,
-			SSLForced:        parsed.SSLForced,
-			WebsocketSupport: parsed.WebsocketSupport,
-		})
+		host := models.ProxyHost{
+			Name:                  parsed.DomainNames, // Can be customized by user during review
+			DomainNames:           parsed.DomainNames,
+			ForwardScheme:         parsed.ForwardScheme,
+			ForwardHost:           parsed.ForwardHost,
+			ForwardPort:           parsed.ForwardPort,
+			SSLForced:             parsed.SSLForced,
+			WebsocketSupport:      parsed.WebsocketSupport,
+			BlockExploits:         true,
+			BasicAuthEnabled:      parsed.BasicAuthEnabled,
+			BasicAuthUsername:     parsed.BasicAuthUsername,
+			BasicAuthPasswordHash: parsed.BasicAuthPasswordHash,
+		}
+		sentKeys := parsed.Toggles.applyTo(&host)
+		hosts = append(hosts, ImportedHost{Host: host, SentKeys: sentKeys})
 	}
 
 	return hosts

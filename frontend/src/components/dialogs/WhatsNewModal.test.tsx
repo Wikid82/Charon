@@ -10,7 +10,8 @@ import type { ChangelogEntry, ChangelogStatus, ChangelogAll } from '../../api/ch
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, options?: Record<string, unknown>) =>
+      options && 'date' in options ? `${key}:${String(options.date)}` : key,
     i18n: { language: 'en', changeLanguage: vi.fn() },
   }),
 }))
@@ -193,7 +194,7 @@ describe('WhatsNewModal', () => {
       const link = screen.getByRole('link', { name: 'whatsNew.viewCommit' })
       expect(link).toHaveAttribute(
         'href',
-        'https://github.com/Wikid82/Charon/commit/a1b2c3d4e5f6'
+        'https://github.com/StyxWorks/charon/commit/a1b2c3d4e5f6'
       )
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -709,7 +710,7 @@ describe('WhatsNewModal', () => {
 
       expect(screen.getByRole('link', { name: 'whatsNew.viewCommit' })).toHaveAttribute(
         'href',
-        `https://github.com/Wikid82/Charon/commit/${sha}`
+        `https://github.com/StyxWorks/charon/commit/${sha}`
       )
     })
 
@@ -723,6 +724,63 @@ describe('WhatsNewModal', () => {
         .toHaveTextContent('✨')
       expect(screen.getByRole('heading', { name: 'whatsNew.security' }).querySelector('[aria-hidden="true"]'))
         .toHaveTextContent('🔒')
+    })
+  })
+
+  describe('image move notice', () => {
+    const NOTICE_TEXT = 'whatsNew.imageMoveNotice:March 31, 2027'
+
+    function noticeElement(): HTMLElement {
+      return screen.getByTestId('whats-new-image-move-notice')
+    }
+
+    it('shows the translated notice with the formatted end date in status mode', () => {
+      setStatusData({ show_changelog: true, versions: [entryFeaturesOnly] })
+      render(<WhatsNewModal mode="status" />)
+
+      expect(noticeElement()).toHaveTextContent(NOTICE_TEXT)
+    })
+
+    it('renders the notice above the first release entry in status mode', () => {
+      setStatusData({ show_changelog: true, versions: [entryWithEverything, entryFeaturesOnly] })
+      render(<WhatsNewModal mode="status" />)
+
+      const firstEntry = screen.getByRole('region', { name: '1.3.0' })
+      expect(noticeElement().compareDocumentPosition(firstEntry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('renders the notice above the first release entry in browse mode', () => {
+      setAllData({ versions: [entryWithEverything, entryFeaturesOnly] })
+      render(<WhatsNewModal mode="browse" open onClose={vi.fn()} />)
+
+      const firstEntry = screen.getByRole('region', { name: '1.3.0' })
+      expect(noticeElement()).toHaveTextContent(NOTICE_TEXT)
+      expect(noticeElement().compareDocumentPosition(firstEntry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('is shown in the browse loading state', () => {
+      mockUseChangelogAll.mockReturnValue({
+        data: undefined, isError: false, isLoading: true, isPending: true, isSuccess: false,
+      } as unknown as ReturnType<typeof useChangelogAll>)
+      render(<WhatsNewModal mode="browse" open onClose={vi.fn()} />)
+
+      expect(noticeElement()).toHaveTextContent(NOTICE_TEXT)
+    })
+
+    it('is shown in the browse error state', () => {
+      mockUseChangelogAll.mockReturnValue({
+        data: undefined, isError: true, isLoading: false, isPending: false, isSuccess: false,
+      } as unknown as ReturnType<typeof useChangelogAll>)
+      render(<WhatsNewModal mode="browse" open onClose={vi.fn()} />)
+
+      expect(noticeElement()).toHaveTextContent(NOTICE_TEXT)
+    })
+
+    it('is shown in the browse empty state', () => {
+      setAllData({ versions: [] })
+      render(<WhatsNewModal mode="browse" open onClose={vi.fn()} />)
+
+      expect(noticeElement()).toHaveTextContent(NOTICE_TEXT)
     })
   })
 })

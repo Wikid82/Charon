@@ -6,9 +6,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // LoginProtectionStatusSource supplies the sign-in throttle's admin status.
@@ -38,11 +39,11 @@ type loginProtectionResponse struct {
 // Charon sees the caller's own address, so admins can spot deployments where
 // every visitor shares one address.
 func (h *LoginProtectionHandler) Get(c *gin.Context) {
-	clientIP := c.ClientIP()
+	clientIP := clientaddr.AuditAddr(c)
 	addr, _ := netip.ParseAddr(util.CanonicalizeIPForSecurity(clientIP))
 	c.JSON(http.StatusOK, loginProtectionResponse{
 		AuthRateLimitStatus: h.src.Status(),
-		CallerClientKey:     ratelimit.ClientKey(clientIP),
+		CallerClientKey:     clientaddr.ThrottleKey(c),
 		CallerClientScope:   string(ratelimit.ClassifyAddr(addr)),
 	})
 }

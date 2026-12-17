@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontrollerer hver forespørgsel for almindelige angrebsmønstre, fx forsøg på at nå skjulte filer eller at placere database- eller scriptkommandoer i en webadresse. Bloker besvarer matchende forespørgsler med 403 Forbidden. Overvåg lader dem passere og registrerer dem i sikkerhedsloggen, som viser, hvad Bloker ville have stoppet for denne app. Fra springer kontrollen over.",
+    "requestFilterOff": "Fra",
+    "requestFilterMonitor": "Overvåg (kun log)",
+    "requestFilterBlock": "Bloker",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "login-gatewayen",
         "accessList": "en adgangsliste",
         "blockExploits": "blokering af udnyttelser",
+        "requestFilterBlocking": "blokering af forespørgsler, der matcher almindelige angrebsmønstre (denne sti registrerer dem kun)",
         "waf": "webapplikationsfirewallen",
-        "securityHeaders": "en profil for sikkerhedsheadere"
+        "securityHeaders": "en profil for sikkerhedsheadere",
+        "basicAuth": "adgangskodeprompten"
       },
       "errorStart": "Stien skal starte med /.",
       "errorChars": "Stien må kun indeholde bogstaver, tal og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Proxyværten kunne ikke duplikeres.",
       "notice": "Dette er en kopi af {{name}}. Den er slukket, og dens domænenavne starter med \"copy\". Indtast de domænenavne, den skal bruge, gem, og tænd den derefter fra listen.",
       "certificateNotice": "Denne kopi bruger det samme brugerdefinerede certifikat. Kontroller, at certifikatet dækker de domænenavne, du indtaster."
+    },
+    "basicAuth": {
+      "toggleLabel": "Kræv en adgangskode",
+      "toggleHelp": "Besøgende skal indtaste dette brugernavn og denne adgangskode, før de kan komme til denne vært.",
+      "username": "Brugernavn",
+      "password": "Adgangskode",
+      "passwordPlaceholderNew": "Mindst 8 tegn",
+      "passwordPlaceholderKeep": "Lad feltet være tomt for at beholde den nuværende adgangskode",
+      "showPassword": "Vis adgangskode",
+      "hidePassword": "Skjul adgangskode",
+      "httpWarning": "Uden HTTPS sendes adgangskoden ukrypteret.",
+      "clientHeaderNote": "Apps eller mobilklienter, der sender deres eget login-headerfelt, fungerer muligvis ikke bag denne prompt.",
+      "forwardAuthExclusive": "Slå Kræv Charon-login fra for at bruge en adgangskode til denne vært.",
+      "errors": {
+        "usernameRequired": "Indtast et brugernavn til adgangskodeprompten.",
+        "usernameInvalid": "Brugernavnet må indeholde bogstaver, tal og symboler, men ikke mellemrum, kolon eller klammeparenteser, og højst 64 tegn.",
+        "passwordRequired": "Indtast en adgangskode til adgangskodeprompten.",
+        "passwordTooShort": "Adgangskoden skal være på mindst 8 tegn.",
+        "passwordTooLong": "Adgangskoden er for lang. Brug højst 72 bytes (færre, hvis den indeholder accenter eller emoji).",
+        "forwardAuthConflict": "Vælg enten adgangskodeprompten eller Charon-login for denne vært, ikke begge dele.",
+        "selfUpstream": "Adgangskodeprompten kan ikke beskytte Charon selv. Charon har sit eget login."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Slå adgangskodeprompten fra for at bruge Charon-login til denne vært."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Her vises forespørgsler, som anmodningsfilteret har stoppet. Værter sat til Overvåg viser de forespørgsler, der ville være stoppet.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Anmodningsfilter",
+    "filterWouldBlock": "Ville blokere"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Aktiveret",
+    "disabled": "Deaktiveret",
+    "passwordPrompt": "Adgangskodeprompt",
+    "accessList": "Adgangsliste",
+    "charonSignIn": "Charon-login",
+    "sharedWith": "Disse importerede websteder matcher den samme eksisterende vært: {{domains}}. Hvert af dem, der erstatter den, ændrer den i tur og orden, og den sidste vinder.",
+    "replaceNoChanges": "Erstat opdaterer, hvor trafikken sendes hen. Denne værts beskyttelsesindstillinger forbliver, som de er.",
+    "replaceWithChanges": "Erstat opdaterer, hvor trafikken sendes hen, og laver disse ændringer:",
+    "changeBasicAuthAdded": "Adgangskodeprompten fra filen tilføjes til denne vært.",
+    "changeBasicAuthReplaced": "Adgangskodeprompten på denne vært erstattes med den fra filen.",
+    "changeBasicAuthNotAppliedSignIn": "Denne vært bruger Charon-login, så adgangskodeprompten fra filen tilføjes ikke.",
+    "changeHostSwitchedOff": "Denne vært er slukket, fordi adgangskodeprompten fra filen ikke kunne importeres.",
+    "warningsLabel": "Importadvarsler for {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon er flyttet. Hvis dit image-navn indeholder wikid82, skal du ændre det til styxworks (for eksempel styxworks/charon). Det gamle image modtager ikke længere opdateringer fra {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

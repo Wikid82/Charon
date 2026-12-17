@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 func cookieViaOrigin(t *testing.T, secret *selfhop.Secret, headers map[string]string) *http.Cookie {
@@ -19,7 +19,7 @@ func cookieViaOrigin(t *testing.T, secret *selfhop.Secret, headers map[string]st
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	require.NoError(t, r.SetTrustedProxies(nil))
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.GET("/cookie", func(c *gin.Context) {
 		setSecureCookie(c, "auth_token", "v", 60, security.TrustedProxyMatcher{})
 		c.Status(http.StatusNoContent)

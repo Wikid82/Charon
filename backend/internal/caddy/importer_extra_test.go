@@ -48,24 +48,22 @@ func TestImporter_ExtractHosts_TLSConnectionPolicyAndDialWithoutPort(t *testing.
 	require.Equal(t, 80, res.Hosts[1].ForwardPort)
 }
 
-func TestExtractHandlers_Subroute_WithUnsupportedSubhandle(t *testing.T) {
+func TestScanSite_Subroute_WithUnsupportedSubhandle(t *testing.T) {
 	// Build a handler with subroute whose handle contains a non-map item
 	h := []*CaddyHandler{
 		{Handler: "subroute", Routes: []any{map[string]any{"handle": []any{"not-a-map", map[string]any{"handler": "reverse_proxy"}}}}},
 	}
-	importer := NewImporter("")
-	res := importer.extractHandlers(h)
-	// Should ignore the non-map and keep the reverse_proxy handler
-	require.Len(t, res, 1)
-	require.Equal(t, "reverse_proxy", res[0].Handler)
+	// The route holds a handle entry that is not an object, so the route cannot be read and no handler is kept.
+	scan := scanSite(h)
+	require.True(t, scan.unreadable)
+	require.Empty(t, scan.handlers)
 }
 
-func TestExtractHandlers_Subroute_WithNonMapRoutes(t *testing.T) {
+func TestScanSite_Subroute_WithNonMapRoutes(t *testing.T) {
 	h := []*CaddyHandler{
 		{Handler: "subroute", Routes: []any{"not-a-map"}},
 	}
-	importer := NewImporter("")
-	res := importer.extractHandlers(h)
+	res := flattenSite(h)
 	require.Len(t, res, 0)
 }
 
@@ -88,20 +86,19 @@ func TestImporter_ExtractHosts_UpstreamsNonMapAndWarnings(t *testing.T) {
 	require.Contains(t, res.Hosts[0].Warnings[1], "File server directives not supported")
 }
 
-func TestExtractHandlers_Subroute_EmptyAndHandleNotArray(t *testing.T) {
+func TestScanSite_Subroute_EmptyAndHandleNotArray(t *testing.T) {
 	// Empty routes array
 	h := []*CaddyHandler{
 		{Handler: "subroute", Routes: []any{}},
 	}
-	importer := NewImporter("")
-	res := importer.extractHandlers(h)
+	res := flattenSite(h)
 	require.Len(t, res, 0)
 
 	// Routes with a map but handle is not an array
 	h2 := []*CaddyHandler{
 		{Handler: "subroute", Routes: []any{map[string]any{"handle": "not-an-array"}}},
 	}
-	res2 := importer.extractHandlers(h2)
+	res2 := flattenSite(h2)
 	require.Len(t, res2, 0)
 }
 
@@ -123,12 +120,11 @@ func TestImporter_ExtractHosts_ReverseProxyNoUpstreams(t *testing.T) {
 	require.Equal(t, 0, res.Hosts[0].ForwardPort)
 }
 
-func TestExtractHandlers_Subroute_WithHeadersUpstreams(t *testing.T) {
+func TestScanSite_Subroute_WithHeadersUpstreams(t *testing.T) {
 	h := []*CaddyHandler{
 		{Handler: "subroute", Routes: []any{map[string]any{"handle": []any{map[string]any{"handler": "reverse_proxy", "upstreams": []any{map[string]any{"dial": "app:8080"}}, "headers": map[string]any{"Upgrade": []any{"websocket"}}}}}}},
 	}
-	importer := NewImporter("")
-	res := importer.extractHandlers(h)
+	res := flattenSite(h)
 	require.Len(t, res, 1)
 	require.Equal(t, "reverse_proxy", res[0].Handler)
 	// Upstreams should be present in extracted handler

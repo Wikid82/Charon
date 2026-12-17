@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kiểm tra mọi yêu cầu xem có khớp với các mẫu tấn công phổ biến hay không, chẳng hạn cố truy cập tệp ẩn hoặc đưa lệnh cơ sở dữ liệu hay script vào địa chỉ web. Chặn sẽ trả về 403 Forbidden cho các yêu cầu khớp. Giám sát sẽ cho các yêu cầu đó đi qua và ghi vào nhật ký bảo mật, nơi hiển thị những gì Chặn sẽ dừng lại cho ứng dụng này. Tắt sẽ bỏ qua việc kiểm tra.",
+    "requestFilterOff": "Tắt",
+    "requestFilterMonitor": "Giám sát (chỉ ghi nhật ký)",
+    "requestFilterBlock": "Chặn",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "cổng đăng nhập",
         "accessList": "danh sách truy cập",
         "blockExploits": "chặn khai thác lỗ hổng",
+        "requestFilterBlocking": "chặn các yêu cầu khớp với mẫu tấn công phổ biến (đường dẫn này chỉ ghi nhận)",
         "waf": "tường lửa ứng dụng web",
-        "securityHeaders": "hồ sơ tiêu đề bảo mật"
+        "securityHeaders": "hồ sơ tiêu đề bảo mật",
+        "basicAuth": "yêu cầu mật khẩu"
       },
       "errorStart": "Đường dẫn phải bắt đầu bằng /.",
       "errorChars": "Đường dẫn chỉ được chứa chữ cái, chữ số và các ký tự - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Không thể nhân bản máy chủ proxy.",
       "notice": "Đây là bản sao của {{name}}. Bản sao đang tắt và tên miền của nó bắt đầu bằng \"copy\". Nhập tên miền bản sao sẽ dùng, lưu, rồi bật lại từ danh sách.",
       "certificateNotice": "Bản sao này dùng cùng chứng chỉ tùy chỉnh. Hãy kiểm tra chứng chỉ có bao phủ các tên miền bạn nhập không."
+    },
+    "basicAuth": {
+      "toggleLabel": "Yêu cầu mật khẩu",
+      "toggleHelp": "Khách truy cập phải nhập tên người dùng và mật khẩu này trước khi truy cập máy chủ này.",
+      "username": "Tên người dùng",
+      "password": "Mật khẩu",
+      "passwordPlaceholderNew": "Ít nhất 8 ký tự",
+      "passwordPlaceholderKeep": "Để trống để giữ mật khẩu hiện tại",
+      "showPassword": "Hiện mật khẩu",
+      "hidePassword": "Ẩn mật khẩu",
+      "httpWarning": "Không dùng HTTPS, mật khẩu được gửi dưới dạng không mã hóa.",
+      "clientHeaderNote": "Các ứng dụng hoặc máy khách di động gửi tiêu đề đăng nhập riêng có thể không hoạt động sau màn hình yêu cầu này.",
+      "forwardAuthExclusive": "Tắt «Yêu cầu đăng nhập Charon» để dùng mật khẩu cho máy chủ này.",
+      "errors": {
+        "usernameRequired": "Nhập tên người dùng cho màn hình yêu cầu mật khẩu.",
+        "usernameInvalid": "Tên người dùng có thể gồm chữ, số và ký hiệu, nhưng không có khoảng trắng, dấu hai chấm hoặc dấu ngoặc nhọn, và tối đa 64 ký tự.",
+        "passwordRequired": "Nhập mật khẩu cho màn hình yêu cầu mật khẩu.",
+        "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự.",
+        "passwordTooLong": "Mật khẩu quá dài. Dùng tối đa 72 byte (ít hơn nếu có dấu hoặc emoji).",
+        "forwardAuthConflict": "Với máy chủ này, chỉ chọn một trong hai: yêu cầu mật khẩu hoặc đăng nhập Charon, không chọn cả hai.",
+        "selfUpstream": "Yêu cầu mật khẩu không thể bảo vệ chính Charon. Charon có màn hình đăng nhập riêng."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Tắt yêu cầu mật khẩu để dùng đăng nhập Charon cho máy chủ này."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Tại đây hiển thị các yêu cầu bị bộ lọc yêu cầu dừng lại. Máy chủ đặt ở chế độ Giám sát sẽ hiển thị các yêu cầu lẽ ra đã bị dừng.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Bộ lọc yêu cầu",
+    "filterWouldBlock": "Sẽ bị chặn"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Đã bật",
+    "disabled": "Đã tắt",
+    "passwordPrompt": "Yêu cầu mật khẩu",
+    "accessList": "Danh sách truy cập",
+    "charonSignIn": "Đăng nhập Charon",
+    "sharedWith": "Các trang đã nhập này khớp với cùng một máy chủ hiện có: {{domains}}. Mỗi trang được đặt thay thế sẽ thay đổi máy chủ đó lần lượt, và trang cuối cùng sẽ có hiệu lực.",
+    "replaceNoChanges": "Thay thế sẽ cập nhật nơi lưu lượng được chuyển đến. Cài đặt bảo vệ của máy chủ này được giữ nguyên.",
+    "replaceWithChanges": "Thay thế sẽ cập nhật nơi lưu lượng được chuyển đến và thực hiện các thay đổi sau:",
+    "changeBasicAuthAdded": "Yêu cầu mật khẩu từ tệp sẽ được thêm vào máy chủ này.",
+    "changeBasicAuthReplaced": "Yêu cầu mật khẩu của máy chủ này sẽ được thay bằng yêu cầu từ tệp.",
+    "changeBasicAuthNotAppliedSignIn": "Máy chủ này dùng đăng nhập Charon nên yêu cầu mật khẩu từ tệp sẽ không được thêm vào.",
+    "changeHostSwitchedOff": "Máy chủ này đã bị tắt vì không thể nhập yêu cầu mật khẩu từ tệp.",
+    "warningsLabel": "Cảnh báo nhập cho {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon đã chuyển đi. Nếu tên image của bạn có chứa wikid82, hãy đổi thành styxworks (ví dụ: styxworks/charon). Image cũ sẽ ngừng nhận cập nhật từ ngày {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

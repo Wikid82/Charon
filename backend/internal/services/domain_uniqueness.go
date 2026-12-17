@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/domainname"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/domainname"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 
@@ -45,7 +45,7 @@ func loadHostRoutes(db *gorm.DB, table any, excludeID uint) ([]hostRouteRow, err
 	}
 	var rows []hostRouteRow
 	if err := query.Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("load route claims: %w", err)
+		return nil, hostStorageError(fmt.Errorf("load route claims: %w", err))
 	}
 	return rows, nil
 }
@@ -152,7 +152,7 @@ func checkLocationPathConflict(db *gorm.DB, domainNames, pathPrefix string, loca
 	}
 	var others []models.ProxyHost
 	if err := query.Find(&others).Error; err != nil {
-		return fmt.Errorf("checking location path conflict: %w", err)
+		return hostStorageError(fmt.Errorf("checking location path conflict: %w", err))
 	}
 
 	prefixKey := domainname.PathPrefixKey(pathPrefix)

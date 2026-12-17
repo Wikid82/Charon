@@ -105,6 +105,21 @@ export interface ProxyHostData {
    * host-only proxy host. The prefix is sent as-is; the domain is not namespaced.
    */
   pathPrefix?: string;
+  /**
+   * Optional custom locations, each routing one path prefix on the host to its own upstream. Sent as snake_case
+   * fields; `forwardScheme` defaults to `http` on the server when omitted.
+   */
+  locations?: ProxyHostLocationData[];
+}
+
+/**
+ * One custom location of a proxy host (see `ProxyHostData.locations`)
+ */
+export interface ProxyHostLocationData {
+  path: string;
+  forwardHost: string;
+  forwardPort: number;
+  forwardScheme?: 'http' | 'https';
 }
 
 /**
@@ -386,6 +401,16 @@ export class TestDataManager {
     // Include the path prefix only when provided, so host-only creation sends the same payload as before
     if (data.pathPrefix !== undefined) {
       payload.path_prefix = data.pathPrefix;
+    }
+
+    // Include custom locations only when provided, so host-only creation keeps the same payload
+    if (data.locations !== undefined) {
+      payload.locations = data.locations.map((location) => ({
+        path: location.path,
+        forward_host: location.forwardHost,
+        forward_port: location.forwardPort,
+        forward_scheme: location.forwardScheme ?? 'http',
+      }));
     }
 
     try {

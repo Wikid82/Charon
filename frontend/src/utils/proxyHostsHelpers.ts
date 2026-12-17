@@ -1,4 +1,38 @@
 import type { ProxyHost } from '../api/proxyHosts'
+import type { TFunction } from 'i18next'
+
+/** The request filter states a proxy host can be in, in the order the form lists them. */
+export const REQUEST_FILTER_STATES = ['off', 'monitor', 'block'] as const
+
+/** The request filter states a proxy host can be in. */
+export type RequestFilterState = (typeof REQUEST_FILTER_STATES)[number]
+
+/** The two stored flags behind the request filter state. */
+export interface RequestFilterFlags {
+  block_exploits: boolean
+  block_exploits_monitor: boolean
+}
+
+/**
+ * Reads the request filter state from the two stored flags. With `block_exploits` off the state is Off, whatever
+ * the monitor flag says. With it on, the monitor flag chooses between Monitor (log only) and Block.
+ */
+export function requestFilterState(flags: RequestFilterFlags): RequestFilterState {
+  if (!flags.block_exploits) return 'off'
+  return flags.block_exploits_monitor ? 'monitor' : 'block'
+}
+
+/** Returns the two stored flags for a request filter state. Off clears both flags. */
+export function requestFilterFields(state: RequestFilterState): RequestFilterFlags {
+  switch (state) {
+    case 'off':
+      return { block_exploits: false, block_exploits_monitor: false }
+    case 'monitor':
+      return { block_exploits: true, block_exploits_monitor: true }
+    case 'block':
+      return { block_exploits: true, block_exploits_monitor: false }
+  }
+}
 
 export function formatSettingLabel(key: string) {
   switch (key) {
@@ -21,7 +55,7 @@ export function formatSettingLabel(key: string) {
   }
 }
 
-export function settingHelpText(key: string) {
+export function settingHelpText(key: string, t: TFunction) {
   switch (key) {
     case 'ssl_forced':
       return 'Redirect all HTTP traffic to HTTPS.'
@@ -32,7 +66,7 @@ export function settingHelpText(key: string) {
     case 'hsts_subdomains':
       return 'Include subdomains in HSTS policy.'
     case 'block_exploits':
-      return 'Add common exploit-mitigation headers and rules.'
+      return t('proxyHosts.blockExploitsHelp')
     case 'websocket_support':
       return 'Enable websocket proxying support.'
     case 'enable_standard_headers':
@@ -91,9 +125,8 @@ export async function applyBulkSettingsToHosts(options: {
       continue
     }
 
-    const merged: Partial<ProxyHost> = { ...host, ...patch }
     try {
-      await updateHost(uuid, merged)
+      await updateHost(uuid, patch)
     } catch {
       errors++
     }

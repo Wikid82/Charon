@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/agent/muzzle"
+	"github.com/styxworks/charon/agent/muzzle"
 )
 
 var errWriterClosed = errors.New("writer closed")

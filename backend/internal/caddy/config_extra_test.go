@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestGenerateConfig_CatchAllFrontend(t *testing.T) {
@@ -242,7 +242,7 @@ func TestGenerateConfig_SecurityPipeline_Order(t *testing.T) {
 		}
 	}
 
-	// Expected pipeline: headers (HSTS pair) -> crowdsec -> waf -> rate_limit -> subroute (acl) -> vars (BlockExploits) -> reverse_proxy
+	// Expected pipeline: headers (HSTS pair) -> crowdsec -> waf -> rate_limit -> subroute (acl) -> subroute (request filter)
 	require.GreaterOrEqual(t, len(names), 6)
 	require.Equal(t, "headers", names[0])
 	require.Equal(t, "headers", names[1])
@@ -251,6 +251,8 @@ func TestGenerateConfig_SecurityPipeline_Order(t *testing.T) {
 	require.Equal(t, "rate_limit", names[4])
 	// ACL is subroute
 	require.Equal(t, "subroute", names[5])
+	// Request filter follows the access list
+	require.Equal(t, "subroute", names[6])
 }
 
 func TestGenerateConfig_SecurityPipeline_OmitWhenDisabled(t *testing.T) {

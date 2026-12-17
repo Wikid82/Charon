@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Kontrollerer hver forespørsel for vanlige angrepsmønstre, for eksempel forsøk på å nå skjulte filer eller å legge database- eller skriptkommandoer i en nettadresse. Blokker svarer på treff med 403 Forbidden. Overvåk slipper dem gjennom og registrerer dem i sikkerhetsloggen, som viser hva Blokker ville ha stoppet for denne appen. Av hopper over kontrollen.",
+    "requestFilterOff": "Av",
+    "requestFilterMonitor": "Overvåk (bare logg)",
+    "requestFilterBlock": "Blokker",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "innloggingsporten",
         "accessList": "en tilgangsliste",
         "blockExploits": "blokkering av utnyttelser",
+        "requestFilterBlocking": "blokkering av forespørsler som samsvarer med vanlige angrepsmønstre (denne banen registrerer dem bare)",
         "waf": "brannmuren for webapplikasjoner",
-        "securityHeaders": "en profil for sikkerhetshoder"
+        "securityHeaders": "en profil for sikkerhetshoder",
+        "basicAuth": "passordforespørselen"
       },
       "errorStart": "Stien må begynne med /.",
       "errorChars": "Stien kan bare inneholde bokstaver, tall og - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Proxyverten kunne ikke dupliseres.",
       "notice": "Dette er en kopi av {{name}}. Den er av, og domenenavnene starter med \"copy\". Skriv inn domenenavnene den skal bruke, lagre, og slå den deretter på fra listen.",
       "certificateNotice": "Denne kopien bruker det samme egendefinerte sertifikatet. Kontroller at sertifikatet dekker domenenavnene du skriver inn."
+    },
+    "basicAuth": {
+      "toggleLabel": "Krev passord",
+      "toggleHelp": "Besøkende må oppgi dette brukernavnet og passordet før de kan nå denne verten.",
+      "username": "Brukernavn",
+      "password": "Passord",
+      "passwordPlaceholderNew": "Minst 8 tegn",
+      "passwordPlaceholderKeep": "La stå tomt for å beholde det nåværende passordet",
+      "showPassword": "Vis passord",
+      "hidePassword": "Skjul passord",
+      "httpWarning": "Uten HTTPS sendes passordet ukryptert.",
+      "clientHeaderNote": "Apper eller mobilklienter som sender sin egen innloggingsheader, fungerer kanskje ikke bak denne forespørselen.",
+      "forwardAuthExclusive": "Slå av «Krev innlogging til Charon» for å bruke et passord for denne verten.",
+      "errors": {
+        "usernameRequired": "Skriv inn et brukernavn for passordforespørselen.",
+        "usernameInvalid": "Brukernavnet kan inneholde bokstaver, tall og symboler, men ikke mellomrom, kolon eller klammeparenteser, og maks 64 tegn.",
+        "passwordRequired": "Skriv inn et passord for passordforespørselen.",
+        "passwordTooShort": "Passordet må være minst 8 tegn.",
+        "passwordTooLong": "Passordet er for langt. Bruk maks 72 byte (færre hvis det inneholder aksenter eller emoji).",
+        "forwardAuthConflict": "Velg enten passordforespørselen eller innlogging til Charon for denne verten, ikke begge.",
+        "selfUpstream": "Passordforespørselen kan ikke beskytte Charon selv. Charon har sin egen innlogging."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Slå av passordforespørselen for å bruke innlogging til Charon for denne verten."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Her vises forespørsler som forespørselsfilteret stoppet. Verter satt til Overvåk viser forespørsler som ville blitt stoppet.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Forespørselsfilter",
+    "filterWouldBlock": "Ville blokkert"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Aktivert",
+    "disabled": "Deaktivert",
+    "passwordPrompt": "Passordforespørsel",
+    "accessList": "Tilgangsliste",
+    "charonSignIn": "Charon-pålogging",
+    "sharedWith": "Disse importerte nettstedene samsvarer med samme eksisterende vert: {{domains}}. Hver som erstatter den endrer den på tur, og den siste vinner.",
+    "replaceNoChanges": "Erstatt oppdaterer hvor trafikken sendes. Beskyttelsesinnstillingene for denne verten forblir slik de er.",
+    "replaceWithChanges": "Erstatt oppdaterer hvor trafikken sendes, og gjør disse endringene:",
+    "changeBasicAuthAdded": "Passordforespørselen fra filen legges til denne verten.",
+    "changeBasicAuthReplaced": "Passordforespørselen til denne verten erstattes med den fra filen.",
+    "changeBasicAuthNotAppliedSignIn": "Denne verten bruker Charon-pålogging, så passordforespørselen fra filen legges ikke til.",
+    "changeHostSwitchedOff": "Denne verten er slått av fordi passordforespørselen fra filen ikke kunne importeres.",
+    "warningsLabel": "Importadvarsler for {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon har flyttet. Hvis bildenavnet ditt inneholder wikid82, endre det til styxworks (for eksempel styxworks/charon). Det gamle bildet slutter å motta oppdateringer fra {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

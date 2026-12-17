@@ -2,7 +2,7 @@
 ---
 name: Toolchain Image — Build & Publish
 
-# Builds and publishes ghcr.io/wikid82/charon-toolchain — a digest-pinned,
+# Builds and publishes ghcr.io/styxworks/charon-toolchain — a digest-pinned,
 # multi-arch prebuilt image carrying the custom Caddy + CrowdSec binaries that
 # the app Dockerfile's caddy-inline / crowdsec-inline stages produce. The app
 # build COPY --from's this image instead of recompiling xcaddy / CrowdSec on
@@ -94,7 +94,10 @@ permissions:
   contents: read
 
 env:
-  TOOLCHAIN_IMAGE: ghcr.io/wikid82/charon-toolchain
+  TOOLCHAIN_IMAGE: ghcr.io/styxworks/charon-toolchain
+  # Pre-move image name. Read-only here: the adopt step copies an existing :<key>
+  # from it by digest. Nothing in this workflow writes to it.
+  LEGACY_TOOLCHAIN_IMAGE: ghcr.io/wikid82/charon-toolchain
   # Fixed epoch for `rewrite-timestamp`: fully decouples the manifest-list digest
   # from git history / build time, so that an unchanged recipe (same toolchain
   # key) reproduces the SAME digest (not yet true across cached vs --no-cache
@@ -114,11 +117,6 @@ jobs:
     outputs:
       key: ${{ steps.key.outputs.key }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -159,11 +157,6 @@ jobs:
       digest: ${{ steps.digest.outputs.digest }}
       same_repo: ${{ steps.trust.outputs.same_repo }}
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Free disk space
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
         with:
@@ -212,15 +205,56 @@ jobs:
           echo "Trust: same_repo=$same_repo (event=$EVENT_NAME head=${PR_HEAD_REPO:-n/a})"
 
       - name: Set up Docker Buildx
-        uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pull BuildKit from the Docker Hub mirror to avoid shared-runner auth/rate-limit failures
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Log in to GitHub Container Registry
         if: steps.trust.outputs.same_repo == 'true'
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Adopt legacy toolchain image by digest
+        # Pre-move migration. If :<key> is not yet published under the new owner
+        # but the legacy owner has it, copy the legacy manifest-list by the pinned
+        # digest. The digest is unchanged, so no pin bump or bot commit is needed.
+        # Same-repo, non-forced runs only; forced rebuilds and fork runs skip it.
+        # Remove with the adopt path once the next real toolchain bump lands (C2
+        # follow-up issue).
+        if: steps.trust.outputs.same_repo == 'true' && github.event_name != 'schedule' && inputs.force_rebuild != true
+        env:
+          KEY: ${{ needs.toolchain-key.outputs.key }}
+        run: |
+          set -euo pipefail
+          if bash scripts/ci/resolve-toolchain-digest.sh "$TOOLCHAIN_IMAGE" "$KEY" >/dev/null; then
+            echo "::notice::${TOOLCHAIN_IMAGE}:${KEY} is already published; nothing to adopt."
+            exit 0
+          fi
+          if ! bash scripts/ci/resolve-toolchain-digest.sh "$LEGACY_TOOLCHAIN_IMAGE" "$KEY" >/dev/null; then
+            echo "::notice::No ${LEGACY_TOOLCHAIN_IMAGE}:${KEY} to adopt; the build plan decides."
+            exit 0
+          fi
+          PINNED_DIGEST="$(sed -n 's/^ARG CHARON_TOOLCHAIN_DIGEST=//p' Dockerfile | head -n1)"
+          if [[ ! "$PINNED_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::ARG CHARON_TOOLCHAIN_DIGEST in Dockerfile is not a sha256 digest."
+            exit 1
+          fi
+          if ! docker buildx imagetools create \
+            --tag "${TOOLCHAIN_IMAGE}:${KEY}" \
+            "${LEGACY_TOOLCHAIN_IMAGE}@${PINNED_DIGEST}"; then
+            echo "::warning::Could not copy ${LEGACY_TOOLCHAIN_IMAGE}@${PINNED_DIGEST}; falling back to the build plan."
+            exit 0
+          fi
+          ADOPTED="$(bash scripts/ci/resolve-toolchain-digest.sh "$TOOLCHAIN_IMAGE" "$KEY")"
+          if [[ "$ADOPTED" != "$PINNED_DIGEST" ]]; then
+            echo "::error::Adopted ${TOOLCHAIN_IMAGE}:${KEY} resolves to ${ADOPTED}, expected ${PINNED_DIGEST}."
+            exit 1
+          fi
+          echo "::notice::Adopted ${LEGACY_TOOLCHAIN_IMAGE}@${PINNED_DIGEST} as ${TOOLCHAIN_IMAGE}:${KEY}."
 
       - name: Decide build plan
         id: plan
@@ -382,11 +416,6 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -432,7 +461,7 @@ jobs:
 
       - name: Trivy vulnerability scan (CRITICAL/HIGH gate)
         if: steps.ref.outputs.scan == 'true'
-        uses: step-security/trivy-action@4d04e2d32ba36aae5693467644b22741d68f9115 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.ref.outputs.image_ref }}
           format: 'table'
@@ -446,7 +475,7 @@ jobs:
 
       - name: Trivy vulnerability scan (SARIF)
         if: steps.ref.outputs.scan == 'true'
-        uses: step-security/trivy-action@4d04e2d32ba36aae5693467644b22741d68f9115 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.ref.outputs.image_ref }}
           format: 'sarif'
@@ -457,7 +486,7 @@ jobs:
 
       - name: Upload Trivy SARIF
         if: steps.ref.outputs.scan == 'true'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-toolchain.sarif'
           category: '.github/workflows/toolchain-image.yml:trivy-toolchain'
@@ -508,11 +537,6 @@ jobs:
       contents: write   # GITHUB_TOKEN fallback push only; the PAT carries its own scopes
       packages: read    # re-resolve :<key> in GHCR right before writing the pin
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Check bot token
         env:
           BOT_TOKEN: ${{ secrets.TOOLCHAIN_BOT_TOKEN }}
@@ -522,7 +546,7 @@ jobs:
           fi
 
       - name: Log in to GitHub Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -634,11 +658,6 @@ jobs:
       issues: write
       packages: read         # re-resolve :<key> in GHCR right before writing the pin
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Check bot token
         env:
           BOT_TOKEN: ${{ secrets.TOOLCHAIN_BOT_TOKEN }}
@@ -672,7 +691,7 @@ jobs:
           echo "Target branch: $branch"
 
       - name: Log in to GitHub Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -731,7 +750,7 @@ jobs:
       - name: Create Pull Request
         id: cpr
         if: steps.moved.outputs.moved == 'true'
-        uses: step-security/create-pull-request@50c103da2b9ca12cd5bc013fc6931051a5aa872b # v8.1.1
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           # PAT so the branch push and PR start checks (GITHUB_TOKEN events do
           # not). Only this step and the auto-merge step below receive the

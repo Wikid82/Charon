@@ -9,9 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/crowdsec/bouncerkey"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestGenerateConfig_Empty(t *testing.T) {
@@ -223,8 +223,8 @@ func TestGenerateConfig_Advanced(t *testing.T) {
 	require.Nil(t, mainRoute.Match[0].Path) // No path means all paths
 	require.Equal(t, []string{"advanced.example.com"}, mainRoute.Match[0].Host)
 
-	// Check HSTS and BlockExploits handlers in main route
-	// Handlers are: [HSTS (non-deferred), HSTS (deferred), BlockExploits, ReverseProxy]
+	// Check the HSTS pair and the request filter in the main route
+	// Handlers are: [HSTS (non-deferred), HSTS (deferred), request filter subroute, ReverseProxy]
 	require.Len(t, functionalHandlers(mainRoute.Handle), 4)
 
 	// Check HSTS pair

@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // npmImportSessions holds parsed NPM exports keyed by session UUID until they are committed, cancelled or expire.
@@ -34,15 +34,15 @@ type NPMProxyHost struct {
 	CertificateID            *int     `json:"certificate_id"`
 	SSLForced                bool     `json:"ssl_forced"`
 	CachingEnabled           bool     `json:"caching_enabled"`
-	BlockExploits            bool     `json:"block_exploits"`
+	BlockExploits            *bool    `json:"block_exploits"` // pointer: an absent key is Block mode, not Off
 	AdvancedConfig           string   `json:"advanced_config"`
 	Meta                     any      `json:"meta"`
 	AllowWebsocketUpgrade    bool     `json:"allow_websocket_upgrade"`
-	HTTP2Support             bool     `json:"http2_support"`
-	HSTSEnabled              bool     `json:"hsts_enabled"`
-	HSTSSubdomains           bool     `json:"hsts_subdomains"`
+	HTTP2Support             *bool    `json:"http2_support"`
+	HSTSEnabled              *bool    `json:"hsts_enabled"`
+	HSTSSubdomains           *bool    `json:"hsts_subdomains"`
 	AccessListID             *int     `json:"access_list_id"`
-	Enabled                  bool     `json:"enabled"`
+	Enabled                  *bool    `json:"enabled"`
 	Locations                []any    `json:"locations"`
 	CustomLocations          []any    `json:"custom_locations"`
 	OwnerUserID              int      `json:"owner_user_id"`
@@ -155,7 +155,7 @@ func (h *NPMImportHandler) Upload(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"session":          gin.H{"id": sid, "state": "transient", "source_type": "npm"},
-		"preview":          result,
+		"preview":          previewJSON(result),
 		"conflict_details": conflictDetails,
 		"npm_export": gin.H{
 			"proxy_hosts":  len(npmExport.ProxyHosts),
@@ -188,66 +188,20 @@ func (h *NPMImportHandler) Commit(c *gin.Context) {
 	}
 
 	result := h.convertNPMToImportResult(npmExport)
-	proxyHosts := caddy.ConvertToProxyHosts(result.Hosts)
 
-	created := 0
-	updated := 0
-	skipped := 0
-	errors := []string{}
-
-	existingHosts, ok := listExistingHostsForImport(c, h.proxyHostSvc)
+	commit, ok := commitImportedHosts(c, h.proxyHostSvc, result.Hosts, req.Resolutions, req.Names)
 	if !ok {
 		return
-	}
-
-	for _, host := range proxyHosts {
-		action := req.Resolutions[host.DomainNames]
-
-		if customName, ok := req.Names[host.DomainNames]; ok && customName != "" {
-			host.Name = customName
-		}
-
-		if action == "skip" || action == "keep" {
-			skipped++
-			continue
-		}
-
-		if action == "rename" {
-			host.DomainNames += "-imported"
-		}
-
-		if action == "overwrite" {
-			if existing, found := findOverlappingHost(existingHosts, host.DomainNames); found {
-				host.ID = existing.ID
-				host.UUID = existing.UUID
-				host.CertificateID = existing.CertificateID
-				host.CreatedAt = existing.CreatedAt
-
-				if err := h.proxyHostSvc.UpdateImported(budget, &host); err != nil {
-					errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-				} else {
-					updated++
-				}
-				continue
-			}
-		}
-
-		host.UUID = uuid.NewString()
-		if err := h.proxyHostSvc.CreateImported(budget, &host); err != nil {
-			errors = append(errors, fmt.Sprintf("%s: %s", host.DomainNames, importErrorText(err)))
-		} else {
-			created++
-		}
 	}
 
 	// Clean up session after successful commit
 	npmImportSessions.Delete(req.SessionUUID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"created": created,
-		"updated": updated,
-		"skipped": skipped,
-		"errors":  errors,
+		"created": commit.Created,
+		"updated": commit.Updated,
+		"skipped": commit.Skipped,
+		"errors":  commit.Errors,
 	})
 }
 
@@ -319,6 +273,15 @@ func (h *NPMImportHandler) convertNPMToImportResult(export NPMExport) *caddy.Imp
 			warnings = append(warnings, fmt.Sprintf("Access list reference (ID: %d) needs manual mapping", *npmHost.AccessListID))
 		}
 
+		toggles := caddy.HostToggles{
+			Enabled:        npmHost.Enabled,
+			HTTP2Support:   npmHost.HTTP2Support,
+			HSTSEnabled:    npmHost.HSTSEnabled,
+			HSTSSubdomains: npmHost.HSTSSubdomains,
+			BlockExploits:  npmHost.BlockExploits,
+		}
+		warnings = append(warnings, toggles.Warnings()...)
+
 		host := caddy.ParsedHost{
 			DomainNames:      domainNames,
 			ForwardScheme:    scheme,
@@ -327,6 +290,7 @@ func (h *NPMImportHandler) convertNPMToImportResult(export NPMExport) *caddy.Imp
 			SSLForced:        npmHost.SSLForced,
 			WebsocketSupport: npmHost.AllowWebsocketUpgrade,
 			Warnings:         warnings,
+			Toggles:          toggles,
 		}
 
 		rawJSON, _ := json.Marshal(npmHost)

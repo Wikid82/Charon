@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/agent/cert"
+	"github.com/styxworks/charon/agent/cert"
 )
 
 // TestLoadOrGenerate exercises LoadOrGenerate's genuine logic (ECDSA key

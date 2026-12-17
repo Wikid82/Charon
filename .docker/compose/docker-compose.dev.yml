@@ -3,8 +3,8 @@
 services:
   charon:
     # Override for local testing:
-    # CHARON_DEV_IMAGE=ghcr.io/wikid82/charon:dev
-    image: wikid82/charon:dev
+    # CHARON_DEV_IMAGE=ghcr.io/styxworks/charon:dev
+    image: styxworks/charon:dev
     # Time for Charon's graceful shutdown (job drain, server stop) before docker sends SIGKILL.
     stop_grace_period: 30s
     # Development: the Caddy admin API is not published; read it inside the container (docker exec)
@@ -41,7 +41,7 @@ services:
       # - ./sites:/import/sites:ro # If your Caddyfile imports other files
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     environment:

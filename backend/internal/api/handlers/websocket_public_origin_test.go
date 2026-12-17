@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // wsOriginContext builds a gin context for a WebSocket handshake from peer with the given Origin and headers.
@@ -124,7 +124,7 @@ func TestIsAllowedWebSocketOrigin_VerifiedHopHost(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	var allowed bool
 	r := gin.New()
-	r.Use(middleware.SelfHop(secret, security.TrustedProxyMatcher{}))
+	r.Use(middleware.SelfHop(secret, selfhop.InstanceID("test-instance"), security.TrustedProxyMatcher{}))
 	r.GET("/ws", func(c *gin.Context) {
 		allowed = isAllowedWebSocketOrigin(c, "", security.TrustedProxyMatcher{})
 	})

@@ -14,7 +14,7 @@ const updateInfo: UpdateInfo = {
   current_version: '0.46.5',
   available: true,
   latest_version: '0.46.6',
-  changelog_url: 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6',
+  changelog_url: 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6',
 };
 
 const createClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

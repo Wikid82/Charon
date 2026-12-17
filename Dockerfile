@@ -15,12 +15,12 @@ ARG BUILD_DEBUG=0
 # `--no-cache --pull` rebuild produces a new digest. The freshness-guard CI
 # check (scripts/verify-toolchain-pin.sh) fails any PR where TAG/DIGEST is
 # stale for the current pins.
-ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
+ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/styxworks/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
-ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-d315fef1d9bea8ce
-ARG CHARON_TOOLCHAIN_DIGEST=sha256:388869708973c3e591aa1ec3e29c4de86d373567295129ca2399d0fc12b25f75
+ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-d5fe1d4947f53a08
+ARG CHARON_TOOLCHAIN_DIGEST=sha256:49a302c7b1a39cea918f9a7aebb9848de2b28200387513e80911df516bd66fb0
 
 # Stage selector — default consumes the prebuilt toolchain image (no compile).
 # Fork PRs / bootstrap / offline builds pass
@@ -31,16 +31,16 @@ ARG CROWDSEC_BUILDER_SRC=toolchain-prebuilt
 
 # ---- Pinned Toolchain Versions ----
 # renovate: datasource=docker depName=golang versioning=docker
-ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1
+ARG GOLANG_IMAGE=golang:1.27.5-alpine3.25@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d
 
 # renovate: datasource=docker depName=alpine versioning=docker
-ARG ALPINE_IMAGE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+ARG ALPINE_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # ---- Shared zlib Pin ----
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
 # from the Alpine base layer (`apk upgrade` alone left Aikido flagging it). Consumed by BOTH
 # the final runtime stage and the toolchain-runtime stage (scanned separately as
-# ghcr.io/wikid82/charon-toolchain) so the two never drift.
+# ghcr.io/styxworks/charon-toolchain) so the two never drift.
 # ZLIB_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0
@@ -86,30 +86,19 @@ ARG XNET_VERSION=0.65.0
 # crowdsec-builder stages so the two never drift. v0.56.0 also carries the
 # golang.org/x/crypto/ssh channel-flood deadlock DoS fixes (GO-2026-6354, GO-2026-6355).
 # renovate: datasource=go depName=golang.org/x/crypto
-ARG XCRYPTO_VERSION=0.61.0
+ARG XCRYPTO_VERSION=0.62.0
 # Shared golang.org/x/mod pin (GOSUMDB tile-verification bypass, CVE-2026-56864 / CVE-2026-56865;
 # fixed in v0.40.0). Must be >= the x/mod that the pinned x/net and x/crypto require (v0.41.0):
 # `go get golang.org/x/mod@<older>` is a downgrade and its cascade drags x/net, x/crypto and
 # x/text back down with it, silently undoing the pins above.
 # renovate: datasource=go depName=golang.org/x/mod
 ARG XMOD_VERSION=0.44.0
-# klauspost/compress DoS/resource-exhaustion fix, matching how golang.org/x/crypto
-# is patched above: pinned here so the CrowdSec/cscli and Caddy binaries (which
-# pull it in transitively) are patched immediately, ahead of upstream releases.
 # renovate: datasource=go depName=github.com/klauspost/compress
-ARG KLAUSPOST_COMPRESS_VERSION=1.20.5
+ARG KLAUSPOST_COMPRESS_VERSION=1.21.0
 # Shared buger/jsonparser pin — consumed by BOTH the caddy-builder and the
 # crowdsec-builder stages so the two never drift (GHSA-6g7g-w4f8-9c9x).
 # renovate: datasource=go depName=github.com/buger/jsonparser
 ARG JSONPARSER_VERSION=1.7.0
-# grpc-go HTTP/2 DATA-frame memory-exhaustion DoS fix (CVE-2026-84304), matching how
-# golang.org/x/crypto and klauspost/compress are patched above: pinned here so the Caddy
-# and CrowdSec/cscli binaries (which pull it in transitively) are patched immediately,
-# ahead of upstream releases.
-# NOT 1.84.0: that release carries its own since-disclosed HIGH DoS advisory
-# (malformed RPC requests) with no fix in the 1.84.x line; 1.83.2 still contains
-# the CVE-2026-84304 fix without it. The toolchain-image.yml Trivy gate caught
-# this before publish (2026-09-18) — see docs/security/ for the writeup.
 # renovate: datasource=go depName=google.golang.org/grpc
 ARG GRPC_VERSION=1.83.2
 # renovate: datasource=npm depName=npm
@@ -186,7 +175,7 @@ ARG CADDY_DNS_PORKBUN_VERSION=0.3.1
 # renovate: datasource=go depName=github.com/caddy-dns/netlify
 ARG CADDY_DNS_NETLIFY_VERSION=1.2.0
 # renovate: datasource=go depName=github.com/caddy-dns/desec
-ARG CADDY_DNS_DESEC_VERSION=1.1.0
+ARG CADDY_DNS_DESEC_VERSION=1.1.1
 # renovate: datasource=go depName=github.com/caddy-dns/scaleway
 ARG CADDY_DNS_SCALEWAY_VERSION=0.2.2
 # renovate: datasource=go depName=github.com/caddy-dns/duckdns
@@ -246,7 +235,7 @@ ARG CADDY_DNS_DNSIMPLE_GO_VERSION=10.0.0
 # CVE-2026-119591, CVE-2026-119372, CVE-2026-119378, CVE-2026-119375, CVE-2026-119371, CVE-2026-119376, CVE-2026-119377
 # Renovate tracking requires a matching rule for apk
 # renovate: datasource=apk depName=sqlite
-ARG SQLITE_VERSION=3.54.1-r0
+ARG SQLITE_VERSION=3.54.1-r1
 
 # ---- Cross-Compilation Helpers ----
 # renovate: datasource=docker depName=tonistiigi/xx
@@ -317,7 +306,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # ---- Frontend Builder ----
 # Build the frontend using the BUILDPLATFORM to avoid arm64 musl Rollup native issues
 # renovate: datasource=docker depName=node
-FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS frontend-builder
 RUN npm install -g npm@${NPM_VERSION} && npm cache clean --force
 WORKDIR /app/frontend
 
@@ -473,17 +462,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -gcflags="all=-N -l" \
             -ldflags "-extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     else \
         echo "Building optimized production binary..."; \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -ldflags "-s -w -extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     fi
 
@@ -667,8 +656,6 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         _retry go get github.com/crewjam/saml@v0.6.3; \
         _retry go get golang.org/x/crypto@v${XCRYPTO_VERSION}; \
         _retry go get golang.org/x/net@v${XNET_VERSION}; \
-        # klauspost/compress DoS/resource-exhaustion fix. Affects /usr/bin/caddy
-        # (transitive dependency). Fix available at v1.18.7.
         _retry go get github.com/klauspost/compress@v${KLAUSPOST_COMPRESS_VERSION}; \
         # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS (CVE-2026-84304), plus the
         # earlier GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/bin/caddy
@@ -705,7 +692,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
         # Affects /usr/bin/caddy (transitive dependency). Fix available at v0.1.1.
         # renovate: datasource=go depName=github.com/smallstep/certificates
-        _retry go get github.com/smallstep/certificates@v0.30.2; \
+        _retry go get github.com/smallstep/certificates@v0.31.0; \
         # renovate: datasource=go depName=github.com/Azure/go-ntlmssp
         _retry go get github.com/Azure/go-ntlmssp@v0.1.1; \
         _retry go get github.com/buger/jsonparser@v${JSONPARSER_VERSION}; \
@@ -910,8 +897,6 @@ RUN set -e; \
     # renovate: datasource=go depName=golang.org/x/crypto
     _retry go get golang.org/x/crypto@v${XCRYPTO_VERSION}; \
     _retry go get golang.org/x/net@v${XNET_VERSION}; \
-    # klauspost/compress DoS/resource-exhaustion fix. Affects /usr/local/bin/crowdsec
-    # and /usr/local/bin/cscli (transitive dependency). Fix available at v1.18.7.
     _retry go get github.com/klauspost/compress@v${KLAUSPOST_COMPRESS_VERSION}; \
     # grpc-go HTTP/2 DATA-frame memory-exhaustion DoS (CVE-2026-84304), plus the earlier
     # GHSA-hrxh-6v49-42gf xDS RBAC / HTTP/2 fixes. Affects /usr/local/bin/crowdsec and
@@ -923,9 +908,9 @@ RUN set -e; \
     _retry go get go.opentelemetry.io/otel@v1.48.0; \
     # GHSA-xmrv-pmrh-hhx2: AWS SDK v2 event stream injection
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream
-    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.7.30; \
+    _retry go get github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream@v1.8.0; \
     # renovate: datasource=go depName=github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs
-    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.93.1; \
+    _retry go get github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs@v1.95.0; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/kinesis@v1.43.7; \
     _retry go get github.com/aws/aws-sdk-go-v2/service/s3@v1.102.1; \
     # CVE-2026-32952: go-ntlmssp DoS via malicious NTLM challenge response
@@ -1053,8 +1038,12 @@ ARG ZLIB_VERSION
 # musl: minimum-version floor is declared globally (MUSL_VERSION, top of file). Alpine 3.25 runtime
 # branch only; the GOLANG_IMAGE builder stages do not apply it (see "Shared musl Floor").
 ARG MUSL_VERSION
-# busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
-ARG BUSYBOX_VERSION
+# busybox (busybox, busybox-binsh, busybox-extras): minimum-version floor for the final runtime
+# stage. A separate ARG from BUSYBOX_VERSION (top of file) on purpose: that ARG feeds
+# scripts/toolchain-key.sh, and raising it would force a toolchain image rebuild and pin bump.
+# Fixed build for CVE-2026-38753 is 1.38.0-r10; the base image layer can ship r9.
+# renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
+ARG BUSYBOX_RUNTIME_VERSION=1.38.0-r10
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
@@ -1067,10 +1056,23 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG SQLITE_VERSION
 
+# sqlite-libs / sqlite and busybox / busybox-extras are installed in the --upgrade step below, so a
+# stale cached base layer cannot satisfy them (the --upgrade step always runs in this layer).
+# The fixed builds (busybox 1.38.0-r10, sqlite 3.54.1-r1) are floors on amd64 only. Alpine v3.25
+# aarch64 has no fixed build yet (see SECURITY.md, Known Vulnerabilities), so arm64 takes the newest
+# package Alpine publishes. The amd64 floors also cover CVE-2026-119586 (SQLite) and CVE-2026-38753 (BusyBox).
+ARG TARGETARCH
 RUN apk add --no-cache --no-logfile \
-    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
-    c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
+    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" tzdata gettext libcap libcap-utils \
+    c-ares "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
+    && if [ "${TARGETARCH}" = "amd64" ]; then \
+         BUSYBOX_FLOOR=">=${BUSYBOX_RUNTIME_VERSION}"; SQLITE_FLOOR=">=${SQLITE_VERSION}"; \
+       else \
+         BUSYBOX_FLOOR=""; SQLITE_FLOOR=""; \
+       fi \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
+    "busybox${BUSYBOX_FLOOR}" "busybox-extras${BUSYBOX_FLOOR}" \
+    "sqlite-libs${SQLITE_FLOOR}" "sqlite${SQLITE_FLOOR}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
@@ -1287,8 +1289,8 @@ LABEL org.opencontainers.image.title="Charon (CPMP legacy)" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${VCS_REF}" \
-    org.opencontainers.image.source="https://github.com/Wikid82/charon" \
-    org.opencontainers.image.url="https://github.com/Wikid82/charon" \
+    org.opencontainers.image.source="https://github.com/StyxWorks/charon" \
+    org.opencontainers.image.url="https://github.com/StyxWorks/charon" \
     org.opencontainers.image.vendor="charon" \
       org.opencontainers.image.licenses="MIT"
 

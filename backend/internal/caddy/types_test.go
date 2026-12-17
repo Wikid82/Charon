@@ -29,10 +29,6 @@ func TestHandlers(t *testing.T) {
 	assert.NotContains(t, hs[0]["response"], "deferred")
 	assert.Equal(t, "headers", hs[1]["handler"])
 	assert.Equal(t, true, hs[1]["response"].(map[string]any)["deferred"])
-
-	// Test BlockExploitsHandler
-	h = BlockExploitsHandler()
-	assert.Equal(t, "vars", h["handler"])
 }
 
 func TestReverseProxyHandler_NoWebSocket(t *testing.T) {
@@ -86,10 +82,10 @@ func TestReverseProxyHandler_Plex(t *testing.T) {
 	requestHeaders := headers["request"].(map[string]any)
 	setHeaders := requestHeaders["set"].(map[string][]string)
 
-	// Plex-specific headers
-	assert.Contains(t, setHeaders, "X-Plex-Client-Identifier")
-	assert.Contains(t, setHeaders, "X-Plex-Device")
-	assert.Contains(t, setHeaders, "X-Plex-Token")
+	// Plex sets no X-Plex-* headers; Caddy forwards client headers natively
+	assert.NotContains(t, setHeaders, "X-Plex-Client-Identifier")
+	assert.NotContains(t, setHeaders, "X-Plex-Device")
+	assert.NotContains(t, setHeaders, "X-Plex-Token")
 }
 
 func TestReverseProxyHandler_PlexWithoutStandardHeaders(t *testing.T) {

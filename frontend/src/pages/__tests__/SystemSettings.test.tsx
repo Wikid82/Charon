@@ -951,7 +951,7 @@ describe('SystemSettings', () => {
         current_version: '0.46.5',
         latest_version: '0.46.6',
         available: true,
-        changelog_url: 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6',
+        changelog_url: 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6',
       })
 
       renderWithProviders(<SystemSettings />)
@@ -966,7 +966,7 @@ describe('SystemSettings', () => {
         current_version: '0.46.5',
         latest_version: '0.46.6',
         available: true,
-        changelog_url: 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6',
+        changelog_url: 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6',
       })
       const user = userEvent.setup()
       renderWithProviders(<SystemSettings />)
@@ -979,7 +979,7 @@ describe('SystemSettings', () => {
       })
       expect(screen.getByText('Update Available')).toBeInTheDocument()
       const link = screen.getByRole('link', { name: /view release notes/i })
-      expect(link).toHaveAttribute('href', 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6')
+      expect(link).toHaveAttribute('href', 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6')
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     })

@@ -6,14 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // Budgets for the name lookups of one save, taken before the write lock.
@@ -95,6 +96,13 @@ func forwardNamesOf(host *models.ProxyHost) []string {
 	return append(raws, advancedDialHosts(host.AdvancedConfig)...)
 }
 
+// forwardNameSet returns the sorted, de-duplicated forward names of host (see forwardNamesOf).
+func forwardNameSet(host *models.ProxyHost) []string {
+	names := forwardNamesOf(host)
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // advancedDialHosts returns the host of each dial in an advanced configuration that
 // parses. Other dials are refused by the save path itself, so they are skipped here.
 func advancedDialHosts(raw string) []string {
@@ -103,6 +111,9 @@ func advancedDialHosts(raw string) []string {
 	}
 	var doc any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
+		return nil
+	}
+	if err := caddy.NormalizeFieldNames(doc); err != nil {
 		return nil
 	}
 	var hosts []string
@@ -210,6 +221,9 @@ func refuseAdvancedConfigTargets(tx *gorm.DB, raw string, v forwardVerdicts) err
 	var doc any
 	if err := json.Unmarshal([]byte(raw), &doc); err != nil {
 		return fmt.Errorf("invalid advanced_config JSON: %w", err)
+	}
+	if err := caddy.NormalizeFieldNames(doc); err != nil {
+		return ErrForwardTargetAddress
 	}
 	if caddy.HasDynamicUpstreams(doc) || caddy.HasTransportResolver(doc) || caddy.NameUpstreamWithoutResolver(doc) {
 		return ErrForwardTargetAddress

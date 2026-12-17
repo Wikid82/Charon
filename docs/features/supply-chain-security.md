@@ -20,8 +20,8 @@ Older releases from `0.48.0` through `0.51.1` on GitHub have lost their signatur
 To check a build record on a release image built after this change ships, use the `gh` tool. Replace `X.Y.Z` with the version number:
 
 ```bash
-gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:X.Y.Z --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://slsa.dev/provenance/v1
 ```
 

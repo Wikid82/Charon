@@ -225,7 +225,11 @@ Everything is now managed by Charon!
 
 ## What About Nginx Proxy Manager?
 
-Charon can import an Nginx Proxy Manager export file. Open the **Import NPM** page, upload your export file, check the preview, then confirm the import. The file must be 8 MB or smaller, and you must finish the import within one hour of the preview.
+Charon can import an Nginx Proxy Manager export file. Open the **Import NPM** page, upload your export file, check the preview, then confirm the import. The file must be 8 MB or smaller, and you must finish the import within one hour of the preview. Reading the database directly is not supported yet, so use the JSON export.
+
+For each host, the import carries over the domain names, upstream address and port, SSL forcing, WebSocket support, HTTP/2, HSTS (with subdomains), the enabled state, and the Block Exploits setting. A host with no Block Exploits setting in the file is created in Block mode. Caching, custom locations, access list links, and advanced nginx config are not imported. The preview lists them so you can review them.
+
+When you choose to overwrite an existing host, the host keeps its existing switches.
 
 If you can't use the import, you can also:
 
@@ -236,4 +240,4 @@ If you can't use the import, you can also:
 
 ## Need Help?
 
-**[Ask on GitHub Discussions](https://github.com/Wikid82/charon/discussions)** — Bring your Caddyfile and we'll help you figure out how to import it.
+**[Ask on GitHub Discussions](https://github.com/StyxWorks/charon/discussions)** — Bring your Caddyfile and we'll help you figure out how to import it.

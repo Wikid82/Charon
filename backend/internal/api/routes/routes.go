@@ -4,7 +4,7 @@ package routes
 import (
 	"context"
 	"fmt"
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,33 +16,33 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/alerts"
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/caddy"
-	"github.com/Wikid82/charon/backend/internal/cerberus"
-	"github.com/Wikid82/charon/backend/internal/changelog"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/dbmaint"
-	"github.com/Wikid82/charon/backend/internal/geoip"
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	cfprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/cloudflare"
-	nbprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/netbird"
-	tsprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/tailscale"
-	ztprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/zerotier"
-	"github.com/Wikid82/charon/backend/internal/hosticon"
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/metrics"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/orthrus"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/utils"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/alerts"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/caddy"
+	"github.com/styxworks/charon/backend/internal/cerberus"
+	"github.com/styxworks/charon/backend/internal/changelog"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/dbmaint"
+	"github.com/styxworks/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	cfprovider "github.com/styxworks/charon/backend/internal/hecate/providers/cloudflare"
+	nbprovider "github.com/styxworks/charon/backend/internal/hecate/providers/netbird"
+	tsprovider "github.com/styxworks/charon/backend/internal/hecate/providers/tailscale"
+	ztprovider "github.com/styxworks/charon/backend/internal/hecate/providers/zerotier"
+	"github.com/styxworks/charon/backend/internal/hosticon"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/metrics"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/orthrus"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/version"
 
 	// Import custom DNS providers to register them
-	_ "github.com/Wikid82/charon/backend/pkg/dnsprovider/custom"
+	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/custom"
 )
 
 // caddyBootstrapper is the subset of *caddy.Manager needed for the initial config sync.
@@ -531,6 +531,7 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 	backupService.SetRemoteTargetRehydrator(backupRemoteService)                                                // re-applies the same backfill after a live restore
 	backupService.AddRestoreFixup("caddy_apply_error_text", clearApplyErrorText)                                // a backup taken before the clean-up has its text cleared on restore
 	backupService.AddRestoreFixup("forward_scheme_tls_upstreams", services.ForwardSchemeRestoreFixup)           // a backup taken before the reset holds https schemes that it resets
+	backupService.AddRestoreFixup("plex_empty_header_strip", services.PlexHeaderRestoreFixup)                   // a backup taken before the cleanup holds placeholder X-Plex-* headers that it strips
 	backupService.AddRestoreFixup("notification_provider_states", services.ReconcileNotificationProviderStates) // a restored backup keeps providers enabled as its start-up check would
 	backupService.AddRestoreFixup("forward_auth_legacy_reset", services.ForwardAuthLegacyResetFixup)            // a backup taken before the reset holds gateway flags that it turns off (#1395)
 	backupService.AddRestoreFixup("legacy_api_keys", services.DiscardLegacyAPIKeysFixup)                        // a backup taken before the discard holds plaintext keys that it clears again
@@ -1060,6 +1061,12 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 			services.ReportForwardSchemeMigration(hosts, locations)
 		}
 
+		if changed, err := services.MigratePlexEmptyHeaders(db); err != nil {
+			logger.Log().WithError(err).Error("Failed to remove copied Plex placeholder headers from existing proxy hosts; will retry next boot")
+		} else {
+			services.ReportPlexHeaderMigration(changed)
+		}
+
 		if err := services.ExpireOwnerlessChallenges(db); err != nil {
 			logger.Log().WithError(err).Warn("Failed to close manual DNS challenges without an owner; will retry next boot")
 		}
@@ -1458,9 +1465,9 @@ func startDatabaseMaintenance(ctx context.Context, gate *dbmaint.Gate, db *gorm.
 
 // RegisterImportHandler wires up import routes with config dependencies.
 // The returned SecurityService owns an audit worker; the caller closes it once the routes are no longer served.
-func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard) *services.SecurityService {
+func RegisterImportHandler(router *gin.Engine, db *gorm.DB, cfg config.Config, caddyBinary, importDir, mountPath string, browserOrigin *middleware.BrowserOriginGuard, caddyManager *caddy.Manager) *services.SecurityService {
 	securityService := services.NewSecurityService(db)
-	importHandler := handlers.NewImportHandlerWithDeps(db, caddyBinary, importDir, mountPath, securityService)
+	importHandler := handlers.NewImportHandlerWithDeps(db, caddyBinary, importDir, mountPath, securityService, caddyManager)
 	if err := importHandler.SweepUploads(); err != nil {
 		logger.Log().WithError(err).Warn("Could not apply import upload retention at start-up")
 	}

@@ -17,10 +17,12 @@ on:
 env:
   NODE_VERSION: '26.15.0'
   GOTOOLCHAIN: auto
-  SYFT_VERSION: 'v1.57.2'
+  SYFT_VERSION: 'v1.58.0'
   GHCR_REGISTRY: ghcr.io
   DOCKERHUB_REGISTRY: docker.io
-  IMAGE_NAME: wikid82/charon
+  IMAGE_NAME: styxworks/charon
+  # Legacy alias name, fed the same digest after publish. Empty freezes it.
+  LEGACY_IMAGE_NAME: wikid82/charon
 
 permissions:
   contents: read
@@ -35,11 +37,6 @@ jobs:
       agent_changed: ${{ steps.sync.outputs.agent_changed }}
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Restrict manual runs to the nightly branch
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/nightly'
         env:
@@ -118,11 +115,6 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Dispatch Missing Nightly Validation Workflows
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
@@ -189,7 +181,7 @@ jobs:
     # Raised for the SBOM attestation and verification steps (#2148).
     timeout-minutes: 45
     env:
-      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN != '' }}
       # Expected certificate identity of this workflow on the ref being built; used to verify attestations.
       SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
     permissions:
@@ -203,11 +195,6 @@ jobs:
       built_sha: ${{ steps.built_commit.outputs.built_sha }}
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Free disk space
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
         with:
@@ -248,10 +235,13 @@ jobs:
         run: echo "IMAGE_NAME_LC=${IMAGE_NAME,,}" >> "$GITHUB_ENV"
 
       - name: Set up QEMU
-        uses: step-security/setup-qemu-action@d21542abd2ae44772cf2276e75ee4ec531d598b6 # v4.4.0
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pull BuildKit from the Docker Hub mirror to avoid shared-runner auth/rate-limit failures
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Resolve Alpine base image digest
         id: alpine
@@ -261,23 +251,33 @@ jobs:
           echo "image=${ALPINE_IMAGE_REF}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Docker Hub is required for every scheduled or manual publish.
+      - name: Require Docker Hub credentials
+        env:
+          DOCKERHUB_STYXWORKS_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
+        run: |
+          if [[ -z "${DOCKERHUB_STYXWORKS_TOKEN}" ]]; then
+            echo "::error::DOCKERHUB_STYXWORKS_TOKEN is not set. Docker Hub is required for nightly publishes."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
 
       - name: Extract metadata
         id: meta
-        uses: step-security/metadata-action@21378f5b76c96c69ac34d21cc3873d85e26381b1 # v6.2.0
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
             ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -297,7 +297,7 @@ jobs:
 
       - name: Build and push Docker image
         id: build
-        uses: step-security/docker-build-push-action@b736dc8a921e02a288f956d3dd9111e276a4cfec # v7.4.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -359,7 +359,7 @@ jobs:
       - name: Generate SBOM
         id: sbom_primary
         continue-on-error: true
-        uses: step-security/sbom-action@eb16f44c4d6e93eb081c681c2be26df28c3ad79a # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.resolve_digest.outputs.digest }}
           format: cyclonedx-json
@@ -446,7 +446,7 @@ jobs:
 
       # Install Cosign for keyless signing
       - name: Install Cosign
-        uses: step-security/cosign-installer@7eabe06ab43b288a5a840b4df320caecc0e3d597 # v4.1.4
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: 'v3.1.6'
 
@@ -482,6 +482,59 @@ jobs:
           echo "Attesting SBOM to Docker Hub nightly image..."
           scripts/ci/cosign-ci.sh attest --image "$IMAGE_REF" --predicate sbom-nightly.json --type cyclonedx
           echo "✅ SBOM attested on Docker Hub nightly image"
+
+      # Legacy wikid82 alias until 2027-03-31 (scripts/ci/publish-legacy-aliases.sh). Only the
+      # nightly tag reaches the legacy name. Its GHCR login replaces the GITHUB_TOKEN login used
+      # above, so the restore step after the attestations puts that login back.
+      - name: Publish legacy wikid82 alias
+        id: legacy
+        env:
+          PRIMARY_IMAGE_NAME: ${{ env.IMAGE_NAME }}
+          LEGACY_IMAGE_NAME: ${{ env.LEGACY_IMAGE_NAME }}
+          DIGEST: ${{ steps.resolve_digest.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
+          LEGACY_SIGN_AND_ATTEST: 'true'
+          SBOM_PATH: sbom-nightly.json
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_LEGACY_TOKEN: ${{ secrets.GHCR_LEGACY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-legacy-aliases.sh
+
+      - name: Attest SBOM (legacy GHCR alias)
+        id: attest-sbom-legacy
+        if: steps.legacy.outputs.ran == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.LEGACY_IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      - name: Attest SBOM (legacy GHCR alias, retry)
+        if: steps.attest-sbom-legacy.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.GHCR_REGISTRY }}/${{ env.LEGACY_IMAGE_NAME }}
+          subject-digest: ${{ steps.resolve_digest.outputs.digest }}
+          sbom-path: sbom-nightly.json
+          push-to-registry: true
+
+      # The legacy step logged in with the legacy credential (route B) or the run token (route A).
+      # Restore the job's own GITHUB_TOKEN login so the verify steps below read the primary names
+      # with it. This step only logs in; it writes nothing to a registry.
+      - name: Restore GHCR login for verification
+        env:
+          GHCR_RESTORE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_RESTORE_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_RESTORE_TOKEN" | docker login ghcr.io --username "$GHCR_RESTORE_ACTOR" --password-stdin
 
       # Starts the single propagation window shared by this job's post-push verify steps, so
       # a slow registry listing cannot stack a full budget on each step. See scripts/ci/cosign-ci.sh.
@@ -538,18 +591,14 @@ jobs:
     if: needs.sync-development-to-nightly.outputs.agent_changed == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     env:
-      ORTHRUS_IMAGE_NAME: wikid82/orthrus
-      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      ORTHRUS_IMAGE_NAME: styxworks/orthrus
+      ORTHRUS_LEGACY_IMAGE_NAME: wikid82/orthrus
+      HAS_DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN != '' }}
     permissions:
       contents: read
       packages: write
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Free disk space
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6  # v2.0.0
         with:
@@ -595,29 +644,42 @@ jobs:
           go test ./...
 
       - name: Set up QEMU
-        uses: step-security/setup-qemu-action@d21542abd2ae44772cf2276e75ee4ec531d598b6 # v4.4.0
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: step-security/setup-buildx-action@e50058a0fcd8d1a7d626c905502d010a468bf238 # v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Pull BuildKit from the Docker Hub mirror to avoid shared-runner auth/rate-limit failures
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Log in to GitHub Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Docker Hub is required for every scheduled or manual publish.
+      - name: Require Docker Hub credentials
+        env:
+          DOCKERHUB_STYXWORKS_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
+        run: |
+          if [[ -z "${DOCKERHUB_STYXWORKS_TOKEN}" ]]; then
+            echo "::error::DOCKERHUB_STYXWORKS_TOKEN is not set. Docker Hub is required for nightly publishes."
+            exit 1
+          fi
+
       - name: Log in to Docker Hub
         if: env.HAS_DOCKERHUB_TOKEN == 'true'
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
 
       - name: Extract metadata
         id: meta
-        uses: step-security/metadata-action@21378f5b76c96c69ac34d21cc3873d85e26381b1 # v6.2.0
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
             ${{ env.GHCR_REGISTRY }}/${{ env.ORTHRUS_IMAGE_NAME_LC }}
@@ -631,7 +693,8 @@ jobs:
             org.opencontainers.image.description=Nightly build of the Orthrus reverse-proxy agent
 
       - name: Build and push Orthrus nightly image
-        uses: step-security/docker-build-push-action@b736dc8a921e02a288f956d3dd9111e276a4cfec # v7.4.0
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ./agent
           file: ./agent/Dockerfile
@@ -657,6 +720,25 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Legacy wikid82/orthrus alias until 2027-03-31 (scripts/ci/publish-legacy-aliases.sh).
+      # Orthrus is not signed or SBOM-attested on its primary name, so the alias only copies.
+      - name: Publish legacy wikid82 Orthrus alias
+        env:
+          PRIMARY_IMAGE_NAME: ${{ env.ORTHRUS_IMAGE_NAME_LC }}
+          LEGACY_IMAGE_NAME: ${{ env.ORTHRUS_LEGACY_IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
+          LEGACY_SIGN_AND_ATTEST: 'false'
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GHCR_LEGACY_TOKEN: ${{ secrets.GHCR_LEGACY_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          scripts/ci/publish-legacy-aliases.sh
+
   test-nightly-image:
     needs: build-and-push-nightly
     runs-on: ubuntu-latest
@@ -665,11 +747,6 @@ jobs:
       packages: read
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout nightly branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -680,7 +757,7 @@ jobs:
         run: echo "IMAGE_NAME_LC=${IMAGE_NAME,,}" >> "$GITHUB_ENV"
 
       - name: Log in to GitHub Container Registry
-        uses: step-security/docker-login-action@94581410a0d6e47c133c0c114034185395bf0a32 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ env.GHCR_REGISTRY }}
           username: ${{ github.actor }}
@@ -740,11 +817,6 @@ jobs:
       security-events: write
 
     steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
-        with:
-          egress-policy: audit
-
       - name: Checkout nightly branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -772,14 +844,14 @@ jobs:
 
       - name: Scan with Grype
         id: grype
-        uses: step-security/anchore-scan-action@a09aeacdedd17f1a8e912b3519ee9d7ea124498a # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           sbom: sbom-nightly.json
           fail-build: false
           severity-cutoff: high
 
       - name: Upload Grype results
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ steps.grype.outputs.sarif }}
           category: 'grype-nightly'
@@ -787,7 +859,7 @@ jobs:
           sha: ${{ steps.scanned.outputs.sha }}
 
       - name: Scan with Trivy
-        uses: step-security/trivy-action@4d04e2d32ba36aae5693467644b22741d68f9115 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.GHCR_REGISTRY }}/${{ env.IMAGE_NAME }}:nightly@${{ needs.build-and-push-nightly.outputs.digest }}
           format: 'sarif'
@@ -796,7 +868,7 @@ jobs:
           trivyignores: '.trivyignore'
 
       - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-nightly.sarif'
           category: 'trivy-nightly'

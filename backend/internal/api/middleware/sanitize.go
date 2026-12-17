@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // SanitizeHeaders returns a map of header keys to redacted/sanitized values

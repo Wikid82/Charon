@@ -1,4 +1,4 @@
-module github.com/Wikid82/charon/agent
+module github.com/styxworks/charon/agent
 
 go 1.27.5
 

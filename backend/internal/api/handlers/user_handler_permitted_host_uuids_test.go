@@ -15,16 +15,19 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // hostAccessAdminRouter mounts the three host-access write routes and the read routes as an admin caller.
+// Each request waits for its audit row to be written, so the next request's transaction never meets
+// the audit worker's write on the shared in-memory database (SQLite reports "table is locked").
 func hostAccessAdminRouter(handler *UserHandler, adminID uint) *gin.Engine {
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		c.Set("role", "admin")
 		c.Set("userID", adminID)
 		c.Next()
+		handler.securitySvc.Flush()
 	})
 	r.GET("/users", handler.ListUsers)
 	r.GET("/users/:id", handler.GetUser)

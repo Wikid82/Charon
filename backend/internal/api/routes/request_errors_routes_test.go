@@ -18,10 +18,10 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // bindHandlerMethods lists every handler method that reads its request with bindJSON, bindQuery or bindSmallJSON, as
@@ -178,7 +178,7 @@ func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 	cfg := config.Config{JWTSecret: "test-secret"}
 	router = gin.New()
 	routes.RegisterForTest(t, router, db, cfg)
-	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil, nil).Close)
 
 	admin := &models.User{Email: "bind-admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
@@ -253,7 +253,7 @@ func TestRegister_MalformedHostAnswersNameTheFieldAndNothingElse(t *testing.T) {
 	cases := []struct {
 		name, method, path, body, check string
 	}{
-		{"proxy create with a text port", http.MethodPost, "/api/v1/proxy-hosts", `{"forward_port":"abc"}`, "Check: forward_port."},
+		{"proxy create with a numeric domain list", http.MethodPost, "/api/v1/proxy-hosts", `{"domain_names":123}`, "Check: domain_names."},
 		{"proxy create with broken JSON", http.MethodPost, "/api/v1/proxy-hosts", `{"name":`, ""},
 		{"proxy create with nested brackets", http.MethodPost, "/api/v1/proxy-hosts", "[[[", ""},
 		{"bulk acl with a text list", http.MethodPut, "/api/v1/proxy-hosts/bulk-update-acl", `{"host_uuids":"x"}`, "Check: host_uuids."},
@@ -278,5 +278,22 @@ func TestRegister_MalformedHostAnswersNameTheFieldAndNothingElse(t *testing.T) {
 				assert.NotContains(t, w.Body.String(), word)
 			}
 		})
+	}
+}
+
+// TestRegister_TextForwardPortAnswersThePortRule keeps the create answer for a forward port that is not a number: the
+// port is read by the handler's own check, which names the field and the rule.
+func TestRegister_TextForwardPortAnswersThePortRule(t *testing.T) {
+	router, token := setupBindRouteRouter(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/proxy-hosts", strings.NewReader(`{"forward_port":"abc"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"error":"invalid forward_port: must be an integer"}`, w.Body.String())
+	for _, word := range bindRouteAnswerForbidden {
+		assert.NotContains(t, w.Body.String(), word)
 	}
 }

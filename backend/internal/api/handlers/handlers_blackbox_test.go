@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/testutil"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/handlers"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/api/handlers"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func setupImportTestDB(t *testing.T) *gorm.DB {
@@ -851,13 +851,6 @@ func (m *mockProxyHostService) Create(host *models.ProxyHost) error {
 	return nil
 }
 
-func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
-	if m.updateFunc != nil {
-		return m.updateFunc(host)
-	}
-	return nil
-}
-
 func (m *mockProxyHostService) List() ([]models.ProxyHost, error) {
 	if m.listFunc != nil {
 		return m.listFunc()
@@ -1528,8 +1521,9 @@ func TestImportHandler_Commit_SessionSaveWarning(t *testing.T) {
 	require.NoError(t, err, "Failed to register GORM callback")
 
 	// Capture global logs so we can assert a warning was emitted
-	var buf bytes.Buffer
+	var buf testutil.SyncBuffer
 	logger.Init(false, &buf)
+	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 
 	payload := map[string]any{
 		"session_uuid": session.UUID,
@@ -1644,10 +1638,18 @@ func TestUpload_MkdirAllFailure(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
+func (m *mockProxyHostService) CreateImported(_ *services.ImportNameBudget, host *models.ProxyHost, _ ...string) error {
 	return m.Create(host)
 }
 
-func (m *mockProxyHostService) UpdateImported(_ *services.ImportNameBudget, host *models.ProxyHost) error {
-	return m.Update(host)
+func (m *mockProxyHostService) OverwriteImported(_ *services.ImportNameBudget, id uint, upd services.ImportedHostUpdate) error {
+	return m.Update(&models.ProxyHost{ID: id, Name: upd.Name, ForwardScheme: upd.ForwardScheme, ForwardHost: upd.ForwardHost, ForwardPort: upd.ForwardPort})
+}
+
+// Update records the stored host an overwrite produced; it is not part of ProxyHostServiceInterface.
+func (m *mockProxyHostService) Update(host *models.ProxyHost) error {
+	if m.updateFunc != nil {
+		return m.updateFunc(host)
+	}
+	return nil
 }

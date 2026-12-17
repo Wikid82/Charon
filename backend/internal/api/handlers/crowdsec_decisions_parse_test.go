@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 func TestParseCSCLIDecisions(t *testing.T) {

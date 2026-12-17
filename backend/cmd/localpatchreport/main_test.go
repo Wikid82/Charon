@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/patchreport"
+	"github.com/styxworks/charon/backend/internal/patchreport"
 )
 
 func TestMainProcessHelper(t *testing.T) {

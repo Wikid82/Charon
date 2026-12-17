@@ -22,6 +22,10 @@ Your passwords and API keys are stored as one-way scrambles, so they can't be re
 
 CrowdSec is like a neighborhood watch for the internet. It recognizes the tell-tale signs of an attacker — someone guessing passwords, scanning for weaknesses, and so on — and automatically blocks them. Because it shares threat information with a global community of other CrowdSec users, Charon often blocks an attacker before they've even tried anything against *your* server.
 
+### 🧹 A Filter for Common Attack Patterns (Request Filtering)
+
+Charon can check each request to an app for common attack patterns, such as attempts to reach hidden files or to run commands through a web address. Matching requests are refused with a plain `403 Forbidden` answer, or only recorded if you prefer to watch first. It is on by default for new apps, and you can switch it off or to monitor-only for any app. [Learn more](request-filtering.md).
+
 ### 🚪 A Bouncer at Charon's Own Door (Login Protection)
 
 Charon slows down anyone who tries to sign in too many times, too fast, so guessing passwords gets nowhere. It is on by default, and emergency recovery access is never slowed down. If you reach Charon through another proxy, tell Charon which one to trust so it can see your visitors' real addresses. [Learn more](login-protection.md).
@@ -58,7 +62,7 @@ The Security page shows one small line of muted text when these name checks are 
 
 ## Reporting a Security Issue
 
-Found something that looks like a security problem? We want to know. See [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) for how to report it privately and safely.
+Found something that looks like a security problem? We want to know. See [SECURITY.md](https://github.com/StyxWorks/charon/blob/main/SECURITY.md) for how to report it privately and safely.
 
 ## Learn More
 
@@ -71,6 +75,6 @@ Found something that looks like a security problem? We want to know. See [SECURI
 
 ## Need Help?
 
-- 💬 [Ask in Discussions](https://github.com/Wikid82/charon/discussions)
-- 🐛 [Report Issues](https://github.com/Wikid82/Charon/issues)
-- 📖 [View Full Documentation](https://wikid82.github.io/charon/)
+- 💬 [Ask in Discussions](https://github.com/StyxWorks/charon/discussions)
+- 🐛 [Report Issues](https://github.com/StyxWorks/charon/issues)
+- 📖 [View Full Documentation](https://styxworks.github.io/charon/)

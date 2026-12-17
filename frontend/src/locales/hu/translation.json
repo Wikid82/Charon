@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Minden kérést megvizsgál a gyakori támadási minták szempontjából, például rejtett fájlok elérésére irányuló kísérletek vagy adatbázis- és szkriptparancsok webcímbe illesztése esetén. A Blokkolás a találatoknak 403 Forbidden választ ad. A Figyelés átengedi őket, és a biztonsági naplóba írja, amely megmutatja, mit állított volna meg a Blokkolás ennél az alkalmazásnál. A Ki kihagyja az ellenőrzést.",
+    "requestFilterOff": "Ki",
+    "requestFilterMonitor": "Figyelés (csak naplózás)",
+    "requestFilterBlock": "Blokkolás",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "a bejelentkezési átjárót",
         "accessList": "egy hozzáférési listát",
         "blockExploits": "a kihasználások blokkolását",
+        "requestFilterBlocking": "a gyakori támadási mintáknak megfelelő kérések blokkolása (ez az útvonal csak naplózza őket)",
         "waf": "a webalkalmazás-tűzfalat",
-        "securityHeaders": "egy biztonsági fejléc-profilt"
+        "securityHeaders": "egy biztonsági fejléc-profilt",
+        "basicAuth": "a jelszókérés"
       },
       "errorStart": "Az útvonalnak / karakterrel kell kezdődnie.",
       "errorChars": "Az útvonal csak betűket, számjegyeket és a - . _ ~ ! $ & ' ( ) + , ; = : @ / karaktereket tartalmazhat.",
@@ -236,6 +242,31 @@
       "failed": "A proxy gazdagépet nem sikerült duplikálni.",
       "notice": "Ez a(z) {{name}} másolata. Ki van kapcsolva, a tartománynevei pedig \"copy\"-val kezdődnek. Adja meg a használandó tartományneveket, mentse, majd kapcsolja be a listából.",
       "certificateNotice": "Ez a másolat ugyanazt az egyéni tanúsítványt használja. Ellenőrizze, hogy a tanúsítvány lefedi-e a megadott tartományneveket."
+    },
+    "basicAuth": {
+      "toggleLabel": "Jelszó megadása kötelező",
+      "toggleHelp": "A látogatóknak ezt a felhasználónevet és jelszót kell megadniuk, mielőtt elérik ezt a gazdagépet.",
+      "username": "Felhasználónév",
+      "password": "Jelszó",
+      "passwordPlaceholderNew": "Legalább 8 karakter",
+      "passwordPlaceholderKeep": "Hagyja üresen a jelenlegi jelszó megtartásához",
+      "showPassword": "Jelszó megjelenítése",
+      "hidePassword": "Jelszó elrejtése",
+      "httpWarning": "HTTPS nélkül a jelszó titkosítatlanul kerül továbbításra.",
+      "clientHeaderNote": "Lehet, hogy azok az alkalmazások vagy mobilkliensek, amelyek saját bejelentkezési fejlécet küldenek, nem működnek ez a kérés mögött.",
+      "forwardAuthExclusive": "A jelszóhoz kapcsolja ki a „Charon-bejelentkezés megkövetelése” opciót ennél a gazdagépnél.",
+      "errors": {
+        "usernameRequired": "Adjon meg felhasználónevet a jelszókéréshez.",
+        "usernameInvalid": "A felhasználónév tartalmazhat betűket, számokat és szimbólumokat, de szóközt, kettőspontot vagy kapcsos zárójelet nem, legfeljebb 64 karakter hosszban.",
+        "passwordRequired": "Adjon meg jelszót a jelszókéréshez.",
+        "passwordTooShort": "A jelszónak legalább 8 karakterből kell állnia.",
+        "passwordTooLong": "A jelszó túl hosszú. Legfeljebb 72 bájtot használjon (kevesebbet, ha ékezetes betűket vagy emodzsikat tartalmaz).",
+        "forwardAuthConflict": "Ennél a gazdagépnél vagy a jelszókérés, vagy a Charon-bejelentkezés legyen bekapcsolva, ne mindkettő.",
+        "selfUpstream": "A jelszókérés nem védheti magát a Charont. A Charonnak saját bejelentkezése van."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Kapcsolja ki a jelszókérést, hogy ennél a gazdagépnél a Charon-bejelentkezést használja."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Itt jelennek meg a kérésszűrő által megállított kérések. A Figyelés módban lévő gazdagépek azokat mutatják, amelyeket megállítottak volna.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Kérésszűrő",
+    "filterWouldBlock": "Blokkolta volna"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Engedélyezve",
+    "disabled": "Letiltva",
+    "passwordPrompt": "Jelszókérés",
+    "accessList": "Hozzáférési lista",
+    "charonSignIn": "Charon bejelentkezés",
+    "sharedWith": "Ezek az importált webhelyek ugyanahhoz a meglévő gazdagéphez illeszkednek: {{domains}}. Mindegyik, amely lecseréli, sorban módosítja, és az utolsó számít.",
+    "replaceNoChanges": "A csere megváltoztatja, hová megy a forgalom. A gazdagép védelmi beállításai változatlanok maradnak.",
+    "replaceWithChanges": "A csere megváltoztatja, hová megy a forgalom, és ezeket a módosításokat végzi el:",
+    "changeBasicAuthAdded": "A fájlban lévő jelszókérés hozzáadódik ehhez a gazdagéphez.",
+    "changeBasicAuthReplaced": "A gazdagép jelszókérését a fájlban lévővel helyettesítjük.",
+    "changeBasicAuthNotAppliedSignIn": "Ez a gazdagép Charon bejelentkezést használ, ezért a fájlban lévő jelszókérés nem kerül hozzáadásra.",
+    "changeHostSwitchedOff": "Ez a gazdagép ki van kapcsolva, mert a fájlban lévő jelszókérést nem sikerült importálni.",
+    "warningsLabel": "Importálási figyelmeztetések ehhez: {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "A Charon áthelyezésre került. Ha a képfájl neve tartalmazza a wikid82 szót, cserélje styxworks-re (például styxworks/charon). A régi image {{date}} után nem kap frissítéseket.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

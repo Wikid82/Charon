@@ -16,7 +16,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto"
 )
 
 // encryptedColumnExclusions are columns whose names look encrypted but are not a secret

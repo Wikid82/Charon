@@ -177,6 +177,10 @@
     "hstsEnabled": "HSTS Habilitado",
     "hstsSubdomains": "HSTS Subdominios",
     "blockExploits": "Bloquear Exploits",
+    "blockExploitsHelp": "Revisa cada solicitud en busca de patrones de ataque comunes, como intentos de acceder a archivos ocultos o de añadir comandos de base de datos o de script en una dirección web. Bloquear responde a las solicitudes coincidentes con 403 Forbidden. Monitorizar las deja pasar y las registra en el registro de seguridad, que muestra lo que Bloquear detendría en esta aplicación. Desactivado omite la revisión.",
+    "requestFilterOff": "Desactivado",
+    "requestFilterMonitor": "Monitorizar (solo registrar)",
+    "requestFilterBlock": "Bloquear",
     "websocketSupport": "Soporte WebSocket",
     "apply": "Aplicar",
     "applyCount": "Aplicar ({{count}})",
@@ -193,11 +197,34 @@
       "openSecurity": "Configura la puerta de inicio de sesión en la página de Seguridad",
       "adminOnly": "Solo los administradores pueden activar Requerir inicio de sesión en Charon.",
       "userAccessHint": "Los usuarios necesitan acceso a este host en Usuarios > Permisos.",
+      "basicAuthExclusive": "Desactive la solicitud de contraseña para usar el inicio de sesión en Charon en este host.",
       "errors": {
         "notReady": "Requerir inicio de sesión en Charon aún no está disponible. Completa la configuración de la puerta de inicio de sesión en la página de Seguridad.",
         "ipDomain": "Requerir inicio de sesión en Charon no se puede usar con una dirección IP como dominio.",
         "outsideCookieDomain": "El dominio de este host debe estar bajo el dominio de cookies de la puerta de inicio de sesión.",
         "selfUpstream": "Requerir inicio de sesión en Charon no puede proteger un host que redirige a Charon mismo."
+      }
+    },
+    "basicAuth": {
+      "toggleLabel": "Requerir una contraseña",
+      "toggleHelp": "Los visitantes deben introducir este nombre de usuario y contraseña antes de llegar a este host.",
+      "username": "Nombre de usuario",
+      "password": "Contraseña",
+      "passwordPlaceholderNew": "Al menos 8 caracteres",
+      "passwordPlaceholderKeep": "Déjelo en blanco para mantener la contraseña actual",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "httpWarning": "Sin HTTPS, la contraseña se envía sin cifrar.",
+      "clientHeaderNote": "Es posible que las aplicaciones o los clientes móviles que envían su propia cabecera de inicio de sesión no funcionen detrás de esta solicitud.",
+      "forwardAuthExclusive": "Desactive «Requerir inicio de sesión en Charon» para usar una contraseña en este host.",
+      "errors": {
+        "usernameRequired": "Introduzca un nombre de usuario para la solicitud de contraseña.",
+        "usernameInvalid": "El nombre de usuario puede contener letras, números y símbolos, pero no espacios, dos puntos ni llaves, y tener como máximo 64 caracteres.",
+        "passwordRequired": "Introduzca una contraseña para la solicitud de contraseña.",
+        "passwordTooShort": "La contraseña debe tener al menos 8 caracteres.",
+        "passwordTooLong": "La contraseña es demasiado larga. Use como máximo 72 bytes (menos si tiene tildes o emoji).",
+        "forwardAuthConflict": "Elija la solicitud de contraseña o el inicio de sesión en Charon para este host, no ambos.",
+        "selfUpstream": "La solicitud de contraseña no puede proteger a Charon en sí. Charon tiene su propio inicio de sesión."
       }
     },
     "icon": {
@@ -270,8 +297,10 @@
         "gateway": "la pasarela de inicio de sesión",
         "accessList": "una lista de acceso",
         "blockExploits": "el bloqueo de explotaciones",
+        "requestFilterBlocking": "el bloqueo de solicitudes que coinciden con patrones de ataque comunes (esta ruta solo las registra)",
         "waf": "el firewall de aplicaciones web",
-        "securityHeaders": "un perfil de cabeceras de seguridad"
+        "securityHeaders": "un perfil de cabeceras de seguridad",
+        "basicAuth": "la solicitud de contraseña"
       },
       "errorStart": "La ruta debe empezar por /.",
       "errorChars": "La ruta solo puede contener letras, dígitos y - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -532,6 +561,7 @@
   },
   "security": {
     "title": "Seguridad",
+    "liveLogFilterNote": "Aquí aparecen las solicitudes detenidas por el filtro de solicitudes. Los hosts en Monitorizar muestran las que se habrían detenido.",
     "description": "Configura las capas de seguridad para tu proxy inverso",
     "cerberusDashboard": "Panel de Cerberus",
     "cerberusActive": "Activo",
@@ -1610,7 +1640,9 @@
     "columnPath": "Ruta",
     "columnIp": "IP",
     "columnLatency": "Latencia",
-    "columnMessage": "Mensaje"
+    "columnMessage": "Mensaje",
+    "sourceRequestFilter": "Filtro de solicitudes",
+    "filterWouldBlock": "Bloquearía"
   },
   "account": {
     "title": "Configuración de Cuenta",
@@ -1668,6 +1700,21 @@
     "processing": "Procesando...",
     "parseAndReview": "Analizar y revisar",
     "multiSiteImport": "Importación multi-sitio"
+  },
+  "importReview": {
+    "enabled": "Activado",
+    "disabled": "Desactivado",
+    "passwordPrompt": "Solicitud de contraseña",
+    "accessList": "Lista de acceso",
+    "charonSignIn": "Inicio de sesión de Charon",
+    "sharedWith": "Estos sitios importados coinciden con el mismo host existente: {{domains}}. Cada uno que lo reemplace lo cambia por turno, y gana el último.",
+    "replaceNoChanges": "Reemplazar actualiza hacia dónde va el tráfico. La configuración de protección de este host se mantiene igual.",
+    "replaceWithChanges": "Reemplazar actualiza hacia dónde va el tráfico y hace estos cambios:",
+    "changeBasicAuthAdded": "La solicitud de contraseña del archivo se añade a este host.",
+    "changeBasicAuthReplaced": "La solicitud de contraseña de este host se reemplaza por la del archivo.",
+    "changeBasicAuthNotAppliedSignIn": "Este host usa el inicio de sesión de Charon, así que no se añade la solicitud de contraseña del archivo.",
+    "changeHostSwitchedOff": "Este host se ha desactivado porque no se pudo importar la solicitud de contraseña del archivo.",
+    "warningsLabel": "Advertencias de importación para {{domain}}"
   },
   "importCrowdSec": {
     "title": "Paquetes de Configuración de CrowdSec",
@@ -2913,6 +2960,7 @@
   },
   "whatsNew": {
     "title": "Novedades",
+    "imageMoveNotice": "Charon se ha trasladado. Si el nombre de su imagen contiene wikid82, cámbielo a styxworks (por ejemplo, styxworks/charon). La imagen antigua dejará de recibir actualizaciones el {{date}}.",
     "newFeatures": "Nuevas funciones",
     "fixes": "Correcciones",
     "security": "Seguridad",

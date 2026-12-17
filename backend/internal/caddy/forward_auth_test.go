@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security/forwardauth"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 const gatewayDomain = "app.example.com"
@@ -29,7 +29,7 @@ func gatewayHost(locations ...models.Location) models.ProxyHost {
 // gatewayOpts returns the options of a gateway-capable deployment: self-hop configured and readiness as given.
 func gatewayOpts(t *testing.T, ready bool) []GenerateConfigOption {
 	t.Helper()
-	return []GenerateConfigOption{WithSelfHop(testHopSecret(t), "8080"), WithForwardAuth(ready)}
+	return []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}), WithForwardAuth(ready)}
 }
 
 // routesFor returns every route of the server whose match names domain, in generated order.
@@ -211,79 +211,57 @@ func TestForwardAuth_LocationRoutesGetTheCheck(t *testing.T) {
 }
 
 func TestForwardAuth_FailsClosedWhenNotBuilt(t *testing.T) {
-	disabledHost := gatewayHost()
-	disabledHost.ForwardAuthEnabled = false
-
 	tests := []struct {
-		name       string
-		opts       func(t *testing.T) []GenerateConfigOption
-		host       models.ProxyHost
-		wantReason string
-		wantCount  ModuleEnforcement
+		name string
+		opts func(t *testing.T) []GenerateConfigOption
+		host models.ProxyHost
 	}{
 		{
-			name:       "not ready",
-			opts:       func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
-			host:       gatewayHost(),
-			wantReason: ReasonForwardAuthNotReady,
-			wantCount:  ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNotReady},
+			name: "not ready",
+			opts: func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
+			host: gatewayHost(),
 		},
 		{
 			name: "no self-hop configured (split deployment)",
 			opts: func(_ *testing.T) []GenerateConfigOption { return []GenerateConfigOption{WithForwardAuth(true)} },
-			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
-			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
+			host: gatewayHost(),
 		},
 		{
 			name: "self-hop without a secret",
 			opts: func(_ *testing.T) []GenerateConfigOption {
-				return []GenerateConfigOption{WithSelfHop(nil, "8080"), WithForwardAuth(true)}
+				return []GenerateConfigOption{WithSelfHop(context.Background(), SelfHopSettings{Secret: nil, Port: "8080"}), WithForwardAuth(true)}
 			},
-			host: gatewayHost(), wantReason: ReasonForwardAuthNoSelfHop,
-			wantCount: ModuleEnforcement{Eligible: 1, Protected: 0, Reason: ReasonForwardAuthNoSelfHop},
-		},
-		{
-			name:      "host without the gateway is not counted",
-			opts:      func(t *testing.T) []GenerateConfigOption { return gatewayOpts(t, false) },
-			host:      disabledHost,
-			wantCount: ModuleEnforcement{},
+			host: gatewayHost(),
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var report EnforcementReport
-			opts := append(tc.opts(t), WithEnforcementSink(func(r EnforcementReport) { report = r }))
-			cfg := generateWithOpts(t, []models.ProxyHost{tc.host}, opts...)
+			cfg := generateWithOpts(t, []models.ProxyHost{tc.host}, tc.opts(t)...)
 			require.NoError(t, Validate(cfg))
 
-			assert.Equal(t, tc.wantCount, report.ForwardAuth)
-			if tc.host.ForwardAuthEnabled {
-				route := mainRouteFor(t, cfg)
-				assert.Equal(t, -1, verifyIndex(t, route.Handle), "no check reaches the upstream path")
-				assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
-				assert.Contains(t, handlerNames(t, route.Handle), "static_response", "the refusal replaces the check")
-			}
+			route := mainRouteFor(t, cfg)
+			assert.Equal(t, -1, verifyIndex(t, route.Handle), "no check reaches the upstream path")
+			assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, route.Handle))
+			assert.Contains(t, handlerNames(t, route.Handle), "static_response", "the refusal replaces the check")
 		})
 	}
 }
 
 func TestForwardAuth_FailClosedOnLocationRoutes(t *testing.T) {
 	host := gatewayHost(models.Location{Path: "/api", ForwardHost: "10.0.0.6", ForwardPort: 4000})
-	var report EnforcementReport
-	cfg := generateWithOpts(t, []models.ProxyHost{host}, append(gatewayOpts(t, false), WithEnforcementSink(func(r EnforcementReport) { report = r }))...)
+	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, false)...)
 
 	for _, r := range routesFor(cfg, gatewayDomain) {
 		assert.Equal(t, -1, verifyIndex(t, r.Handle))
 		assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, r.Handle))
 	}
-	assert.Equal(t, 1, report.ForwardAuth.Eligible, "the host counts once, however many routes it has")
 }
 
 func TestForwardAuth_PlainHostIsUnchanged(t *testing.T) {
 	plain := gatewayHost()
 	plain.ForwardAuthEnabled = false
 
-	without := generateWithOpts(t, []models.ProxyHost{plain}, WithSelfHop(testHopSecret(t), "8080"))
+	without := generateWithOpts(t, []models.ProxyHost{plain}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "8080"}))
 	with := generateWithOpts(t, []models.ProxyHost{plain}, gatewayOpts(t, true)...)
 
 	assert.Equal(t, asMap(t, mainRouteFor(t, without)), asMap(t, mainRouteFor(t, with)),
@@ -345,7 +323,7 @@ func TestForwardAuth_VerifyDialUsesSelfHopAddress(t *testing.T) {
 	hop := &selfHopConfig{port: "9090"}
 	assert.Equal(t, "127.0.0.1:9090", hop.dialAddress())
 
-	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(testHopSecret(t), "9090"), WithForwardAuth(true))
+	cfg := generateWithOpts(t, []models.ProxyHost{gatewayHost()}, WithSelfHop(context.Background(), SelfHopSettings{Secret: testHopSecret(t), Port: "9090"}), WithForwardAuth(true))
 	verify := verifyHandlerOf(t, mainRouteFor(t, cfg).Handle)
 	assert.Equal(t, []any{map[string]any{"dial": hop.dialAddress()}}, verify["upstreams"])
 }
@@ -369,7 +347,7 @@ func TestForwardAuth_UnavailableHandlerIsTerminalRefusal(t *testing.T) {
 // ready changes the next generated config.
 func TestManager_ApplyConfig_ForwardAuthReadinessSource(t *testing.T) {
 	m, client, db, _ := newHopManager(t)
-	m.SetSelfHop(testHopSecret(t), "8080")
+	m.SetSelfHop(testHopSecret(t), "8080", testHopInstance)
 	require.NoError(t, db.Create(&models.ProxyHost{UUID: "gw-host", DomainNames: gatewayDomain, ForwardHost: "10.0.0.5",
 		ForwardPort: 3000, Enabled: true, ForwardAuthEnabled: true}).Error)
 
@@ -390,25 +368,20 @@ func TestManager_ForwardAuthIsReady_NilSourceIsNotReady(t *testing.T) {
 	assert.False(t, m.forwardAuthIsReady())
 }
 
-// Exploit probes are refused by BlockExploits before the gateway check, so a probe that carries a valid gateway cookie
+// The request filter answers matching probes before the gateway check, so a probe that carries a valid gateway cookie
 // never reaches Charon's verify. The check still precedes the advanced handlers and the upstream.
-func TestForwardAuth_RunsAfterExploitBlock(t *testing.T) {
+func TestForwardAuth_RunsAfterRequestFilter(t *testing.T) {
 	host := gatewayHost()
 	host.BlockExploits = true
 	cfg := generateWithOpts(t, []models.ProxyHost{host}, gatewayOpts(t, true)...)
 	handle := mainRouteFor(t, cfg).Handle
 
-	exploitJSON, err := json.Marshal(BlockExploitsHandler())
-	require.NoError(t, err)
-	exploit := slices.IndexFunc(handle, func(h Handler) bool {
-		raw, marshalErr := json.Marshal(h)
-		return marshalErr == nil && bytes.Equal(raw, exploitJSON)
-	})
-	require.GreaterOrEqual(t, exploit, 0, "the exploit block is in the route")
+	filter := slices.IndexFunc(handle, func(h Handler) bool { return h[accessLogStageKey] == stageRequestFilter })
+	require.GreaterOrEqual(t, filter, 0, "the request filter is in the route")
 	verify := verifyIndex(t, handle)
 	require.GreaterOrEqual(t, verify, 0)
-	assert.Less(t, exploit, verify, "exploit probes are refused before Charon is asked")
-	assert.Equal(t, []string{stageForwardAuth, stageUpstream}, stageOrder(t, handle))
+	assert.Less(t, filter, verify, "filtered probes are refused before Charon is asked")
+	assert.Equal(t, []string{stageRequestFilter, stageForwardAuth, stageUpstream}, stageOrder(t, handle))
 }
 
 // gatewayCookieStrip is the search pattern of the gateway cookie removal, as it appears in the generated JSON.

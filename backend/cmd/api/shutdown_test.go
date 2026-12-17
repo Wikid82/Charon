@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/dbmaint"
+	"github.com/styxworks/charon/backend/internal/dbmaint"
 )
 
 // stubRunner records when it was waited on and whether it ever returns.

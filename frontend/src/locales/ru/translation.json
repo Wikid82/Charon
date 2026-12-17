@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "Проверяет каждый запрос на распространённые шаблоны атак, например попытки обратиться к скрытым файлам или вставить команды базы данных или скрипта в веб-адрес. «Блокировать» отвечает на подходящие запросы кодом 403 Forbidden. «Мониторинг (только журнал)» пропускает их и записывает в журнал безопасности, где видно, что «Блокировать» остановило бы для этого приложения. «Выкл.» пропускает проверку.",
+    "requestFilterOff": "Выкл.",
+    "requestFilterMonitor": "Мониторинг (только журнал)",
+    "requestFilterBlock": "Блокировать",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "шлюз входа",
         "accessList": "список доступа",
         "blockExploits": "блокировка эксплойтов",
+        "requestFilterBlocking": "блокировка запросов, совпадающих с распространёнными шаблонами атак (этот путь только записывает их)",
         "waf": "веб-файрвол",
-        "securityHeaders": "профиль заголовков безопасности"
+        "securityHeaders": "профиль заголовков безопасности",
+        "basicAuth": "запрос пароля"
       },
       "errorStart": "Путь должен начинаться с /.",
       "errorChars": "Путь может содержать только буквы, цифры и символы - . _ ~ ! $ & ' ( ) + , ; = : @ /.",
@@ -236,6 +242,31 @@
       "failed": "Не удалось дублировать прокси-хост.",
       "notice": "Это копия {{name}}. Она выключена, а её доменные имена начинаются с \"copy\". Укажите доменные имена, которые она должна использовать, сохраните и затем включите её в списке.",
       "certificateNotice": "Эта копия использует тот же пользовательский сертификат. Проверьте, что сертификат покрывает доменные имена, которые вы укажете."
+    },
+    "basicAuth": {
+      "toggleLabel": "Требовать пароль",
+      "toggleHelp": "Посетители должны ввести это имя пользователя и пароль, прежде чем получат доступ к этому узлу.",
+      "username": "Имя пользователя",
+      "password": "Пароль",
+      "passwordPlaceholderNew": "Не менее 8 символов",
+      "passwordPlaceholderKeep": "Оставьте поле пустым, чтобы сохранить текущий пароль",
+      "showPassword": "Показать пароль",
+      "hidePassword": "Скрыть пароль",
+      "httpWarning": "Без HTTPS пароль передаётся без шифрования.",
+      "clientHeaderNote": "Приложения или мобильные клиенты, которые отправляют собственный заголовок входа, могут не работать за этим запросом.",
+      "forwardAuthExclusive": "Отключите «Требовать вход в Charon», чтобы использовать пароль для этого узла.",
+      "errors": {
+        "usernameRequired": "Введите имя пользователя для запроса пароля.",
+        "usernameInvalid": "Имя пользователя может содержать буквы, цифры и символы, но не пробелы, двоеточия или фигурные скобки, и не более 64 символов.",
+        "passwordRequired": "Введите пароль для запроса пароля.",
+        "passwordTooShort": "Пароль должен содержать не менее 8 символов.",
+        "passwordTooLong": "Пароль слишком длинный. Используйте не более 72 байт (меньше, если есть диакритические знаки или эмодзи).",
+        "forwardAuthConflict": "Для этого узла выберите либо запрос пароля, либо вход в Charon, но не оба сразу.",
+        "selfUpstream": "Запрос пароля не может защитить сам Charon. У Charon есть собственный вход."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "Отключите запрос пароля, чтобы использовать вход в Charon для этого узла."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "Здесь показаны запросы, остановленные фильтром запросов. Хосты в режиме «Мониторинг» показывают запросы, которые были бы остановлены.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "Фильтр запросов",
+    "filterWouldBlock": "Был бы заблокирован"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "Включено",
+    "disabled": "Выключено",
+    "passwordPrompt": "Запрос пароля",
+    "accessList": "Список доступа",
+    "charonSignIn": "Вход в Charon",
+    "sharedWith": "Эти импортированные сайты соответствуют одному и тому же существующему хосту: {{domains}}. Каждый из них, если заменяет хост, меняет его по очереди, и побеждает последний.",
+    "replaceNoChanges": "Замена меняет, куда направляется трафик. Настройки защиты этого хоста остаются прежними.",
+    "replaceWithChanges": "Замена меняет, куда направляется трафик, и вносит такие изменения:",
+    "changeBasicAuthAdded": "Запрос пароля из файла добавляется к этому хосту.",
+    "changeBasicAuthReplaced": "Запрос пароля этого хоста заменяется запросом из файла.",
+    "changeBasicAuthNotAppliedSignIn": "Этот хост использует вход в Charon, поэтому запрос пароля из файла не добавляется.",
+    "changeHostSwitchedOff": "Этот хост отключён, потому что запрос пароля из файла не удалось импортировать.",
+    "warningsLabel": "Предупреждения импорта для {{domain}}"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon переехал. Если в имени образа есть wikid82, замените его на styxworks (например, styxworks/charon). Старый образ перестанет получать обновления {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

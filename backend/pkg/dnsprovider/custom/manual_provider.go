@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // Default configuration values for the manual provider.

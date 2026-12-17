@@ -172,6 +172,10 @@
     "hstsEnabled": "HSTS Enabled",
     "hstsSubdomains": "HSTS Subdomains",
     "blockExploits": "Block Exploits",
+    "blockExploitsHelp": "모든 요청을 흔한 공격 패턴에 대해 검사합니다. 예를 들어 숨겨진 파일에 접근하려는 시도나 웹 주소에 데이터베이스 또는 스크립트 명령을 넣으려는 시도를 찾습니다. 차단은 일치하는 요청에 403 Forbidden으로 응답합니다. 모니터는 요청을 통과시키고 보안 로그에 기록하며, 이 로그에서 차단이 이 앱에 대해 막았을 요청을 볼 수 있습니다. 끔은 검사를 하지 않습니다.",
+    "requestFilterOff": "끔",
+    "requestFilterMonitor": "모니터(기록만)",
+    "requestFilterBlock": "차단",
     "websocketSupport": "WebSocket Support",
     "apply": "Apply",
     "applyCount": "Apply ({{count}})",
@@ -217,8 +221,10 @@
         "gateway": "로그인 게이트웨이",
         "accessList": "액세스 목록",
         "blockExploits": "익스플로잇 차단",
+        "requestFilterBlocking": "흔한 공격 패턴과 일치하는 요청 차단(이 경로는 기록만 합니다)",
         "waf": "웹 애플리케이션 방화벽",
-        "securityHeaders": "보안 헤더 프로필"
+        "securityHeaders": "보안 헤더 프로필",
+        "basicAuth": "비밀번호 창"
       },
       "errorStart": "경로는 /로 시작해야 합니다.",
       "errorChars": "경로에는 문자, 숫자, 그리고 - . _ ~ ! $ & ' ( ) + , ; = : @ / 만 사용할 수 있습니다.",
@@ -236,6 +242,31 @@
       "failed": "프록시 호스트를 복제하지 못했습니다.",
       "notice": "{{name}}의 사본입니다. 꺼져 있으며 도메인 이름은 \"copy\"로 시작합니다. 사용할 도메인 이름을 입력하고 저장한 다음 목록에서 켜세요.",
       "certificateNotice": "이 사본은 같은 사용자 지정 인증서를 사용합니다. 입력하는 도메인 이름을 인증서가 포함하는지 확인하세요."
+    },
+    "basicAuth": {
+      "toggleLabel": "비밀번호 필수",
+      "toggleHelp": "방문자는 이 호스트에 접속하기 전에 이 사용자 이름과 비밀번호를 입력해야 합니다.",
+      "username": "사용자 이름",
+      "password": "비밀번호",
+      "passwordPlaceholderNew": "최소 8자",
+      "passwordPlaceholderKeep": "현재 비밀번호를 유지하려면 비워 두세요",
+      "showPassword": "비밀번호 표시",
+      "hidePassword": "비밀번호 숨기기",
+      "httpWarning": "HTTPS를 사용하지 않으면 비밀번호가 암호화되지 않은 상태로 전송됩니다.",
+      "clientHeaderNote": "자체 로그인 헤더를 보내는 앱이나 모바일 클라이언트는 이 비밀번호 창 뒤에서 작동하지 않을 수 있습니다.",
+      "forwardAuthExclusive": "이 호스트에 비밀번호를 사용하려면 'Charon 로그인 필요'를 끄세요.",
+      "errors": {
+        "usernameRequired": "비밀번호 창에 사용할 사용자 이름을 입력하세요.",
+        "usernameInvalid": "사용자 이름에는 문자, 숫자, 기호를 사용할 수 있지만 공백, 콜론, 중괄호는 사용할 수 없으며 최대 64자입니다.",
+        "passwordRequired": "비밀번호 창에 사용할 비밀번호를 입력하세요.",
+        "passwordTooShort": "비밀번호는 최소 8자 이상이어야 합니다.",
+        "passwordTooLong": "비밀번호가 너무 깁니다. 최대 72바이트까지 사용하세요(악센트 문자나 이모지가 있으면 더 적게).",
+        "forwardAuthConflict": "이 호스트에는 비밀번호 창과 Charon 로그인 중 하나만 선택하세요. 둘 다 사용할 수 없습니다.",
+        "selfUpstream": "비밀번호 창으로 Charon 자체를 보호할 수는 없습니다. Charon에는 고유한 로그인이 있습니다."
+      }
+    },
+    "forwardAuth": {
+      "basicAuthExclusive": "이 호스트에서 Charon 로그인을 사용하려면 비밀번호 창을 끄세요."
     }
   },
   "redirectionHosts": {
@@ -479,6 +510,7 @@
   },
   "security": {
     "title": "Security",
+    "liveLogFilterNote": "요청 필터가 중지한 요청이 여기에 표시됩니다. 모니터로 설정된 호스트는 중지되었을 요청을 보여 줍니다.",
     "description": "Configure security layers for your reverse proxy",
     "cerberusDashboard": "Cerberus Dashboard",
     "cerberusActive": "Active",
@@ -1438,7 +1470,9 @@
     "columnPath": "Path",
     "columnIp": "IP",
     "columnLatency": "Latency",
-    "columnMessage": "Message"
+    "columnMessage": "Message",
+    "sourceRequestFilter": "요청 필터",
+    "filterWouldBlock": "차단될 요청"
   },
   "account": {
     "title": "Account Settings",
@@ -1496,6 +1530,21 @@
     "processing": "Processing...",
     "parseAndReview": "Parse and Review",
     "multiSiteImport": "Multi-site Import"
+  },
+  "importReview": {
+    "enabled": "사용",
+    "disabled": "사용 안 함",
+    "passwordPrompt": "비밀번호 입력",
+    "accessList": "접근 목록",
+    "charonSignIn": "Charon 로그인",
+    "sharedWith": "같은 기존 호스트와 일치하는 가져온 사이트: {{domains}}. 이 호스트를 대체하도록 설정된 각 사이트가 차례로 변경하며, 마지막 사이트의 설정이 적용됩니다.",
+    "replaceNoChanges": "대체하면 트래픽이 전달되는 대상이 업데이트됩니다. 이 호스트의 보호 설정은 그대로 유지됩니다.",
+    "replaceWithChanges": "대체하면 트래픽이 전달되는 대상이 업데이트되며 다음 변경이 적용됩니다:",
+    "changeBasicAuthAdded": "파일의 비밀번호 입력이 이 호스트에 추가됩니다.",
+    "changeBasicAuthReplaced": "이 호스트의 비밀번호 입력이 파일의 것으로 대체됩니다.",
+    "changeBasicAuthNotAppliedSignIn": "이 호스트는 Charon 로그인을 사용하므로 파일의 비밀번호 입력은 추가되지 않습니다.",
+    "changeHostSwitchedOff": "파일의 비밀번호 입력을 가져올 수 없어 이 호스트가 꺼집니다.",
+    "warningsLabel": "{{domain}}의 가져오기 경고"
   },
   "importCrowdSec": {
     "title": "CrowdSec Configuration Packages",
@@ -2694,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon이 이전되었습니다. 이미지 이름에 wikid82가 포함되어 있다면 styxworks로 변경하세요(예: styxworks/charon). 기존 이미지는 {{date}}부터 업데이트를 받지 않습니다.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",
