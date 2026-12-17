@@ -112,8 +112,9 @@ echo "Now using npm $(npm -v) ($(command -v npm))"
         cd "$MODULE" || exit 1
 
         # Update prod, dev, optional, peer, and packageManager dependencies.
-        # Exclude typescript: v7 crashes @typescript-eslint until upstream
-        # catches up; keep pinned to ^6.0.3 until that's resolved.
+        # Exclude typescript: it aliases @typescript/typescript6, the API that
+        # typescript-eslint imports until it supports TS 7. TS 7 itself (tsc) is
+        # the @typescript/native alias, which is deliberately still updated.
         # Exclude @types/eslint-plugin-jsx-a11y: 6.10.1+ regressed to a real
         # eslint@^9 dependency (vs. the types-only @types/eslint@* in 6.10.0),
         # reintroducing GHSA-mh99-v99m-4gvg (brace-expansion DoS). Keep
