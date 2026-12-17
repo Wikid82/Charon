@@ -124,7 +124,7 @@ func TestProxyHostListStorageFailureAnswersFixedText(t *testing.T) {
 // setupCredentialStorageFixture serves the DNS credential routes over a database with one provider.
 func setupCredentialStorageFixture(t *testing.T) (*gin.Engine, *gorm.DB, models.DNSProvider) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{}, &models.SecurityAudit{}))
 

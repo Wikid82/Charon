@@ -46,8 +46,8 @@ func WithTx(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB)) {
 //	    // Transaction automatically rolled back via t.Cleanup()
 //	}
 //
-// Note: When using GetTestTx with t.Parallel(), ensure the shared DB is safe for
-// concurrent access (e.g., using ?cache=shared for SQLite).
+// Note: When using GetTestTx with t.Parallel(), the database must accept concurrent
+// writers. OpenMemoryDB provides that; see its documentation.
 func GetTestTx(t *testing.T, db *gorm.DB) *gorm.DB {
 	t.Helper()
 	tx := db.Begin()
@@ -59,18 +59,16 @@ func GetTestTx(t *testing.T, db *gorm.DB) *gorm.DB {
 
 // Best Practices for Transaction-Based Testing:
 //
-// 1. Create a shared DB once per test package (not per test):
-//    var sharedDB *gorm.DB
-//    func init() {
-//        db, _ := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-//        db.AutoMigrate(&models.User{}, &models.Setting{})
-//        sharedDB = db
+// 1. Open a database per test with the shared helper, which migrates the models it needs:
+//    func TestUser(t *testing.T) {
+//        db := testutil.OpenMemoryDB(t, testutil.WithModels(&models.User{}, &models.Setting{}))
+//        // Test operations using db
 //    }
 //
-// 2. Use transactions for test isolation:
-//    func TestUser(t *testing.T) {
+// 2. Use transactions to isolate the steps of one test:
+//    func TestUserSteps(t *testing.T) {
 //        t.Parallel()
-//        tx := testutil.GetTestTx(t, sharedDB)
+//        tx := testutil.GetTestTx(t, db)
 //        // Test operations using tx
 //    }
 //
@@ -78,7 +76,7 @@ func GetTestTx(t *testing.T, db *gorm.DB) *gorm.DB {
 //    - Tests that need specific DB schemas per test
 //    - Tests that intentionally test transaction behavior
 //    - Tests that require nil DB values
-//    - Tests using in-memory :memory: (already fast enough)
+//    - Tests using in-memory databases (already fast enough)
 //    - Complex tests with custom setup/teardown logic
 //
 // 4. Benefits of transaction rollbacks:

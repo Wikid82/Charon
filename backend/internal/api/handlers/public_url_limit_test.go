@@ -19,7 +19,7 @@ import (
 
 // The URL check routes refuse a body over 64 KiB with 413 and read one at the limit.
 func TestPublicURLChecksLimitTheRequestBody(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	handler := NewSettingsHandler(db)
 	gin.SetMode(gin.TestMode)

@@ -322,7 +322,7 @@ func TestSecurityHandler_PatchACL_AllowsWhitelistedIP(t *testing.T) {
 
 func TestSecurityHandler_PatchACL_SetsACLAndCerberusSettings(t *testing.T) {
 
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))

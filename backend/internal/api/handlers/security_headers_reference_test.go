@@ -20,7 +20,7 @@ import (
 // reference rule refuses the delete and the handler answers 409 without echoing the database error.
 func TestDeleteProfile_AssignedWhileDeleting(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.SecurityHeaderProfile{}, &models.ProxyGroup{}, &models.AccessList{}, &models.SSLCertificate{},
 		&models.DNSProvider{}, &models.DNSProviderCredential{}, &models.ProxyHost{}, &models.Location{},

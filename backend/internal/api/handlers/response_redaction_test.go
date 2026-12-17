@@ -95,7 +95,7 @@ func TestPermissionJSONForRoleWritesRedactedBodyOrServerError(t *testing.T) {
 }
 
 func TestPermissionNotificationProvidersListRedactsForNonAdmin(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}))
 
@@ -260,7 +260,7 @@ func setupCredentialRedactionRouter(t *testing.T, role string) (*gin.Engine, *go
 	t.Helper()
 	t.Setenv("CHARON_ENCRYPTION_KEY", redactionTestEncryptionKey)
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t, "_journal_mode=WAL")), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{}))
 

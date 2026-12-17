@@ -168,7 +168,7 @@ func TestPluginHandler_DisablePlugin_DatabaseFirstError(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_RoleNotExists(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	handler := NewSettingsHandler(db)
@@ -188,7 +188,7 @@ func TestSettingsHandler_TestPublicURL_RoleNotExists(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_InvalidURLFormat(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	handler := NewSettingsHandler(db)
@@ -211,7 +211,7 @@ func TestSettingsHandler_TestPublicURL_InvalidURLFormat(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_PrivateIPBlocked_Coverage(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	handler := NewSettingsHandler(db)
@@ -239,7 +239,7 @@ func TestSettingsHandler_TestPublicURL_PrivateIPBlocked_Coverage(t *testing.T) {
 
 func TestSettingsHandler_ValidatePublicURL_WithTrailingSlash(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	handler := NewSettingsHandler(db)
@@ -266,7 +266,7 @@ func TestSettingsHandler_ValidatePublicURL_WithTrailingSlash(t *testing.T) {
 
 func TestSettingsHandler_ValidatePublicURL_MissingScheme(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	handler := NewSettingsHandler(db)
@@ -449,7 +449,7 @@ func setupCredentialHandlerTestWithCtx(t *testing.T) (*gin.Engine, *gorm.DB, *mo
 
 	router := gin.New()
 
-	dbName := testutil.MemoryDSN(t, "_journal_mode=WAL")
+	dbName := testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 
@@ -558,7 +558,7 @@ func TestCredentialHandler_List_DatabaseClosed(t *testing.T) {
 
 	router := gin.New()
 
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, _ := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	_ = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 

@@ -1181,7 +1181,7 @@ func (endpointPolicyFakeProvider) TestCredentials(creds map[string]string) error
 func TestDNSProviderHandler_TestCredentials_EndpointPolicyAndRoleGate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

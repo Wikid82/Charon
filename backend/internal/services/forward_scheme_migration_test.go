@@ -16,7 +16,7 @@ import (
 
 func setupForwardSchemeMigrationDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}))
 	return db
@@ -130,7 +130,7 @@ func TestForwardSchemeRestoreFixup_KeepsBackupWithMarker(t *testing.T) {
 }
 
 func TestForwardSchemeRestoreFixup_ReportsFailure(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	require.Error(t, ForwardSchemeRestoreFixup(context.Background(), db), "missing tables must be reported to the caller")

@@ -47,7 +47,7 @@ func newRefusingAdmin(t *testing.T) *httptest.Server {
 // credential. The admin answer quotes it; the administrator response must show the refusal without the value.
 func TestProxyHostCreate_ApplyRefusalDoesNotShowCredential(t *testing.T) {
 	caddyServer := newRefusingAdmin(t)
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.DNSProvider{}, &models.RedirectionHost{}))
 

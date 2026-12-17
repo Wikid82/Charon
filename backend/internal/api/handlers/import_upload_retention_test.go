@@ -204,7 +204,7 @@ func TestUploadFailuresLeaveNoFile(t *testing.T) {
 	})
 	t.Run("session not stored", func(t *testing.T) {
 		t.Parallel()
-		db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+		db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 		require.NoError(t, err)
 		require.NoError(t, db.AutoMigrate(&models.ProxyHost{}))
 		handler, _, mockImport := setupTestHandler(t, db)

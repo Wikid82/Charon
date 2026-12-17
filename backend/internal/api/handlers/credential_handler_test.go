@@ -36,7 +36,7 @@ func setupCredentialHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB, *models.DN
 	router := gin.New()
 
 	// Use test name for unique database with WAL mode to avoid locking issues
-	dbName := testutil.MemoryDSN(t, "_journal_mode=WAL")
+	dbName := testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 

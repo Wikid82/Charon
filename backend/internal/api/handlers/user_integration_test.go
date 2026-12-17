@@ -22,7 +22,7 @@ import (
 
 func TestUserLoginAfterEmailChange(t *testing.T) {
 	// Setup DB
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{})

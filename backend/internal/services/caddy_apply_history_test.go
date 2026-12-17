@@ -20,7 +20,7 @@ import (
 // one success.
 func openApplyHistoryTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.CaddyConfig{}, &models.Setting{}))
 	when := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
@@ -69,7 +69,7 @@ func TestClearStoredApplyErrorTextClearsTheTextOnce(t *testing.T) {
 
 // TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker covers a database that never had a refusal.
 func TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.CaddyConfig{}, &models.Setting{}))
 
@@ -84,7 +84,7 @@ func TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker(t *testing.T) {
 
 // TestClearStoredApplyErrorTextReportsAMissingTable returns the error when the tables are absent.
 func TestClearStoredApplyErrorTextReportsAMissingTable(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	_, err = ClearStoredApplyErrorText(context.Background(), db)

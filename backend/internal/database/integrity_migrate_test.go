@@ -34,7 +34,7 @@ var referenceSchemaDDL = []string{
 // openReferenceSchemaDB opens an enforcement-on database with the reference schema and no rows.
 func openReferenceSchemaDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	for _, stmt := range referenceSchemaDDL {
 		require.NoError(t, db.Exec(stmt).Error, stmt)
 	}

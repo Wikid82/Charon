@@ -73,7 +73,7 @@ func GetTemplateDB() (*gorm.DB, error) {
 // a busy timeout and WAL journal mode to reduce SQLITE locking during parallel tests.
 func OpenTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := testutil.MemoryDSN(t, "_journal_mode=WAL", "_busy_timeout=5000", "_foreign_keys=1")
+	dsn := testutil.LegacyMemoryDSN(t, "_journal_mode=WAL", "_busy_timeout=5000", "_foreign_keys=1")
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

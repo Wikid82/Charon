@@ -37,7 +37,7 @@ func setupLeftOutRouter(t *testing.T) *gin.Engine {
 	}))
 	t.Cleanup(caddyServer.Close)
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.ProxyHostIcon{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.DNSProvider{}, &models.RedirectionHost{}))
 	for _, h := range []models.ProxyHost{

@@ -20,7 +20,7 @@ import (
 
 func setupCustomThemeHandlerDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

@@ -26,7 +26,7 @@ func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000.0 }
 // setupPerfDB - uses a file-backed sqlite to avoid concurrency panics in parallel tests
 func setupPerfDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	path := testutil.MemoryDSN(t, "_journal_mode=WAL")
+	path := testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")
 	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityDecision{}, &models.SecurityRuleSet{}, &models.SecurityConfig{}))

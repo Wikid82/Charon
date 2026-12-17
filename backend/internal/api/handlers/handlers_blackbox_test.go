@@ -27,7 +27,7 @@ import (
 )
 
 func setupImportTestDB(t *testing.T) *gorm.DB {
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		panic("failed to connect to test database")

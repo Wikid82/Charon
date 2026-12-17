@@ -39,7 +39,7 @@ func createTestSQLiteDB(dbPath string) error {
 func TestDBHealthHandler_Check_Healthy(t *testing.T) {
 
 	// Create in-memory database
-	dbPath := testutil.MemoryDSN(t)
+	dbPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(dbPath)
 	require.NoError(t, err)
 
@@ -86,7 +86,7 @@ func TestDBHealthHandler_Check_WithBackupService(t *testing.T) {
 	createManualBackupForTest(t, backupService)
 
 	// Create in-memory database for handler
-	handlerDBPath := testutil.MemoryDSN(t)
+	handlerDBPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(handlerDBPath)
 	require.NoError(t, err)
 
@@ -148,7 +148,7 @@ func TestDBHealthHandler_Check_WALMode(t *testing.T) {
 
 func TestDBHealthHandler_ResponseJSONTags(t *testing.T) {
 
-	dbPath := testutil.MemoryDSN(t)
+	dbPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(dbPath)
 	require.NoError(t, err)
 
@@ -178,7 +178,7 @@ func TestDBHealthHandler_ResponseJSONTags(t *testing.T) {
 }
 
 func TestNewDBHealthHandler(t *testing.T) {
-	memDBPath := testutil.MemoryDSN(t)
+	memDBPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 
@@ -273,7 +273,7 @@ func TestDBHealthHandler_Check_UsesDedicatedConnection_NotSharedDB(t *testing.T)
 	// h.db: a healthy, unrelated in-memory connection — if Check ever fell
 	// back to checking this instead of dbPath, the test would observe a
 	// false "healthy" result.
-	sharedDB, err := database.Connect(testutil.MemoryDSN(t))
+	sharedDB, err := database.Connect(testutil.LegacyMemoryDSN(t))
 	require.NoError(t, err)
 
 	// dbPath: a genuinely corrupted on-disk file, deliberately unrelated to
@@ -318,7 +318,7 @@ func TestDBHealthHandler_Check_UsesDedicatedConnection_NotSharedDB(t *testing.T)
 func TestDBHealthHandler_Check_BackupServiceError(t *testing.T) {
 
 	// Create database
-	memDBPath := testutil.MemoryDSN(t)
+	memDBPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 
@@ -360,7 +360,7 @@ func TestDBHealthHandler_Check_BackupServiceError(t *testing.T) {
 func TestDBHealthHandler_Check_BackupTimeZero(t *testing.T) {
 
 	// Create database
-	memDBPath := testutil.MemoryDSN(t)
+	memDBPath := testutil.LegacyMemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 

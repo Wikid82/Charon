@@ -44,7 +44,7 @@ func uploadPEMPair(t *testing.T, router *gin.Engine, certPEM, keyPEM string) *ht
 
 func TestCertificateHandler_Upload_RefusesKeyWithoutEncryptionKey(t *testing.T) {
 	// E23 at the HTTP layer: a 400 with a stable error code and nothing stored.
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 

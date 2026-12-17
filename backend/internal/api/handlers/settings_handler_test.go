@@ -141,7 +141,7 @@ func handleSMTPConnection(conn net.Conn) {
 }
 
 func setupSettingsTestDB(t *testing.T) *gorm.DB {
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		panic("failed to connect to test database")
@@ -863,7 +863,7 @@ func TestSettingsHandler_Errors(t *testing.T) {
 // ============= SMTP Settings Tests =============
 
 func setupSettingsHandlerWithMail(t *testing.T) (*handlers.SettingsHandler, *gorm.DB) {
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	if err != nil {
 		panic("failed to connect to test database")

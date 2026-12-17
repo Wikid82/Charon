@@ -162,7 +162,7 @@ func TestPermissionProxyHost_StandardUserSavesHostRepairedByDNSRule(t *testing.T
 // With reference checks on, deleting a host removes its locations in the database. When the apply is refused, the host
 // and its locations come back.
 func TestProxyHostDeleteRefusedWithReferenceChecksOnRestoresLocations(t *testing.T) {
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},

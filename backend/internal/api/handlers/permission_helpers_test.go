@@ -105,7 +105,7 @@ func TestRespondPermissionError_NonAdminMappedError(t *testing.T) {
 func TestRespondPermissionError_AdminWithAudit(t *testing.T) {
 	t.Parallel()
 
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))
@@ -148,7 +148,7 @@ func TestLogPermissionAudit_NoService(t *testing.T) {
 func TestLogPermissionAudit_ActorFallback(t *testing.T) {
 	t.Parallel()
 
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))

@@ -16,7 +16,7 @@ import (
 // TestClearApplyErrorTextClearsAndRecordsTheMarker runs the start-up fix on a migrated database with one stored
 // refusal and expects the text gone and the marker written.
 func TestClearApplyErrorTextClearsAndRecordsTheMarker(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.CaddyConfig{}, &models.Setting{}))
 	require.NoError(t, db.Create(&models.CaddyConfig{ConfigHash: "hash", ErrorMsg: "stored refusal text"}).Error)
@@ -33,7 +33,7 @@ func TestClearApplyErrorTextClearsAndRecordsTheMarker(t *testing.T) {
 
 // TestClearApplyErrorTextReportsAFailure returns the error when the tables are missing, so the caller can log it.
 func TestClearApplyErrorTextReportsAFailure(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
 	require.Error(t, clearApplyErrorText(context.Background(), db))

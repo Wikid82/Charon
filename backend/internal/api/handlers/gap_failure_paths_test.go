@@ -60,7 +60,7 @@ func TestProxyHostHandler_BulkUpdateACL_WriteFailureIsReported(t *testing.T) {
 
 func TestDeleteProfile_StorageFailureIsInternal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 	profile := models.SecurityHeaderProfile{UUID: uuid.New().String(), Name: "Refused"}
 	require.NoError(t, db.Create(&profile).Error)

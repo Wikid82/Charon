@@ -24,7 +24,7 @@ import (
 )
 
 func setupAuthHandler(t *testing.T) (*AuthHandler, *gorm.DB) {
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{})
@@ -914,7 +914,7 @@ func TestAuthHandler_ChangePassword_Errors(t *testing.T) {
 
 // setupAuthHandlerWithDB creates an AuthHandler with DB access for forward auth tests
 func setupAuthHandlerWithDB(t testing.TB) (*AuthHandler, *gorm.DB) {
-	dbName := testutil.MemoryDSN(t)
+	dbName := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
 	require.NoError(t, err)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.ProxyHost{}, &models.ProxyHostIcon{})

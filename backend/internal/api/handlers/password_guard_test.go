@@ -89,7 +89,7 @@ func TestUserHandler_UpdateProfile_PasswordGuardAllows(t *testing.T) {
 
 func exportRouter(t *testing.T, guard PasswordAttemptGuard) *gin.Engine {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.User{}))
 	h := NewCertificateHandler(services.NewCertificateService(t.TempDir(), db, nil), nil, nil)

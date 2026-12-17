@@ -40,7 +40,7 @@ var minimalSVG = []byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000
 
 func setupLogoTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

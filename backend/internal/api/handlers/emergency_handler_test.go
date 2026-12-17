@@ -77,7 +77,7 @@ func jsonReader(data interface{}) io.Reader {
 }
 
 func setupEmergencyTestDB(t *testing.T) *gorm.DB {
-	dsn := testutil.MemoryDSN(t)
+	dsn := testutil.LegacyMemoryDSN(t)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 

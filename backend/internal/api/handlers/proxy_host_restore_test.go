@@ -60,7 +60,7 @@ type hostRestoreFixture struct {
 // openHostRestoreDB opens an in-memory database with the proxy host tables migrated.
 func openHostRestoreDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},

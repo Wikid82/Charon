@@ -33,7 +33,7 @@ type hostPermsRouter struct {
 
 func setupHostPermsRouter(t *testing.T) *hostPermsRouter {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
