@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"text/template"
 	"time"
 
@@ -28,12 +29,33 @@ import (
 )
 
 // notificationSendTimeout bounds one send: one provider, or one Web Push subscription.
-// It is a variable only so tests can shorten it.
-var notificationSendTimeout = 60 * time.Second
+// It is held in an atomic so tests can shorten it while sends from earlier tests may still be reading it.
+var notificationSendTimeout = newAtomicDuration(60 * time.Second)
 
 // webPushFanOutTimeout bounds one Web Push provider's sends to all of its subscriptions.
-// It is a variable only so tests can shorten it.
-var webPushFanOutTimeout = 3 * time.Minute
+// It is held in an atomic so tests can shorten it while sends from earlier tests may still be reading it.
+var webPushFanOutTimeout = newAtomicDuration(3 * time.Minute)
+
+// atomicDuration is a time.Duration readable and writable from concurrent goroutines.
+type atomicDuration struct {
+	v atomic.Int64
+}
+
+func newAtomicDuration(d time.Duration) *atomicDuration {
+	ad := &atomicDuration{}
+	ad.Store(d)
+	return ad
+}
+
+// Load returns the current duration.
+func (ad *atomicDuration) Load() time.Duration {
+	return time.Duration(ad.v.Load())
+}
+
+// Store replaces the current duration.
+func (ad *atomicDuration) Store(d time.Duration) {
+	ad.v.Store(int64(d))
+}
 
 type NotificationService struct {
 	DB                 *gorm.DB
@@ -308,7 +330,7 @@ func (s *NotificationService) detachedSendBase(ctx context.Context) (base contex
 // sendContext returns the context for one send. It keeps the values and cancellation of base and ends
 // after notificationSendTimeout.
 func sendContext(base context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(base, notificationSendTimeout)
+	return context.WithTimeout(base, notificationSendTimeout.Load())
 }
 
 // SendExternal sends a notification to every enabled provider that subscribes to eventType. Sends run in
