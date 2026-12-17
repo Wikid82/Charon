@@ -9,13 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// createSQLiteTestDBGlebarez creates a minimal SQLite database at dbPath
-// using ONLY the glebarez/modernc pure-Go driver (via database/sql,
-// sqlite.DriverName) — deliberately never touching gorm.io/driver/sqlite
-// (which wraps mattn/go-sqlite3, CGO) so this helper works identically
-// whether or not CGO is available, unlike createSQLiteTestDB (used
-// elsewhere in this package's tests) which depends on CGO through
-// gorm.io/driver/sqlite.
+// createSQLiteTestDBGlebarez creates a minimal SQLite database at dbPath using only the pure-Go glebarez/modernc
+// driver (via database/sql, sqlite.DriverName), so it works without CGO.
 func createSQLiteTestDBGlebarez(t *testing.T, dbPath string) {
 	t.Helper()
 
@@ -35,13 +30,10 @@ func createSQLiteTestDBGlebarez(t *testing.T, dbPath string) {
 // ASSUMPTION-003 (PR #1136) empirically:
 // createSQLiteSnapshot's `VACUUM INTO` call works correctly when both the
 // source database and the snapshot are opened exclusively through
-// github.com/glebarez/sqlite (sqlite.DriverName) — the same pure-Go,
-// non-CGO driver already used for the main app connection
-// (database.go:54) — rather than github.com/mattn/go-sqlite3 ("sqlite3").
-// No existing test exercised this combination before this plan: the
-// pre-existing TestSQLiteSnapshotAndCheckpoint uses gorm.io/driver/sqlite
-// (also mattn-based, CGO) to create its fixture DB. Regression coverage:
-// if a future change swaps createSQLiteSnapshot back to a driver that
+// github.com/glebarez/sqlite (sqlite.DriverName), the same pure-Go driver the
+// main app connection uses (database.go:54). No other test covers this combination.
+// Regression coverage:
+// if a future change moves createSQLiteSnapshot to a driver that
 // can't read a glebarez-authored file, or VACUUM INTO's glebarez semantics
 // ever diverge (e.g. a partial/empty snapshot), this test fails.
 func TestCreateSQLiteSnapshot_VacuumIntoViaGlebarezDriver(t *testing.T) {

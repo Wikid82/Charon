@@ -17,7 +17,7 @@ import (
 )
 
 // guardRule identifies one test-hygiene rule. Rules G1-G5 are line patterns checked per package through
-// guardedPackages. G6 (product code importing test helpers) and G7 (unconditional skips) are scans with their
+// the module-wide scan. G6 (product code importing test helpers) and G7 (unconditional skips) are scans with their
 // own walkers.
 type guardRule string
 
@@ -65,11 +65,6 @@ var lineRules = map[guardRule]func(line string) bool{
 	},
 }
 
-// guardedPackages lists, per package directory (relative to the backend module root), the line rules its tests
-// must satisfy. A package joins with the rules it already meets; the rest are enabled as the migration proceeds.
-// allLineRules is every line rule, for packages whose tests use only the shared opener.
-var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen, ruleRawDriver}
-
 // rawDriverHandleCall matches a database/sql handle opened on the sqlite driver package, including any import
 // alias that contains "sqlite" or starts with "glebarez", so an aliased import cannot hide a handle.
 var rawDriverHandleCall = regexp.MustCompile(`sql\.Open\((?i:\w*sqlite\w*|glebarez\w*)\.DriverName|sql\.Open\("sqlite`)
@@ -92,23 +87,21 @@ var rawDriverHandleExceptions = map[string]bool{
 	"cmd/api/maintenance_sigterm_test.go":                     true,
 }
 
-var guardedPackages = map[string][]guardRule{
-	"internal/crowdsec":           allLineRules,
-	"internal/api/handlers":       allLineRules,
-	"internal/services":           allLineRules,
-	"internal/models":             allLineRules,
-	"internal/cerberus":           allLineRules,
-	"internal/crypto":             allLineRules,
-	"internal/database":           allLineRules,
-	"internal/dbmaint":            allLineRules,
-	"internal/api/middleware":     allLineRules,
-	"internal/api/tests":          allLineRules,
-	"internal/utils":              allLineRules,
-	"internal/orthrus":            allLineRules,
-	"internal/hecate":             allLineRules,
-	"cmd/api":                     allLineRules,
-	"internal/api/routes":         allLineRules,
-	"internal/testutil/gormfault": allLineRules,
+// allLineRules is every line rule. The module-wide scan applies all of them to every test file outside guardExemptDirs.
+var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen, ruleRawDriver}
+
+// guardExemptDirs are directories the line rules skip. internal/testutil holds the shared opener and the guard
+// fixtures themselves, so it necessarily spells out the patterns the rules look for.
+var guardExemptDirs = []string{"internal/testutil/"}
+
+// TestGuard_ModuleTestsFollowTheOpener applies every line rule to every test file in the backend module.
+func TestGuard_ModuleTestsFollowTheOpener(t *testing.T) {
+	root := backendRoot(t)
+	for _, rule := range allLineRules {
+		if hits := findRuleHits(t, root, root, rule); len(hits) > 0 {
+			t.Errorf("rule %s is violated; offending locations:\n  %s", rule, strings.Join(hits, "\n  "))
+		}
+	}
 }
 
 // backendRoot locates the backend module root (the directory holding go.mod)
@@ -146,6 +139,9 @@ func walkGoFiles(t *testing.T, root, dir string, keep func(path string) bool, vi
 		if err != nil {
 			return err
 		}
+		if d.IsDir() && d.Name() == "testdata" {
+			return filepath.SkipDir // fixtures are scanned by their own tests, not as module code
+		}
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || !keep(path) {
 			return nil
 		}
@@ -166,6 +162,9 @@ func findRuleHits(t *testing.T, root, dir string, rule guardRule) []string {
 	require.True(t, ok, "rule %s is not a line rule", rule)
 	var hits []string
 	walkGoFiles(t, root, dir, isTestFile, func(rel string, data []byte) {
+		if hasPrefixAny(rel, guardExemptDirs) {
+			return
+		}
 		if rule == ruleRawDriver && rawDriverHandleExceptions[rel] {
 			return
 		}
@@ -296,20 +295,6 @@ func containsAny(s string, fragments []string) bool {
 		}
 	}
 	return false
-}
-
-func TestGuard_EnabledPackagesAreClean(t *testing.T) {
-	root := backendRoot(t)
-	for pkg, rules := range guardedPackages {
-		dir := filepath.Join(root, filepath.FromSlash(pkg))
-		_, err := os.Stat(dir)
-		require.NoError(t, err, "guarded package directory %s is missing; update guardedPackages", pkg)
-		for _, rule := range rules {
-			if hits := findRuleHits(t, root, dir, rule); len(hits) > 0 {
-				t.Errorf("%s: rule %s is violated; offending locations:\n  %s", pkg, rule, strings.Join(hits, "\n  "))
-			}
-		}
-	}
 }
 
 func TestGuard_LineRuleFixtures(t *testing.T) {

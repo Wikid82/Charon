@@ -112,18 +112,6 @@ func ConnectionPragmas() []string {
 	return connectionPragmas(true)
 }
 
-// LegacyMemoryDSN returns a cgo-driver DSN for packages not yet migrated; removed when the migration ends.
-// It is the pre-helper builder, unchanged: the name is the sanitized test name plus a process-wide counter,
-// with the given query parameters appended.
-func LegacyMemoryDSN(t testing.TB, params ...string) string {
-	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", uniqueDBName(t))
-	for _, p := range params {
-		dsn += "&" + p
-	}
-	return dsn
-}
-
 // uniqueDBName combines the sanitized test name with a process-wide counter, so it stays unique across -count,
 // shuffling, parallel tests and subtests.
 func uniqueDBName(t testing.TB) string {
