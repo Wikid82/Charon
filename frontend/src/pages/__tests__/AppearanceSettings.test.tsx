@@ -107,6 +107,8 @@ vi.mock('react-i18next', () => ({
       }
       return map[key] ?? key
     },
+    // WhatsNewModal's image-move notice formats its date with i18n.language.
+    i18n: { language: 'en' },
   }),
 }))
 
