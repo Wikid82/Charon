@@ -1494,7 +1494,7 @@ var BuiltInNameservers = map[string]string{
 
 **Report Detection Issues:**
 
-- GitHub Issues: <https://github.com/Wikid82/Charon/issues>
+- GitHub Issues: <https://github.com/StyxWorks/charon/issues>
 - Label: `enhancement`, `dns-detection`
 - Provide: Domain example, nameservers, expected provider
 
@@ -1517,8 +1517,8 @@ var BuiltInNameservers = map[string]string{
 
 **Contact:**
 
-- GitHub Issues: <https://github.com/Wikid82/Charon/issues>
-- GitHub Discussions: <https://github.com/Wikid82/Charon/discussions>
+- GitHub Issues: <https://github.com/StyxWorks/charon/issues>
+- GitHub Discussions: <https://github.com/StyxWorks/charon/discussions>
 - Documentation: <https://docs.charon.example.com>
 - Community: <https://community.charon.example.com>
 
@@ -1614,8 +1614,8 @@ A: Typically 100-200ms for first detection, <1ms for cached results.
 **Questions or Issues?**
 
 - 📖 Documentation: <https://docs.charon.example.com>
-- 🐛 GitHub Issues: <https://github.com/Wikid82/Charon/issues>
-- 💬 GitHub Discussions: <https://github.com/Wikid82/Charon/discussions>
+- 🐛 GitHub Issues: <https://github.com/StyxWorks/charon/issues>
+- 💬 GitHub Discussions: <https://github.com/StyxWorks/charon/discussions>
 - 👥 Community Forum: <https://community.charon.example.com>
 
 **Feature Requests:**

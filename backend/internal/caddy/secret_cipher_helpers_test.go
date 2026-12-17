@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
 )
 
 // testCaddyEncryptionKey is a valid base64 32-byte key used by test fixtures.

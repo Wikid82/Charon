@@ -18,10 +18,10 @@ import (
 	"golang.org/x/time/rate"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // BcryptCost is the work factor used for every agent key hash.

@@ -10,8 +10,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // cerberusDecisionCase is one combination of the Cerberus switches the proxy reads, in precedence order:

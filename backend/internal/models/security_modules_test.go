@@ -11,7 +11,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // TestSeedDefaultSecurityConfig_KeepsExistingModeColumns pins that seeding over an existing default row

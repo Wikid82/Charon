@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 func TestRequestIDAddsHeaderAndLogger(t *testing.T) {

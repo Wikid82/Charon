@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // A sign-in cookie set for a relayed loopback request over plain HTTP is marked Secure, so the browser drops it. The

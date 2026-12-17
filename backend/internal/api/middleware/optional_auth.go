@@ -1,8 +1,8 @@
 package middleware
 
 import (
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // OptionalAuth is the best-effort form of AuthMiddleware: it sets the caller when a session token authenticates and

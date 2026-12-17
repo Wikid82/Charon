@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/hubcachetest"
+	"github.com/styxworks/charon/backend/internal/crowdsec/hubcachetest"
 )
 
 func storeItem(t *testing.T, cache *HubCache, slug string, item []byte) CachedPreset {

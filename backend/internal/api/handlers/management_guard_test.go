@@ -12,13 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/security"
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // guardCountryService returns a GeoIP service that resolves every address to the United States, for country-list guard

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/database"
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/database"
+	"github.com/styxworks/charon/backend/internal/services"
 	"gorm.io/gorm"
 )
 

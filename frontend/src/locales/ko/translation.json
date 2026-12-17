@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon이 이전되었습니다. 이미지 이름에 wikid82가 포함되어 있다면 styxworks로 변경하세요(예: styxworks/charon). 기존 이미지는 {{date}}부터 업데이트를 받지 않습니다.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

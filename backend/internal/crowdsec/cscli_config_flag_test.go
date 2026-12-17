@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/testutil/cscliguard"
+	"github.com/styxworks/charon/backend/internal/testutil/cscliguard"
 )
 
 // Hub items are verified against the engine configuration, so cscli gets `-c <file>` like the other calls.

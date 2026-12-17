@@ -7,8 +7,8 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ForwardTargetGuard decides whether a stored, literal forward target must be

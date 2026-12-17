@@ -7,12 +7,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	cfprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/cloudflare"
-	nbprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/netbird"
-	tsprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/tailscale"
-	ztprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/zerotier"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	cfprovider "github.com/styxworks/charon/backend/internal/hecate/providers/cloudflare"
+	nbprovider "github.com/styxworks/charon/backend/internal/hecate/providers/netbird"
+	tsprovider "github.com/styxworks/charon/backend/internal/hecate/providers/tailscale"
+	ztprovider "github.com/styxworks/charon/backend/internal/hecate/providers/zerotier"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // HecateHandler handles REST requests for tunnel configuration and provider data.

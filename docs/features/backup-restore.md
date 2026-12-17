@@ -81,7 +81,7 @@ In rare cases — usually after an unexpected power loss or a hard shutdown — 
 If you see this warning:
 
 1. **Restore from an earlier backup.** If you have a backup from before the problem started, follow the [Restoring from Backup](#restoring-from-backup) steps above — this replaces the damaged database with a working one and clears the warning.
-2. **No backup available?** Don't keep making changes in Charon. Get in touch via [GitHub Issues](https://github.com/Wikid82/charon/issues) for help recovering your data.
+2. **No backup available?** Don't keep making changes in Charon. Get in touch via [GitHub Issues](https://github.com/StyxWorks/charon/issues) for help recovering your data.
 
 This warning only appears on the Backups page, and only when Charon detects a real problem — it won't show up during normal use.
 

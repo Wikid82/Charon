@@ -3,7 +3,7 @@ package services
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // securityEventKinds lists the security event kinds in the order they are reported.

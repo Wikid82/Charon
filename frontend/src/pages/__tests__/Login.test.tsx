@@ -138,7 +138,7 @@ describe('<Login />', () => {
       expect(notice).toHaveTextContent('Please wait 42 seconds')
       expect(notice).toHaveTextContent('Are you the administrator?')
       const link = within(notice).getByRole('link', { name: /how login protection works behind a proxy/i })
-      expect(link).toHaveAttribute('href', 'https://wikid82.github.io/Charon/docs/configuration/trusted-proxies')
+      expect(link).toHaveAttribute('href', 'https://styxworks.github.io/charon/configuration/trusted-proxies/')
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', 'noopener noreferrer')
       expect(toastSpy).not.toHaveBeenCalled()

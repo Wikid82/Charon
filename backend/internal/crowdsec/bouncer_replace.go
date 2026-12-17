@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // BouncerRunner runs one cscli command. The step context already carries the step's deadline; timeout is the

@@ -15,3 +15,13 @@ setup() {
   falsy_zero=$(grep -cE '&& 0 \|\|' "$WORKFLOW" || true)
   [ "$falsy_zero" -eq 0 ]
 }
+
+# Both prune jobs act on the styxworks namespaces. A repository-context owner would prune
+# whatever owner the run happens in, and the Docker Hub job must use the StyxWorks credentials.
+@test "prune jobs use the literal styxworks owner and the StyxWorks Docker Hub secrets" {
+  [ "$(grep -c '^      OWNER: styxworks$' "$WORKFLOW")" -eq 2 ]
+  ! grep -q 'OWNER: \${{ github.repository_owner }}' "$WORKFLOW"
+  grep -qF 'DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}' "$WORKFLOW"
+  grep -qF 'DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}' "$WORKFLOW"
+  ! grep -q 'secrets.DOCKERHUB_TOKEN' "$WORKFLOW"
+}

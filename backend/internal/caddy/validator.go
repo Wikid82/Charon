@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // Validate performs pre-flight validation on a Caddy config before applying it.

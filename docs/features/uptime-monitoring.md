@@ -664,6 +664,6 @@ Use this API to integrate Charon's uptime data with:
 
 ## Need Help?
 
-- 💬 [Ask in Discussions](https://github.com/Wikid82/charon/discussions)
-- 🐛 [Report Issues](https://github.com/Wikid82/charon/issues)
-- 📖 [View Full Documentation](https://wikid82.github.io/charon/)
+- 💬 [Ask in Discussions](https://github.com/StyxWorks/charon/discussions)
+- 🐛 [Report Issues](https://github.com/StyxWorks/charon/issues)
+- 📖 [View Full Documentation](https://styxworks.github.io/charon/)

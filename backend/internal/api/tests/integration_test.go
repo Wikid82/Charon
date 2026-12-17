@@ -13,8 +13,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // TestIntegration_WAF_BlockAndMonitor exercises middleware behavior and metrics exposure.

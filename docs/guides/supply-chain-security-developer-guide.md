@@ -99,7 +99,7 @@ Task: "Security: Full Supply Chain Audit"
 .claude/skills/scripts/skill-runner.sh security-sign-cosign file ./backend/main
 
 # Sign OCI artifact
-.claude/skills/scripts/skill-runner.sh security-sign-cosign oci ghcr.io/wikid82/charon:latest
+.claude/skills/scripts/skill-runner.sh security-sign-cosign oci ghcr.io/styxworks/charon:latest
 ```
 
 **What it does:**
@@ -319,7 +319,7 @@ echo "🔐 Verifying signature..."
 # Local images are never signed by the release workflow, so this check is expected to fail.
 # Verify official images with the exact identity from the release verification section below.
 cosign verify \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
   charon:integration-test || echo "⚠️ Verification expected to fail for local image"
 
@@ -370,18 +370,18 @@ Never publish a draft by hand. Releases are immutable once published, so assets 
 Use the exact identities from the [User Guide](supply-chain-security-user-guide.md). Identities are case-sensitive.
 
 ```bash
-cosign verify ghcr.io/wikid82/charon:X.Y.Z \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:X.Y.Z \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 
-gh attestation verify oci://ghcr.io/wikid82/charon:X.Y.Z --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:X.Y.Z --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://cyclonedx.org/bom
 
 cosign verify-attestation --type slsaprovenance1 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com' \
-  ghcr.io/wikid82/charon:X.Y.Z
+  ghcr.io/styxworks/charon:X.Y.Z
 ```
 
 The build provenance check (`slsaprovenance1`, predicate `https://slsa.dev/provenance/v1`) works only for release images built after the build record was introduced. Older images have none, and the Docker Hub copy never has one. Verify it against the GHCR copy. The [User Guide](supply-chain-security-user-guide.md#step-2b-check-the-build-record-newer-images-only) shows the same check for end users.
@@ -585,7 +585,7 @@ grype docker:charon:local
 ### Documentation
 
 - [User Guide](supply-chain-security-user-guide.md) - End-user verification
-- [SECURITY.md](https://github.com/Wikid82/Charon/blob/main/SECURITY.md) - Security policy and contacts
+- [SECURITY.md](https://github.com/StyxWorks/charon/blob/main/SECURITY.md) - Security policy and contacts
 
 ### External Resources
 
@@ -607,9 +607,9 @@ grype docker:charon:local
 
 ### Getting Help
 
-- **Questions**: [GitHub Discussions](https://github.com/Wikid82/charon/discussions)
-- **Bug Reports**: [GitHub Issues](https://github.com/Wikid82/charon/issues)
-- **Security**: [Security Advisory](https://github.com/Wikid82/charon/security/advisories)
+- **Questions**: [GitHub Discussions](https://github.com/StyxWorks/charon/discussions)
+- **Bug Reports**: [GitHub Issues](https://github.com/StyxWorks/charon/issues)
+- **Security**: [Security Advisory](https://github.com/StyxWorks/charon/security/advisories)
 
 ### Contributing
 

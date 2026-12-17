@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 const forwardSchemeRefusedMessage = "forward scheme must be http or https"

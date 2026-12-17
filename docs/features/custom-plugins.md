@@ -407,8 +407,8 @@ sudo chmod -R go-w /etc/charon/plugins
 
 ### Getting Help
 
-- **GitHub Discussions:** <https://github.com/Wikid82/charon/discussions>
-- **Issue Tracker:** <https://github.com/Wikid82/charon/issues>
+- **GitHub Discussions:** <https://github.com/StyxWorks/charon/discussions>
+- **Issue Tracker:** <https://github.com/StyxWorks/charon/issues>
 - **Documentation:** <https://docs.charon.example.com>
 
 ### Reporting Issues
@@ -426,4 +426,4 @@ When reporting plugin issues, include:
 - [Plugin Security Guide](./plugin-security.md)
 - Plugin Development Guide (internal document)
 - [DNS Provider Configuration](./dns-providers.md)
-- [Security Best Practices](https://github.com/Wikid82/Charon/blob/main/SECURITY.md)
+- [Security Best Practices](https://github.com/StyxWorks/charon/blob/main/SECURITY.md)

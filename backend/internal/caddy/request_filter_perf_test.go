@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // requestFilterPerfRuns is the number of benchmark runs whose median is compared with the limit, so one slow run on a

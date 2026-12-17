@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 func TestNewRFC2136Provider(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/testutil/cscliguard"
+	"github.com/styxworks/charon/backend/internal/testutil/cscliguard"
 )
 
 // shellScriptsRunningCSCLI lists the shell scripts that run cscli in the image, relative to the repository root.

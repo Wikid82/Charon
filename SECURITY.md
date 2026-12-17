@@ -11,8 +11,8 @@ We release security updates for the following versions:
 ## Reporting a Vulnerability
 
 To report a security issue, use
-[GitHub Private Security Advisories](https://github.com/Wikid82/charon/security/advisories/new)
-or open a [GitHub Issue](https://github.com/Wikid82/Charon/issues) for non-sensitive disclosures.
+[GitHub Private Security Advisories](https://github.com/StyxWorks/charon/security/advisories/new)
+or open a [GitHub Issue](https://github.com/StyxWorks/charon/issues) for non-sensitive disclosures.
 
 Please include a description, reproduction steps, impact assessment, and a non-destructive proof of
 concept where possible.
@@ -29,7 +29,7 @@ public disclosure.
 Charon ships a custom Caddy v2 binary (built with `xcaddy` + in-place
 transitive-dependency security patches) and a custom CrowdSec agent, built from
 source. Both are produced by `.github/workflows/toolchain-image.yml` into the
-**digest-pinned, multi-arch** image `ghcr.io/wikid82/charon-toolchain` and
+**digest-pinned, multi-arch** image `ghcr.io/styxworks/charon-toolchain` and
 `COPY --from`'d into the app image — the compile does **not** run on the app
 build hot path.
 
@@ -60,7 +60,7 @@ weaker, just slower and unpinned. See `docs/ci/toolchain-image.md`.
 
 ## Known Vulnerabilities
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-17
 
 ---
 
@@ -93,41 +93,18 @@ here, in `.trivyignore`, and in `.grype.yaml`.)*
 
 ---
 
-### [HIGH] SQLite 3.54.1 (Alpine `sqlite` CLI) · CVE-2026-119586
+### [HIGH] CVE-2026-38755 · BusyBox ash DoS
 
 | Field | Value |
 | --- | --- |
-| **ID** | CVE-2026-119586 |
+| **ID** | CVE-2026-38755 |
 | **Severity** | High |
 | **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
 
 **What**
-Command injection in the `sqlite3` shell `.recover` command.
-
-**How**
-Charon's backend uses pure-Go SQLite and never loads Alpine's libsqlite3. The Alpine package
-exists only for the operator-run `sqlite3` CLI (database recovery), which touches only the
-operator's own database. Review 2027-01-01; remove once Alpine ships a fixed sqlite build.
-
-*(CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 — FTS5 and session-extension heap
-overflows, previously listed alongside this entry — were fixed upstream in SQLite 3.54.0 and
-confirmed gone 2026-12-04 now that Alpine 3.25 ships sqlite 3.54.1-r0. Removed from this file,
-`.trivyignore` and `.grype.yaml`.)*
-
----
-
-### [HIGH] CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755 · BusyBox ash/awk DoS
-
-| Field | Value |
-| --- | --- |
-| **ID** | CVE-2026-38753, CVE-2026-38754, CVE-2026-38755 |
-| **Severity** | High |
-| **Status** | Awaiting Upstream (suppressed in `.trivyignore` + `.grype.yaml`) |
-
-**What**
-A use-after-free in BusyBox's `awk` applet (`awk_sub()`, `editors/awk.c`) and heap overflows in
-the `ash` shell (`ifsbreakup()` and `evalcommand()`, `shell/ash.c`) allow a denial of service via
-a crafted AWK script or crafted shell input, respectively.
+A heap overflow in the BusyBox `ash` shell (`evalcommand()`, `shell/ash.c`) allows a denial of
+service via crafted shell input. Grype still reports it against busybox 1.38.0-r10 (2026-12-17);
+Trivy no longer does.
 
 **Who**
 
@@ -137,8 +114,8 @@ a crafted AWK script or crafted shell input, respectively.
 
 **Where**
 
-- Component: Alpine 3.25 base image (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r9)
-- Versions affected: Busybox 1.38.0-r9 (no patched APK published yet)
+- Component: Alpine 3.25 base image (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r10)
+- Versions affected: Busybox 1.38.0-r10 (Grype match)
 
 **When**
 
@@ -147,16 +124,55 @@ a crafted AWK script or crafted shell input, respectively.
 - Target fix: When Alpine Security publishes a patched busybox APK
 
 **How**
-Both flaws require feeding a crafted shell command or AWK script to busybox's `ash`/`awk`.
-`/bin/sh` (ash) is used at runtime only to run the static `.docker/docker-entrypoint.sh`
-(container `ENTRYPOINT`), whose content and arguments are not attacker-controlled; `awk` is
-invoked only at Docker build time against trusted, locally produced build output. No runtime
-code path hands untrusted shell or AWK source to busybox.
+The flaw requires feeding a crafted shell command to busybox's `ash`. `/bin/sh` (ash) is used at
+runtime only to run the static `.docker/docker-entrypoint.sh` (container `ENTRYPOINT`), whose
+content and arguments are not attacker-controlled. No runtime code path hands untrusted shell
+source to busybox.
 
 **Planned Remediation**
 Monitor Alpine for a patched busybox APK. No immediate action required — the vulnerable code
 paths are not exercised. Suppressed in `.trivyignore` and `.grype.yaml`; review 2027-01-01,
 remove once a patched APK ships and a rebuild scans clean.
+
+---
+
+### [HIGH] CVE-2026-119586 · SQLite (arm64 only)
+
+| Field | Value |
+| --- | --- |
+| **ID** | CVE-2026-119586 |
+| **Severity** | High |
+| **Status** | Open on arm64 only (amd64 images ship the fixed build, enforced by a floor) |
+
+**What**
+SQLite (`sqlite-libs` / `sqlite` 3.54.1-r0) in the Alpine v3.25 aarch64 base layer. The fixed build
+is 3.54.1-r1, which Alpine has not published for aarch64 yet.
+
+**How**
+Not yet assessed for reachability in Charon. Review 2027-01-01.
+
+**Planned Remediation**
+Remove this entry once Alpine publishes `sqlite` 3.54.1-r1 for aarch64 and an arm64 rebuild scans clean.
+
+---
+
+### [HIGH] CVE-2026-38753 · BusyBox (arm64 only)
+
+| Field | Value |
+| --- | --- |
+| **ID** | CVE-2026-38753 |
+| **Severity** | High |
+| **Status** | Open on arm64 only (amd64 images ship the fixed build, enforced by a floor) |
+
+**What**
+BusyBox (`busybox` / `busybox-binsh` / `busybox-extras` 1.38.0-r9) in the Alpine v3.25 aarch64 base
+layer. The fixed build is 1.38.0-r10, which Alpine has not published for aarch64 yet.
+
+**How**
+Not yet assessed for reachability in Charon. Review 2027-01-01.
+
+**Planned Remediation**
+Remove this entry once Alpine publishes `busybox` 1.38.0-r10 for aarch64 and an arm64 rebuild scans clean.
 
 ---
 
@@ -272,10 +288,12 @@ Step-by-step checks for non-developers are in the
 Use the exact, case-sensitive identity of the workflow that built the image (Cosign v3.1.6):
 
 ```bash
-cosign verify ghcr.io/wikid82/charon:0.51.11 \
-  --certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main' \
+cosign verify ghcr.io/styxworks/charon:latest \
+  --certificate-identity='https://github.com/StyxWorks/charon/.github/workflows/docker-build.yml@refs/heads/main' \
   --certificate-oidc-issuer='https://token.actions.githubusercontent.com'
 ```
+
+Images released before the move to StyxWorks (`ghcr.io/wikid82/charon`) were signed under the old identity. Check them with `--certificate-identity='https://github.com/Wikid82/Charon/.github/workflows/docker-build.yml@refs/heads/main'` and the old image name. Newer images carry `StyxWorks/charon`.
 
 Nightly images are signed by `nightly-build.yml` and need the nightly identity pattern given in the
 User Guide. Successful verification confirms the image came from the official repository's build.
@@ -284,8 +302,8 @@ User Guide. Successful verification confirms the image came from the official re
 
 ```bash
 # Check the SBOM attestation on the GHCR image
-gh attestation verify oci://ghcr.io/wikid82/charon:0.51.11 --repo Wikid82/Charon \
-  --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml \
+gh attestation verify oci://ghcr.io/styxworks/charon:latest --repo StyxWorks/charon \
+  --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml \
   --predicate-type https://cyclonedx.org/bom
 ```
 
@@ -397,7 +415,7 @@ fails the build on any blocking finding.
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     restart: unless-stopped
     environment:
       - CHARON_ENV=production
@@ -418,7 +436,7 @@ services:
       - /tmp:noexec,nosuid,nodev
 
   orthrus:
-    image: wikid82/orthrus:latest
+    image: styxworks/orthrus:latest
     restart: always
     container_name: orthrus
     # Opt-in: start the agent with `docker compose --profile orthrus up -d` after saving its key (see the secrets section).

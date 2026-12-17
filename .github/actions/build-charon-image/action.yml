@@ -3,7 +3,7 @@ description: >-
   Build the Charon Docker image locally for integration / security-scan jobs.
   The custom Caddy + CrowdSec binaries come from the digest-pinned, daily-
   rebuilt-and-Trivy-scanned prebuilt toolchain image
-  (ghcr.io/wikid82/charon-toolchain) via COPY --from — no xcaddy / CrowdSec
+  (ghcr.io/styxworks/charon-toolchain) via COPY --from — no xcaddy / CrowdSec
   compile on this path. Every remaining stage is GitHub Actions layer-cached
   (type=gha). On the prebuilt path the pin freshness gate
   (.github/actions/verify-toolchain-pin) runs first, so a stale pin fails in
@@ -22,7 +22,7 @@ inputs:
     description: >-
       Which source the Caddy / CrowdSec binaries come from:
         prebuilt (default) — COPY --from the digest-pinned toolchain image
-                             (ghcr.io/wikid82/charon-toolchain), no compile.
+                             (ghcr.io/styxworks/charon-toolchain), no compile.
         inline             — compile caddy-inline / crowdsec-inline from source
                              (fork PR / bootstrap / offline; ~14 min).
     required: false

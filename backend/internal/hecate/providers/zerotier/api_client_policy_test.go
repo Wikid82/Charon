@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/pkg/safehttp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/pkg/safehttp"
 )
 
 func mustParseURL(t *testing.T, raw string) *url.URL {

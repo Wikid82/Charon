@@ -8,8 +8,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/api/routes"
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/api/routes"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func TestRegister_StrictSaveRouteMatrixUsedByImportWorkflows(t *testing.T) {

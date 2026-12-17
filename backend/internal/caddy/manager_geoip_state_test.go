@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 // TestManager_ApplyConfig_ReadsGeoIPStateAtEachApply pins that the GeoIP database state is read on every apply, so a

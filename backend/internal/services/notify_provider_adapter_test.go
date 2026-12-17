@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	notify "github.com/Wikid82/Hermes"
-	"github.com/Wikid82/Hermes/providers/discord"
-	"github.com/Wikid82/Hermes/providers/gotify"
-	"github.com/Wikid82/Hermes/providers/ntfy"
-	"github.com/Wikid82/Hermes/providers/pushover"
-	"github.com/Wikid82/Hermes/providers/slack"
-	"github.com/Wikid82/Hermes/providers/telegram"
-	"github.com/Wikid82/Hermes/providers/webhook"
-	"github.com/Wikid82/Hermes/transport"
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/providers/discord"
+	"github.com/styxworks/hermes/providers/gotify"
+	"github.com/styxworks/hermes/providers/ntfy"
+	"github.com/styxworks/hermes/providers/pushover"
+	"github.com/styxworks/hermes/providers/slack"
+	"github.com/styxworks/hermes/providers/telegram"
+	"github.com/styxworks/hermes/providers/webhook"
+	"github.com/styxworks/hermes/transport"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // capturingRoundTripper is a fake http.RoundTripper that records every

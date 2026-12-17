@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"

@@ -14,7 +14,7 @@
  * when the stack under test cannot isolate clients by forwarded address.
  * The UI tests stub the API responses and always run.
  *
- * @see https://github.com/Wikid82/Charon/issues/1317
+ * @see https://github.com/StyxWorks/charon/issues/1317
  * @see docs/features/login-protection.md
  */
 
@@ -254,7 +254,7 @@ test.describe('Authentication rate limiting', () => {
         await expect(card).toContainText('CHARON_TRUSTED_PROXIES');
         await expect(card.getByRole('link', { name: /docs|documentation|learn more/i })).toHaveAttribute(
           'href',
-          /^https?:\/\/wikid82\.github\.io\/Charon\/docs(?:\/|$)/
+          /^https?:\/\/styxworks\.github\.io\/charon(?:\/|$)/
         );
       });
     });

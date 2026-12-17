@@ -3,7 +3,7 @@ package handlers
 import (
 	"errors"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // Request fields of the password prompt. Their values are read by the proxy host Create and Update handlers.

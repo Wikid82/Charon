@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/hubcachetest"
+	"github.com/styxworks/charon/backend/internal/crowdsec/hubcachetest"
 )
 
 // A hub name can exist in several sections (crowdsecurity/crs is both an appsec-rules and an appsec-configs

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // manifestVersion is the only manifest format this version reads and writes.

@@ -128,6 +128,30 @@ jobs:
       - name: bats
         run: bats scripts/tests/check-no-current-spec-refs.bats
 
+  legacy-owner-refs-guard:
+    name: Legacy owner reference guard (bats)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install bats + shellcheck
+        run: |
+          set -euo pipefail
+          bash scripts/ci/apt-install.sh bats shellcheck
+
+      - name: shellcheck (shell severity=error)
+        run: |
+          shellcheck --severity=error scripts/ci/check-legacy-owner-refs.sh
+
+      - name: Reject live references to the legacy owner outside the allowlist
+        run: |
+          bash scripts/ci/check-legacy-owner-refs.sh --all
+
+      - name: bats
+        run: bats scripts/tests/check-legacy-owner-refs.bats
+
   codecov-trigger-parity-guard:
     name: Codecov Trigger/Comment Parity Guard
     runs-on: ubuntu-latest

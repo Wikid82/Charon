@@ -3,7 +3,7 @@ package services
 import (
 	"testing"
 
-	notify "github.com/Wikid82/Hermes"
+	notify "github.com/styxworks/hermes"
 )
 
 // TestSupportedProviderAllowlistIsSubsetOfRegisteredTypes is a

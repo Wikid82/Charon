@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // TestRepairReferences_RedirectionHostLosesDNSProviderAndChallenge covers R11: a redirection host whose DNS provider

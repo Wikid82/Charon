@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // These characterisation tests pin how the whitelist YAML file is written (content, mode, order, the empty list and

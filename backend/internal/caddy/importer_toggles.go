@@ -1,6 +1,6 @@
 package caddy
 
-import "github.com/Wikid82/charon/backend/internal/models"
+import "github.com/styxworks/charon/backend/internal/models"
 
 // HostToggles are the per-host switches an import file carries. A nil field is a key the file does not have, so the
 // column default applies: an absent block_exploits lands in Block mode. A set field is stored as sent, false included.

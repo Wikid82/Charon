@@ -7,9 +7,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/changelog"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/changelog"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/version"
 )
 
 // ChangelogHandler serves the "What's New" changelog: the per-user

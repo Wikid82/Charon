@@ -201,14 +201,14 @@ describe('NotificationCenter', () => {
       current_version: '0.46.5',
       available: true,
       latest_version: '0.46.6',
-      changelog_url: 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6',
+      changelog_url: 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6',
     })
     render(<NotificationCenter />, { wrapper: createWrapper() })
 
     await user.click(screen.getByRole('button', { name: /notifications/i }))
 
     const link = await screen.findByRole('link', { name: /view changelog/i })
-    expect(link).toHaveAttribute('href', 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6')
+    expect(link).toHaveAttribute('href', 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6')
     expect(screen.getByText('Update available: 0.46.6')).toBeInTheDocument()
   })
 
@@ -423,7 +423,7 @@ describe('NotificationCenter', () => {
         current_version: '0.46.5',
         available: true,
         latest_version: '0.46.6',
-        changelog_url: 'https://github.com/Wikid82/Charon/releases/tag/v0.46.6',
+        changelog_url: 'https://github.com/StyxWorks/charon/releases/tag/v0.46.6',
       })
       render(<NotificationCenter />, { wrapper: createWrapper() })
 

@@ -63,4 +63,4 @@ If one of the addresses is on this list, follow **If an address is refused** bel
 ### Still Stuck?
 
 - Read the full list of rules in [Forward Targets](../features/orthrus.md#forward-targets).
-- Ask for help on the [Charon issues page](https://github.com/Wikid82/Charon/issues).
+- Ask for help on the [Charon issues page](https://github.com/StyxWorks/charon/issues).

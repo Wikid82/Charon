@@ -1,10 +1,9 @@
-module github.com/Wikid82/charon/backend
+module github.com/styxworks/charon/backend
 
 go 1.27.5
 
 require (
 	filippo.io/age v1.4.0
-	github.com/Wikid82/Hermes v0.3.14
 	github.com/coder/websocket v1.8.16
 	github.com/distribution/reference v0.6.0
 	github.com/gin-contrib/gzip v1.2.10
@@ -26,6 +25,7 @@ require (
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/studio-b12/gowebdav v0.13.0
+	github.com/styxworks/hermes v0.4.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.49.0
 	golang.org/x/mod v0.44.0

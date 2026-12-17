@@ -3,10 +3,10 @@ package services
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	"github.com/Wikid82/charon/backend/internal/hecate/providers/netbird"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	"github.com/styxworks/charon/backend/internal/hecate/providers/netbird"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 

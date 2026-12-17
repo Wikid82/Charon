@@ -3,8 +3,8 @@ package services
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/google/uuid"
+	"github.com/styxworks/charon/backend/internal/models"
 	"gorm.io/gorm"
 )
 

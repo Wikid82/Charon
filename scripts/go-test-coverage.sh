@@ -126,9 +126,9 @@ cd "$BACKEND_DIR"
 # Packages to exclude from coverage (main packages and infrastructure code)
 # These are entrypoints and initialization code that don't benefit from unit tests
 EXCLUDE_PACKAGES=(
-    "github.com/Wikid82/charon/backend/internal/trace"
-    "github.com/Wikid82/charon/backend/internal/crowdsec/hubcachetest"
-    "github.com/Wikid82/charon/backend/integration"
+    "github.com/styxworks/charon/backend/internal/trace"
+    "github.com/styxworks/charon/backend/internal/crowdsec/hubcachetest"
+    "github.com/styxworks/charon/backend/integration"
 )
 
 # internal/database's TestPendingRestoreBootSwap_AcrossRealProcessBoundary

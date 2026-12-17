@@ -2,10 +2,9 @@ import { MessageSquarePlus, Bug, Sparkles, BookOpen } from 'lucide-react'
 import { useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { DOCS_HOME_URL } from '../constants/docs'
 import { GITHUB_BUG_REPORT_URL, GITHUB_FEATURE_REQUEST_URL } from '../constants/links'
 import { cn } from '../utils/cn'
-
-const DOCS_URL = 'https://wikid82.github.io/Charon/'
 
 export default function FeedbackWidget() {
   const { t } = useTranslation()
@@ -102,7 +101,7 @@ export default function FeedbackWidget() {
               </a>
 
               <a
-                href={DOCS_URL}
+                href={DOCS_HOME_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={t('feedback.viewDocsAriaLabel')}

@@ -3,8 +3,8 @@ package middleware
 import (
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/clientaddr"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/clientaddr"
+	"github.com/styxworks/charon/backend/internal/util"
 
 	"github.com/gin-gonic/gin"
 )

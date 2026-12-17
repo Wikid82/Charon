@@ -17,7 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // --- Sprint 2: Archive Validation Tests ---

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/glebarez/sqlite"
+	"github.com/styxworks/charon/backend/internal/logger"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )

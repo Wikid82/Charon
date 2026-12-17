@@ -40,7 +40,7 @@ In a test with **150 proxy hosts**, **150 monitors** and **7 days** of history o
 
 Your results depend on your processor and disk, so treat these as a guide.
 
-> **Not measured yet:** Charon has no published test results for a Raspberry Pi or a small cloud server, or for how long it takes to apply changes with many proxy hosts. Those are tracked in [#1446](https://github.com/Wikid82/Charon/issues/1446) and [#1444](https://github.com/Wikid82/Charon/issues/1444).
+> **Not measured yet:** Charon has no published test results for a Raspberry Pi or a small cloud server, or for how long it takes to apply changes with many proxy hosts. Those are tracked in [#1446](https://github.com/StyxWorks/charon/issues/1446) and [#1444](https://github.com/StyxWorks/charon/issues/1444).
 
 ## Settings that control the load
 

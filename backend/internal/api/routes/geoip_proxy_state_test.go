@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 func TestGeoIPProxyState_UnavailableWithoutService(t *testing.T) {

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
-	"github.com/Wikid82/charon/backend/internal/trace"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/trace"
 	"gorm.io/gorm"
 )
 

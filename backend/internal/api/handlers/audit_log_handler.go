@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/services"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/services"
 )
 
 // AuditLogHandler handles audit log API requests.

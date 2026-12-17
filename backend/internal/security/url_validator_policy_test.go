@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 func TestValidateExternalURL_MetadataMessageChosenAfterPolicy(t *testing.T) {

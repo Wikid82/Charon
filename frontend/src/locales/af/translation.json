@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon het verhuis. As jou image-naam wikid82 bevat, verander dit na styxworks (byvoorbeeld styxworks/charon). Die ou image sal vanaf {{date}} nie meer opdaterings ontvang nie.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

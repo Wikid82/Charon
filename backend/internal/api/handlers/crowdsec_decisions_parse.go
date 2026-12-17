@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
 )
 
 // maxCSCLIDecisions bounds how many decisions one listing returns; further decisions are left out.

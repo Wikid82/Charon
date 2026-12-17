@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/security"
+	"github.com/styxworks/charon/backend/internal/security"
 )
 
 // CaddyAdminTCPAddress is the loopback TCP listener the bundled Caddy uses only

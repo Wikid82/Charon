@@ -626,7 +626,7 @@ Increase if you see "audit channel full" errors in application logs during high-
 For questions or issues with audit logging:
 
 1. Check the [Troubleshooting](#troubleshooting) section above
-2. Review the [GitHub Issues](https://github.com/Wikid82/charon/issues) for known problems
+2. Review the [GitHub Issues](https://github.com/StyxWorks/charon/issues) for known problems
 3. Open a new issue with the `audit-logging` label
 4. Join the [Discord community](https://discord.gg/charon) for real-time support
 

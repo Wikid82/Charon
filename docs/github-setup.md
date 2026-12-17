@@ -17,7 +17,7 @@ The Docker build workflow uses GitHub Container Registry (GHCR) to store your im
 
 GitHub Actions automatically uses the built-in secret token to authenticate with GHCR. We recommend creating a `GITHUB_TOKEN` secret (preferred); workflows currently still work with `CHARON_TOKEN` for backward compatibility.
 
-- ✅ Push images to `ghcr.io/wikid82/charon`
+- ✅ Push images to `ghcr.io/styxworks/charon`
 - ✅ Link images to your repository
 - ✅ Publish images for free (public repositories)
 
@@ -27,7 +27,7 @@ GitHub Actions automatically uses the built-in secret token to authenticate with
 
 By default, container images are private. To make them public:
 
-1. **Go to your repository** → <https://github.com/Wikid82/charon>
+1. **Go to your repository** → <https://github.com/StyxWorks/charon>
 2. **Look for "Packages"** on the right sidebar (after first build)
 3. **Click your package name**
 4. **Click "Package settings"** (right side)
@@ -44,7 +44,7 @@ Your documentation will be published to GitHub Pages (not the wiki). Pages is be
 
 ### Enable Pages
 
-1. **Go to your repository** → <https://github.com/Wikid82/charon>
+1. **Go to your repository** → <https://github.com/StyxWorks/charon>
 2. **Click "Settings"** (top menu)
 3. **Click "Pages"** (left sidebar under "Code and automation")
 4. **Under "Build and deployment":**
@@ -54,7 +54,7 @@ Your documentation will be published to GitHub Pages (not the wiki). Pages is be
 Once enabled, your docs will be live at:
 
 ```text
-https://wikid82.github.io/charon/
+https://styxworks.github.io/charon/
 ```
 
 **Note:** The first deployment takes 2-3 minutes. Check the Actions tab to see progress!
@@ -208,9 +208,9 @@ If the secret is missing or invalid, the workflow will fail with a clear error m
 
 **Where images are stored:**
 
-- `ghcr.io/wikid82/charon:latest`
-- `ghcr.io/wikid82/charon:dev`
-- `ghcr.io/wikid82/charon:1.0.0`
+- `ghcr.io/styxworks/charon:latest`
+- `ghcr.io/styxworks/charon:dev`
+- `ghcr.io/styxworks/charon:1.0.0`
 
 ### Documentation Workflow (`.github/workflows/docs.yml`)
 
@@ -284,8 +284,8 @@ When you're ready to release a new version:
 3. **Users can pull it:**
 
    ```bash
-   docker pull ghcr.io/wikid82/charon:1.0.0
-   docker pull ghcr.io/wikid82/charon:latest
+   docker pull ghcr.io/styxworks/charon:1.0.0
+   docker pull ghcr.io/styxworks/charon:latest
    ```
 
 ---
@@ -328,7 +328,7 @@ When you're ready to release a new version:
 
 **Still stuck?**
 
-- Open an issue: <https://github.com/Wikid82/charon/issues>
+- Open an issue: <https://github.com/StyxWorks/charon/issues>
 - We're here to help!
 
 ---
@@ -339,16 +339,16 @@ When you're ready to release a new version:
 
 ```bash
 # Pull latest development version
-docker pull ghcr.io/wikid82/charon:dev
+docker pull ghcr.io/styxworks/charon:dev
 
 # Pull stable version
-docker pull ghcr.io/wikid82/charon:latest
+docker pull ghcr.io/styxworks/charon:latest
 
 # Pull specific version
-docker pull ghcr.io/wikid82/charon:1.0.0
+docker pull ghcr.io/styxworks/charon:1.0.0
 
 # Run the container
-docker run -d -p 8080:8080 -v caddy_data:/app/data ghcr.io/wikid82/charon:latest
+docker run -d -p 8080:8080 -v caddy_data:/app/data ghcr.io/styxworks/charon:latest
 ```
 
 ### Git Tag Commands
@@ -403,5 +403,5 @@ Your CI/CD pipeline is now fully automated! Every time you:
 **No manual building needed!** 🚀
 
 <p align="center">
-   <em>Questions? Check the <a href="https://docs.github.com/en/actions">GitHub Actions docs</a> or <a href="https://github.com/Wikid82/charon/issues">open an issue</a>!</em>
+   <em>Questions? Check the <a href="https://docs.github.com/en/actions">GitHub Actions docs</a> or <a href="https://github.com/StyxWorks/charon/issues">open an issue</a>!</em>
 </p>

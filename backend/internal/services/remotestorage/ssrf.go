@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // ssrfValidateHost / ssrfValidateDialAddress are backed by atomic function

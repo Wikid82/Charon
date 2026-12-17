@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // tsCredentials holds the decrypted JSON credentials for the Tailscale provider.

@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // ErrInvalidAPIRateLimit is returned by SaveAPIRateLimit when a value is out of bounds, a key is unknown, or a key is

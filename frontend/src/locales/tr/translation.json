@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon taşındı. Image adınız wikid82 içeriyorsa bunu styxworks olarak değiştirin (örneğin styxworks/charon). Eski image {{date}} tarihinden itibaren güncelleme almayacak.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

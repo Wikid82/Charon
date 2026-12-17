@@ -5,10 +5,10 @@ import { describe, it, expect } from 'vitest'
 import FeedbackWidget from '../FeedbackWidget'
 
 const GITHUB_BUG_URL =
-  'https://github.com/Wikid82/Charon/issues/new?template=bug_report.md'
+  'https://github.com/StyxWorks/charon/issues/new?template=bug_report.md'
 const GITHUB_FEATURE_URL =
-  'https://github.com/Wikid82/Charon/issues/new?template=feature_request.md'
-const DOCS_URL = 'https://wikid82.github.io/Charon/'
+  'https://github.com/StyxWorks/charon/issues/new?template=feature_request.md'
+const DOCS_URL = 'https://styxworks.github.io/charon/'
 
 describe('FeedbackWidget', () => {
   // 1. Renders trigger button with correct aria-label

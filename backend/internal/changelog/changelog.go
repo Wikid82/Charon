@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"sort"
 
-	"github.com/Wikid82/charon/backend/internal/version"
+	"github.com/styxworks/charon/backend/internal/version"
 )
 
 //go:embed data/changelog.json

@@ -3,7 +3,7 @@ package utils
 import (
 	"net"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // IsPrivateIP checks if the given host string is a private IPv4 address.

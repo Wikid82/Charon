@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/caddy/caddymatchtest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy/caddymatchtest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // probeConfig generates the configuration for hosts with the given admin allow-list and returns its JSON.

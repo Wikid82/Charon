@@ -53,13 +53,13 @@ run_ra() {
 # ---- expected-identity -----------------------------------------------------
 
 @test "publish mode returns the hard-coded identity from main" {
-  run_ra expected-identity --mode publish --repo Wikid82/Charon --ref refs/heads/main
+  run_ra expected-identity --mode publish --repo StyxWorks/charon --ref refs/heads/main
   [ "$status" -eq 0 ]
-  [ "$output" = "https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main" ]
+  [ "$output" = "https://github.com/StyxWorks/charon/.github/workflows/release-assets.yml@refs/heads/main" ]
 }
 
 @test "publish mode refuses any ref other than main" {
-  run_ra expected-identity --mode publish --repo Wikid82/Charon --ref refs/heads/development
+  run_ra expected-identity --mode publish --repo StyxWorks/charon --ref refs/heads/development
   [ "$status" -eq 2 ]
   [[ "$output" == *"requires refs/heads/main"* ]]
 }
@@ -94,7 +94,7 @@ run_ra() {
   [ "$status" -eq 0 ]
   [ "$(cat "$BATS_TEST_TMPDIR/out/digest.txt")" = "$DIGEST" ]
   [ -s "$BATS_TEST_TMPDIR/out/attestations.json" ]
-  grep -q -- "attestation verify oci://ghcr.io/wikid82/charon@$DIGEST --repo Wikid82/Charon --signer-workflow Wikid82/Charon/.github/workflows/docker-build.yml --source-ref refs/heads/main --predicate-type https://cyclonedx.org/bom --format json" "$STUB_DIR/calls"
+  grep -q -- "attestation verify oci://ghcr.io/styxworks/charon@$DIGEST --repo StyxWorks/charon --signer-workflow StyxWorks/charon/.github/workflows/docker-build.yml --source-ref refs/heads/main --predicate-type https://cyclonedx.org/bom --format json" "$STUB_DIR/calls"
 }
 
 @test "wait-for-image treats a malformed digest as not ready" {

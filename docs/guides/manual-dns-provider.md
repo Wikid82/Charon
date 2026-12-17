@@ -398,7 +398,7 @@ The security of your certificate depends on:
 If you encounter issues not covered in this guide:
 
 1. Check the [Troubleshooting Guide](../troubleshooting/dns-challenges.md)
-2. Search [GitHub Discussions](https://github.com/Wikid82/charon/discussions)
+2. Search [GitHub Discussions](https://github.com/StyxWorks/charon/discussions)
 3. Open an issue with:
    - Your Charon version
    - DNS provider name

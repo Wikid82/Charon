@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "تم نقل Charon. إذا كان اسم الصورة يحتوي على wikid82، فغيّره إلى styxworks (مثل styxworks/charon). ستتوقف الصورة القديمة عن تلقي التحديثات في {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

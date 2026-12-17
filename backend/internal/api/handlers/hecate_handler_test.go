@@ -20,16 +20,16 @@ import (
 	"gorm.io/gorm"
 	glogger "gorm.io/gorm/logger"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
-	"github.com/Wikid82/charon/backend/internal/crypto/cryptotest"
-	"github.com/Wikid82/charon/backend/internal/hecate"
-	"github.com/Wikid82/charon/backend/internal/models"
-	"github.com/Wikid82/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
+	"github.com/styxworks/charon/backend/internal/hecate"
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/services"
 
-	cfprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/cloudflare"
-	nbprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/netbird"
-	tsprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/tailscale"
-	ztprovider "github.com/Wikid82/charon/backend/internal/hecate/providers/zerotier"
+	cfprovider "github.com/styxworks/charon/backend/internal/hecate/providers/cloudflare"
+	nbprovider "github.com/styxworks/charon/backend/internal/hecate/providers/netbird"
+	tsprovider "github.com/styxworks/charon/backend/internal/hecate/providers/tailscale"
+	ztprovider "github.com/styxworks/charon/backend/internal/hecate/providers/zerotier"
 )
 
 func openHecateTestDB(t *testing.T) *gorm.DB {

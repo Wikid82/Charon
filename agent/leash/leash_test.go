@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/agent/leash"
+	"github.com/styxworks/charon/agent/leash"
 )
 
 // streamTypeDocker mirrors the unexported marker byte leash.go's handleStream

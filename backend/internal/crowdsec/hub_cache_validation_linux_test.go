@@ -12,7 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec/hubcachetest"
+	"github.com/styxworks/charon/backend/internal/crowdsec/hubcachetest"
 )
 
 // specialFileMode is a file type bit that is neither a regular file nor a directory, used with mknod.

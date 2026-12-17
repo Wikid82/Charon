@@ -1,6 +1,6 @@
 # Bundled proxy toolchain image — operator runbook
 
-`ghcr.io/wikid82/charon-toolchain` is a multi-arch prebuilt image holding the
+`ghcr.io/styxworks/charon-toolchain` is a multi-arch prebuilt image holding the
 custom **Caddy v2** binary (built with `xcaddy` + in-place transitive-dependency
 security patches) and the custom **CrowdSec** agent (`crowdsec` + `cscli`). The
 app `Dockerfile` `COPY --from`s these instead of recompiling them (~14 min) on
@@ -36,7 +36,7 @@ package set produce the same digest.
 
 Earlier builds were not reproducible because apk-tools 3 writes a wall-clock
 timestamp into `/var/log/apk.log` on every `apk add`/`apk del`
-([#2112](https://github.com/Wikid82/Charon/issues/2112)). Every `apk` call in
+([#2112](https://github.com/StyxWorks/charon/issues/2112)). Every `apk` call in
 the `toolchain-runtime` stage and in `.docker/scripts/strip-openssl.sh` must
 pass `--no-logfile`. The strip script fails the build if the log still exists.
 A reproducibility canary (added in the next commit of the #2112 fix) rebuilds
@@ -164,7 +164,7 @@ steps use a fine-grained PAT stored as the repository Actions secret
 The secret is never used in build steps or in steps that run PR code, and fork
 PRs never reach these jobs (same-repo guard) or receive the secret.
 
-**Required PAT settings** (resource owner `Wikid82`, repository `Wikid82/Charon` only):
+**Required PAT settings** (resource owner `StyxWorks`, repository `StyxWorks/charon` only):
 
 | Permission | Level |
 | --- | --- |
@@ -177,7 +177,7 @@ PRs never reach these jobs (same-repo guard) or receive the secret.
 Auto-merge needs no permission beyond the table above: `gh pr merge` uses
 Contents and Pull requests write. It also needs the repository setting
 *Allow auto-merge* (Settings, General, Pull Requests), which is enabled on
-`Wikid82/Charon`. A PAT with Workflows permission is not needed and must not
+`StyxWorks/charon`. A PAT with Workflows permission is not needed and must not
 be added for this.
 
 **Rotation (annual):** create a new fine-grained PAT with the same settings and a

@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 func TestNewScriptProvider(t *testing.T) {

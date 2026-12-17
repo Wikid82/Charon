@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // basicAuthRealm is the realm of the password prompt. It is a constant, never derived from user input.

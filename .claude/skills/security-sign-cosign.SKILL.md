@@ -301,14 +301,14 @@ $ .claude/skills/scripts/skill-runner.sh \
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
     # Image names must be lower case; github.repository is not (Docker rejects upper case).
-    IMAGE: ghcr.io/wikid82/charon
+    IMAGE: ghcr.io/styxworks/charon
   run: |
     cosign sign --yes "${IMAGE}@${DIGEST}"
 
 - name: Verify Signature
   env:
     DIGEST: ${{ steps.build-and-push.outputs.digest }}
-    IMAGE: ghcr.io/wikid82/charon
+    IMAGE: ghcr.io/styxworks/charon
     SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
   run: |
     cosign verify "${IMAGE}@${DIGEST}" \

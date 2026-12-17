@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/assert"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestDNSProviderCredential_TableName(t *testing.T) {

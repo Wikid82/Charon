@@ -240,4 +240,4 @@ If you can't use the import, you can also:
 
 ## Need Help?
 
-**[Ask on GitHub Discussions](https://github.com/Wikid82/charon/discussions)** — Bring your Caddyfile and we'll help you figure out how to import it.
+**[Ask on GitHub Discussions](https://github.com/StyxWorks/charon/discussions)** — Bring your Caddyfile and we'll help you figure out how to import it.

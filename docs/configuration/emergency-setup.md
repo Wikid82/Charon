@@ -232,7 +232,7 @@ version: '3.8'
 
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -275,7 +275,7 @@ version: '3.8'
 
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -333,7 +333,7 @@ version: '3.8'
 
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     read_only: true
@@ -412,7 +412,7 @@ version: '3.8'
 
 services:
   charon:
-    image: ghcr.io/wikid82/charon:nightly
+    image: ghcr.io/styxworks/charon:nightly
     container_name: charon-dev
     restart: unless-stopped
     ports:
@@ -534,7 +534,7 @@ vault kv get secret/charon/emergency
 ```yaml
 services:
   charon:
-    image: ghcr.io/wikid82/charon:latest
+    image: ghcr.io/styxworks/charon:latest
     environment:
       - CHARON_EMERGENCY_TOKEN=${VAULT_CHARON_EMERGENCY_TOKEN}
       - CHARON_EMERGENCY_USERNAME=${VAULT_CHARON_EMERGENCY_USERNAME}

@@ -28,7 +28,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 
 @test "fork PR with a matching tag: exit 0 + warning, no digest check" {
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=contributor/Charon
   run verify
   [ "$status" -eq 0 ]
@@ -38,7 +38,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 @test "mismatched tag: exit 1 with actionable message (any trust level)" {
   sed -i "s|^ARG CHARON_TOOLCHAIN_TAG=.*|ARG CHARON_TOOLCHAIN_TAG=caddy-crowdsec-deadbeefdeadbeef|" "$TF_DF"
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=contributor/Charon
   run verify
   [ "$status" -eq 1 ]
@@ -48,7 +48,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 
 @test "same-repo push + regctl absent: exit 1 (failure-closed)" {
   export GITHUB_EVENT_NAME=push
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run env PATH="$(tf_min_path)" bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"
   [ "$status" -eq 1 ]
@@ -58,7 +58,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 @test "same-repo push + GHCR_READ_TOKEN unset: exit 1 (failure-closed)" {
   tf_stub_regctl "$GOOD_DIGEST"
   export GITHUB_EVENT_NAME=push
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   unset GHCR_READ_TOKEN
   run verify
   [ "$status" -eq 1 ]
@@ -68,8 +68,8 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 @test "same-repo PR + GHCR digest disagrees with the pinned digest: exit 1" {
   tf_stub_regctl "sha256:0000000000000000000000000000000000000000000000000000000000000bad"
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
-  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
+  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run verify
   [ "$status" -eq 1 ]
@@ -79,8 +79,8 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 @test "same-repo PR + pinned :\$KEY tag does not resolve in GHCR: exit 1 (failure-closed)" {
   tf_stub_regctl_unresolvable
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
-  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
+  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run verify
   [ "$status" -eq 1 ]
@@ -91,8 +91,8 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
   tf_stub_regctl "$GOOD_DIGEST"
   sed -i "s|^ARG CHARON_TOOLCHAIN_DIGEST=.*|ARG CHARON_TOOLCHAIN_DIGEST=|" "$TF_DF"
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
-  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
+  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run verify
   [ "$status" -eq 1 ]
@@ -103,7 +103,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
   tf_stub_regctl "$GOOD_DIGEST"
   sed -i "/^ARG CHARON_TOOLCHAIN_DIGEST=/d" "$TF_DF"
   export GITHUB_EVENT_NAME=push
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run verify
   [ "$status" -eq 1 ]
@@ -113,8 +113,8 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 @test "same-repo PR + GHCR digest matches the pinned digest: exit 0" {
   tf_stub_regctl "$GOOD_DIGEST"
   export GITHUB_EVENT_NAME=pull_request
-  export GITHUB_REPOSITORY=wikid82/Charon
-  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
+  export GITHUB_EVENT_PULL_REQUEST_HEAD_REPO_FULL_NAME=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run verify
   [ "$status" -eq 0 ]
@@ -123,7 +123,7 @@ verify() { bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"; }
 
 @test "workflow_dispatch is treated as trusted same-repo (failure-closed)" {
   export GITHUB_EVENT_NAME=workflow_dispatch
-  export GITHUB_REPOSITORY=wikid82/Charon
+  export GITHUB_REPOSITORY=StyxWorks/charon
   export GHCR_READ_TOKEN=tok
   run env PATH="$(tf_min_path)" bash "$TF_ROOT/scripts/verify-toolchain-pin.sh" "$TF_DF"
   [ "$status" -eq 1 ]

@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
 )
 
 // newRouteExemptRouter serves GET and POST on each path through the Cerberus limiter with the given exemptions.

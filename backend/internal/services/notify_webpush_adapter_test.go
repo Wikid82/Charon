@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/Hermes/providers/webpush"
-	"github.com/Wikid82/Hermes/transport"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/hermes/providers/webpush"
+	"github.com/styxworks/hermes/transport"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func setupWebPushAdapterTestDB(t *testing.T) *gorm.DB {

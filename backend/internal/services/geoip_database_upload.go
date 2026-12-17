@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/geoip"
 )
 
 // MaxGeoIPDatabaseBytes is the largest database an upload may carry.

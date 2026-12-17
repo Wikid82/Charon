@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // requiredCompanions are the files CrowdSec cannot start without (verified with `crowdsec -t` on

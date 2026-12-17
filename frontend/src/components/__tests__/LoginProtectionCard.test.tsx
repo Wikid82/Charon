@@ -73,7 +73,7 @@ describe('<LoginProtectionCard />', () => {
     expect(view).not.toHaveTextContent('CHARON_TRUSTED_PROXIES')
     expect(within(view).queryByRole('alert')).not.toBeInTheDocument()
     const docs = within(view).getByRole('link', { name: /documentation/i })
-    expect(docs).toHaveAttribute('href', 'https://wikid82.github.io/Charon/docs/configuration/trusted-proxies')
+    expect(docs).toHaveAttribute('href', 'https://styxworks.github.io/charon/configuration/trusted-proxies/')
     expect(docs).toHaveAttribute('target', '_blank')
     expect(docs).toHaveAttribute('rel', 'noopener noreferrer')
   })
@@ -178,7 +178,7 @@ describe('<LoginProtectionCard />', () => {
     expect(view).not.toHaveTextContent('Sign-in attempts')
     expect(within(view).getByRole('link', { name: /documentation/i })).toHaveAttribute(
       'href',
-      'https://wikid82.github.io/Charon/docs/features/login-protection'
+      'https://styxworks.github.io/charon/features/login-protection/'
     )
   })
 

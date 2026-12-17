@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/network"
+	"github.com/styxworks/charon/backend/internal/network"
 )
 
 // testIndex is the selfh.st index shape the library reads (Name, Reference, Tags; other fields are ignored).

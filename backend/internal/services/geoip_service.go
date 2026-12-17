@@ -10,7 +10,7 @@ import (
 
 	"github.com/oschwald/geoip2-golang/v2"
 
-	"github.com/Wikid82/charon/backend/internal/geoip"
+	"github.com/styxworks/charon/backend/internal/geoip"
 )
 
 var (

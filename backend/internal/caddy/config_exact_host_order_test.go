@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/caddy/caddymatchtest"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/caddy/caddymatchtest"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // TestExactHostMainRouteBeatsNewerWildcard reproduces #2226: a newer *.example.com host-only route must not shadow the

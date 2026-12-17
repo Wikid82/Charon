@@ -1,7 +1,7 @@
 # Offline (inline-toolchain) build canary.
 #
 # The default app image build (docker-build.yml / nightly-build.yml) pulls the
-# prebuilt `ghcr.io/wikid82/charon-toolchain` image and `COPY --from`s the custom
+# prebuilt `ghcr.io/styxworks/charon-toolchain` image and `COPY --from`s the custom
 # Caddy + CrowdSec binaries out of it. This workflow exercises the OTHER path:
 # `CADDY_BUILDER_SRC=caddy-inline` / `CROWDSEC_BUILDER_SRC=crowdsec-inline`, which
 # compiles both binaries from source inside the app Dockerfile. That path is what

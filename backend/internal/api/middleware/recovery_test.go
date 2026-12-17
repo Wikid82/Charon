@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 func TestRecoveryLogsStacktraceVerbose(t *testing.T) {

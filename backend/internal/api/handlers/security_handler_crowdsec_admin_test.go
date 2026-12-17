@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Wikid82/charon/backend/internal/api/middleware"
+	"github.com/styxworks/charon/backend/internal/api/middleware"
 )
 
 // The CrowdSec switch routes refuse callers that are not admins before they touch the engine.

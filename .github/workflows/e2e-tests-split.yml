@@ -26,7 +26,7 @@ on:
         default: 'all'
         type: string
       image_ref:
-        description: 'Image reference (digest) to test, e.g. docker.io/wikid82/charon@sha256:...'
+        description: 'Image reference (digest) to test, e.g. docker.io/styxworks/charon@sha256:...'
         required: false
         type: string
       image_tag:
@@ -65,7 +65,7 @@ on:
           - security
           - non-security
       image_ref:
-        description: 'Image reference (digest) to test, e.g. docker.io/wikid82/charon@sha256:...'
+        description: 'Image reference (digest) to test, e.g. docker.io/styxworks/charon@sha256:...'
         required: false
         type: string
       image_tag:
@@ -117,7 +117,6 @@ env:
   NODE_VERSION: '26.15.0'
   GOTOOLCHAIN: auto
   DOCKERHUB_REGISTRY: docker.io
-  IMAGE_NAME: ${{ github.repository_owner }}/charon
   E2E_BROWSER: ${{ inputs.browser || 'all' }}
   E2E_TEST_CATEGORY: ${{ inputs.test_category || 'all' }}
   PLAYWRIGHT_COVERAGE: ${{ (inputs.playwright_coverage && '1') || (vars.PLAYWRIGHT_COVERAGE || '0') }}

@@ -5,45 +5,6 @@
 
 ignore:
 
-  # SQLite 3.54.1-r0 (Alpine `sqlite` CLI + `sqlite-libs`, Alpine 3.25 base): CVE-2026-119586
-  # Severity: HIGH
-  #   - CVE-2026-119586: sqlite3 CLI shell `.recover` command injection
-  # Status: No fix available — grype reports fix state "unknown".
-  # NOTE: CVE-2026-119373, CVE-2026-119374 and CVE-2026-119379 (FTS5 / session-extension heap
-  # overflows) were fixed upstream in SQLite 3.54.0 and confirmed gone from the scan now that
-  # Alpine 3.25 ships sqlite 3.54.1-r0 — removed from this file and .trivyignore 2026-12-04.
-  # Only CVE-2026-119586 persists at 3.54.1-r0.
-  #
-  # Risk Assessment: ACCEPTED (not reachable through Charon's runtime paths)
-  # - Charon's own Go backend uses pure-Go SQLite (glebarez/sqlite -> modernc.org/sqlite) and never
-  #   loads Alpine's libsqlite3; the Caddy/CrowdSec binaries bundle their own SQLite or none.
-  # - The Alpine packages exist for the `sqlite3` CLI, which is intentionally shipped as operator
-  #   tooling (scripts/db-recovery.sh, docs/database-maintenance.md, `docker exec charon sqlite3`).
-  #   It only runs when an operator invokes it against their own database, so exploiting this
-  #   requires attacker-controlled SQL or a crafted database file handed to that CLI by the operator.
-  #
-  # Review: Revisit when Alpine publishes a sqlite build with the `.recover` fix. Removal criteria:
-  # rebuild the image, confirm the CVE no longer appears in grype-results.json, then remove this
-  # entry and the matching .trivyignore entry together.
-  # Matched by CVE + package name only (no version) so an Alpine -rN bump does not silently
-  # re-open the finding while the CVE still applies.
-  - vulnerability: CVE-2026-119586
-    package:
-      name: sqlite
-      type: apk
-    reason: |
-      HIGH — sqlite3 CLI `.recover` command injection. No Alpine fix yet; triggers only if an
-      operator runs `.recover` on an untrusted database. See block comment above.
-    expiry: "2027-01-01"
-  - vulnerability: CVE-2026-119586
-    package:
-      name: sqlite-libs
-      type: apk
-    reason: |
-      HIGH — sqlite3 CLI `.recover` command injection (reported against sqlite-libs by the same
-      advisory). No Alpine fix yet. See block comment above.
-    expiry: "2027-01-01"
-
   # GHSA-mgcc-cww5-fp2q / CVE-2026-116587: Go JOSE: DoS when parsing JWKs that contain RSA keys
   # Severity: HIGH
   # Package: github.com/go-jose/go-jose/v3 v3.0.5 (embedded in /usr/bin/caddy)
@@ -100,57 +61,28 @@ ignore:
       GHSA-mgcc-cww5-fp2q entry above.
     expiry: "2027-01-01"
 
-  # CVE-2025-60876 (BusyBox wget HTTP request-line splitting, busybox 1.37.0-r31) and the
-  # pgproto3/v2 + pgx/v4 entries (GHSA-jqcq-xjh3-6g23, CVE-2026-32286, GHSA-j88v-2chj-qfwx,
-  # CVE-2026-41889) were removed 2026-12-04: the Alpine 3.25 bump ships a fixed busybox for the
-  # wget CVE, and the bundled CrowdSec binary now links github.com/jackc/pgx/v5 (confirmed via
-  # the SBOM; pgx/v4 and pgproto3/v2 no longer appear), which was the documented removal
-  # criterion for all four pgx/pgproto3 entries. Removed from .trivyignore and SECURITY.md too.
-
-  # CVE-2026-38753 / CVE-2026-38754 / CVE-2026-38755: BusyBox ash/awk heap overflow + use-after-free
-  # (DoS) — busybox / busybox-binsh / busybox-extras 1.38.0-r9 (Alpine 3.25 base)
+  # CVE-2026-38755: BusyBox ash heap overflow (DoS) — busybox / busybox-binsh / busybox-extras
+  # 1.38.0-r10 (Alpine 3.25 base)
   # Severity: HIGH
-  #   - CVE-2026-38753: use-after-free in awk_sub() (editors/awk.c) via a crafted AWK script
-  #   - CVE-2026-38754: heap overflow in ifsbreakup() (shell/ash.c) via crafted shell input
   #   - CVE-2026-38755: heap overflow in evalcommand() (shell/ash.c) via crafted shell input
-  # Status: No upstream fix — BusyBox has not tagged a release carrying these patches; Alpine 3.25
-  #         still ships 1.38.0-r9.
+  # Status: Grype still matches it at 1.38.0-r10 (re-verified 2026-12-17); Trivy no longer does.
   #
   # Risk Assessment: ACCEPTED (no attacker-controlled invocation path)
-  # - These are DoS-only crashes (heap overflow / UAF) in the `ash` shell parser/evaluator and the
-  #   `awk` applet, not RCE. Exploiting either requires feeding a crafted shell command or AWK
-  #   script to busybox's ash/awk.
+  # - DoS-only crash in the `ash` shell evaluator, not RCE. Exploiting it requires feeding a
+  #   crafted shell command to busybox's ash.
   # - busybox provides `/bin/sh` (ash) at runtime only for `.docker/docker-entrypoint.sh`
   #   (ENTRYPOINT), a static, developer-authored script with a fixed `#!/bin/sh` shebang — no
-  #   attacker-controlled script content or arguments are parsed by ash. `awk` is invoked only at
-  #   Docker build time (Dockerfile `go version -m ... | awk ...`) against trusted, locally
-  #   produced build output, never at runtime against untrusted input.
-  # - No runtime code path hands attacker-controlled shell or AWK source to busybox.
+  #   attacker-controlled script content or arguments are parsed by ash.
   #
-  # Review: 2026-12-04 — remove once Alpine ships a patched busybox APK and a rebuild scans clean.
+  # Review: 2027-01-01 — remove once a rebuild scans clean in Grype too.
   #
-  # ID-only match (no `package:` block) so each entry covers all three busybox apk sub-packages
-  # at once; mirrors the .trivyignore entries.
+  # ID-only match (no `package:` block) so the entry covers all three busybox apk sub-packages
+  # at once; mirrors the .trivyignore entry.
   #
-  # References:
-  # - CVE-2026-38753: https://nvd.nist.gov/vuln/detail/CVE-2026-38753
-  # - CVE-2026-38754: https://nvd.nist.gov/vuln/detail/CVE-2026-38754
-  # - CVE-2026-38755: https://nvd.nist.gov/vuln/detail/CVE-2026-38755
-  - vulnerability: CVE-2026-38753
-    reason: |
-      HIGH — BusyBox awk use-after-free in awk_sub() (busybox 1.38.0-r9, Alpine 3.25 base). No
-      upstream fix. awk runs only at Docker build time against trusted output; no runtime path
-      hands untrusted AWK scripts to busybox. See block comment above.
-    expiry: "2027-01-01"
-  - vulnerability: CVE-2026-38754
-    reason: |
-      HIGH — BusyBox ash heap overflow in ifsbreakup() (busybox 1.38.0-r9, Alpine 3.25 base). No
-      upstream fix. ash (`/bin/sh`) at runtime only executes the static docker-entrypoint.sh; no
-      attacker-controlled shell input reaches it. See block comment above.
-    expiry: "2027-01-01"
+  # Reference: https://nvd.nist.gov/vuln/detail/CVE-2026-38755
   - vulnerability: CVE-2026-38755
     reason: |
-      HIGH — BusyBox ash heap overflow in evalcommand() (busybox 1.38.0-r9, Alpine 3.25 base). No
+      HIGH — BusyBox ash heap overflow in evalcommand() (busybox 1.38.0-r10, Alpine 3.25 base). No
       upstream fix. ash (`/bin/sh`) at runtime only executes the static docker-entrypoint.sh; no
       attacker-controlled shell input reaches it. See block comment above.
     expiry: "2027-01-01"

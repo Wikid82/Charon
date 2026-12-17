@@ -604,7 +604,7 @@ If issues persist:
 
 1. **Check Charon logs**: Look for detailed error messages in container logs
 2. **Enable debug mode**: Set `LOG_LEVEL=debug` for verbose logging
-3. **Search existing issues**: [GitHub Issues](https://github.com/Wikid82/charon/issues)
+3. **Search existing issues**: [GitHub Issues](https://github.com/StyxWorks/charon/issues)
 4. **Open a new issue**: Include Charon version, provider type, and sanitized error messages
 
 ---

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 const (

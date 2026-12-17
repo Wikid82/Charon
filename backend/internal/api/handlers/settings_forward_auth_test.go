@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Wikid82/charon/backend/internal/utils"
+	"github.com/styxworks/charon/backend/internal/utils"
 )
 
 // A public URL change alters sign-in gateway readiness, so every write path re-applies the proxy configuration.

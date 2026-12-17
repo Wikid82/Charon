@@ -10,8 +10,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
-	"github.com/Wikid82/charon/backend/pkg/safehttp"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/safehttp"
 )
 
 const (

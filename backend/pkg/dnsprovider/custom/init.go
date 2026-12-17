@@ -2,8 +2,8 @@
 package custom
 
 import (
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // init automatically registers all custom DNS provider plugins when the package is imported.

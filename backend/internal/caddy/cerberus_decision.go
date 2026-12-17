@@ -3,8 +3,8 @@ package caddy
 import (
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/config"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // CerberusEnabledForProxy reports whether the proxy applies the Cerberus security suite. The precedence is the

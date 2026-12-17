@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wikid82/charon/backend/internal/crowdsec"
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/crowdsec"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // These tests cover the hold side of the busy check (#1730): a request that changes DataDir holds the install

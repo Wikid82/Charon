@@ -47,9 +47,9 @@ Create a file called `docker-compose.yml`:
 services:
   charon:
     # Docker Hub (recommended)
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     # Alternative: GitHub Container Registry
-    # image: ghcr.io/wikid82/charon:latest
+    # image: ghcr.io/styxworks/charon:latest
     container_name: charon
     restart: unless-stopped
     ports:
@@ -86,7 +86,7 @@ docker run -d \
   -e CHARON_ENV=production \
   -e CHARON_JWT_SECRET=<output of: openssl rand -hex 32> \
   -e CHARON_ENCRYPTION_KEY=<output of: openssl rand -base64 32> \
-  wikid82/charon:latest
+  styxworks/charon:latest
 ```
 
 **Alternative (GitHub Container Registry):**
@@ -102,7 +102,7 @@ docker run -d \
   -e CHARON_ENV=production \
   -e CHARON_JWT_SECRET=<output of: openssl rand -hex 32> \
   -e CHARON_ENCRYPTION_KEY=<output of: openssl rand -base64 32> \
-  ghcr.io/wikid82/charon:latest
+  ghcr.io/styxworks/charon:latest
 ```
 
 **Stopping Charon:** `docker stop` gives Charon 30 seconds to shut down cleanly. Docker's default is 10 seconds, so `docker run` commands should add `--stop-timeout 30` (the compose files already set `stop_grace_period: 30s`).
@@ -168,7 +168,7 @@ This prints a number (for example, `998` or `999`).
 ```yaml
 services:
   charon:
-    image: wikid82/charon:latest
+    image: styxworks/charon:latest
     group_add:
       - "998"   # <-- replace with your number from Step 1
     volumes:
@@ -184,7 +184,7 @@ docker run -d \
   --group-add 998 \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   # ... rest of your flags
-  wikid82/charon:latest
+  styxworks/charon:latest
 ```
 
 **Why is this needed?** The Docker socket is owned by a specific group on your host machine. Adding that group lets Charon read the socket without running as root—keeping your setup secure.
@@ -595,7 +595,7 @@ GET /api/auth/me → 401 Unauthorized
 
 **What to do:** Nothing! This is normal application behavior. Once you log in, these errors stop appearing.
 
-**Learn more:** See the [project README](https://github.com/Wikid82/Charon/blob/main/README.md) for details on how Charon validates user sessions.
+**Learn more:** See the [project README](https://github.com/StyxWorks/charon/blob/main/README.md) for details on how Charon validates user sessions.
 
 ### Development Mode Behavior
 
@@ -629,7 +629,7 @@ To receive notifications about security updates:
 
 **1. GitHub Watch**
 
-Click "Watch" → "Custom" → Select "Security advisories" on the [Charon repository](https://github.com/Wikid82/Charon)
+Click "Watch" → "Custom" → Select "Security advisories" on the [Charon repository](https://github.com/StyxWorks/charon)
 
 **2. Notifications and Automatic Updates with Dockhand**
 
@@ -646,7 +646,7 @@ Click "Watch" → "Custom" → Select "Security advisories" on the [Charon repos
 
 ## Stuck?
 
-**[Ask for help](https://github.com/Wikid82/charon/discussions)** — The community is friendly!
+**[Ask for help](https://github.com/StyxWorks/charon/discussions)** — The community is friendly!
 
 ## Maintainers: History-rewrite Tools
 

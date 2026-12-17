@@ -38,10 +38,14 @@ COSIGN_CI_PROPAGATION_MAX_DELAY="${COSIGN_CI_PROPAGATION_MAX_DELAY:-60}"
 COSIGN_CI_CALL_TIMEOUT="${COSIGN_CI_CALL_TIMEOUT:-120}"
 
 readonly GITHUB_BASE="https://github.com"
+# Repository that published images before the move to StyxWorks. Its signatures carry the
+# old workflow identity, so identity-for-tag accepts both owners while this is set. Set it
+# to '' after the legacy names are frozen (2027-03-31) to get exact identities for --repo.
+readonly LEGACY_REPO="Wikid82/Charon"
 readonly BUNDLE_MEDIA_TYPE="application/vnd.dev.sigstore.bundle.v0.3+json"
 readonly DIGEST_REF_RE='^[^@[:space:]]+@sha256:[0-9a-f]{64}$'
 readonly REPO_RE='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
-readonly RELEASE_TAG_RE='^[0-9]+\.[0-9]+(\.[0-9]+)?$'
+readonly RELEASE_TAG_RE='^v?[0-9]+\.[0-9]+(\.[0-9]+)?$'
 # Predicate types accepted by --type. slsaprovenance1 is the SLSA build provenance
 # attestation written by actions/attest and verified after release pushes.
 readonly ATTESTATION_TYPES="cyclonedx spdxjson slsaprovenance1"
@@ -288,6 +292,30 @@ cmd_verify_blob() {
   run_cosign_with_retry verify-blob "$file" --bundle "$bundle" "${IDENTITY_ARGS[@]}"
 }
 
+# owner_pattern <repo>: the repository as a regexp fragment. While LEGACY_REPO is set and
+# differs from <repo>, the fragment is a group that matches either owner.
+owner_pattern() {
+  local repo="$1"
+  if [[ -n "$LEGACY_REPO" && "$LEGACY_REPO" != "$repo" ]]; then
+    printf '(%s|%s)' "${LEGACY_REPO//./\\.}" "${repo//./\\.}"
+  else
+    printf '%s' "${repo//./\\.}"
+  fi
+}
+
+# print_branch_identity <repo> <workflow file> <ref>: the certificate identity of a workflow on
+# a branch. During the transition it is an anchored regexp that accepts both owners; with
+# LEGACY_REPO empty it is the exact identity for <repo>.
+print_branch_identity() {
+  local repo="$1" workflow="$2" ref="$3"
+  if [[ -n "$LEGACY_REPO" ]]; then
+    printf 'identity_regexp=^%s/%s/\\.github/workflows/%s@%s$\n' \
+      "${GITHUB_BASE//./\\.}" "$(owner_pattern "$repo")" "${workflow//./\\.}" "${ref//./\\.}"
+  else
+    printf 'identity=%s/%s/.github/workflows/%s@%s\n' "$GITHUB_BASE" "$repo" "$workflow" "$ref"
+  fi
+}
+
 # Prints the certificate identity that a published tag is signed under. Release
 # tags come from docker-build.yml on main, dev tags from development, nightly
 # tags from the scheduled nightly-build.yml on main or nightly.
@@ -300,13 +328,12 @@ cmd_identity_for_tag() {
   local base="${GITHUB_BASE}/${repo}/.github/workflows/"
   local docker_build="${base}docker-build.yml"
   if [[ "$tag" == latest || "$tag" == main || "$tag" =~ $RELEASE_TAG_RE ]]; then
-    printf 'identity=%s\n' "${docker_build}@refs/heads/main"
+    print_branch_identity "$repo" docker-build.yml refs/heads/main
   elif [[ "$tag" == dev || "$tag" == development ]]; then
-    printf 'identity=%s\n' "${docker_build}@refs/heads/development"
+    print_branch_identity "$repo" docker-build.yml refs/heads/development
   elif [[ "$tag" == nightly || "$tag" == nightly-* ]]; then
-    local escaped_repo="${repo//./\\.}"
-    printf 'identity_regexp=%s\n' \
-      "^${GITHUB_BASE//./\\.}/${escaped_repo}/\\.github/workflows/nightly-build\\.yml@refs/heads/(main|nightly)\$"
+    printf 'identity_regexp=^%s/%s/\\.github/workflows/nightly-build\\.yml@refs/heads/(main|nightly)$\n' \
+      "${GITHUB_BASE//./\\.}" "$(owner_pattern "$repo")"
   elif [[ "$ref" == refs/heads/?* ]]; then
     printf 'identity=%s\n' "${docker_build}@${ref}"
   else

@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/security/selfhop"
+	"github.com/styxworks/charon/backend/internal/security/selfhop"
 )
 
 // testHopInstance is the relay marker value of the proxy under test.

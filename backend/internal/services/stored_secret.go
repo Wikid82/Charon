@@ -3,7 +3,7 @@ package services
 import (
 	"fmt"
 
-	"github.com/Wikid82/charon/backend/internal/crypto"
+	"github.com/styxworks/charon/backend/internal/crypto"
 )
 
 // sealedValue is the stored form of one credential: a ciphertext with the key

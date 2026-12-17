@@ -39,7 +39,8 @@ jobs:
       matrix:
         image: [charon, orthrus, charon-toolchain]
     env:
-      OWNER: ${{ github.repository_owner }}
+      # Literal lowercase owner. Never derived from the repository context (see prune-ghcr.sh).
+      OWNER: styxworks
       IMAGE_NAME: ${{ matrix.image }}
       KEEP_DAYS: ${{ github.event.inputs.keep_days || '30' }}
       BUILD_KEEP_DAYS: ${{ github.event.inputs.build_keep_days || '7' }}
@@ -122,7 +123,8 @@ jobs:
       matrix:
         image: [charon, orthrus]
     env:
-      OWNER: ${{ github.repository_owner }}
+      # Literal lowercase owner. Never derived from the repository context (see prune-ghcr.sh).
+      OWNER: styxworks
       IMAGE_NAME: ${{ matrix.image }}
       KEEP_DAYS: ${{ github.event.inputs.keep_days || '30' }}
       BUILD_KEEP_DAYS: ${{ github.event.inputs.build_keep_days || '7' }}
@@ -141,8 +143,8 @@ jobs:
 
       - name: Run Docker Hub prune
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_STYXWORKS_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_STYXWORKS_TOKEN }}
         run: |
           # pipefail so the script's exit code is not masked by tee
           set -o pipefail

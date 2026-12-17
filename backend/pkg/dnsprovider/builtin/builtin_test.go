@@ -3,7 +3,7 @@ package builtin
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 func TestCloudflareProvider(t *testing.T) {

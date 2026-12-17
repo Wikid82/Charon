@@ -7,8 +7,8 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
-	"github.com/Wikid82/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/logger"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 // KeyGeoIPUnavailable is the key of the alert that country lists are not being enforced because no GeoIP database is

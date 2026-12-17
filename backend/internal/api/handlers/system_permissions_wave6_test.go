@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/config"
 )
 
 func TestSystemPermissionsWave6_RepairPermissions_NonRootBranchViaSeteuid(t *testing.T) {

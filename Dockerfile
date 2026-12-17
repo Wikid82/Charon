@@ -15,7 +15,7 @@ ARG BUILD_DEBUG=0
 # `--no-cache --pull` rebuild produces a new digest. The freshness-guard CI
 # check (scripts/verify-toolchain-pin.sh) fails any PR where TAG/DIGEST is
 # stale for the current pins.
-ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/wikid82/charon-toolchain
+ARG CHARON_TOOLCHAIN_IMAGE=ghcr.io/styxworks/charon-toolchain
 # NOT Renovate-tracked (a content-hash tag has no series to follow, N7) — the
 # toolchain-image.yml bot owns these two lines. DIGEST is the arch-independent
 # manifest-list (OCI index) digest, so one pin covers linux/amd64 + linux/arm64.
@@ -40,7 +40,7 @@ ARG ALPINE_IMAGE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155
 # zlib is pinned to an exact version so no image silently keeps an older vulnerable build
 # from the Alpine base layer (`apk upgrade` alone left Aikido flagging it). Consumed by BOTH
 # the final runtime stage and the toolchain-runtime stage (scanned separately as
-# ghcr.io/wikid82/charon-toolchain) so the two never drift.
+# ghcr.io/styxworks/charon-toolchain) so the two never drift.
 # ZLIB_VERSION feeds scripts/toolchain-key.sh, so a bump rebuilds the prebuilt toolchain image.
 # renovate: datasource=apk depName=zlib versioning=loose
 ARG ZLIB_VERSION=1.4-r0
@@ -235,7 +235,7 @@ ARG CADDY_DNS_DNSIMPLE_GO_VERSION=10.0.0
 # CVE-2026-119591, CVE-2026-119372, CVE-2026-119378, CVE-2026-119375, CVE-2026-119371, CVE-2026-119376, CVE-2026-119377
 # Renovate tracking requires a matching rule for apk
 # renovate: datasource=apk depName=sqlite
-ARG SQLITE_VERSION=3.54.1-r0
+ARG SQLITE_VERSION=3.54.1-r1
 
 # ---- Cross-Compilation Helpers ----
 # renovate: datasource=docker depName=tonistiigi/xx
@@ -462,17 +462,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -gcflags="all=-N -l" \
             -ldflags "-extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     else \
         echo "Building optimized production binary..."; \
         CGO_ENABLED=1 CC=xx-clang CXX=xx-clang++ xx-go build ${BUILD_MODE} \
             -ldflags "-s -w -extldflags=${EXT_LD_FLAGS} \
-                      -X github.com/Wikid82/charon/backend/internal/version.Version=${VERSION} \
-                      -X github.com/Wikid82/charon/backend/internal/version.GitCommit=${VCS_REF} \
-                      -X github.com/Wikid82/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
+                      -X github.com/styxworks/charon/backend/internal/version.Version=${VERSION} \
+                      -X github.com/styxworks/charon/backend/internal/version.GitCommit=${VCS_REF} \
+                      -X github.com/styxworks/charon/backend/internal/version.BuildTime=${BUILD_DATE}" \
             -o charon ./cmd/api; \
     fi
 
@@ -1038,8 +1038,12 @@ ARG ZLIB_VERSION
 # musl: minimum-version floor is declared globally (MUSL_VERSION, top of file). Alpine 3.25 runtime
 # branch only; the GOLANG_IMAGE builder stages do not apply it (see "Shared musl Floor").
 ARG MUSL_VERSION
-# busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
-ARG BUSYBOX_VERSION
+# busybox (busybox, busybox-binsh, busybox-extras): minimum-version floor for the final runtime
+# stage. A separate ARG from BUSYBOX_VERSION (top of file) on purpose: that ARG feeds
+# scripts/toolchain-key.sh, and raising it would force a toolchain image rebuild and pin bump.
+# Fixed build for CVE-2026-38753 is 1.38.0-r10; the base image layer can ship r9.
+# renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
+ARG BUSYBOX_RUNTIME_VERSION=1.38.0-r10
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
@@ -1052,10 +1056,23 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG SQLITE_VERSION
 
+# sqlite-libs / sqlite and busybox / busybox-extras are installed in the --upgrade step below, so a
+# stale cached base layer cannot satisfy them (the --upgrade step always runs in this layer).
+# The fixed builds (busybox 1.38.0-r10, sqlite 3.54.1-r1) are floors on amd64 only. Alpine v3.25
+# aarch64 has no fixed build yet (see SECURITY.md, Known Vulnerabilities), so arm64 takes the newest
+# package Alpine publishes. The amd64 floors also cover CVE-2026-119586 (SQLite) and CVE-2026-38753 (BusyBox).
+ARG TARGETARCH
 RUN apk add --no-cache --no-logfile \
-    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
-    c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
+    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" tzdata gettext libcap libcap-utils \
+    c-ares "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
+    && if [ "${TARGETARCH}" = "amd64" ]; then \
+         BUSYBOX_FLOOR=">=${BUSYBOX_RUNTIME_VERSION}"; SQLITE_FLOOR=">=${SQLITE_VERSION}"; \
+       else \
+         BUSYBOX_FLOOR=""; SQLITE_FLOOR=""; \
+       fi \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
+    "busybox${BUSYBOX_FLOOR}" "busybox-extras${BUSYBOX_FLOOR}" \
+    "sqlite-libs${SQLITE_FLOOR}" "sqlite${SQLITE_FLOOR}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
@@ -1272,8 +1289,8 @@ LABEL org.opencontainers.image.title="Charon (CPMP legacy)" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.revision="${VCS_REF}" \
-    org.opencontainers.image.source="https://github.com/Wikid82/charon" \
-    org.opencontainers.image.url="https://github.com/Wikid82/charon" \
+    org.opencontainers.image.source="https://github.com/StyxWorks/charon" \
+    org.opencontainers.image.url="https://github.com/StyxWorks/charon" \
     org.opencontainers.image.vendor="charon" \
       org.opencontainers.image.licenses="MIT"
 

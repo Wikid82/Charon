@@ -2743,6 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
+    "imageMoveNotice": "Charon er flyttet. Hvis dit image-navn indeholder wikid82, skal du ændre det til styxworks (for eksempel styxworks/charon). Det gamle image modtager ikke længere opdateringer fra {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

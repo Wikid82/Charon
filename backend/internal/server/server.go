@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Wikid82/charon/backend/internal/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/styxworks/charon/backend/internal/logger"
 )
 
 // NewRouter creates a new Gin router with frontend static file serving.

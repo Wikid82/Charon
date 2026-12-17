@@ -258,3 +258,25 @@ T
   [[ "$output" == *"returned 3 of 5 tags"* ]]
   [ "$(pf_deleted_tag "$(hub_attached_tag 99)")" -eq 0 ]
 }
+
+@test "refuses to prune when DOCKERHUB_USERNAME does not match OWNER, before any network call" {
+  export OWNER=styxworks DOCKERHUB_USERNAME=wikid82
+  run_prune
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"refusing to prune another namespace"* ]]
+  [ ! -s "$PF_DIR/calls" ]
+}
+
+@test "matches DOCKERHUB_USERNAME to OWNER regardless of case" {
+  export OWNER=StyxWorks DOCKERHUB_USERNAME=styxworks
+  run_prune
+  [[ "$output" != *"refusing to prune another namespace"* ]]
+  [[ "$output" == *"starting with OWNER=StyxWorks"* ]]
+}
+
+@test "OWNER defaults to styxworks when neither OWNER nor GITHUB_REPOSITORY_OWNER is set" {
+  unset OWNER GITHUB_REPOSITORY_OWNER
+  export DOCKERHUB_USERNAME=styxworks
+  run_prune
+  [[ "$output" == *"starting with OWNER=styxworks"* ]]
+}

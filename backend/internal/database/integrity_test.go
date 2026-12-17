@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
-	"github.com/Wikid82/charon/backend/internal/testutil"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
 // openReferenceParents creates the parent tables used by the proxy_hosts rules, with one row (id 1) in each.

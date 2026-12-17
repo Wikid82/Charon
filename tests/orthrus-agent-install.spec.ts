@@ -104,7 +104,7 @@ async function openOrthrusWizard(page: import('@playwright/test').Page) {
 // expected tag is derived from the version the running backend reports. Plain X.Y.Z
 // maps to its own tag; +dev./+nightly. map to their channel tags; anything else
 // (pre-releases, PR/local builds, unparsable versions) falls back to latest.
-const AGENT_IMAGE_REPO = 'wikid82/orthrus';
+const AGENT_IMAGE_REPO = 'styxworks/orthrus';
 const NO_RELEASE_NOTE =
   'This Charon build has no release version; use the agent tag that matches your Charon release.';
 

@@ -186,12 +186,12 @@ export CHARON_MIN_COVERAGE=90
 
 The following packages are excluded from coverage analysis:
 
-- `github.com/Wikid82/charon/backend/cmd/api` - API server entrypoint
-- `github.com/Wikid82/charon/backend/cmd/seed` - Database seeding tool
-- `github.com/Wikid82/charon/backend/internal/logger` - Logging infrastructure
-- `github.com/Wikid82/charon/backend/internal/metrics` - Metrics infrastructure
-- `github.com/Wikid82/charon/backend/internal/trace` - Tracing infrastructure
-- `github.com/Wikid82/charon/backend/integration` - Integration test utilities
+- `github.com/styxworks/charon/backend/cmd/api` - API server entrypoint
+- `github.com/styxworks/charon/backend/cmd/seed` - Database seeding tool
+- `github.com/styxworks/charon/backend/internal/logger` - Logging infrastructure
+- `github.com/styxworks/charon/backend/internal/metrics` - Metrics infrastructure
+- `github.com/styxworks/charon/backend/internal/trace` - Tracing infrastructure
+- `github.com/styxworks/charon/backend/integration` - Integration test utilities
 
 ## Error Handling
 

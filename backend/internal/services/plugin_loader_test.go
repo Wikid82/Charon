@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/Wikid82/charon/backend/pkg/dnsprovider"
+	"github.com/styxworks/charon/backend/pkg/dnsprovider"
 )
 
 // =============================================================================

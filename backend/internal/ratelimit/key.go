@@ -3,7 +3,7 @@ package ratelimit
 import (
 	"net/netip"
 
-	"github.com/Wikid82/charon/backend/internal/util"
+	"github.com/styxworks/charon/backend/internal/util"
 )
 
 // UnknownClientKey is the shared, fail-closed key for requests whose client

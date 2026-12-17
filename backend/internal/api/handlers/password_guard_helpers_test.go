@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/Wikid82/charon/backend/internal/ratelimit"
+	"github.com/styxworks/charon/backend/internal/ratelimit"
 )
 
 // fakePasswordGuard records calls and denies with the standard 429 when allow is false.

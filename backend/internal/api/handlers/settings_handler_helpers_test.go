@@ -3,8 +3,8 @@ package handlers
 import (
 	"testing"
 
-	"github.com/Wikid82/charon/backend/internal/models"
 	"github.com/stretchr/testify/require"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 func TestFlattenConfig_NestedAndScalars(t *testing.T) {

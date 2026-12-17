@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Wikid82/charon/backend/internal/security/forwardauth"
+	"github.com/styxworks/charon/backend/internal/security/forwardauth"
 )
 
 // forwardAuthVerifyPath is the Charon endpoint that answers the sign-in gateway check. The check is a sub-request
