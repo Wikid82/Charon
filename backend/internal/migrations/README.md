@@ -96,10 +96,10 @@ db.AutoMigrate(&models.DNSProvider{})
    db.AutoMigrate(&models.YourModel{})
    ```
 
-2. For parallel tests, use shared cache mode:
+2. For parallel tests, open a database through the shared test helper, which gives each test its own in-memory database and creates the tables for the models you pass:
 
    ```go
-   db, _ := gorm.Open(sqlite.Open(":memory:?cache=shared&mode=memory&_mutex=full"), &gorm.Config{})
+   db := testutil.OpenMemoryDB(t, testutil.WithModels(&models.YourModel{}))
    ```
 
 3. Verify table exists after migration:
