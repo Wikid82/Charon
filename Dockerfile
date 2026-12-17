@@ -235,7 +235,7 @@ ARG CADDY_DNS_DNSIMPLE_GO_VERSION=10.0.0
 # CVE-2026-119591, CVE-2026-119372, CVE-2026-119378, CVE-2026-119375, CVE-2026-119371, CVE-2026-119376, CVE-2026-119377
 # Renovate tracking requires a matching rule for apk
 # renovate: datasource=apk depName=sqlite
-ARG SQLITE_VERSION=3.54.1-r0
+ARG SQLITE_VERSION=3.54.1-r1
 
 # ---- Cross-Compilation Helpers ----
 # renovate: datasource=docker depName=tonistiigi/xx
@@ -1038,8 +1038,12 @@ ARG ZLIB_VERSION
 # musl: minimum-version floor is declared globally (MUSL_VERSION, top of file). Alpine 3.25 runtime
 # branch only; the GOLANG_IMAGE builder stages do not apply it (see "Shared musl Floor").
 ARG MUSL_VERSION
-# busybox: minimum-version floor declared globally (BUSYBOX_VERSION, top of file).
-ARG BUSYBOX_VERSION
+# busybox (busybox, busybox-binsh, busybox-extras): minimum-version floor for the final runtime
+# stage. A separate ARG from BUSYBOX_VERSION (top of file) on purpose: that ARG feeds
+# scripts/toolchain-key.sh, and raising it would force a toolchain image rebuild and pin bump.
+# Fixed build for CVE-2026-38753 is 1.38.0-r10; the base image layer can ship r9.
+# renovate: datasource=repology depName=alpine_3_25/busybox versioning=loose
+ARG BUSYBOX_RUNTIME_VERSION=1.38.0-r10
 #
 # ca-certificates-bundle is a minimum-version floor so the image always carries a Mozilla bundle that
 # distrusts the compromised eMudhra intermediates' roots (Oct 2026) even when the base image
@@ -1052,10 +1056,14 @@ ARG CA_CERTIFICATES_VERSION=20261020-r0
 
 ARG SQLITE_VERSION
 
+# sqlite-libs / sqlite and busybox-extras are installed with floors in the --upgrade step below, so a
+# stale cached base layer cannot satisfy them. The floors also fix CVE-2026-119586 (SQLite, fixed in r1).
 RUN apk add --no-cache --no-logfile \
-    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" sqlite-libs sqlite tzdata gettext libcap libcap-utils \
-    c-ares busybox-extras "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
-    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" "busybox>=${BUSYBOX_VERSION}" \
+    bash "ca-certificates-bundle>=${CA_CERTIFICATES_VERSION}" tzdata gettext libcap libcap-utils \
+    c-ares "libxml2>=${LIBXML2_VERSION}" "zlib=${ZLIB_VERSION}" \
+    && apk add --no-cache --no-logfile --upgrade "musl>=${MUSL_VERSION}" "musl-utils>=${MUSL_VERSION}" \
+    "busybox>=${BUSYBOX_RUNTIME_VERSION}" "busybox-extras>=${BUSYBOX_RUNTIME_VERSION}" \
+    "sqlite-libs>=${SQLITE_VERSION}" "sqlite>=${SQLITE_VERSION}" \
     # CVE-2026-34743: xz-libs DoS via buffer overflow in index decoding (fixed in 5.8.3-r0)
     xz-libs
 
