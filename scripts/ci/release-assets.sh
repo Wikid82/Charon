@@ -21,10 +21,10 @@
 # RELEASE_ASSETS_RETRY_DELAY (10).
 set -euo pipefail
 
-readonly UPSTREAM_REPO="Wikid82/Charon"
-readonly IMAGE="ghcr.io/wikid82/charon"
-readonly SIGNER_WORKFLOW="Wikid82/Charon/.github/workflows/docker-build.yml"
-readonly PUBLISH_IDENTITY="https://github.com/Wikid82/Charon/.github/workflows/release-assets.yml@refs/heads/main"
+readonly UPSTREAM_REPO="StyxWorks/charon"
+readonly IMAGE="ghcr.io/styxworks/charon"
+readonly SIGNER_WORKFLOW="StyxWorks/charon/.github/workflows/docker-build.yml"
+readonly PUBLISH_IDENTITY="https://github.com/StyxWorks/charon/.github/workflows/release-assets.yml@refs/heads/main"
 readonly PREDICATE_TYPE="https://cyclonedx.org/bom"
 readonly VERSION_RE='^[0-9]+\.[0-9]+\.[0-9]+$'
 readonly DIGEST_RE='^sha256:[0-9a-f]{64}$'
