@@ -146,7 +146,7 @@ cd charon
 1. Add the upstream remote:
 
 ```bash
-git remote add upstream https://github.com/Wikid82/charon.git
+git remote add upstream https://github.com/StyxWorks/charon.git
 ```
 
 ### Set Up Development Environment
@@ -268,7 +268,7 @@ git push origin development
 ### Container builds on fork PRs
 
 CI builds the container image by pulling a digest-pinned prebuilt toolchain image
-(`ghcr.io/wikid82/charon-toolchain`) that carries the custom Caddy/CrowdSec
+(`ghcr.io/styxworks/charon-toolchain`) that carries the custom Caddy/CrowdSec
 binaries. That image is private to this repo, so **fork PRs cannot pull it** —
 their CI compiles the Caddy/CrowdSec binaries from source instead (the
 byte-for-byte identical recipe, ~14 minutes slower per image build). This is
@@ -378,7 +378,7 @@ Before submitting a PR, test your changes against the latest nightly build:
 **Pull latest nightly:**
 
 ```bash
-docker pull ghcr.io/wikid82/charon:nightly
+docker pull ghcr.io/styxworks/charon:nightly
 ```
 
 **Run your local changes against nightly:**
@@ -387,7 +387,7 @@ docker pull ghcr.io/wikid82/charon:nightly
 # Start nightly container
 docker run -d --name charon-nightly \
   -p 8080:8080 \
-  ghcr.io/wikid82/charon:nightly
+  ghcr.io/styxworks/charon:nightly
 
 # Test your feature/fix
 curl http://localhost:8080/api/v1/health
@@ -1274,7 +1274,7 @@ Contributors will be recognized in:
 
 ## Questions?
 
-- Open a [Discussion](https://github.com/Wikid82/charon/discussions) for general questions
+- Open a [Discussion](https://github.com/StyxWorks/charon/discussions) for general questions
 - Join our community chat (coming soon)
 - Tag maintainers in issues for urgent matters
 

@@ -14,7 +14,7 @@
  * when the stack under test cannot isolate clients by forwarded address.
  * The UI tests stub the API responses and always run.
  *
- * @see https://github.com/Wikid82/Charon/issues/1317
+ * @see https://github.com/StyxWorks/charon/issues/1317
  * @see docs/features/login-protection.md
  */
 

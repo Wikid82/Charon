@@ -32,36 +32,36 @@ teardown() { rm -rf "$STUB_DIR"; }
 
 @test "published tag: prints its digest and inspects <image>:<tag>" {
   export STUB_MODE=ok
-  run bash "$SCRIPT" ghcr.io/wikid82/charon-toolchain caddy-crowdsec-5b61cefa8dba4099
+  run bash "$SCRIPT" ghcr.io/styxworks/charon-toolchain caddy-crowdsec-5b61cefa8dba4099
   [ "$status" -eq 0 ]
   [ "$output" = "sha256:0112e11136a3710318b19688259becbe56f814a088e05147efed24a6a0bb3602" ]
-  [[ "$(cat "$STUB_ARGS_FILE")" == "buildx imagetools inspect ghcr.io/wikid82/charon-toolchain:caddy-crowdsec-5b61cefa8dba4099 "* ]]
+  [[ "$(cat "$STUB_ARGS_FILE")" == "buildx imagetools inspect ghcr.io/styxworks/charon-toolchain:caddy-crowdsec-5b61cefa8dba4099 "* ]]
 }
 
 @test "unpublished tag: exit 1 with nothing on stdout" {
   export STUB_MODE=missing
-  run bash "$SCRIPT" ghcr.io/wikid82/charon-toolchain caddy-crowdsec-deadbeefdeadbeef
+  run bash "$SCRIPT" ghcr.io/styxworks/charon-toolchain caddy-crowdsec-deadbeefdeadbeef
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }
 
 @test "manifest without a digest: exit 1" {
   export STUB_MODE=nodigest
-  run bash "$SCRIPT" ghcr.io/wikid82/charon-toolchain some-tag
+  run bash "$SCRIPT" ghcr.io/styxworks/charon-toolchain some-tag
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }
 
 @test "malformed digest: exit 1" {
   export STUB_MODE=baddigest
-  run bash "$SCRIPT" ghcr.io/wikid82/charon-toolchain some-tag
+  run bash "$SCRIPT" ghcr.io/styxworks/charon-toolchain some-tag
   [ "$status" -eq 1 ]
   [ -z "$output" ]
 }
 
 @test "missing or empty arguments: usage error, exit 2" {
   export STUB_MODE=ok
-  run bash "$SCRIPT" ghcr.io/wikid82/charon-toolchain
+  run bash "$SCRIPT" ghcr.io/styxworks/charon-toolchain
   [ "$status" -eq 2 ]
   run bash "$SCRIPT" "" some-tag
   [ "$status" -eq 2 ]

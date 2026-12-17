@@ -10,7 +10,7 @@ setup() {
   mkdir -p "$STUB_DIR/bin"
   PATH="$STUB_DIR/bin:$PATH"
   export STUB_DIR
-  IMAGE="ghcr.io/wikid82/charon@sha256:$(printf 'c%.0s' {1..64})"
+  IMAGE="ghcr.io/styxworks/charon@sha256:$(printf 'c%.0s' {1..64})"
   SHA_A="$(printf 'a%.0s' {1..40})"
   SHA_B="$(printf 'b%.0s' {1..40})"
   # docker pull succeeds; docker inspect prints the label file's contents.
