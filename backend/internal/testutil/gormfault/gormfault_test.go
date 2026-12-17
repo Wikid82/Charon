@@ -1,9 +1,9 @@
 package gormfault_test
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -24,8 +24,7 @@ type other struct {
 
 func newFaultDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&item{}, &other{}))
 	require.NoError(t, db.Create(&item{Name: "a", Value: "1"}).Error)
 	require.NoError(t, db.Create(&item{Name: "b", Value: "2"}).Error)

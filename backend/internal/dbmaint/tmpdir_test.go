@@ -187,7 +187,7 @@ func TestHelperTmpdirProbe(t *testing.T) {
 	case "before":
 		require.NoError(t, os.Setenv("SQLITE_TMPDIR", tmpDir))
 	case "after":
-		warm, err := sql.Open(sqlite.DriverName, ":memory:")
+		warm, err := sql.Open(sqlite.DriverName, ":memory:") // testdb: warms the driver on a bare in-memory handle, the case under test
 		require.NoError(t, err)
 		require.NoError(t, warm.QueryRow("SELECT 1").Scan(new(int)))
 		require.NoError(t, os.Setenv("SQLITE_TMPDIR", tmpDir))

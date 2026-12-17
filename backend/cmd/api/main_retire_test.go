@@ -1,12 +1,10 @@
 package main
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"strings"
 	"testing"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 )
@@ -30,10 +28,7 @@ func TestMain_RetireFailureExitsNonZero_Subprocess(t *testing.T) {
 		t.Fatalf("expected the failing step to be named; output=%s", out)
 	}
 
-	db, openErr := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if openErr != nil {
-		t.Fatalf("reopen db: %v", openErr)
-	}
+	db := testutil.OpenFileDBAt(t, dbPath)
 	var modeRows int64
 	if countErr := db.Model(&models.Setting{}).Where("key = ?", models.CrowdSecRetiredModeSettingKey).Count(&modeRows).Error; countErr != nil {
 		t.Fatalf("count mode rows: %v", countErr)
@@ -47,17 +42,14 @@ func TestMain_RetireFailureExitsNonZero_Subprocess(t *testing.T) {
 // retire step fails after the schema step succeeds.
 func seedRetireFailureDatabase(t *testing.T, dbPath string) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open seed db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.Setting{}); err != nil {
+	db := testutil.OpenFileDBAt(t, dbPath)
+	if err := db.AutoMigrate(&models.Setting{}); err != nil {
 		t.Fatalf("migrate settings: %v", err)
 	}
-	if err = db.Create(&models.Setting{Key: models.CrowdSecRetiredModeSettingKey, Value: "local", Category: "security", Type: "string"}).Error; err != nil {
+	if err := db.Create(&models.Setting{Key: models.CrowdSecRetiredModeSettingKey, Value: "local", Category: "security", Type: "string"}).Error; err != nil {
 		t.Fatalf("seed mode row: %v", err)
 	}
-	if err = db.Exec(`CREATE TRIGGER block_setting_delete BEFORE DELETE ON settings BEGIN SELECT RAISE(ABORT, 'delete blocked'); END;`).Error; err != nil {
+	if err := db.Exec(`CREATE TRIGGER block_setting_delete BEFORE DELETE ON settings BEGIN SELECT RAISE(ABORT, 'delete blocked'); END;`).Error; err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
 }

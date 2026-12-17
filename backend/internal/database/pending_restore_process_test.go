@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"github.com/glebarez/sqlite"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,7 +104,7 @@ func harnessCmd(harness, coverDir string, args ...string) *exec.Cmd {
 // harness runs.
 func createMarkerSQLiteFile(t *testing.T, path, markerValue string) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(sqlite.DriverName, path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
@@ -115,7 +116,7 @@ func createMarkerSQLiteFile(t *testing.T, path, markerValue string) {
 
 func readMarkerValue(t *testing.T, path string) string {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(sqlite.DriverName, path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 

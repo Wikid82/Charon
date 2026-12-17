@@ -222,3 +222,17 @@ func TestOpenFileDB_WALUnderTempDir(t *testing.T) {
 	require.NoError(t, db.Raw("PRAGMA journal_mode").Scan(&mode).Error)
 	require.Equal(t, "wal", mode)
 }
+
+func TestOpenFileDBAt_SeesRowsOfFirstHandle(t *testing.T) {
+	db, path := OpenFileDB(t, WithModels(&probeRow{}))
+	require.NoError(t, db.Create(&probeRow{}).Error)
+
+	reader := OpenFileDBAt(t, path)
+	var count int64
+	require.NoError(t, reader.Model(&probeRow{}).Count(&count).Error)
+	require.Equal(t, int64(1), count)
+
+	var fk int
+	require.NoError(t, reader.Raw("PRAGMA foreign_keys").Scan(&fk).Error)
+	require.Equal(t, 1, fk, "a reopened handle keeps the production pragmas")
+}

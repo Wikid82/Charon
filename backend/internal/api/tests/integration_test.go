@@ -3,6 +3,7 @@ package tests
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,8 +12,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/routes"
 	"github.com/styxworks/charon/backend/internal/config"
@@ -33,10 +32,7 @@ func TestIntegration_WAF_BlockAndMonitor(t *testing.T) {
 
 	// Helper to spin server with given WAF mode
 	newServer := func(mode string) *gin.Engine {
-		db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-		if err != nil {
-			t.Fatalf("db open: %v", err)
-		}
+		db := testutil.OpenMemoryDB(t)
 		cfg, err := config.Load()
 		if err != nil {
 			t.Fatalf("load cfg: %v", err)

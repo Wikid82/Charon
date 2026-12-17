@@ -3,13 +3,12 @@ package crowdsec
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -18,8 +17,7 @@ import (
 // openEnrollKeyDB opens a file-backed database with the enrollment table.
 func openEnrollKeyDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "enroll.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.CrowdsecConsoleEnrollment{}))
 	return db
 }
@@ -44,10 +42,9 @@ func TestClearStoredEnrollKeys_ClearsOnceAndCounts(t *testing.T) {
 }
 
 func TestClearStoredEnrollKeys_MissingTableReturnsError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "empty.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
-	_, err = ClearStoredEnrollKeys(context.Background(), db)
+	_, err := ClearStoredEnrollKeys(context.Background(), db)
 	assert.Error(t, err, "the caller logs the failure and start-up continues")
 }
 

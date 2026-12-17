@@ -81,6 +81,15 @@ func OpenFileDB(t testing.TB, opts ...DBOption) (db *gorm.DB, path string) {
 	return db, path
 }
 
+// OpenFileDBAt opens a second handle on an existing database file, with the same production pragmas as OpenFileDB.
+// It does not see faults injected on the first handle, so a test can read what those faults left behind.
+func OpenFileDBAt(t testing.TB, path string, opts ...DBOption) *gorm.DB {
+	t.Helper()
+	o := newDBOptions(opts)
+	dsn := "file:" + pathURIEscaper.Replace(path) + "?" + pragmaParams(connectionPragmas(o.foreignKeys))
+	return openDB(t, dsn, o, false)
+}
+
 // MemoryDSN returns the production-driver DSN that OpenMemoryDB would use, for code under test that opens its
 // own connection from a DSN string. Each call returns a new name. The database exists only while at least one
 // connection to it is open.

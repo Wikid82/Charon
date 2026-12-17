@@ -1,18 +1,15 @@
 package models
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open in-memory db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 	if err := db.AutoMigrate(&NotificationTemplate{}, &UptimeHost{}, &UptimeNotificationEvent{}, &OrthrusAgent{}, &TunnelConfig{}); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -23,9 +23,7 @@ func setupAuthService(t *testing.T) *services.AuthService {
 }
 
 func setupAuthServiceWithDB(t *testing.T) (*services.AuthService, *gorm.DB) {
-	dbName := "file:" + t.Name() + "?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.User{})
 	cfg := config.Config{JWTSecret: "test-secret"}
 	return services.NewAuthService(db, cfg), db

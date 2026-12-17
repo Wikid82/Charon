@@ -1,21 +1,19 @@
 package models
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestNotification_BeforeCreate(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&Notification{})
 
 	// Case 1: ID is empty, should be generated
 	n1 := &Notification{Title: "Test", Message: "Test Message"}
-	err = db.Create(n1).Error
+	err := db.Create(n1).Error
 	assert.NoError(t, err)
 	assert.NotEmpty(t, n1.ID)
 
@@ -28,13 +26,12 @@ func TestNotification_BeforeCreate(t *testing.T) {
 }
 
 func TestNotificationConfig_BeforeCreate(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&NotificationConfig{})
 
 	// Case 1: ID is empty, should be generated
 	nc1 := &NotificationConfig{Enabled: true, MinLogLevel: "error"}
-	err = db.Create(nc1).Error
+	err := db.Create(nc1).Error
 	assert.NoError(t, err)
 	assert.NotEmpty(t, nc1.ID)
 

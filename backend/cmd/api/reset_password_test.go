@@ -2,12 +2,11 @@ package main
 
 import (
 	"errors"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/util"
@@ -15,8 +14,7 @@ import (
 )
 
 func TestResetUserPassword_MovesSessionVersionAndSetsPassword(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "reset.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 
 	user := models.User{Email: "admin@example.com", Name: "Admin", Enabled: true, SessionVersion: 3}
@@ -33,28 +31,25 @@ func TestResetUserPassword_MovesSessionVersionAndSetsPassword(t *testing.T) {
 }
 
 func TestResetUserPassword_UnknownEmail(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "reset-missing.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 
 	require.Error(t, resetUserPassword(db, "nobody@example.com", "new-password-1"))
 }
 
 func TestResetUserPassword_RejectsUnhashablePassword(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "reset-long.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	user := models.User{Email: "admin@example.com", Name: "Admin", Enabled: true}
 	require.NoError(t, db.Create(&user).Error)
 
 	// bcrypt refuses passwords longer than 72 bytes.
-	err = resetUserPassword(db, "admin@example.com", strings.Repeat("p", 73))
+	err := resetUserPassword(db, "admin@example.com", strings.Repeat("p", 73))
 	require.ErrorContains(t, err, "hash password")
 }
 
 func TestResetUserPassword_SaveFailureIsReturned(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "reset-save.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	user := models.User{Email: "admin@example.com", Name: "Admin", Enabled: true, SessionVersion: 1}
 	require.NoError(t, db.Create(&user).Error)
@@ -63,7 +58,7 @@ func TestResetUserPassword_SaveFailureIsReturned(t *testing.T) {
 		_ = tx.AddError(errors.New("forced update failure"))
 	}))
 
-	err = resetUserPassword(db, "admin@example.com", "new-password-1")
+	err := resetUserPassword(db, "admin@example.com", "new-password-1")
 	require.ErrorContains(t, err, "save password")
 
 	var after models.User
@@ -72,8 +67,7 @@ func TestResetUserPassword_SaveFailureIsReturned(t *testing.T) {
 }
 
 func TestResetUserPassword_ClosesPendingInviteAndKeepsDisabled(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "reset-invite.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 
 	expires := time.Now().Add(time.Hour)

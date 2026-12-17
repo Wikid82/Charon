@@ -1,24 +1,22 @@
 package models_test
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestUptimeMonitor_BeforeCreate(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UptimeMonitor{}))
 
 	monitor := models.UptimeMonitor{
 		Name: "Test",
 	}
-	err = db.Create(&monitor).Error
+	err := db.Create(&monitor).Error
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, monitor.ID)
@@ -26,8 +24,7 @@ func TestUptimeMonitor_BeforeCreate(t *testing.T) {
 }
 
 func TestUptimeHeartbeat_FreshAutoMigrateIndexes(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.UptimeHeartbeat{}))
 
 	var names []string

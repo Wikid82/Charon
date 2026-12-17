@@ -2,19 +2,18 @@ package models
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupSecurityHeaderProfileDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&SecurityHeaderProfile{})
+	err := db.AutoMigrate(&SecurityHeaderProfile{})
 	assert.NoError(t, err)
 
 	return db

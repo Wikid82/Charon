@@ -2,23 +2,18 @@ package models
 
 import (
 	"encoding/json"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"sync"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func setupWebPushSubscriptionTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&NotificationProvider{}, &WebPushSubscription{}))
 	return db
 }
@@ -118,11 +113,7 @@ func TestWebPushSubscription_FieldsNeverExposeJSON(t *testing.T) {
 // against pre-fix (service-layer-COUNT-only) code, since bypassing the
 // index entirely would let both concurrent INSERTs succeed.
 func TestWebPushSingletonIndex_ConcurrentInsertsProduceExactlyOneWinner(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "webpush_singleton_test.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

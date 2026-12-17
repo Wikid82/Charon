@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"github.com/glebarez/sqlite"
 	"os"
 	"path/filepath"
 	"testing"
@@ -108,7 +109,7 @@ func TestApplyPendingRestore_FinalRenameFailure(t *testing.T) {
 func buildIntegrityCheckFailingSQLiteFile(t *testing.T, path string) {
 	t.Helper()
 
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(sqlite.DriverName, path)
 	require.NoError(t, err)
 	_, err = db.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`)
 	require.NoError(t, err)

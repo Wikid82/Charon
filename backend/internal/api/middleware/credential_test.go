@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -35,8 +35,7 @@ type credentialFixture struct {
 func newCredentialFixture(t *testing.T, cfg config.AuthRateLimitConfig) *credentialFixture {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open("file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	f := &credentialFixture{t: t, db: db, clock: newThrottleClock()}
 	// Count every SELECT, so a test can prove that a request was answered without a database lookup.
@@ -44,6 +43,7 @@ func newCredentialFixture(t *testing.T, cfg config.AuthRateLimitConfig) *credent
 
 	f.auth = services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 	f.keys = services.NewAPIKeyService(db, f.clock.Now)
+	var err error
 	f.limiter, err = NewAuthRateLimiter(cfg, nil, WithAuthRateLimitClock(f.clock.Now))
 	require.NoError(t, err)
 	return f

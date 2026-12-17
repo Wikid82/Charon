@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -218,9 +219,7 @@ func TestDriver_CheckpointBusyIsAColumnNotAnError(t *testing.T) {
 }
 
 func TestDriver_PreparedStatementsSurviveVacuum(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gorm.db")
-	gdb, err := gorm.Open(sqlite.Open(path), &gorm.Config{PrepareStmt: true})
-	require.NoError(t, err)
+	gdb, _ := testutil.OpenFileDB(t, testutil.WithGormConfig(&gorm.Config{PrepareStmt: true}))
 	sqlDB, err := gdb.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

@@ -1,21 +1,19 @@
 package models
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestDomain_BeforeCreate(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&Domain{})
 
 	// Case 1: UUID is empty, should be generated
 	d1 := &Domain{Name: "example.com"}
-	err = db.Create(d1).Error
+	err := db.Create(d1).Error
 	assert.NoError(t, err)
 	assert.NotEmpty(t, d1.UUID)
 

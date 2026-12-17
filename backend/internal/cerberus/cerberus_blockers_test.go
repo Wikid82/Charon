@@ -3,6 +3,7 @@ package cerberus
 import (
 	"bytes"
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -11,7 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -41,8 +41,7 @@ func (r *recordingNoticeSender) sent() []string {
 // interface. The list admits 10.0.0.0/8 only, so a request from 192.168.1.1 is refused.
 func setupManagementRefusalDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.SecurityConfig{}))
 
 	require.NoError(t, db.Create(&models.AccessList{

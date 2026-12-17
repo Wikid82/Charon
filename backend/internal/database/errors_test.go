@@ -124,7 +124,7 @@ func TestLogCorruptionError(t *testing.T) {
 func TestCheckIntegrity(t *testing.T) {
 	t.Parallel()
 	t.Run("healthy database returns ok", func(t *testing.T) {
-		db, err := Connect("file::memory:?cache=shared")
+		db, err := Connect(filepath.Join(t.TempDir(), "memory.db"))
 		require.NoError(t, err)
 		require.NotNil(t, db)
 

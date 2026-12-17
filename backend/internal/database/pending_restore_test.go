@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"github.com/glebarez/sqlite"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func createValidSQLiteFile(t *testing.T, path string) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
+	db, err := sql.Open(sqlite.DriverName, path)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
@@ -39,7 +40,7 @@ func TestApplyPendingRestore_ValidPendingFile_SwapsIntoPlace(t *testing.T) {
 	// Simulate the "old" database currently on disk (what a live process
 	// would have open).
 	createValidSQLiteFile(t, dbPath)
-	oldDB, err := sql.Open("sqlite3", dbPath)
+	oldDB, err := sql.Open(sqlite.DriverName, dbPath)
 	require.NoError(t, err)
 	var oldStatus string
 	require.NoError(t, oldDB.QueryRow(`SELECT status FROM backup_records LIMIT 1`).Scan(&oldStatus))
@@ -54,7 +55,7 @@ func TestApplyPendingRestore_ValidPendingFile_SwapsIntoPlace(t *testing.T) {
 	// distinct, valid sqlite file representing the target backup's
 	// restored state.
 	pendingPath := dbPath + ".pending-restore"
-	pendingDB, err := sql.Open("sqlite3", pendingPath)
+	pendingDB, err := sql.Open(sqlite.DriverName, pendingPath)
 	require.NoError(t, err)
 	_, err = pendingDB.Exec(`CREATE TABLE marker (id INTEGER PRIMARY KEY, value TEXT)`)
 	require.NoError(t, err)
@@ -70,7 +71,7 @@ func TestApplyPendingRestore_ValidPendingFile_SwapsIntoPlace(t *testing.T) {
 	require.NoFileExists(t, dbPath+"-wal", "stale -wal sibling must be removed before the swap")
 	require.NoFileExists(t, dbPath+"-shm", "stale -shm sibling must be removed before the swap")
 
-	swapped, err := sql.Open("sqlite3", dbPath)
+	swapped, err := sql.Open(sqlite.DriverName, dbPath)
 	require.NoError(t, err)
 	defer func() { _ = swapped.Close() }()
 
@@ -99,7 +100,7 @@ func TestApplyPendingRestore_CorruptPendingFile_RejectedAndOldDBRetained(t *test
 	require.FileExists(t, pendingPath+".failed", "a corrupt pending file is renamed to .pending-restore.failed for forensic inspection")
 
 	// The old database must be completely untouched.
-	oldDB, err := sql.Open("sqlite3", dbPath)
+	oldDB, err := sql.Open(sqlite.DriverName, dbPath)
 	require.NoError(t, err)
 	defer func() { _ = oldDB.Close() }()
 

@@ -58,15 +58,30 @@ var lineRules = map[guardRule]func(line string) bool{
 		return false
 	},
 	ruleDirectOpen: func(line string) bool {
-		return strings.Contains(line, directOpenCall) && !strings.Contains(line, testdbExemption)
+		return strings.Contains(line, directOpenCall)
 	},
 }
 
 // guardedPackages lists, per package directory (relative to the backend module root), the line rules its tests
 // must satisfy. A package joins with the rules it already meets; the rest are enabled as the migration proceeds.
+// allLineRules is every line rule, for packages whose tests use only the shared opener.
+var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen}
+
 var guardedPackages = map[string][]guardRule{
-	"internal/crowdsec":     {ruleSharedCache},
-	"internal/api/handlers": {ruleSharedCache},
+	"internal/crowdsec":           allLineRules,
+	"internal/api/handlers":       {ruleSharedCache},
+	"internal/models":             allLineRules,
+	"internal/cerberus":           allLineRules,
+	"internal/crypto":             allLineRules,
+	"internal/database":           allLineRules,
+	"internal/dbmaint":            allLineRules,
+	"internal/api/middleware":     allLineRules,
+	"internal/api/tests":          allLineRules,
+	"internal/utils":              allLineRules,
+	"internal/orthrus":            allLineRules,
+	"internal/hecate":             allLineRules,
+	"cmd/api":                     allLineRules,
+	"internal/testutil/gormfault": allLineRules,
 }
 
 // backendRoot locates the backend module root (the directory holding go.mod)
@@ -125,6 +140,9 @@ func findRuleHits(t *testing.T, root, dir string, rule guardRule) []string {
 	var hits []string
 	walkGoFiles(t, root, dir, isTestFile, func(rel string, data []byte) {
 		for i, line := range strings.Split(string(data), "\n") {
+			if strings.Contains(line, testdbExemption) {
+				continue
+			}
 			if match(line) {
 				hits = append(hits, rel+":"+strconv.Itoa(i+1))
 			}
@@ -281,6 +299,8 @@ func TestGuard_LineRuleFixtures(t *testing.T) {
 		{"G4 cgo busy timeout is flagged", ruleCgoParams, `dsn := "x.db?_busy_timeout=5000"`, true},
 		{"G4 pragma parameter is clean", ruleCgoParams, `dsn := "x.db?_pragma=busy_timeout(5000)"`, false},
 		{"G5 direct open is flagged", ruleDirectOpen, `db, _ := gorm.Open(sqlite.Open(dsn), cfg)`, true},
+		{"G1 reasoned exemption is clean", ruleSharedCache, `dsn := "file:x?mode=memory&` + sharedCacheMarker + `" // testdb: DSN handling`, false},
+		{"G3 reasoned exemption is clean", ruleBareMemory, `dsn := ":memory:" // testdb: DSN handling`, false},
 		{"G5 reasoned exemption is clean", ruleDirectOpen, `db, _ := gorm.Open(sqlite.Open(dsn), cfg) // testdb: DSN handling`, false},
 	}
 	for _, tc := range cases {
