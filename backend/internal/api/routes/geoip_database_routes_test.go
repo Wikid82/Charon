@@ -29,7 +29,7 @@ func TestRegister_GeoIPDatabaseRoutesRefuseCrossOriginCookieRequests(t *testing.
 
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
 
 	authSvc := services.NewAuthService(db, cfg)

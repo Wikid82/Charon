@@ -35,7 +35,7 @@ func TestRegister_NotifyOnlyProviderMigrationErrorReturns(t *testing.T) {
 		_ = db.Callback().Query().Remove(cbName)
 	})
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -65,7 +65,7 @@ func TestRegister_LegacyMigrationErrorIsNonFatal(t *testing.T) {
 		_ = db.Callback().Query().Remove(cbName)
 	})
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -104,7 +104,7 @@ func TestRegister_UptimeFeatureFlagDefaultErrorIsNonFatal(t *testing.T) {
 		_ = db.Callback().Query().Remove(cbName)
 	})
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -168,7 +168,7 @@ func TestRegister_SecurityHeaderPresetInitErrorIsNonFatal(t *testing.T) {
 		_ = db.Callback().Query().Remove(cbName)
 	})
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

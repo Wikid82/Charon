@@ -19,7 +19,7 @@ func TestRegister_BackfillsExistingWebDAVHTTPTargetsOnStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	RegisterForTest(t, gin.New(), db, cfg)
 

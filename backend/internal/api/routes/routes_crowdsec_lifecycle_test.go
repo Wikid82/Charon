@@ -26,7 +26,7 @@ func TestRegisterWithDeps_ReturnsWiredCrowdsecLifecycle(t *testing.T) {
 	require.NoError(t, err)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)
@@ -45,7 +45,7 @@ func TestRegisterWithDeps_ShutdownStopsWaitingForResetStopAtGrace(t *testing.T) 
 	require.NoError(t, err)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)

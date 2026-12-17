@@ -175,7 +175,7 @@ func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 	db, err := gorm.Open(sqlite.Open(routes.IsolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})
 	router = gin.New()
 	routes.RegisterForTest(t, router, db, cfg)
 	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "", t.TempDir(), "", nil, nil).Close)

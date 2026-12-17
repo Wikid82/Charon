@@ -32,7 +32,7 @@ func setupBackupRoutingTestRouter(t *testing.T) (*gin.Engine, *gorm.DB, string) 
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, cfg)
 

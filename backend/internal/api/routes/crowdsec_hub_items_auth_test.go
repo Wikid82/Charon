@@ -24,10 +24,10 @@ func TestRegister_CrowdsecHubItemsRestoreRequiresAuthentication(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
 
-	cfg := config.Config{
+	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-	}
+	})
 	RegisterForTest(t, router, db, cfg)
 
 	w := httptest.NewRecorder()

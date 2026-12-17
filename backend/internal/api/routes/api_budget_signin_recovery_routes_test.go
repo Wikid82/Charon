@@ -119,7 +119,7 @@ func TestRegister_APIBudgetExemptRoutesAreExact(t *testing.T) {
 // TestRegister_APIBudgetExemptRoutesRegistered fails when an exempt route is renamed or removed, so a stale entry
 // never silently stops matching.
 func TestRegister_APIBudgetExemptRoutesRegistered(t *testing.T) {
-	app := newThrottledApp(t, config.Config{})
+	app := newThrottledApp(t, testConfig(t, config.Config{}))
 	registered := map[string]bool{}
 	for _, r := range app.router.Routes() {
 		registered[r.Method+" "+r.Path] = true

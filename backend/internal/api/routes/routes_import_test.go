@@ -33,7 +33,7 @@ func TestRegisterImportHandler(t *testing.T) {
 	db := setupTestImportDB(t)
 
 	router := gin.New()
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}), "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	// Verify routes are registered by checking the routes list
 	routeInfo := router.Routes()
@@ -65,7 +65,7 @@ func TestRegisterImportHandler_AuthzGuards(t *testing.T) {
 	db := setupTestImportDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})
 	router := gin.New()
 	t.Cleanup(routes.RegisterImportHandler(router, db, cfg, "echo", "/tmp", "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
 

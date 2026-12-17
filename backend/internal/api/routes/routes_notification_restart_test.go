@@ -24,7 +24,7 @@ func TestRegister_ProvidersCreatedAtRuntimeStayEnabledAfterRestart(t *testing.T)
 	})
 	require.NoError(t, err)
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, gin.New(), db, cfg)
 
 	provider := &models.NotificationProvider{

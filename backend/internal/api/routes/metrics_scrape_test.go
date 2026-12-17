@@ -22,7 +22,7 @@ func TestMetricsScrape_ServesURLTestAndBlockedCounters(t *testing.T) {
 	router := gin.New()
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
+	RegisterForTest(t, router, db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
 	metrics.RecordURLValidation("blocked", "private_ip")
 	metrics.RecordSSRFBlock("metadata")

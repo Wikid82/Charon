@@ -35,6 +35,7 @@ type throttledApp struct {
 
 func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	t.Helper()
+	cfg = testConfig(t, cfg)
 	gin.SetMode(gin.TestMode)
 	if cfg.JWTSecret == "" {
 		cfg.JWTSecret = "test-secret"
@@ -108,7 +109,7 @@ func assertGeneric429(t *testing.T, w *httptest.ResponseRecorder) {
 }
 
 func TestRegister_AuthRoutesHaveExplicitRateLimitClass(t *testing.T) {
-	app := newThrottledApp(t, config.Config{})
+	app := newThrottledApp(t, testConfig(t, config.Config{}))
 	table := middleware.AuthRouteClasses()
 
 	registered := map[string]bool{}
@@ -126,7 +127,7 @@ func TestRegister_AuthRoutesHaveExplicitRateLimitClass(t *testing.T) {
 }
 
 func TestRegister_LoginThrottledBeforeHandler(t *testing.T) {
-	app := newThrottledApp(t, config.Config{}) // production defaults: 10 per 600s
+	app := newThrottledApp(t, testConfig(t, config.Config{})) // production defaults: 10 per 600s
 	start := time.Now()
 	for i := 0; i < 10; i++ {
 		w := app.login(fmt.Sprintf("probe-%d@example.com", i), "wrong")
@@ -229,7 +230,7 @@ func TestRegister_AuthThrottleIndependentOfCerberusToggle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			sec.AuthRateLimit = config.AuthRateLimitConfig{LoginRequests: 2}
-			app := newThrottledApp(t, config.Config{Security: sec})
+			app := newThrottledApp(t, testConfig(t, config.Config{Security: sec}))
 			app.login("nobody@example.com", "x")
 			app.login("nobody@example.com", "x")
 			assertGeneric429(t, app.login("nobody@example.com", "x"))
@@ -285,7 +286,7 @@ func TestRegister_EmergencyBypassSkipsAuthThrottle(t *testing.T) {
 }
 
 func TestRegister_LoginProtectionEndpointAdminOnly(t *testing.T) {
-	app := newThrottledApp(t, config.Config{})
+	app := newThrottledApp(t, testConfig(t, config.Config{}))
 	_, userToken := app.createUser(models.RoleUser)
 	_, adminToken := app.createUser(models.RoleAdmin)
 
@@ -302,7 +303,7 @@ func TestRegister_LoginProtectionEndpointAdminOnly(t *testing.T) {
 }
 
 func TestRegister_LoginProtectionEchoesTrustedForwardedFor(t *testing.T) {
-	cfg := config.Config{JWTSecret: "test-secret", Security: config.SecurityConfig{TrustedProxies: []string{"198.51.100.0/24"}}}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", Security: config.SecurityConfig{TrustedProxies: []string{"198.51.100.0/24"}}})
 	app := newThrottledApp(t, cfg)
 	require.NoError(t, app.router.SetTrustedProxies(cfg.Security.TrustedProxies))
 	_, adminToken := app.createUser(models.RoleAdmin)

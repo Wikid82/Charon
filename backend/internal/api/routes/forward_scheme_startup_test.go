@@ -42,7 +42,7 @@ func TestRegisterWithDeps_SetsStoredHTTPSSchemesToHTTPOnce(t *testing.T) {
 	require.NoError(t, db.Create(&plainHost).Error)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)

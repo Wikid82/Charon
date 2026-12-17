@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,13 @@ import (
 // The cerberus middleware only tracks metrics and handles ACL enforcement.
 func TestIntegration_WAF_BlockAndMonitor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+
+	// Every path config.Load would derive from its relative defaults goes under a temp directory.
+	dataDir := t.TempDir()
+	t.Setenv("CHARON_DB_PATH", filepath.Join(dataDir, "charon.db"))
+	t.Setenv("CHARON_CADDY_CONFIG_DIR", filepath.Join(dataDir, "caddy"))
+	t.Setenv("CHARON_IMPORT_DIR", filepath.Join(dataDir, "imports"))
+	t.Setenv("CHARON_CROWDSEC_CONFIG_DIR", filepath.Join(dataDir, "crowdsec"))
 
 	// Helper to spin server with given WAF mode
 	newServer := func(mode string) *gin.Engine {

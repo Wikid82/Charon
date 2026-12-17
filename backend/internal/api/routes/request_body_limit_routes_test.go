@@ -87,8 +87,8 @@ func TestRegister_BodyLimitIsAttachedToEveryBodyRoute(t *testing.T) {
 	require.NoError(t, err)
 
 	router := gin.New()
-	routes.RegisterForTest(t, router, db, config.Config{JWTSecret: "test-secret"})
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "", t.TempDir(), "", nil, nil).Close)
+	routes.RegisterForTest(t, router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}))
+	t.Cleanup(routes.RegisterImportHandler(router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}), "", t.TempDir(), "", nil, nil).Close)
 	chains := routeHandlerChains(router)
 
 	for _, route := range bodyLimitedRoutes {

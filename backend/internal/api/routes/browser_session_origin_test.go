@@ -36,7 +36,7 @@ func newBrowserSessionFixture(t *testing.T) *browserSessionFixture {
 	router := gin.New()
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
 
 	admin := &models.User{UUID: uuid.NewString(), Email: "admin-browser-session@example.com", Role: models.RoleAdmin, Enabled: true}

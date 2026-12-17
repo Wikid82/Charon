@@ -39,7 +39,7 @@ func bootstrapForSetupCodeLog(t *testing.T, setupToken string) (router *gin.Engi
 	sqlDB.SetMaxOpenConns(1)
 
 	router = gin.New()
-	cfg := config.Config{JWTSecret: "test-secret", SetupToken: setupToken}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", SetupToken: setupToken})
 	RegisterForTest(t, router, db, cfg)
 	return router, sink.String()
 }
@@ -89,7 +89,7 @@ func TestRegister_ShortSetupTokenFailsRegistration(t *testing.T) {
 	require.NoError(t, err)
 
 	short := "short-preset"
-	cfg := config.Config{JWTSecret: "test-secret", SetupToken: short}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", SetupToken: short})
 	_, err = Register(t.Context(), gin.New(), db, cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "first-run setup code")

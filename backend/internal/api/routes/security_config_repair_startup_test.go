@@ -37,7 +37,7 @@ func TestRegisterWithDeps_RepairFailureDoesNotStopStartup(t *testing.T) {
 	gormfault.Inject(t, db, gormfault.Query, "security_configs", gormfault.VarIs(legacyName))
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)

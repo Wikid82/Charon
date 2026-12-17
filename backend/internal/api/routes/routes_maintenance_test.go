@@ -51,7 +51,7 @@ func newMaintenanceRig(t *testing.T, gate *dbmaint.Gate) *maintenanceRig {
 	frontend := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(frontend, "index.html"), []byte("<html>spa-index</html>"), 0o600))
 
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	router.Use(gate.Middleware(handlers.HealthHandler))
 

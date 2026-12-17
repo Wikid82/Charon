@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"github.com/styxworks/charon/backend/internal/api/routes"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
@@ -42,7 +43,7 @@ func passthroughToken(t *testing.T, db *gorm.DB) string {
 func bearerTokenFor(t *testing.T, db *gorm.DB, user *models.User) string {
 	t.Helper()
 	require.NoError(t, db.Create(user).Error)
-	token, err := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"}).GenerateToken(user)
+	token, err := services.NewAuthService(db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})).GenerateToken(user)
 	require.NoError(t, err)
 	return token
 }

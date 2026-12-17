@@ -22,10 +22,10 @@ func TestRegister_CrowdsecInstallJobRoutesRequireAuthentication(t *testing.T) {
 
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	cfg := config.Config{
+	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
 		EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-	}
+	})
 	RegisterForTest(t, router, db, cfg)
 
 	const id = "00000000-0000-4000-8000-000000000001"

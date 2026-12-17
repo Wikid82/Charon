@@ -24,7 +24,7 @@ func registeredAPIRoutes(t *testing.T) map[string]bool {
 	router := gin.New()
 	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
 	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey})
 	RegisterForTest(t, router, db, cfg)
 	// The import routes are mounted outside Register (cmd/api), so the inventory mounts them too.
 	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)
