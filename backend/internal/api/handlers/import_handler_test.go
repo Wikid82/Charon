@@ -19,7 +19,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -76,10 +75,9 @@ func (m *mockImporter) ImportFile(path string) (*caddy.ImportResult, error) {
 
 func setupImportTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.ImportSession{}, &models.ProxyHost{}, &models.Location{})
+	err := db.AutoMigrate(&models.ImportSession{}, &models.ProxyHost{}, &models.Location{})
 	require.NoError(t, err)
 
 	return db

@@ -20,7 +20,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Auto-register DNS providers
@@ -36,9 +35,7 @@ func setupCredentialHandlerTest(t *testing.T) (*gin.Engine, *gorm.DB, *models.DN
 	router := gin.New()
 
 	// Use test name for unique database with WAL mode to avoid locking issues
-	dbName := testutil.LegacyMemoryDSN(t, "_journal_mode=WAL")
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Shared-cache SQLite reports table-level lock conflicts as SQLITE_LOCKED, which
 	// ignores busy_timeout. The audit worker writes on a second pooled connection

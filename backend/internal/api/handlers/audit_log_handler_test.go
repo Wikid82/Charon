@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,15 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupAuditLogTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open test database: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
 	if err := db.AutoMigrate(&models.SecurityAudit{}); err != nil {
 		t.Fatalf("failed to migrate test database: %v", err)
@@ -618,8 +615,7 @@ func TestAuditLogHandler_List_InvalidDateFormats(t *testing.T) {
 func TestAuditLogHandler_Get_InternalError(t *testing.T) {
 
 	// Create a fresh DB and immediately close it to simulate internal error
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.SecurityAudit{})
 
 	securityService := services.NewSecurityService(db)

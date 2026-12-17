@@ -15,7 +15,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -77,11 +76,9 @@ func jsonReader(data interface{}) io.Reader {
 }
 
 func setupEmergencyTestDB(t *testing.T) *gorm.DB {
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(
+	err := db.AutoMigrate(
 		&models.Setting{},
 		&models.SecurityConfig{},
 		&models.SecurityAudit{},

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -20,12 +19,9 @@ import (
 // setupBenchmarkDB creates an in-memory SQLite database for benchmarks
 func setupBenchmarkDB(b *testing.B) *gorm.DB {
 	b.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
+	}))
 	if err := db.AutoMigrate(
 		&models.SecurityConfig{},
 		&models.SecurityRuleSet{},
@@ -346,12 +342,9 @@ func BenchmarkSecurityHandler_GetStatus_Parallel(b *testing.B) {
 func BenchmarkSecurityHandler_ListDecisions_Parallel(b *testing.B) {
 	gin.SetMode(gin.ReleaseMode)
 	// Use file-based SQLite with WAL mode for parallel testing
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(b, "_journal_mode=WAL")), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
+	}))
 	if err := db.AutoMigrate(&models.SecurityDecision{}, &models.SecurityAudit{}); err != nil {
 		b.Fatal(err)
 	}

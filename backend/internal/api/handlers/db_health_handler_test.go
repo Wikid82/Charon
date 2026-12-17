@@ -16,16 +16,12 @@ import (
 	"github.com/styxworks/charon/backend/internal/database"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // createTestSQLiteDB creates a minimal valid SQLite database for testing
-func createTestSQLiteDB(dbPath string) error {
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		return err
-	}
+func createTestSQLiteDB(t *testing.T, dbPath string) error {
+	t.Helper()
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
@@ -39,7 +35,7 @@ func createTestSQLiteDB(dbPath string) error {
 func TestDBHealthHandler_Check_Healthy(t *testing.T) {
 
 	// Create in-memory database
-	dbPath := testutil.LegacyMemoryDSN(t)
+	dbPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(dbPath)
 	require.NoError(t, err)
 
@@ -75,7 +71,7 @@ func TestDBHealthHandler_Check_WithBackupService(t *testing.T) {
 
 	// Create a valid SQLite database file for backup operations
 	dbPath := filepath.Join(dataDir, "charon.db")
-	err = createTestSQLiteDB(dbPath)
+	err = createTestSQLiteDB(t, dbPath)
 	require.NoError(t, err)
 
 	cfg := &config.Config{DatabasePath: dbPath}
@@ -86,7 +82,7 @@ func TestDBHealthHandler_Check_WithBackupService(t *testing.T) {
 	createManualBackupForTest(t, backupService)
 
 	// Create in-memory database for handler
-	handlerDBPath := testutil.LegacyMemoryDSN(t)
+	handlerDBPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(handlerDBPath)
 	require.NoError(t, err)
 
@@ -148,7 +144,7 @@ func TestDBHealthHandler_Check_WALMode(t *testing.T) {
 
 func TestDBHealthHandler_ResponseJSONTags(t *testing.T) {
 
-	dbPath := testutil.LegacyMemoryDSN(t)
+	dbPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(dbPath)
 	require.NoError(t, err)
 
@@ -178,7 +174,7 @@ func TestDBHealthHandler_ResponseJSONTags(t *testing.T) {
 }
 
 func TestNewDBHealthHandler(t *testing.T) {
-	memDBPath := testutil.LegacyMemoryDSN(t)
+	memDBPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 
@@ -273,7 +269,7 @@ func TestDBHealthHandler_Check_UsesDedicatedConnection_NotSharedDB(t *testing.T)
 	// h.db: a healthy, unrelated in-memory connection — if Check ever fell
 	// back to checking this instead of dbPath, the test would observe a
 	// false "healthy" result.
-	sharedDB, err := database.Connect(testutil.LegacyMemoryDSN(t))
+	sharedDB, err := database.Connect(testutil.MemoryDSN(t))
 	require.NoError(t, err)
 
 	// dbPath: a genuinely corrupted on-disk file, deliberately unrelated to
@@ -318,7 +314,7 @@ func TestDBHealthHandler_Check_UsesDedicatedConnection_NotSharedDB(t *testing.T)
 func TestDBHealthHandler_Check_BackupServiceError(t *testing.T) {
 
 	// Create database
-	memDBPath := testutil.LegacyMemoryDSN(t)
+	memDBPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 
@@ -360,7 +356,7 @@ func TestDBHealthHandler_Check_BackupServiceError(t *testing.T) {
 func TestDBHealthHandler_Check_BackupTimeZero(t *testing.T) {
 
 	// Create database
-	memDBPath := testutil.LegacyMemoryDSN(t)
+	memDBPath := testutil.MemoryDSN(t)
 	db, err := database.Connect(memDBPath)
 	require.NoError(t, err)
 

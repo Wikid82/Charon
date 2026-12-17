@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,10 +14,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -174,8 +173,7 @@ func setupBackupTest(t *testing.T) (*gin.Engine, *services.BackupService, string
 	// extracted database to look like a Charon database, i.e. contain
 	// "users" and "proxy_hosts" tables — created via a raw connection to
 	// the same file before it's opened via GORM below.
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	gdb := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, gdb.Exec("CREATE TABLE IF NOT EXISTS healthcheck (id INTEGER PRIMARY KEY, value TEXT)").Error)
 	require.NoError(t, gdb.Exec("INSERT INTO healthcheck (value) VALUES (?)", "ok").Error)
 	require.NoError(t, gdb.Exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT)").Error)

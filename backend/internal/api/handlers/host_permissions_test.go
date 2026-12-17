@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -31,10 +30,9 @@ type hostPermsRouter struct {
 	dns    models.DNSProvider
 }
 
-func setupHostPermsRouter(t *testing.T) *hostPermsRouter {
+func setupHostPermsRouter(t *testing.T, opts ...testutil.DBOption) *hostPermsRouter {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t, opts...)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.ProxyHostIcon{},

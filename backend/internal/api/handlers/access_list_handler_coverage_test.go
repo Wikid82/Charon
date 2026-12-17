@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,12 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestAccessListHandler_SetGeoIPService(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.Setting{}, &models.AccessList{})
 
 	handler := NewAccessListHandler(db)
@@ -29,7 +28,7 @@ func TestAccessListHandler_SetGeoIPService(t *testing.T) {
 }
 
 func TestAccessListHandler_SetGeoIPService_Nil(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.Setting{}, &models.AccessList{})
 
 	handler := NewAccessListHandler(db)
@@ -118,7 +117,7 @@ func TestAccessListHandler_TestIP_MissingIPAddress(t *testing.T) {
 }
 
 func TestAccessListHandler_List_DBError(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	// Don't migrate the table to cause error
 
 	router := gin.New()
@@ -134,7 +133,7 @@ func TestAccessListHandler_List_DBError(t *testing.T) {
 }
 
 func TestAccessListHandler_Get_DBError(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	// Don't migrate the table to cause error
 
 	router := gin.New()
@@ -151,7 +150,7 @@ func TestAccessListHandler_Get_DBError(t *testing.T) {
 }
 
 func TestAccessListHandler_Delete_InternalError(t *testing.T) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	// Migrate AccessList but not ProxyHost to cause internal error on delete
 	_ = db.AutoMigrate(&models.Setting{}, &models.AccessList{})
 
@@ -279,7 +278,7 @@ func TestAccessListHandler_TestIP_LocalNetworkOnly(t *testing.T) {
 
 func TestAccessListHandler_TestIP_InternalError(t *testing.T) {
 	// Create DB without migrating AccessList to cause internal error
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	// Don't migrate - this causes a "no such table" error which is an internal error
 
 	router := gin.New()

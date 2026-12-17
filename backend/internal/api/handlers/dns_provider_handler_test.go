@@ -27,8 +27,6 @@ import (
 	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Auto-register DNS providers
 	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/custom"  // Auto-register custom providers (manual)
 	"github.com/styxworks/charon/backend/pkg/safehttp"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // MockDNSProviderService is a mock implementation of DNSProviderService for testing.
@@ -1181,8 +1179,7 @@ func (endpointPolicyFakeProvider) TestCredentials(creds map[string]string) error
 func TestDNSProviderHandler_TestCredentials_EndpointPolicyAndRoleGate(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

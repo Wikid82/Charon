@@ -13,8 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
@@ -26,8 +24,7 @@ import (
 
 func TestDelete_UUID_WithBackup_Success(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -52,8 +49,7 @@ func TestDelete_UUID_WithBackup_Success(t *testing.T) {
 
 func TestDelete_UUID_NotFound(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -72,8 +68,7 @@ func TestDelete_UUID_NotFound(t *testing.T) {
 
 func TestDelete_UUID_InUse(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -96,8 +91,7 @@ func TestDelete_UUID_InUse(t *testing.T) {
 
 func TestDelete_UUID_BackupLowSpace(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -121,8 +115,7 @@ func TestDelete_UUID_BackupLowSpace(t *testing.T) {
 
 func TestDelete_UUID_BackupSpaceCheckError(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -148,8 +141,7 @@ func TestDelete_UUID_BackupSpaceCheckError(t *testing.T) {
 
 func TestDelete_UUID_BackupCreateError(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -176,8 +168,7 @@ func TestDelete_UUID_BackupCreateError(t *testing.T) {
 
 func TestDelete_UUID_WithNotification(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.Setting{}, &models.Notification{}, &models.NotificationProvider{}))
 
 	certUUID := uuid.New().String()
@@ -201,8 +192,7 @@ func TestDelete_UUID_WithNotification(t *testing.T) {
 
 func TestValidate_Success(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -232,8 +222,7 @@ func TestValidate_Success(t *testing.T) {
 
 func TestValidate_InvalidCert(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -261,8 +250,7 @@ func TestValidate_InvalidCert(t *testing.T) {
 
 func TestValidate_NoCertFile(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -281,8 +269,7 @@ func TestValidate_NoCertFile(t *testing.T) {
 
 func TestValidate_WithKeyAndChain(t *testing.T) {
 	tmpDir := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -325,8 +312,7 @@ func TestValidate_WithKeyAndChain(t *testing.T) {
 // --- Get handler DB error (non-NotFound) ---
 
 func TestGet_DBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// Deliberately don't migrate - any query will fail with "no such table"
 
 	svc := services.NewCertificateService(t.TempDir(), db, nil)
@@ -347,9 +333,7 @@ func TestGet_DBError(t *testing.T) {
 
 func TestExport_IncludeKey_MissingPassword(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.User{}))
 	svc := services.NewCertificateService(tmpDir, db, nil)
 	h := NewCertificateHandler(svc, nil, nil)
@@ -369,9 +353,7 @@ func TestExport_IncludeKey_MissingPassword(t *testing.T) {
 
 func TestExport_CertNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 	svc := services.NewCertificateService(tmpDir, db, nil)
 	h := NewCertificateHandler(svc, nil, nil)
@@ -390,9 +372,7 @@ func TestExport_CertNotFound(t *testing.T) {
 
 func TestExport_ServiceError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	certUUID := uuid.New().String()
@@ -418,9 +398,7 @@ func TestExport_ServiceError(t *testing.T) {
 
 func TestDelete_NumericID_UsageCheckError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{})) // no ProxyHost → IsCertificateInUse fails
 
 	svc := services.NewCertificateService(tmpDir, db, nil)
@@ -438,9 +416,7 @@ func TestDelete_NumericID_UsageCheckError(t *testing.T) {
 
 func TestDelete_NumericID_LowDiskSpace(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cert := models.SSLCertificate{UUID: uuid.New().String(), Name: "low-space", Domains: "lowspace.example.com", Provider: "custom"}
@@ -465,9 +441,7 @@ func TestDelete_NumericID_LowDiskSpace(t *testing.T) {
 
 func TestDelete_NumericID_BackupError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cert := models.SSLCertificate{UUID: uuid.New().String(), Name: "backup-err", Domains: "backuperr.example.com", Provider: "custom"}
@@ -492,9 +466,7 @@ func TestDelete_NumericID_BackupError(t *testing.T) {
 
 func TestDelete_NumericID_DeleteError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.SSLCertificate{}))
 	require.NoError(t, db.Migrator().DropTable(&models.SSLCertificate{})) // genuine lookup failure (not a missing row) → 500
 
@@ -515,9 +487,7 @@ func TestDelete_NumericID_DeleteError(t *testing.T) {
 
 func TestDelete_UUID_UsageCheckInternalError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{})) // no ProxyHost → IsCertificateInUse fails
 
 	certUUID := uuid.New().String()
@@ -540,9 +510,7 @@ func TestDelete_UUID_UsageCheckInternalError(t *testing.T) {
 // --- sendDeleteNotification: rate limit ---
 
 func TestSendDeleteNotification_RateLimit(t *testing.T) {
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	ns := services.NewNotificationService(db, nil)
@@ -576,8 +544,7 @@ func TestUpdate_EmptyUUID(t *testing.T) {
 // --- Update: DB error (non-ErrCertNotFound) → lines 223-225 ---
 
 func TestUpdate_DBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// Deliberately no AutoMigrate → ssl_certificates table absent → "no such table" error
 
 	svc := services.NewCertificateService(t.TempDir(), db, nil)

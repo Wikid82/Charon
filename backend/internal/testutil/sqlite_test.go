@@ -274,3 +274,14 @@ func TestOpenMemoryDB_WithModelsCanInsert(t *testing.T) {
 	require.NoError(t, db.First(&fetched, row.ID).Error)
 	require.Equal(t, row.ID, fetched.ID)
 }
+
+func TestOpenFileDBReadOnly_RejectsWrites(t *testing.T) {
+	db, path := OpenFileDB(t, WithModels(&probeRow{}))
+	require.NoError(t, db.Create(&probeRow{}).Error)
+
+	readOnly := OpenFileDBReadOnly(t, path)
+	var count int64
+	require.NoError(t, readOnly.Model(&probeRow{}).Count(&count).Error)
+	require.Equal(t, int64(1), count)
+	require.Error(t, readOnly.Create(&probeRow{}).Error, "a read-only handle must refuse writes")
+}

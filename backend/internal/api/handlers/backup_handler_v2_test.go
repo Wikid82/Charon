@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +14,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -35,8 +34,7 @@ func setupBackupSettingsTest(t *testing.T) *gin.Engine {
 	require.NoError(t, err)
 	require.NoError(t, rawDB.Close())
 
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	gdb := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, gdb.AutoMigrate(&models.Setting{}))
 
 	cfg := &config.Config{DatabasePath: dbPath}

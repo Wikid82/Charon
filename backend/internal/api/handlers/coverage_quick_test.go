@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,17 +12,12 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // createValidSQLiteDB creates a minimal valid SQLite database for backup testing
 func createValidSQLiteDB(t *testing.T, dbPath string) error {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		return err
-	}
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
@@ -54,8 +50,7 @@ func TestBackupHandlerQuick(t *testing.T) {
 	// StartCreateBackupJob/StartRestoreJob error out synchronously
 	// otherwise. Reuse the same file createValidSQLiteDB just wrote to,
 	// mirroring setupBackupTest's pattern elsewhere in this package.
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	gdb := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, gdb.AutoMigrate(&models.BackupJob{}))
 	t.Cleanup(func() {
 		if sqlDB, dbErr := gdb.DB(); dbErr == nil {

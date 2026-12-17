@@ -3,14 +3,13 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -24,8 +23,7 @@ import (
 func setupBackupRemoteHandlerNonAdminTest(t *testing.T) *gin.Engine {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.RemoteStorageTarget{}, &models.BackupRecord{}, &models.BackupRemoteCopy{}, &models.Setting{}))
 
 	svc := services.NewBackupRemoteService(db, cryptotest.SingleKey(testEncryptionService(t)), t.TempDir())

@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -20,11 +19,9 @@ import (
 
 func setupCustomThemeHandlerDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := testutil.LegacyMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 	require.NoError(t, db.AutoMigrate(&models.CustomTheme{}))
 	t.Cleanup(func() {
 		sqlDB, _ := db.DB()

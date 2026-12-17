@@ -90,6 +90,15 @@ func OpenFileDBAt(t testing.TB, path string, opts ...DBOption) *gorm.DB {
 	return openDB(t, dsn, o, false)
 }
 
+// OpenFileDBReadOnly opens an existing database file read-only, with the production pragmas. Writes through the
+// returned handle fail, which lets a test check what a read-only consumer sees.
+func OpenFileDBReadOnly(t testing.TB, path string, opts ...DBOption) *gorm.DB {
+	t.Helper()
+	o := newDBOptions(opts)
+	dsn := "file:" + pathURIEscaper.Replace(path) + "?mode=ro&" + pragmaParams(connectionPragmas(o.foreignKeys))
+	return openDB(t, dsn, o, false)
+}
+
 // MemoryDSN returns the production-driver DSN that OpenMemoryDB would use, for code under test that opens its
 // own connection from a DSN string. Each call returns a new name. The database exists only while at least one
 // connection to it is open.

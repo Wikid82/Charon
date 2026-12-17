@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -45,10 +44,9 @@ func sendJSON(t *testing.T, r *gin.Engine, method, path string, body any) *httpt
 // setupKeyProxyHostRouter returns a router whose caller authenticated with credential, plus the database.
 func setupKeyProxyHostRouter(t *testing.T, credential middleware.CredentialKind) (*gin.Engine, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.SecurityHeaderProfile{},
-		&models.Notification{}, &models.NotificationProvider{}, &models.Setting{}))
+		&models.Notification{}, &models.NotificationProvider{}, &models.Setting{}, &models.AccessList{}))
 
 	h := NewProxyHostHandler(db, nil, services.NewNotificationService(db, nil), nil)
 	r := gin.New()
@@ -61,6 +59,7 @@ func setupKeyProxyHostRouter(t *testing.T, credential middleware.CredentialKind)
 func seedGuardedHost(t *testing.T, db *gorm.DB) models.ProxyHost {
 	t.Helper()
 	accessList := uint(7)
+	require.NoError(t, db.Create(&models.AccessList{ID: accessList, UUID: uuid.NewString(), Name: "guarded-acl", Type: "whitelist", Enabled: true}).Error)
 	host := models.ProxyHost{
 		UUID: uuid.NewString(), Name: "guarded", DomainNames: "guarded.test.com",
 		ForwardScheme: "http", ForwardHost: "localhost", ForwardPort: 8080, Enabled: true,
@@ -146,8 +145,7 @@ func TestProxyHostSessionCaller_UpdateRawConfigIsAllowed(t *testing.T) {
 // list that protects Charon's own interface and one that does not.
 func setupKeyAccessListRouter(t *testing.T, credential middleware.CredentialKind) (r *gin.Engine, db *gorm.DB, managed, plain models.AccessList) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db = testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{}))
 
 	managed = models.AccessList{UUID: uuid.NewString(), Name: "management", Type: "whitelist", IPRules: "[]"}

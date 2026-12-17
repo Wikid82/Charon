@@ -11,8 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
@@ -44,8 +42,7 @@ func uploadPEMPair(t *testing.T, router *gin.Engine, certPEM, keyPEM string) *ht
 
 func TestCertificateHandler_Upload_RefusesKeyWithoutEncryptionKey(t *testing.T) {
 	// E23 at the HTTP layer: a 400 with a stable error code and nothing stored.
-	db, err := gorm.Open(sqlite.Open(testutil.LegacyMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	svc := services.NewCertificateService(t.TempDir(), db, nil)

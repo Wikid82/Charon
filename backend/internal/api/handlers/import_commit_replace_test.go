@@ -69,6 +69,8 @@ func TestCommitImportedHosts_ReplaceReportsAChangedHostPerHost(t *testing.T) {
 
 func TestImportCommit_ReplaceKeepsTheStoredSettingsAndName(t *testing.T) {
 	db := setupJSONTestDB(t)
+	require.NoError(t, db.AutoMigrate(&models.AccessList{}))
+	require.NoError(t, db.Create(&models.AccessList{ID: 9, UUID: "acl-keep", Name: "keep-acl", Type: "whitelist", Enabled: true}).Error)
 	orig := models.ProxyHost{
 		UUID: "keep-uuid", DomainNames: "replace.example.com", Name: "App", ForwardScheme: "http",
 		ForwardHost: "old", ForwardPort: 80, BlockExploits: true, AccessListID: ptrUint(9),
