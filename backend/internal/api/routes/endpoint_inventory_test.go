@@ -1,13 +1,11 @@
 package routes_test
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
 	"github.com/styxworks/charon/backend/internal/api/routes"
@@ -17,8 +15,7 @@ import (
 func TestEndpointInventory_FrontendCanonicalSaveImportContractsExistInBackend(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(routes.IsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}))
@@ -30,8 +27,7 @@ func TestEndpointInventory_FrontendCanonicalSaveImportContractsExistInBackend(t 
 func TestEndpointInventory_FrontendParityMatchesCurrentContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(routes.IsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}))
@@ -43,8 +39,7 @@ func TestEndpointInventory_FrontendParityMatchesCurrentContract(t *testing.T) {
 func TestEndpointInventory_FrontendParityDetectsActualMismatch(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(routes.IsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}))

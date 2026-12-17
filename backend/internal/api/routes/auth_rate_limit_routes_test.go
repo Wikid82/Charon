@@ -3,6 +3,7 @@ package routes
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"math"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -40,8 +40,7 @@ func newThrottledApp(t *testing.T, cfg config.Config) *throttledApp {
 	if cfg.JWTSecret == "" {
 		cfg.JWTSecret = "test-secret"
 	}
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// One connection, as in production (database.Connect). A shared-cache memory database with several connections
 	// fails a write with "database table is locked" whenever a background write (such as an audit entry) overlaps it.
 	sqlDB, err := db.DB()

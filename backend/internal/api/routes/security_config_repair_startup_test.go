@@ -2,14 +2,13 @@ package routes
 
 import (
 	"bytes"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
 	"github.com/styxworks/charon/backend/internal/cerberus"
@@ -29,8 +28,7 @@ func TestRegisterWithDeps_RepairFailureDoesNotStopStartup(t *testing.T) {
 	logger.Init(false, logs)
 	t.Cleanup(func() { logger.Init(false, io.Discard) })
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityConfig{}))
 	const legacyName = "Default Security Config"
 	require.NoError(t, db.Create(&models.SecurityConfig{UUID: "u-legacy", Name: legacyName}).Error)

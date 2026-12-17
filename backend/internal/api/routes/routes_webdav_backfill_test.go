@@ -1,14 +1,13 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -17,8 +16,7 @@ import (
 // A WebDAV target saved over http:// before the HTTPS rule is flagged by the next start-up, and unknown config keys survive.
 func TestRegister_BackfillsExistingWebDAVHTTPTargetsOnStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	RegisterForTest(t, gin.New(), db, cfg)

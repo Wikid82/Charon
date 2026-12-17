@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,8 +19,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/util"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func materializeRoutePath(path string) string {
@@ -37,8 +36,7 @@ func TestRegister(t *testing.T) {
 	router := gin.New()
 
 	// Use in-memory DB
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret: "test-secret",
@@ -64,8 +62,7 @@ func TestRegister_WithDevelopmentEnvironment(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:   "test-secret",
@@ -79,8 +76,7 @@ func TestRegister_WithProductionEnvironment(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:   "test-secret",
@@ -95,8 +91,7 @@ func TestRegister_AutoMigrateFailure(t *testing.T) {
 	router := gin.New()
 
 	// Open a valid connection then close it to simulate migration failure
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Close underlying SQL connection to force migration failure
 	sqlDB, err := db.DB()
@@ -127,14 +122,12 @@ func TestRegister_WebPushSingletonIndexFailure(t *testing.T) {
 	// A dedicated on-disk file is required here: the test pre-creates a
 	// conflicting `CREATE TABLE idx_webpush_singleton` and needs a database
 	// that no other connection or test has touched.
-	dsn := filepath.Join(t.TempDir(), "webpush-index-fail.db")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.Exec("CREATE TABLE idx_webpush_singleton (id INTEGER)").Error)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
-	_, err = Register(t.Context(), router, db, cfg)
+	_, err := Register(t.Context(), router, db, cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "create webpush singleton index")
 }
@@ -145,8 +138,7 @@ func TestRegisterImportHandler(t *testing.T) {
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// RegisterImportHandler should not panic
 	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
@@ -168,8 +160,7 @@ func TestRegister_RoutesRegistration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret: "test-secret",
@@ -202,8 +193,7 @@ func TestRegister_ProxyHostsRequireAuth(t *testing.T) {
 	router := gin.New()
 
 	// Use in-memory DB
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -221,8 +211,7 @@ func TestRegister_StateChangingRoutesDenyByDefaultWithExplicitAllowlist(t *testi
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -283,8 +272,7 @@ func TestRegister_DNSProviders_NotRegisteredWhenEncryptionKeyMissing(t *testing.
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", EncryptionKey: ""})
 	RegisterForTest(t, router, db, cfg)
@@ -298,8 +286,7 @@ func TestRegister_DNSProviders_NotRegisteredWhenEncryptionKeyInvalid(t *testing.
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", EncryptionKey: "not-base64"})
 	RegisterForTest(t, router, db, cfg)
@@ -313,8 +300,7 @@ func TestRegister_DNSProviders_RegisteredWhenEncryptionKeyValid(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// 32-byte all-zero key in base64
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", EncryptionKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
@@ -333,8 +319,7 @@ func TestRegister_AllRoutesRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
@@ -413,12 +398,7 @@ func TestRegister_PublicRegistrationEndpointRemoved(t *testing.T) {
 
 	// Temp-file DB (not shared-cache :memory:) so the schema and rows survive the
 	// connection churn from the background workers Register() starts.
-	dsn := "file:" + filepath.Join(t.TempDir(), "pubreg_removed.db") + "?_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	db, _ := testutil.OpenFileDB(t, testutil.WithProductionPool())
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", SetupToken: routesTestSetupCode})
 	RegisterForTest(t, router, db, cfg)
@@ -543,8 +523,7 @@ func TestRegister_MiddlewareApplied(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -572,8 +551,7 @@ func TestRegister_AuthenticatedRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -608,8 +586,7 @@ func TestRegister_StateChangingRoutesRequireAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -644,8 +621,7 @@ func TestRegister_AdminRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
@@ -672,8 +648,7 @@ func TestRegister_PublicRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -704,8 +679,7 @@ func TestRegister_HealthEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -722,8 +696,7 @@ func TestRegister_MetricsEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -741,8 +714,7 @@ func TestRegister_DBHealthEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -759,8 +731,7 @@ func TestRegister_LoginEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -780,8 +751,7 @@ func TestRegister_SetupEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -799,8 +769,7 @@ func TestRegister_WithEncryptionRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Set valid encryption key env var (32-byte key base64 encoded)
 	t.Setenv("CHARON_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
@@ -827,8 +796,7 @@ func TestRegister_UptimeCheckEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -846,8 +814,7 @@ func TestRegister_CrowdSecRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -872,8 +839,7 @@ func TestRegister_SecurityRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -899,8 +865,7 @@ func TestRegister_AccessListRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -922,8 +887,7 @@ func TestRegister_CertificateRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -945,8 +909,7 @@ func TestRegister_NilHandlers(t *testing.T) {
 	router := gin.New()
 
 	// Create a minimal DB connection that will work
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Config with minimal settings - no encryption key, no special features
 	cfg := testConfig(t, config.Config{
@@ -977,8 +940,7 @@ func TestRegister_MiddlewareOrder(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:   "test-secret",
@@ -1005,8 +967,7 @@ func TestRegister_GzipCompression(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1026,8 +987,7 @@ func TestRegister_CerberusMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret: "test-secret",
@@ -1052,8 +1012,7 @@ func TestRegister_FeatureFlagsEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1071,8 +1030,7 @@ func TestRegister_WebSocketRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1095,8 +1053,7 @@ func TestRegister_NotificationRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1123,8 +1080,7 @@ func TestRegister_DomainRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1145,8 +1101,7 @@ func TestRegister_VerifyAuthEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1165,8 +1120,7 @@ func TestRegister_SMTPRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1192,8 +1146,7 @@ func TestRegisterImportHandler_RoutesExist(t *testing.T) {
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	t.Cleanup(RegisterImportHandler(router, db, cfg, "/usr/bin/caddy", "/tmp/imports", "/tmp/mount", middleware.NewBrowserOriginGuard(nil), nil).Close)
 
@@ -1213,8 +1166,7 @@ func TestRegister_EncryptionRoutesWithValidKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Set the env var needed for rotation service
 	t.Setenv("CHARON_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
@@ -1247,8 +1199,7 @@ func TestRegister_WAFExclusionRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1269,8 +1220,7 @@ func TestRegister_BreakGlassRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1290,8 +1240,7 @@ func TestRegister_RateLimitPresetsRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1312,8 +1261,7 @@ func TestEmergencyEndpoint_BypassACL(t *testing.T) {
 	router := gin.New()
 
 	// Setup test database with ACL enabled
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Set emergency token in env
 	t.Setenv("CHARON_EMERGENCY_TOKEN", "test-token-that-meets-minimum-length-requirement-32-chars")
@@ -1358,8 +1306,7 @@ func TestEmergencyBypass_MiddlewareOrder(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	t.Setenv("CHARON_EMERGENCY_TOKEN", "test-token-that-meets-minimum-length-requirement-32-chars")
 
@@ -1388,8 +1335,7 @@ func TestEmergencyBypass_InvalidToken(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	t.Setenv("CHARON_EMERGENCY_TOKEN", "test-token-that-meets-minimum-length-requirement-32-chars")
 
@@ -1418,8 +1364,7 @@ func TestEmergencyBypass_UnauthorizedIP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	t.Setenv("CHARON_EMERGENCY_TOKEN", "test-token-that-meets-minimum-length-requirement-32-chars")
 
@@ -1448,8 +1393,7 @@ func TestRegister_CreatesAccessLogFileForLogWatcher(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	logFilePath := filepath.Join(t.TempDir(), "logs", "access.log")
 	t.Setenv("CHARON_CADDY_ACCESS_LOG", logFilePath)
@@ -1462,8 +1406,7 @@ func TestRegister_CreatesAccessLogFileForLogWatcher(t *testing.T) {
 }
 
 func TestMigrateViewerToPassthrough(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 
 	// Seed a user with the legacy "viewer" role
@@ -1486,8 +1429,7 @@ func TestRegister_CleansLetsEncryptCertAssignments(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Pre-migrate just the two tables needed to seed test data before Register runs.
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
@@ -1518,8 +1460,7 @@ func TestRegister_CleansLetsEncryptCertAssignments_RedirectionHost(t *testing.T)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Pre-migrate just the two tables needed to seed test data before Register runs.
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.RedirectionHost{}))
@@ -1552,8 +1493,7 @@ func TestRegister_UptimeSummaryAndHistoryRoutesResolve(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	RegisterForTest(t, router, db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
 	const (
@@ -1605,8 +1545,7 @@ func TestRegister_CrowdsecAdminRoutesRequireAdminRole(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1795,12 +1734,7 @@ func TestManagementGroup_MutationsAreAdminGuarded(t *testing.T) {
 	// open connection + a busy timeout keeps the background workers Register()
 	// starts (stats ingester, expiry checker, uptime sync) from racing the
 	// request path into transient "not found" auth failures.
-	dsn := "file:" + filepath.Join(t.TempDir(), "mgmt_guard.db") + "?_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	db, _ := testutil.OpenFileDB(t, testutil.WithProductionPool())
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
@@ -1905,9 +1839,7 @@ func TestManagementGroup_RouteInventoryNoDuplicates(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	dsn := "file:" + filepath.Join(t.TempDir(), "route_inventory.db") + "?_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	cfg := testConfig(t, config.Config{
 		JWTSecret:     "test-secret",
@@ -1926,8 +1858,7 @@ func TestManagementGroup_RouteInventoryNoDuplicates(t *testing.T) {
 
 func TestRegister_SeedsRetentionDefaultAndRecordsMigrationMarker(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	RegisterForTest(t, gin.New(), db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
@@ -1949,8 +1880,7 @@ func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
@@ -1969,8 +1899,7 @@ func TestRegister_ForwardAuthSettingsRoutes(t *testing.T) {
 // on start-up, once (#1395).
 func TestRegister_ResetsLegacyForwardAuthFlagsAtStartup(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 
 	// The schema exists before the upgrade, and the legacy row is what an upgrade would find. The reset has not run yet.

@@ -2,13 +2,13 @@ package routes
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -19,14 +19,7 @@ import (
 // openUpgradeFixtureDB opens a file database with foreign keys enforced, the way the server opens it.
 func openUpgradeFixtureDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s/upgrade.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(10000)", t.TempDir())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if sqlDB, dbErr := db.DB(); dbErr == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	db, _ := testutil.OpenFileDB(t)
 	return db
 }
 
@@ -108,8 +101,7 @@ func TestAPIKeyUpgrade_MigratesCleanlyAndKeepsRows(t *testing.T) {
 
 func TestRegister_DiscardsLegacyAPIKeys(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	require.NoError(t, db.Exec("CREATE UNIQUE INDEX idx_users_api_key ON users(api_key)").Error)
 	user := models.User{UUID: uuid.NewString(), Email: "register-legacy-key@example.com", Role: models.RoleUser, Enabled: true}

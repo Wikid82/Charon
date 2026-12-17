@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -36,8 +36,7 @@ type pluginWiringFixture struct {
 
 func newPluginWiringFixture(t *testing.T, cfg config.Config) *pluginWiringFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	pluginDir := t.TempDir()
 	// t.TempDir can be group-writable under the umask; the loader refuses such a plugin folder.

@@ -3,6 +3,7 @@ package routes
 import (
 	"context"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -10,22 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 func TestRegister_NotifyOnlyProviderMigrationErrorReturns(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	const cbName = "routes:test_force_notify_only_migration_query_error"
-	err = db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
+	err := db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "notification_providers" {
 			_ = tx.AddError(errors.New("forced notification_providers query failure"))
 		}
@@ -49,13 +45,10 @@ func TestRegister_LegacyMigrationErrorIsNonFatal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	const cbName = "routes:test_force_legacy_migration_query_error"
-	err = db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
+	err := db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "notification_configs" {
 			_ = tx.AddError(errors.New("forced notification_configs query failure"))
 		}
@@ -88,13 +81,10 @@ func TestRegister_UptimeFeatureFlagDefaultErrorIsNonFatal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	const cbName = "routes:test_force_settings_query_error"
-	err = db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
+	err := db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "settings" {
 			_ = tx.AddError(errors.New("forced settings query failure"))
 		}
@@ -119,10 +109,7 @@ func TestRegister_UptimeFeatureFlagDefaultErrorIsNonFatal(t *testing.T) {
 // no-op rather than panicking or propagating the error — it is a
 // best-effort cleanup, not something that should ever block startup.
 func TestCleanInvalidLetsEncryptCertAssignments_QueryErrorReturnsEarly(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.SSLCertificate{}))
 
 	require.NoError(t, db.Create(&models.ProxyHost{
@@ -152,13 +139,10 @@ func TestRegister_SecurityHeaderPresetInitErrorIsNonFatal(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	const cbName = "routes:test_force_security_header_profile_query_error"
-	err = db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
+	err := db.Callback().Query().Before("gorm:query").Register(cbName, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "security_header_profiles" {
 			_ = tx.AddError(errors.New("forced security_header_profiles query failure"))
 		}

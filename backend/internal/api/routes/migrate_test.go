@@ -3,11 +3,10 @@ package routes
 import (
 	"bytes"
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
-	"path/filepath"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -20,8 +19,7 @@ import (
 // openFileDatabase opens a fresh SQLite file database with the same driver the server uses.
 func openFileDatabase(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

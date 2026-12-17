@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -30,8 +30,7 @@ var encryptedColumnExclusions = map[string]bool{
 // newMigratedDB opens a temporary SQLite database and runs the full schema migration.
 func newMigratedDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "schema.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, MigrateSchema(db))
 	return db
 }
@@ -150,8 +149,7 @@ func TestTunnelConfigColumnOrderMatchesAfterUpgrade(t *testing.T) {
 	require.Contains(t, freshColumns, "key_version")
 	assert.Equal(t, "key_version", freshColumns[len(freshColumns)-1], "key_version must be the last column")
 
-	upgraded, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "upgraded.db")), &gorm.Config{})
-	require.NoError(t, err)
+	upgraded, _ := testutil.OpenFileDB(t)
 	require.NoError(t, upgraded.Migrator().CreateTable(&oldTunnelConfig{}))
 	require.NotContains(t, columnNames(t, upgraded, "tunnel_configs"), "key_version")
 	require.NoError(t, MigrateSchema(upgraded))

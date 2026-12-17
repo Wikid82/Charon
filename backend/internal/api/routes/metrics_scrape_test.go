@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,8 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/metrics"
@@ -20,8 +19,7 @@ import (
 func TestMetricsScrape_ServesURLTestAndBlockedCounters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	RegisterForTest(t, router, db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
 	metrics.RecordURLValidation("blocked", "private_ip")

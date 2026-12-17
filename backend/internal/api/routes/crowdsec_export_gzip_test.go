@@ -3,6 +3,7 @@ package routes
 import (
 	"archive/tar"
 	"compress/gzip"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,16 +14,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/api/handlers"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestCrowdsecExport_NotDoubleCompressed guards against the router-wide gzip middleware
 // wrapping the export handler's own tar.gz stream a second time.
 func TestCrowdsecExport_NotDoubleCompressed(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	dataDir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dataDir, "config"), 0o750))

@@ -3,6 +3,7 @@ package routes_test
 import (
 	"bufio"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,8 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/routes"
 	"github.com/styxworks/charon/backend/internal/config"
@@ -172,8 +171,7 @@ var pathParamPattern = regexp.MustCompile(`:[A-Za-z]+`)
 func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(routes.IsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	cfg := routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})
 	router = gin.New()
@@ -182,7 +180,7 @@ func setupBindRouteRouter(t *testing.T) (router *gin.Engine, token string) {
 
 	admin := &models.User{Email: "bind-admin@example.com", Role: models.RoleAdmin, Enabled: true}
 	require.NoError(t, db.Create(admin).Error)
-	token, err = services.NewAuthService(db, cfg).GenerateToken(admin)
+	token, err := services.NewAuthService(db, cfg).GenerateToken(admin)
 	require.NoError(t, err)
 	return router, token
 }

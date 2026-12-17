@@ -1,6 +1,7 @@
 package routes_test
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -19,11 +19,7 @@ import (
 )
 
 func setupTestImportDB(t *testing.T) *gorm.DB {
-	dsn := routes.IsolatedMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to connect to test database: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.ImportSession{}, &models.ProxyHost{})
 	return db
 }

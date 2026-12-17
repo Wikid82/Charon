@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ const (
 	ruleBareMemory  guardRule = "G3" // bare in-memory DSN
 	ruleCgoParams   guardRule = "G4" // cgo-only DSN parameters
 	ruleDirectOpen  guardRule = "G5" // sqlite.Open outside the shared helper
+	ruleRawDriver   guardRule = "G8" // raw database/sql handle on the production driver, outside the listed exceptions
 )
 
 // Patterns are assembled from fragments so this file never contains the literal text it reports.
@@ -57,6 +59,7 @@ var lineRules = map[guardRule]func(line string) bool{
 		}
 		return false
 	},
+	ruleRawDriver: func(line string) bool { return rawDriverHandleCall.MatchString(line) },
 	ruleDirectOpen: func(line string) bool {
 		return strings.Contains(line, directOpenCall)
 	},
@@ -65,7 +68,26 @@ var lineRules = map[guardRule]func(line string) bool{
 // guardedPackages lists, per package directory (relative to the backend module root), the line rules its tests
 // must satisfy. A package joins with the rules it already meets; the rest are enabled as the migration proceeds.
 // allLineRules is every line rule, for packages whose tests use only the shared opener.
-var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen}
+var allLineRules = []guardRule{ruleSharedCache, ruleCgoImport, ruleBareMemory, ruleCgoParams, ruleDirectOpen, ruleRawDriver}
+
+// rawDriverHandleCall matches a database/sql handle opened on the production or legacy driver name.
+var rawDriverHandleCall = regexp.MustCompile(`sql\.Open\((sqlite|glebarez)\.DriverName|sql\.Open\("sqlite`)
+
+// rawDriverHandleExceptions lists the test files allowed to open a raw database/sql handle (G8). Each one exercises
+// the driver or the on-disk file itself (legacy layouts, pragma ordering, locks held by a second handle), which the
+// shared opener would normalise. Every other guarded test opens through testutil.OpenMemoryDB, OpenFileDB or OpenFileDBAt.
+var rawDriverHandleExceptions = map[string]bool{
+	"internal/api/routes/routes_conversion_test.go":      true,
+	"internal/database/database_test.go":                 true,
+	"internal/database/pending_restore_coverage_test.go": true,
+	"internal/database/pending_restore_process_test.go":  true,
+	"internal/database/pending_restore_test.go":          true,
+	"internal/dbmaint/driver_behavior_test.go":           true,
+	"internal/dbmaint/helpers_test.go":                   true,
+	"internal/dbmaint/production_test.go":                true,
+	"internal/dbmaint/tmpdir_test.go":                    true,
+	"cmd/api/maintenance_sigterm_test.go":                true,
+}
 
 var guardedPackages = map[string][]guardRule{
 	"internal/crowdsec":           allLineRules,
@@ -81,6 +103,7 @@ var guardedPackages = map[string][]guardRule{
 	"internal/orthrus":            allLineRules,
 	"internal/hecate":             allLineRules,
 	"cmd/api":                     allLineRules,
+	"internal/api/routes":         allLineRules,
 	"internal/testutil/gormfault": allLineRules,
 }
 
@@ -139,6 +162,9 @@ func findRuleHits(t *testing.T, root, dir string, rule guardRule) []string {
 	require.True(t, ok, "rule %s is not a line rule", rule)
 	var hits []string
 	walkGoFiles(t, root, dir, isTestFile, func(rel string, data []byte) {
+		if rule == ruleRawDriver && rawDriverHandleExceptions[rel] {
+			return
+		}
 		for i, line := range strings.Split(string(data), "\n") {
 			if strings.Contains(line, testdbExemption) {
 				continue
@@ -301,6 +327,8 @@ func TestGuard_LineRuleFixtures(t *testing.T) {
 		{"G5 direct open is flagged", ruleDirectOpen, `db, _ := gorm.Open(sqlite.Open(dsn), cfg)`, true},
 		{"G1 reasoned exemption is clean", ruleSharedCache, `dsn := "file:x?mode=memory&` + sharedCacheMarker + `" // testdb: DSN handling`, false},
 		{"G3 reasoned exemption is clean", ruleBareMemory, `dsn := ":memory:" // testdb: DSN handling`, false},
+		{"G8 raw driver handle is flagged", ruleRawDriver, `db, _ := sql.Open(sqlite.DriverName, path)`, true},
+		{"G8 pragma-free name is clean", ruleRawDriver, `db := testutil.OpenFileDB(t)`, false},
 		{"G5 reasoned exemption is clean", ruleDirectOpen, `db, _ := gorm.Open(sqlite.Open(dsn), cfg) // testdb: DSN handling`, false},
 	}
 	for _, tc := range cases {
@@ -395,5 +423,16 @@ func TestGuard_UnconditionalSkipFixtures(t *testing.T) {
 				require.Equal(t, tc.want, hits)
 			}
 		})
+	}
+}
+
+// TestGuard_RawDriverExceptionsAreUsed keeps rawDriverHandleExceptions honest: every listed file must still open a
+// raw handle, so a file that is migrated drops out of the list instead of staying exempt.
+func TestGuard_RawDriverExceptionsAreUsed(t *testing.T) {
+	root := backendRoot(t)
+	for rel := range rawDriverHandleExceptions {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		require.NoError(t, err, "raw driver exception %s is missing", rel)
+		require.True(t, rawDriverHandleCall.Match(data), "raw driver exception %s does not open a raw handle; drop the entry", rel)
 	}
 }
