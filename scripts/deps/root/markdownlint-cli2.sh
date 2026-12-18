@@ -14,5 +14,5 @@ for MODULE in "${NPM_MODULES[@]}"; do
 
     cd "$MODULE" || exit 1
     rm -rf node_modules package-lock.json
-    npm install markdownlint-cli2 --save-dev
+    npm install markdownlint-cli2@latest --save-dev
 done
