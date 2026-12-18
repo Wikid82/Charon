@@ -146,7 +146,7 @@ func walkGoFiles(t *testing.T, root, dir string, keep func(path string) bool, vi
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || !keep(path) {
 			return nil
 		}
-		data, err := os.ReadFile(path) // #nosec G304 -- test-only walk of a fixed in-repo directory
+		data, err := os.ReadFile(path) // #nosec G304 G122 -- test-only walk of a fixed in-repo directory
 		if err != nil {
 			return err
 		}
@@ -424,7 +424,7 @@ func TestGuard_UnconditionalSkipFixtures(t *testing.T) {
 func TestGuard_RawDriverExceptionsAreUsed(t *testing.T) {
 	root := backendRoot(t)
 	for rel := range rawDriverHandleExceptions {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) // #nosec G304 -- fixed in-repo path from the exception list
 		require.NoError(t, err, "raw driver exception %s is missing", rel)
 		require.True(t, rawDriverHandleCall.Match(data), "raw driver exception %s does not open a raw handle; drop the entry", rel)
 	}
@@ -576,7 +576,7 @@ func TestGuard_DriverImportsFollowTheOpener(t *testing.T) {
 func TestGuard_DialectorImportExceptionsAreUsed(t *testing.T) {
 	root := backendRoot(t)
 	for rel := range dialectorOnlyImports {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) // #nosec G304 -- fixed in-repo path from the exception list
 		require.NoError(t, err, "dialector exception %s is missing", rel)
 		file, err := parser.ParseFile(token.NewFileSet(), rel, data, parser.ImportsOnly)
 		require.NoError(t, err, "dialector exception %s does not parse", rel)

@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// legacyCAKeysDir is the package-relative directory the CA fixture was written to before every routes test
-// pointed DatabasePath at t.TempDir(). It must stay absent before and after the run.
+// legacyCAKeysDir is the package-relative directory the CA fixture lands in when a routes test does not point
+// DatabasePath at t.TempDir(). It must stay absent before and after the run.
 const legacyCAKeysDir = "keys"
 
 func TestMain(m *testing.M) {

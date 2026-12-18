@@ -126,12 +126,12 @@ func TestCombinedOutputLimited(t *testing.T) {
 		// The background sleep inherits the pipes and outlives the shell. The shell records its pid before the
 		// output flood starts, so the test can check the child was killed with the process group.
 		script := "sleep 30 & echo $! > " + pidFile + "; head -c 40000000 /dev/zero; wait"
-		out, err := CombinedOutputLimited(exec.CommandContext(ctx, "sh", "-c", script))
+		out, err := CombinedOutputLimited(exec.CommandContext(ctx, "sh", "-c", script)) // #nosec G204 -- test-built script; the only variable part is a t.TempDir() path
 		require.ErrorIs(t, err, ErrOutputLimit)
 		require.NoError(t, ctx.Err(), "the output limit, not the context deadline, must end the command")
 		assert.Len(t, out, maxCapturedOutput)
 
-		raw, readErr := os.ReadFile(pidFile)
+		raw, readErr := os.ReadFile(pidFile) // #nosec G304 -- pid file this test wrote under t.TempDir()
 		require.NoError(t, readErr)
 		pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw)))
 		require.NoError(t, convErr)
