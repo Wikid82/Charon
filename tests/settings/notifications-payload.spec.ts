@@ -708,7 +708,7 @@ test.describe('Notifications Payload Matrix', () => {
     });
   });
 
-  test.fixme('pinglet payload flows keep typed settings and never expose the API key', async ({ page, adminUser }) => {
+  test('pinglet payload flows keep typed settings and never expose the API key', async ({ page, adminUser }) => {
     const name = `pinglet-matrix-${Date.now()}`;
     const apiKey = 'pinglet_matrixkey0123456789abcdef0123456789abcdef0123456789abcdef';
     let providerID = '';
