@@ -126,6 +126,12 @@ func presentProvider(p *models.NotificationProvider) {
 
 var providerStatusCodePattern = regexp.MustCompile(`provider returned status\s+(\d{3})(?::\s*(.+))?`)
 
+// isPingletSettingsError matches the Hermes Pinglet errors that describe saved settings or the template.
+// Transport errors arrive wrapped as "failed to send pinglet notification: ...", so the prefix keeps them out.
+func isPingletSettingsError(errText string) bool {
+	return strings.HasPrefix(errText, "pinglet ") || strings.HasPrefix(errText, "invalid json payload")
+}
+
 func classifyProviderTestFailure(err error) (code, category, message string) {
 	if err == nil {
 		return "PROVIDER_TEST_FAILED", "dispatch", "Provider test failed"
@@ -170,6 +176,11 @@ func classifyProviderTestFailure(err error) (code, category, message string) {
 			return "PROVIDER_TEST_TLS_FAILED", "dispatch", "TLS handshake failed. Verify HTTPS certificate and URL scheme"
 		}
 		return "PROVIDER_TEST_UNREACHABLE", "dispatch", "Could not reach provider endpoint. Verify URL, DNS, and network connectivity"
+	}
+
+	if isPingletSettingsError(errText) {
+		return "PROVIDER_TEST_VALIDATION_FAILED", "validation",
+			"Pinglet settings are invalid. Edit the provider and check the namespace, topic, server URL and template"
 	}
 
 	if strings.Contains(errText, "invalid_payload") ||

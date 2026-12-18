@@ -391,6 +391,16 @@ func notifyMessageDataFromLegacyFlatMap(data map[string]any) map[string]any {
 	}
 }
 
+// notifyMessageDataFor returns the notify.Message Data for a provider type. Pinglet's data takes flat
+// scalars only, so it gets pingletMessageData. Every other type keeps the legacy four-key shape.
+func notifyMessageDataFor(providerType string, data map[string]any) map[string]any {
+	legacy := notifyMessageDataFromLegacyFlatMap(data)
+	if normalizeProviderType(providerType) == pingletProviderType {
+		return pingletMessageData(legacy)
+	}
+	return legacy
+}
+
 // dispatchViaNotify sends a notification through the extracted notify
 // module (buildNotifySender, notify_provider_adapter.go). It builds
 // a notify.Message from the caller-supplied source data
@@ -415,7 +425,7 @@ func (s *NotificationService) dispatchViaNotify(ctx context.Context, p models.No
 		Title:     title,
 		Body:      message,
 		EventType: eventType,
-		Data:      notifyMessageDataFromLegacyFlatMap(data),
+		Data:      notifyMessageDataFor(p.Type, data),
 	}
 
 	sendCtx, cancel := sendContext(ctx)
@@ -617,6 +627,10 @@ func (s *NotificationService) DeleteTemplate(id string) error {
 // RenderTemplate renders a provider template with provided data and returns
 // the rendered JSON string and the parsed object for previewing/validation.
 func (s *NotificationService) RenderTemplate(p models.NotificationProvider, data map[string]any) (resp string, parsed any, err error) {
+	if normalizeProviderType(p.Type) == pingletProviderType {
+		return renderPingletPreview(p, data)
+	}
+
 	// Built-in templates
 	const minimalTemplate = `{"message": {{toJSON .Message}}, "title": {{toJSON .Title}}, "time": {{toJSON .Time}}, "event": {{toJSON .EventType}}}`
 	const detailedTemplate = `{"title": {{toJSON .Title}}, "message": {{toJSON .Message}}, "time": {{toJSON .Time}}, "event": {{toJSON .EventType}}, "host": {{toJSON .HostName}}, "host_ip": {{toJSON .HostIP}}, "service_count": {{toJSON .ServiceCount}}, "services": {{toJSON .Services}}, "data": {{toJSON .}}}`

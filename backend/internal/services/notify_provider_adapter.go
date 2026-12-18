@@ -60,11 +60,12 @@ const legacyDetailedTemplate = `{"title": {{toJSON .Title}}, "message": {{toJSON
 // Template/Config columns into the (template, customTemplate) pair every
 // extracted provider package's Config expects, applying the
 // "detailed" -> flat-shape CustomTemplate backward-compat translation
-// documented on legacyDetailedTemplate above. "minimal" and "custom" (and
-// any other/empty selector, which the module's own render.SelectTemplate
-// treats as "custom") pass through unchanged.
+// documented on legacyDetailedTemplate above. Pinglet is new, so its
+// "detailed" selector goes to Hermes's own Pinglet template instead.
+// "minimal" and "custom" (and any other/empty selector, which the module's
+// own render.SelectTemplate treats as "custom") pass through unchanged.
 func resolveTemplateFields(provider models.NotificationProvider) (template, customTemplate string) {
-	if strings.EqualFold(strings.TrimSpace(provider.Template), "detailed") {
+	if strings.EqualFold(strings.TrimSpace(provider.Template), "detailed") && normalizeProviderType(provider.Type) != pingletProviderType {
 		return "custom", legacyDetailedTemplate
 	}
 	return provider.Template, provider.Config
@@ -94,20 +95,24 @@ func resolveTemplateFields(provider models.NotificationProvider) (template, cust
 //     base_url left unset, so providers/telegram defaults to the production Bot API
 //   - webhook / generic: url <- provider.URL, generic JSON passthrough, no
 //     provider-specific payload shape or host allowlist
+//   - pinglet: namespace, topic, base_url, priority and level <- the typed
+//     settings in ServiceConfig (an unreadable config is an error, so nothing
+//     is sent with partial settings); api_key <- provider.Token. provider.URL
+//     is a display value and is never read.
 //
 // This per-type field mapping is a Charon persistence-schema fact (which
 // GORM column means what for which provider type), not something the
 // registry can know — collapsing buildNotifySender's dispatch onto
 // notify.New (below) removes the "which Go constructor do I call" branch,
 // not this one (spec §3.6.1).
-func providerConfigMap(provider models.NotificationProvider, w *transport.Wrapper, template, customTemplate string) map[string]any {
+func providerConfigMap(provider models.NotificationProvider, w *transport.Wrapper, template, customTemplate string) (map[string]any, error) {
 	config := map[string]any{
 		"transport":       w,
 		"template":        template,
 		"custom_template": customTemplate,
 	}
 
-	switch strings.ToLower(strings.TrimSpace(provider.Type)) {
+	switch normalizeProviderType(provider.Type) {
 	case "discord":
 		config["webhook_url"] = provider.URL
 	case "slack":
@@ -126,9 +131,20 @@ func providerConfigMap(provider models.NotificationProvider, w *transport.Wrappe
 		config["chat_id"] = provider.URL
 	case "webhook", "generic":
 		config["url"] = provider.URL
+	case pingletProviderType:
+		cfg, err := parsePingletServiceConfig(provider.ServiceConfig)
+		if err != nil {
+			return nil, fmt.Errorf("pinglet provider settings: %w", err)
+		}
+		config["namespace"] = cfg.Namespace
+		config["topic"] = cfg.Topic
+		config["base_url"] = cfg.BaseURL
+		config["priority"] = cfg.Priority
+		config["level"] = cfg.Level
+		config["api_key"] = provider.Token
 	}
 
-	return config
+	return config, nil
 }
 
 // registryTypeForProvider resolves a Charon provider.Type discriminator to
@@ -161,7 +177,10 @@ func registryTypeForProvider(providerType string) string {
 // dispatch code never routes an "email" provider.Type through here.
 func buildNotifySender(provider models.NotificationProvider, w *transport.Wrapper) (notify.Sender, error) {
 	tmpl, customTemplate := resolveTemplateFields(provider)
-	config := providerConfigMap(provider, w, tmpl, customTemplate)
+	config, err := providerConfigMap(provider, w, tmpl, customTemplate)
+	if err != nil {
+		return nil, fmt.Errorf("notify provider adapter: %w", err)
+	}
 
 	sender, err := notify.New(registryTypeForProvider(provider.Type), config)
 	if err != nil {

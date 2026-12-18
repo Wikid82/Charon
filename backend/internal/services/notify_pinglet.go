@@ -9,6 +9,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	notify "github.com/styxworks/hermes"
+	"github.com/styxworks/hermes/providers/webhook"
+
 	"github.com/styxworks/charon/backend/internal/models"
 )
 
@@ -226,20 +229,161 @@ func validatePingletAPIKey(key string) error {
 // object with a non-empty string message (or body), and any priority or level must be an exact allowed
 // value. Rejecting it on save keeps a bad template from failing every dispatch.
 func validatePingletPayload(rendered string) error {
+	_, err := parsePingletPayload(rendered)
+	return err
+}
+
+// parsePingletPayload decodes a rendered template and applies the checks in validatePingletPayload.
+func parsePingletPayload(rendered string) (map[string]any, error) {
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(rendered), &payload); err != nil || payload == nil {
-		return &ProviderValidationError{Field: "config", Message: "Custom template must render a JSON object"}
+		return nil, &ProviderValidationError{Field: "config", Message: "Custom template must render a JSON object"}
 	}
 	if !hasNonEmptyStringField(payload, "message") && !hasNonEmptyStringField(payload, "body") {
-		return &ProviderValidationError{Field: "config", Message: "Custom template must render a non-empty message field"}
+		return nil, &ProviderValidationError{Field: "config", Message: "Custom template must render a non-empty message field"}
 	}
 	if !pingletPayloadEnumValid(payload, "priority", pingletPriorities) {
-		return &ProviderValidationError{Field: "config", Message: "Custom template priority must be silent, normal or urgent"}
+		return nil, &ProviderValidationError{Field: "config", Message: "Custom template priority must be silent, normal or urgent"}
 	}
 	if !pingletPayloadEnumValid(payload, "level", pingletLevels) {
-		return &ProviderValidationError{Field: "config", Message: "Custom template level must be info, success, warning or error"}
+		return nil, &ProviderValidationError{Field: "config", Message: "Custom template level must be info, success, warning or error"}
+	}
+	return payload, nil
+}
+
+// pingletMessageData turns the legacy host extras into the flat data Pinglet's "data" accepts. Only
+// scalar values are kept, and Services is joined into one ", "-separated string. It returns nil when
+// nothing is left, so Hermes omits "data".
+func pingletMessageData(data map[string]any) map[string]any {
+	out := make(map[string]any)
+	for key, value := range data {
+		if key == "Services" {
+			if joined := joinPingletServices(value); joined != "" {
+				out[key] = joined
+			}
+			continue
+		}
+		if isPingletScalar(value) {
+			out[key] = value
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// joinPingletServices joins the scalar entries of a service list. Any other value yields "".
+func joinPingletServices(value any) string {
+	var entries []any
+	switch list := value.(type) {
+	case []string:
+		for _, s := range list {
+			entries = append(entries, s)
+		}
+	case []any:
+		entries = list
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if isPingletScalar(entry) {
+			if name := fmt.Sprint(entry); name != "" {
+				names = append(names, name)
+			}
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// isPingletScalar reports whether a value is one of the JSON scalar kinds Pinglet's data accepts.
+func isPingletScalar(value any) bool {
+	switch value.(type) {
+	case string, bool, int, int32, int64, float32, float64:
+		return true
+	}
+	return false
+}
+
+// Local copies of the built-in templates of Hermes providers/pinglet v0.5.0. They exist only for
+// preview, and go away once Hermes exports a preview helper (finding F5).
+const (
+	pingletPreviewMinimalTemplate  = `{"message": {{toJSON .Message}}{{if .Title}}, "title": {{toJSON .Title}}{{end}}}`
+	pingletPreviewDetailedTemplate = `{"message": {{toJSON .Message}}{{if .Title}}, "title": {{toJSON .Title}}{{end}}{{if .Data}}, "data": {{toJSON .Data}}{{end}}}`
+)
+
+// pingletPreviewTemplate selects the template the way Hermes SelectTemplate does: the built-in named by
+// Template, otherwise the custom template when one is set, otherwise minimal.
+func pingletPreviewTemplate(p models.NotificationProvider) string {
+	switch strings.ToLower(strings.TrimSpace(p.Template)) {
+	case "minimal":
+		return pingletPreviewMinimalTemplate
+	case "detailed":
+		return pingletPreviewDetailedTemplate
+	}
+	if p.Config != "" {
+		return p.Config
+	}
+	return pingletPreviewMinimalTemplate
+}
+
+// renderPingletPreview renders the payload the Hermes sender would POST for an unsaved form. The defaults
+// come from the request's pinglet settings (p.Pinglet), never from the stored ServiceConfig.
+func renderPingletPreview(p models.NotificationProvider, data map[string]any) (resp string, parsed any, err error) {
+	msg := notify.Message{
+		Title:     previewStringField(data, "Title"),
+		Body:      previewStringField(data, "Message"),
+		EventType: previewStringField(data, "EventType"),
+		Data:      notifyMessageDataFor(pingletProviderType, data),
+	}
+	rendered, _, err := webhook.RenderPreview(pingletPreviewTemplate(p), msg)
+	if err != nil {
+		return "", nil, fmt.Errorf("render pinglet preview: %w", err)
+	}
+
+	payload, err := parsePingletPayload(rendered)
+	if err != nil {
+		return "", nil, err
+	}
+	if defaultsErr := applyPingletDefaults(payload, p.Pinglet); defaultsErr != nil {
+		return "", nil, defaultsErr
+	}
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", nil, fmt.Errorf("marshal pinglet preview: %w", err)
+	}
+	return string(body), payload, nil
+}
+
+// applyPingletDefaults adds the configured priority and level when the payload does not set them, as Hermes
+// does. Configured values are lower-cased first, and an unsupported value is an error.
+func applyPingletDefaults(payload map[string]any, settings *models.PingletSettings) error {
+	if settings == nil {
+		return nil
+	}
+	priority, ok := normalizePingletEnum(settings.Priority, pingletPriorities)
+	if !ok {
+		return &ProviderValidationError{Field: "pinglet.priority", Message: "Priority must be silent, normal or urgent"}
+	}
+	level, ok := normalizePingletEnum(settings.Level, pingletLevels)
+	if !ok {
+		return &ProviderValidationError{Field: "pinglet.level", Message: "Level must be info, success, warning or error"}
+	}
+
+	if _, set := payload["priority"]; !set && priority != "" {
+		payload["priority"] = priority
+	}
+	if _, set := payload["level"]; !set && level != "" {
+		payload["level"] = level
 	}
 	return nil
+}
+
+// previewStringField reads a string value from a preview payload, or "" when it is absent.
+func previewStringField(data map[string]any, key string) string {
+	s, _ := data[key].(string)
+	return s
 }
 
 func hasNonEmptyStringField(payload map[string]any, key string) bool {
