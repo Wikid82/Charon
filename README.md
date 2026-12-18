@@ -104,7 +104,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 4m
 
   orthrus:
     image: styxworks/orthrus:latest

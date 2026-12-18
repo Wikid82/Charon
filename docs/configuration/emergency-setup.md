@@ -307,6 +307,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 4m
 
 volumes:
   charon_data:
