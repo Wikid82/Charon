@@ -100,7 +100,7 @@ services:
       # Generate with: openssl rand -base64 32
       - CHARON_ENCRYPTION_KEY=your-32-byte-base64-key
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/api/v1/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -130,6 +130,13 @@ services:
       # Read-only access to the host Docker socket. The agent is read-only by default;
       # write access is an explicit per-agent opt-in in Charon (see docs/features/orthrus.md).
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
@@ -164,6 +171,13 @@ services:
       # Read-only access to the host Docker socket. The agent is read-only by default;
       # write access is an explicit per-agent opt-in in Charon (see docs/features/orthrus.md).
       - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+    healthcheck:
+      # Exec form: the image is scratch (no shell). Runs the agent binary in liveness-check mode.
+      test: ["CMD", "/orthrus-agent", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
 
 secrets:
   orthrus_auth_key:
