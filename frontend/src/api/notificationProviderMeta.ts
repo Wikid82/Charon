@@ -77,6 +77,14 @@ export const PROVIDER_TYPE_META = {
     tokenPlaceholderKey: 'notificationProviders.ntfyAccessTokenPlaceholder',
     urlPlaceholder: { literal: 'https://ntfy.sh/my-topic' },
   },
+  pinglet: {
+    userEntersToken: true,
+    jsonTemplates: true,
+    tokenLabelKey: 'notificationProviders.pingletApiKey',
+    tokenPlaceholderKey: 'notificationProviders.pingletApiKeyPlaceholder',
+    // The generic URL field is hidden for Pinglet: the server derives the display URL.
+    urlPlaceholder: { literal: '' },
+  },
   webpush: {
     userEntersToken: false,
     jsonTemplates: true,

@@ -11,7 +11,7 @@ import {
   providerUrlPlaceholder,
   providerUserEntersToken,
 } from '../notificationProviderMeta'
-import { createProvider, SUPPORTED_NOTIFICATION_PROVIDER_TYPES } from '../notifications'
+import { createProvider, SUPPORTED_NOTIFICATION_PROVIDER_TYPES, testProvider } from '../notifications'
 
 import type { TFunction } from 'i18next'
 
@@ -28,27 +28,28 @@ const mockedClient = vi.mocked(client)
 
 const translate = ((key: string) => `translated:${key}`) as unknown as TFunction
 
-const LEGACY_ALLOWLIST = ['discord', 'gotify', 'webhook', 'email', 'telegram', 'slack', 'pushover', 'ntfy', 'webpush']
+const SUPPORTED_TYPES = ['discord', 'gotify', 'webhook', 'email', 'telegram', 'slack', 'pushover', 'ntfy', 'pinglet', 'webpush']
 
 describe('provider type metadata', () => {
   beforeEach(() => {
     vi.resetAllMocks()
   })
 
-  it('has exactly the legacy allowlist as its keys', () => {
-    expect([...SUPPORTED_NOTIFICATION_PROVIDER_TYPES].sort()).toEqual([...LEGACY_ALLOWLIST].sort())
-    expect(Object.keys(PROVIDER_TYPE_META).sort()).toEqual([...LEGACY_ALLOWLIST].sort())
+  it('has exactly the supported provider types as its keys', () => {
+    expect([...SUPPORTED_NOTIFICATION_PROVIDER_TYPES].sort()).toEqual([...SUPPORTED_TYPES].sort())
+    expect(Object.keys(PROVIDER_TYPE_META).sort()).toEqual([...SUPPORTED_TYPES].sort())
   })
 
   it('expects lower-case input for the type guard', () => {
     expect(isSupportedNotificationProviderType('ntfy')).toBe(true)
     expect(isSupportedNotificationProviderType('NTFY')).toBe(false)
-    expect(isSupportedNotificationProviderType('pinglet')).toBe(false)
+    expect(isSupportedNotificationProviderType('pinglet')).toBe(true)
+    expect(isSupportedNotificationProviderType('PINGLET')).toBe(false)
     expect(isSupportedNotificationProviderType(undefined)).toBe(false)
     expect(isSupportedNotificationProviderType('toString')).toBe(false)
   })
 
-  it.each(['gotify', 'telegram', 'slack', 'pushover', 'ntfy'])('%s lets the user enter a token', (type) => {
+  it.each(['gotify', 'telegram', 'slack', 'pushover', 'ntfy', 'pinglet'])('%s lets the user enter a token', (type) => {
     expect(providerUserEntersToken(type)).toBe(true)
   })
 
@@ -67,7 +68,7 @@ describe('provider type metadata', () => {
   })
 
   it('enables JSON templates for every type except email', () => {
-    for (const type of LEGACY_ALLOWLIST) {
+    for (const type of SUPPORTED_TYPES) {
       expect(providerSupportsJSONTemplates(type)).toBe(type !== 'email')
     }
     expect(providerSupportsJSONTemplates(undefined)).toBe(false)
@@ -142,6 +143,24 @@ describe('provider write sanitizer', () => {
   it('removes an empty token for a token type', async () => {
     await createProvider({ name: 'n', type: 'gotify', gotify_token: '   ' })
     expect(mockedClient.post).toHaveBeenCalledWith('/notifications/providers', { name: 'n', type: 'gotify' })
+  })
+
+  it('sends the typed pinglet settings and token for pinglet, and never the display url', async () => {
+    const pinglet = { namespace: 'acme', topic: 'alerts', base_url: '', priority: 'urgent' as const, level: '' as const }
+    await createProvider({ name: 'n', type: 'pinglet', url: 'https://pinglet.dev/acme/alerts', gotify_token: ' pinglet_key ', pinglet })
+    expect(mockedClient.post).toHaveBeenCalledWith('/notifications/providers', { name: 'n', type: 'pinglet', token: 'pinglet_key', pinglet })
+  })
+
+  it('drops the pinglet settings for every other type', async () => {
+    const pinglet = { namespace: 'acme', topic: 'alerts', base_url: '', priority: '' as const, level: '' as const }
+    await createProvider({ name: 'n', type: 'discord', url: 'https://discord.com/api/webhooks/x', pinglet })
+    expect(mockedClient.post).toHaveBeenCalledWith('/notifications/providers', { name: 'n', type: 'discord', url: 'https://discord.com/api/webhooks/x' })
+  })
+
+  it('removes the pinglet url and token from a test request', async () => {
+    const pinglet = { namespace: 'acme', topic: 'alerts', base_url: '', priority: '' as const, level: '' as const }
+    await testProvider({ id: 'p1', name: 'n', type: 'pinglet', url: 'https://pinglet.dev/acme/alerts', token: 'pinglet_key', pinglet })
+    expect(mockedClient.post).toHaveBeenCalledWith('/notifications/providers/test', { id: 'p1', name: 'n', type: 'pinglet', pinglet })
   })
 
   it('normalises the type case before applying the token rule', async () => {

@@ -92,6 +92,15 @@ describe('Notifications page roles', () => {
       expect(within(row).getByText('Hidden for your role.')).toBeInTheDocument()
     })
 
+    it('shows the hidden-for-role note on a Pinglet row and no Pinglet settings', async () => {
+      setupProviders([{ ...redactedProvider, id: 'provider-pinglet', name: 'Pinglet Alerts', type: 'pinglet' }])
+      renderWithQueryClient(<Notifications />)
+
+      const row = await screen.findByTestId('provider-row-provider-pinglet')
+      expect(within(row).getByText('Hidden for your role.')).toBeInTheDocument()
+      expect(within(row).queryByText(/acme/)).not.toBeInTheDocument()
+    })
+
     it('hides the send-test button on provider rows', async () => {
       setupProviders([redactedProvider])
       renderWithQueryClient(<Notifications />)

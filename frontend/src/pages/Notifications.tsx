@@ -15,6 +15,8 @@ import {
   type SupportedNotificationProviderType,
 } from '../api/notificationProviderMeta';
 import { getProviders, createProvider, updateProvider, deleteProvider, testProvider, getTemplates, previewProvider, type NotificationProvider, getExternalTemplates, previewExternalTemplate, type ExternalTemplate, createExternalTemplate, updateExternalTemplate, deleteExternalTemplate, type NotificationTemplate, provisionWebPush, getWebPushVapidPublicKey, subscribeWebPush, listWebPushSubscriptions, unsubscribeWebPush, type WebPushSubscription } from '../api/notifications';
+import { PingletProviderFields } from '../components/notifications/PingletProviderFields';
+import { EMPTY_PINGLET_SETTINGS, PINGLET_TEMPLATE_PRESETS } from '../components/notifications/pingletSettings';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../hooks/useAuth';
@@ -53,11 +55,18 @@ const normalizeProviderPayloadForSubmit = (data: Partial<NotificationProvider>):
   return payload;
 };
 
+/** Built-in JSON payload templates for the generic providers. Pinglet has its own presets. */
+const GENERIC_TEMPLATE_PRESETS = {
+  minimal: '{"message": "{{.Message}}", "title": "{{.Title}}", "time": "{{.Time}}", "event": "{{.EventType}}"}',
+  detailed: `{"title": "{{.Title}}", "message": "{{.Message}}", "time": "{{.Time}}", "event": "{{.EventType}}", "host": "{{.HostName}}", "host_ip": "{{.HostIP}}", "service_count": {{.ServiceCount}}, "services": {{.Services}}}`,
+} as const;
+
 const defaultProviderValues: Partial<NotificationProvider> = {
   type: DISCORD_PROVIDER_TYPE,
   enabled: true,
   config: '',
   gotify_token: '',
+  pinglet: EMPTY_PINGLET_SETTINGS,
   template: 'minimal',
   notify_proxy_hosts: true,
   notify_remote_servers: true,
@@ -98,7 +107,13 @@ const ProviderForm: FC<{
   useEffect(() => {
     // Reset form state per open/edit to avoid event checkbox leakage between runs.
     const normalizedInitialData = initialData
-      ? { ...defaultProviderValues, ...initialData, type: normalizeProviderType(initialData.type), gotify_token: '' }
+      ? {
+        ...defaultProviderValues,
+        ...initialData,
+        type: normalizeProviderType(initialData.type),
+        gotify_token: '',
+        pinglet: { ...EMPTY_PINGLET_SETTINGS, ...initialData.pinglet },
+      }
       : defaultProviderValues;
 
     reset(normalizedInitialData);
@@ -156,6 +171,8 @@ const ProviderForm: FC<{
   const isPushover = type === 'pushover';
   const isNtfy = type === 'ntfy';
   const isWebPush = type === 'webpush';
+  const isPinglet = type === 'pinglet';
+  const templatePresets = isPinglet ? PINGLET_TEMPLATE_PRESETS : GENERIC_TEMPLATE_PRESETS;
   const isNew = !watchedId;
   const showsTokenField = providerUserEntersToken(type);
   useEffect(() => {
@@ -215,6 +232,7 @@ const ProviderForm: FC<{
           <option value="slack">{t('notificationProviders.slack')}</option>
           <option value="pushover">Pushover</option>
           <option value="ntfy">{t('notificationProviders.ntfy')}</option>
+          <option value="pinglet">{t('notificationProviders.pinglet')}</option>
           {/* Web Push provisioning is a dedicated singleton flow (see the Web
               Push panel below); this option only ever appears when editing
               an already-provisioned row, never as a choice for a new one. */}
@@ -222,7 +240,7 @@ const ProviderForm: FC<{
         </select>
       </div>
 
-      {!isWebPush && (
+      {!isWebPush && !isPinglet && (
         <div>
           <label htmlFor="provider-url" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             {isEmail
@@ -276,7 +294,17 @@ const ProviderForm: FC<{
         </div>
       )}
 
-      {showsTokenField && (
+      {isPinglet && (
+        <PingletProviderFields
+          register={register}
+          control={control}
+          errors={errors}
+          initialData={initialData}
+          validateBaseUrl={validateUrl}
+        />
+      )}
+
+      {showsTokenField && !isPinglet && (
         <div>
           <label htmlFor="provider-gotify-token" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             {t(providerTokenLabelKey(type))}
@@ -304,10 +332,10 @@ const ProviderForm: FC<{
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('notificationProviders.jsonPayloadTemplate')}</label>
           <div className="flex gap-2 mb-2 mt-1">
-            <Button type="button" size="sm" variant={template === 'minimal' ? 'primary' : 'secondary'} onClick={() => setTemplate('{"message": "{{.Message}}", "title": "{{.Title}}", "time": "{{.Time}}", "event": "{{.EventType}}"}', 'minimal')}>
+            <Button type="button" size="sm" variant={template === 'minimal' ? 'primary' : 'secondary'} onClick={() => setTemplate(templatePresets.minimal, 'minimal')}>
               {t('notificationProviders.minimalTemplate')}
             </Button>
-            <Button type="button" size="sm" variant={template === 'detailed' ? 'primary' : 'secondary'} onClick={() => setTemplate(`{"title": "{{.Title}}", "message": "{{.Message}}", "time": "{{.Time}}", "event": "{{.EventType}}", "host": "{{.HostName}}", "host_ip": "{{.HostIP}}", "service_count": {{.ServiceCount}}, "services": {{.Services}}}`, 'detailed')}>
+            <Button type="button" size="sm" variant={template === 'detailed' ? 'primary' : 'secondary'} onClick={() => setTemplate(templatePresets.detailed, 'detailed')}>
               {t('notificationProviders.detailedTemplate')}
             </Button>
             <Button type="button" size="sm" variant={template === 'custom' ? 'primary' : 'secondary'} onClick={() => setValue('template', 'custom')}>
@@ -337,6 +365,16 @@ const ProviderForm: FC<{
           <p className="text-xs text-gray-500 mt-1">
             {t('notificationProviders.availableVariables')}
           </p>
+          {isPinglet && (
+            <p className="text-xs text-gray-500 mt-1" data-testid="provider-pinglet-template-help">
+              {t('notificationProviders.pingletTemplateHelp')}
+            </p>
+          )}
+          {isPinglet && template === 'detailed' && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" data-testid="provider-pinglet-detailed-warning">
+              {t('notificationProviders.pingletDetailedProWarning')}
+            </p>
+          )}
         </div>
       )}
 
@@ -744,6 +782,8 @@ const Notifications: FC = () => {
       queryClient.invalidateQueries({ queryKey: ['notificationProviders'] });
       setIsAdding(false);
     },
+    // The API client copies the server's error message onto the error, so field-level validation text reaches the user here.
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateMutation = useMutation({
@@ -755,6 +795,7 @@ const Notifications: FC = () => {
       setUpdateIndicatorId(variables.id);
       toast.success(t('common.saved'));
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   useEffect(() => {
