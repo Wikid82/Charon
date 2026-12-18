@@ -334,7 +334,7 @@ func TestNotificationProviderHandler_Test_RejectsClientSuppliedGotifyToken(t *te
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Equal(t, "TOKEN_WRITE_ONLY", resp["code"])
 	assert.Equal(t, "validation", resp["category"])
-	assert.Equal(t, "Gotify token is accepted only on provider create/update", resp["error"])
+	assert.Equal(t, "Provider credentials are accepted only on provider create/update", resp["error"])
 	assert.Equal(t, "req-token-reject-1", resp["request_id"])
 	assert.NotContains(t, w.Body.String(), "super-secret-client-token")
 }
@@ -509,7 +509,7 @@ func TestNotificationProviderHandler_Test_RejectsSlackTokenInTestRequest(t *test
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Equal(t, "TOKEN_WRITE_ONLY", resp["code"])
 	assert.Equal(t, "validation", resp["category"])
-	assert.Equal(t, "Slack webhook URL is accepted only on provider create/update", resp["error"])
+	assert.Equal(t, "Provider credentials are accepted only on provider create/update", resp["error"])
 	assert.NotContains(t, w.Body.String(), "hooks.slack.com")
 }
 

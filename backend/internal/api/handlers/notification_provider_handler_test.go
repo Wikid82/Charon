@@ -763,3 +763,91 @@ func TestNotificationProviderHandler_SupportedTypesShareOneList(t *testing.T) {
 		})
 	}
 }
+
+// tokenWriteOnlyMessage is the generic TOKEN_WRITE_ONLY text returned for every provider type.
+const tokenWriteOnlyMessage = "Provider credentials are accepted only on provider create/update"
+
+// credentialEndpoints are the admin routes that must never accept a credential in the body.
+var credentialEndpoints = []string{
+	"/api/v1/notifications/providers/test",
+	"/api/v1/notifications/providers/preview",
+}
+
+func TestNotificationProviderHandler_TokenWriteOnly_RejectsEveryType(t *testing.T) {
+	r, _ := setupNotificationProviderTest(t)
+	const secret = "secret-credential-value" //nolint:gosec // G101: dummy credential asserting it is never echoed
+
+	claimedTypes := []string{"ntfy", "gotify", "slack", "telegram", "pushover", "pinglet", "discord", "", "unknown-type"}
+	for _, endpoint := range credentialEndpoints {
+		for _, claimedType := range claimedTypes {
+			t.Run(endpoint+" type="+claimedType, func(t *testing.T) {
+				body, err := json.Marshal(map[string]any{"id": "p1", "type": claimedType, "token": secret})
+				require.NoError(t, err)
+				req := httptest.NewRequest(http.MethodPost, endpoint, bytes.NewBuffer(body))
+				req.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				r.ServeHTTP(w, req)
+
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				assert.Contains(t, w.Body.String(), "TOKEN_WRITE_ONLY")
+				assert.Contains(t, w.Body.String(), tokenWriteOnlyMessage)
+				assert.NotContains(t, w.Body.String(), secret)
+			})
+		}
+	}
+}
+
+func TestNotificationProviderHandler_TokenWriteOnly_ResponseShape(t *testing.T) {
+	r, _ := setupNotificationProviderTest(t)
+
+	for _, endpoint := range credentialEndpoints {
+		t.Run(endpoint, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{"type": "ntfy", "token": "tk_live"})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, endpoint, bytes.NewBuffer(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			var resp map[string]any
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+			assert.Equal(t, map[string]any{
+				"error":    tokenWriteOnlyMessage,
+				"code":     "TOKEN_WRITE_ONLY",
+				"category": "validation",
+			}, resp)
+		})
+	}
+}
+
+func TestNotificationProviderHandler_TokenWriteOnly_BlankTokenPassesThrough(t *testing.T) {
+	r, _ := setupNotificationProviderTest(t)
+
+	for _, token := range []string{"", "   "} {
+		t.Run("test endpoint token="+token, func(t *testing.T) {
+			// A blank token is not a credential: the guard lets the request through to the provider lookup.
+			body, err := json.Marshal(map[string]any{"type": "ntfy", "token": token})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, credentialEndpoints[0], bytes.NewBuffer(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.NotContains(t, w.Body.String(), "TOKEN_WRITE_ONLY")
+			assert.Contains(t, w.Body.String(), "MISSING_PROVIDER_ID")
+		})
+
+		t.Run("preview endpoint token="+token, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{"type": "ntfy", "template": "minimal", "token": token})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, credentialEndpoints[1], bytes.NewBuffer(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			assert.NotContains(t, w.Body.String(), "TOKEN_WRITE_ONLY")
+		})
+	}
+}

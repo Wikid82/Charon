@@ -316,6 +316,19 @@ func (h *NotificationProviderHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Provider deleted"})
 }
 
+// providerWriteOnlyFieldMessage is the generic TOKEN_WRITE_ONLY text, the same for every provider type.
+const providerWriteOnlyFieldMessage = "Provider credentials are accepted only on provider create/update"
+
+// rejectCredentialInBody answers 400 TOKEN_WRITE_ONLY and reports true when the body carries a
+// non-blank token. Credentials are accepted only on create/update, whatever type the body claims.
+func rejectCredentialInBody(c *gin.Context, token string) bool {
+	if strings.TrimSpace(token) == "" {
+		return false
+	}
+	respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", providerWriteOnlyFieldMessage)
+	return true
+}
+
 func (h *NotificationProviderHandler) Test(c *gin.Context) {
 	var req notificationProviderTestRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -323,27 +336,11 @@ func (h *NotificationProviderHandler) Test(c *gin.Context) {
 		return
 	}
 
+	if rejectCredentialInBody(c, req.Token) {
+		return
+	}
+
 	providerType := strings.ToLower(strings.TrimSpace(req.Type))
-	if providerType == "gotify" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Gotify token is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "slack" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Slack webhook URL is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "telegram" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Telegram bot token is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "pushover" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Pushover API token is accepted only on provider create/update")
-		return
-	}
-
 	// Email providers use global SMTP + recipients from the URL field; they don't require a saved provider ID.
 	if providerType == "email" {
 		provider := models.NotificationProvider{
@@ -408,11 +405,9 @@ func (h *NotificationProviderHandler) Preview(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusBadRequest, "INVALID_REQUEST", "validation", "Invalid preview payload")
 		return
 	}
-	if tokenValue, ok := raw["token"]; ok {
-		if tokenText, isString := tokenValue.(string); isString && strings.TrimSpace(tokenText) != "" {
-			respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Gotify token is accepted only on provider create/update")
-			return
-		}
+	tokenText, _ := raw["token"].(string)
+	if rejectCredentialInBody(c, tokenText) {
+		return
 	}
 
 	var provider models.NotificationProvider
