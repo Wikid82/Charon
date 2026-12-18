@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon został przeniesiony. Jeśli nazwa obrazu zawiera wikid82, zmień ją na styxworks (na przykład styxworks/charon). Stary obraz przestanie otrzymywać aktualizacje {{date}}.",
+    "imageMoveNotice": "Charon został przeniesiony. Jeśli nazwa obrazu zawiera wikid82, zmień ją na styxworks (na przykład styxworks/charon). Dotyczy to również obrazu Orthrus. Stary obraz przestanie otrzymywać aktualizacje {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

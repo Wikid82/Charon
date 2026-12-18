@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon переїхав. Якщо назва образу містить wikid82, замініть її на styxworks (наприклад, styxworks/charon). Старий образ перестане отримувати оновлення {{date}}.",
+    "imageMoveNotice": "Charon переїхав. Якщо назва образу містить wikid82, замініть її на styxworks (наприклад, styxworks/charon). Це також стосується образу Orthrus. Старий образ перестане отримувати оновлення {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

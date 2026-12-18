@@ -2961,7 +2961,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). The old image will stop receiving updates on {{date}}.",
+    "imageMoveNotice": "Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). This also applies to the Orthrus image. The old image will stop receiving updates on {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

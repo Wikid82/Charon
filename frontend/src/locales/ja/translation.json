@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon は移転しました。イメージ名に wikid82 が含まれる場合は、styxworks に変更してください（例: styxworks/charon）。旧イメージは {{date}} に更新を停止します。",
+    "imageMoveNotice": "Charon は移転しました。イメージ名に wikid82 が含まれる場合は、styxworks に変更してください（例: styxworks/charon）。これは Orthrus イメージにも当てはまります。旧イメージは {{date}} に更新を停止します。",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon har flyttet. Hvis bildenavnet ditt inneholder wikid82, endre det til styxworks (for eksempel styxworks/charon). Det gamle bildet slutter å motta oppdateringer fra {{date}}.",
+    "imageMoveNotice": "Charon har flyttet. Hvis bildenavnet ditt inneholder wikid82, endre det til styxworks (for eksempel styxworks/charon). Dette gjelder også Orthrus-bildet. Det gamle bildet slutter å motta oppdateringer fra {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

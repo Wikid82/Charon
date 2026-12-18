@@ -2960,7 +2960,7 @@
   },
   "whatsNew": {
     "title": "新版本说明",
-    "imageMoveNotice": "Charon 已迁移。如果您的镜像名称包含 wikid82，请将其改为 styxworks（例如 styxworks/charon）。旧镜像将于 {{date}} 停止接收更新。",
+    "imageMoveNotice": "Charon 已迁移。如果您的镜像名称包含 wikid82，请将其改为 styxworks（例如 styxworks/charon）。这同样适用于 Orthrus 镜像。旧镜像将于 {{date}} 停止接收更新。",
     "newFeatures": "新功能",
     "fixes": "修复",
     "security": "安全",

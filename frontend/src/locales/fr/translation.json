@@ -2960,7 +2960,7 @@
   },
   "whatsNew": {
     "title": "Nouveautés",
-    "imageMoveNotice": "Charon a déménagé. Si le nom de votre image contient wikid82, remplacez-le par styxworks (par exemple, styxworks/charon). L'ancienne image ne recevra plus de mises à jour à partir du {{date}}.",
+    "imageMoveNotice": "Charon a déménagé. Si le nom de votre image contient wikid82, remplacez-le par styxworks (par exemple, styxworks/charon). Cela s'applique également à l'image Orthrus. L'ancienne image ne recevra plus de mises à jour à partir du {{date}}.",
     "newFeatures": "Nouvelles fonctionnalités",
     "fixes": "Corrections",
     "security": "Sécurité",

@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon is verhuisd. Als je image-naam wikid82 bevat, wijzig deze dan in styxworks (bijvoorbeeld styxworks/charon). Het oude image ontvangt vanaf {{date}} geen updates meer.",
+    "imageMoveNotice": "Charon is verhuisd. Als je image-naam wikid82 bevat, wijzig deze dan in styxworks (bijvoorbeeld styxworks/charon). Dit geldt ook voor de Orthrus-image. Het oude image ontvangt vanaf {{date}} geen updates meer.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

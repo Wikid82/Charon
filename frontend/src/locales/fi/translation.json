@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon on siirtynyt. Jos kuvan nimessä on wikid82, vaihda se muotoon styxworks (esimerkiksi styxworks/charon). Vanha kuva ei saa enää päivityksiä {{date}} jälkeen.",
+    "imageMoveNotice": "Charon on siirtynyt. Jos kuvan nimessä on wikid82, vaihda se muotoon styxworks (esimerkiksi styxworks/charon). Tämä koskee myös Orthrus-kuvaa. Vanha kuva ei saa enää päivityksiä {{date}} jälkeen.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",

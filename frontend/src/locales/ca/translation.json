@@ -2743,7 +2743,7 @@
   },
   "whatsNew": {
     "title": "What's New",
-    "imageMoveNotice": "Charon s'ha mogut. Si el nom de la imatge conté wikid82, canvia'l per styxworks (per exemple, styxworks/charon). La imatge antiga deixarà de rebre actualitzacions el {{date}}.",
+    "imageMoveNotice": "Charon s'ha mogut. Si el nom de la imatge conté wikid82, canvia'l per styxworks (per exemple, styxworks/charon). Això també s'aplica a la imatge d'Orthrus. La imatge antiga deixarà de rebre actualitzacions el {{date}}.",
     "newFeatures": "New Features",
     "fixes": "Fixes",
     "security": "Security",
