@@ -464,14 +464,20 @@ test.describe('Pinglet Notification Provider', () => {
             resp.request().method() === 'POST' &&
             resp.status() === 200
         );
-        const alertShown = page.waitForEvent('dialog');
+        // Listener is registered before the click and accepts the dialog
+        // out-of-band, so a synchronous alert can never deadlock the click.
+        const alertShown = new Promise<{ type: string; message: string }>((resolve) => {
+          page.once('dialog', async (dialog) => {
+            resolve({ type: dialog.type(), message: dialog.message() });
+            await dialog.accept();
+          });
+        });
         await sendTestButton.click();
         await testResponse;
 
         const dialog = await alertShown;
-        expect(dialog.type()).toBe('alert');
-        expect(dialog.message()).toBe('Test notification sent!');
-        await dialog.accept();
+        expect(dialog.type).toBe('alert');
+        expect(dialog.message).toBe('Test notification sent!');
       });
 
       await test.step('Verify test request references the provider by id', async () => {
@@ -527,14 +533,18 @@ test.describe('Pinglet Notification Provider', () => {
             resp.status() === 200
         );
 
-        // Delete asks for confirmation with a native confirm() dialog.
-        const confirmDialog = page.waitForEvent('dialog');
+        // Delete asks for confirmation with a native confirm() dialog, which opens
+        // synchronously inside the click handler. The listener must be registered
+        // before the click and accept the dialog out-of-band, otherwise click() never settles.
+        const confirmedTypes: string[] = [];
+        page.once('dialog', async (dialog) => {
+          confirmedTypes.push(dialog.type());
+          await dialog.accept();
+        });
         await providerRow.getByRole('button', { name: 'Delete', exact: true }).click();
-        const dialog = await confirmDialog;
-        expect(dialog.type()).toBe('confirm');
-        await dialog.accept();
-
         await deleteResponse;
+
+        expect(confirmedTypes).toEqual(['confirm']);
       });
 
       await test.step('Verify the row is gone', async () => {
