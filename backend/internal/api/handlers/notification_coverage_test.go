@@ -334,7 +334,7 @@ func TestNotificationProviderHandler_Test_RejectsClientSuppliedGotifyToken(t *te
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Equal(t, "TOKEN_WRITE_ONLY", resp["code"])
 	assert.Equal(t, "validation", resp["category"])
-	assert.Equal(t, "Gotify token is accepted only on provider create/update", resp["error"])
+	assert.Equal(t, "Provider credentials are accepted only on provider create/update", resp["error"])
 	assert.Equal(t, "req-token-reject-1", resp["request_id"])
 	assert.NotContains(t, w.Body.String(), "super-secret-client-token")
 }
@@ -509,7 +509,7 @@ func TestNotificationProviderHandler_Test_RejectsSlackTokenInTestRequest(t *test
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	assert.Equal(t, "TOKEN_WRITE_ONLY", resp["code"])
 	assert.Equal(t, "validation", resp["category"])
-	assert.Equal(t, "Slack webhook URL is accepted only on provider create/update", resp["error"])
+	assert.Equal(t, "Provider credentials are accepted only on provider create/update", resp["error"])
 	assert.NotContains(t, w.Body.String(), "hooks.slack.com")
 }
 
@@ -936,27 +936,6 @@ func TestNotificationProviderHandler_Test_EmptyProviderURL(t *testing.T) {
 
 	assert.Equal(t, 400, w.Code)
 	assert.Contains(t, w.Body.String(), "PROVIDER_CONFIG_MISSING")
-}
-
-func TestIsProviderValidationError_Comprehensive(t *testing.T) {
-	cases := []struct {
-		name   string
-		err    error
-		expect bool
-	}{
-		{"nil", nil, false},
-		{"invalid_custom_template", errors.New("invalid custom template: missing field"), true},
-		{"rendered_template", errors.New("rendered template exceeds maximum"), true},
-		{"failed_to_parse", errors.New("failed to parse template: unexpected end"), true},
-		{"failed_to_render", errors.New("failed to render template: missing key"), true},
-		{"invalid_discord_webhook", errors.New("invalid Discord webhook URL"), true},
-		{"unrelated_error", errors.New("database connection failed"), false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expect, isProviderValidationError(tc.err))
-		})
-	}
 }
 
 func TestNotificationProviderHandler_Update_UnsupportedType(t *testing.T) {

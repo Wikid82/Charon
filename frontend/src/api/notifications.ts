@@ -1,11 +1,13 @@
 import client from './client';
+import {
+  isSupportedNotificationProviderType,
+  providerUserEntersToken,
+  type SupportedNotificationProviderType,
+} from './notificationProviderMeta';
 
-export const SUPPORTED_NOTIFICATION_PROVIDER_TYPES = ['discord', 'gotify', 'webhook', 'email', 'telegram', 'slack', 'pushover', 'ntfy', 'webpush'] as const;
-export type SupportedNotificationProviderType = (typeof SUPPORTED_NOTIFICATION_PROVIDER_TYPES)[number];
+export { SUPPORTED_NOTIFICATION_PROVIDER_TYPES, type SupportedNotificationProviderType } from './notificationProviderMeta';
+
 const DEFAULT_PROVIDER_TYPE: SupportedNotificationProviderType = 'discord';
-
-const isSupportedNotificationProviderType = (type: string | undefined): type is SupportedNotificationProviderType =>
-  typeof type === 'string' && SUPPORTED_NOTIFICATION_PROVIDER_TYPES.includes(type.toLowerCase() as SupportedNotificationProviderType);
 
 const resolveProviderTypeOrThrow = (type: string | undefined): SupportedNotificationProviderType => {
   if (typeof type === 'undefined') {
@@ -20,12 +22,25 @@ const resolveProviderTypeOrThrow = (type: string | undefined): SupportedNotifica
   throw new Error(`Unsupported notification provider type: ${type}`);
 };
 
+export type PingletPriority = '' | 'silent' | 'normal' | 'urgent';
+export type PingletLevel = '' | 'info' | 'success' | 'warning' | 'error';
+
+/** Typed Pinglet settings. The API key is not part of this object; it travels in `token`. */
+export interface PingletSettings {
+  namespace: string;
+  topic: string;
+  /** Empty means the default pinglet.dev server. */
+  base_url: string;
+  priority: PingletPriority;
+  level: PingletLevel;
+}
+
 /** Notification provider configuration. */
 export interface NotificationProvider {
   id: string;
   name: string;
   type: string;
-  /** Omitted for standard users; `has_url` tells them whether a URL is set. */
+  /** Omitted for standard users; `has_url` tells them whether a URL is set. Derived by the server for Pinglet. */
   url?: string;
   has_url?: boolean;
   config?: string;
@@ -35,6 +50,8 @@ export interface NotificationProvider {
   gotify_token?: string;
   token?: string;
   has_token?: boolean;
+  /** Pinglet settings. Omitted for other types and for non-admin reads. */
+  pinglet?: PingletSettings;
   enabled: boolean;
   notify_proxy_hosts: boolean;
   notify_remote_servers: boolean;
@@ -64,7 +81,14 @@ const sanitizeProviderForWriteAction = (data: Partial<NotificationProvider>): Pa
 
   delete payload.gotify_token;
 
-  if (type !== 'gotify' && type !== 'telegram' && type !== 'slack' && type !== 'pushover' && type !== 'ntfy') {
+  // The server takes Pinglet settings only from the typed object and derives the display URL itself.
+  if (type === 'pinglet') {
+    delete payload.url;
+  } else {
+    delete payload.pinglet;
+  }
+
+  if (!providerUserEntersToken(type)) {
     delete payload.token;
     return payload;
   }

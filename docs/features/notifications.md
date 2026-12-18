@@ -20,6 +20,7 @@ Notifications can be triggered by various events:
 | **Gotify** | ✅ Yes | ✅ HTTP API | ✅ Priority + Extras |
 | **Pushover** | ✅ Yes | ✅ HTTP API | ✅ Priority + Sound |
 | **Ntfy** | ✅ Yes | ✅ HTTP API | ✅ Priority + Tags |
+| **Pinglet** | ✅ Yes | ✅ HTTP API | ✅ Priority + Level |
 | **Telegram** | ✅ Yes | ✅ Bot API | ✅ Rich Text |
 | **Custom Webhook** | ✅ Yes | ✅ HTTP API | ✅ Template-Controlled |
 | **Web Push** | ✅ Yes | ✅ Browser Push | ✅ Native OS/Browser Notifications |
@@ -53,7 +54,7 @@ Only requests that Charon refuses count. If your own app answers with a `403` or
 3. Tick the security events that provider should receive: **Web application firewall**, **Access list**, **Rate limit** and/or **CrowdSec**
 4. Save
 
-Every provider type can receive security events, including Discord, Slack, Gotify, Pushover, Ntfy, Telegram, Custom Webhook, Web Push and Email. All four boxes start off. The boxes on each provider are the only control. There is no separate on/off switch anywhere else.
+Every provider type can receive security events, including Discord, Slack, Gotify, Pushover, Ntfy, Pinglet, Telegram, Custom Webhook, Web Push and Email. All four boxes start off. The boxes on each provider are the only control. There is no separate on/off switch anywhere else.
 
 **How alerts are grouped:** one client can cause many refusals in a short time, so Charon groups them:
 
@@ -355,6 +356,70 @@ Ntfy delivers push notifications to your phone or desktop using a simple HTTP-ba
 - `3` - Default
 - `4` - High
 - `5` - Max (urgent)
+
+### Pinglet
+
+Pinglet sends alerts to your phone through the Pinglet service at [pinglet.dev](https://pinglet.dev). Think of it as a mailbox: Charon drops each alert into a **topic** (a named mailbox you choose), and Pinglet delivers it to you.
+
+**Step 1: Get your Pinglet details**
+
+1. Go to [pinglet.dev](https://pinglet.dev) and create an account.
+2. Choose a **namespace**. This is your account's name on Pinglet, like `acme` in `pinglet.dev/acme/alerts`.
+3. Choose a **topic**. This is the mailbox name for these alerts, like `alerts`. Use only lower-case letters, numbers, `-` or `_`, up to 32 characters. The first letter and the last letter must be a letter or number. Pinglet creates the topic the first time Charon sends an alert.
+4. Create an **API key** in your Pinglet account. An API key is a password that lets Charon post to your topic. Copy it before you leave the page.
+
+**Step 2: Connect Pinglet in Charon**
+
+1. Go to **Settings** → **Notifications** and click **"Add Provider"**
+2. Under **Provider Type**, select **Pinglet**
+3. Enter a **Name** (any label, such as "Phone alerts")
+4. Enter your **Namespace** and **Topic**
+5. Paste your **API key** into the **API key** box. Charon keeps it hidden and never shows it again.
+6. Tick the events you want sent to Pinglet, then click **Save**
+
+**Step 3: Send a test**
+
+Click **Send Test Notification** on the Pinglet row. If the test message reaches your phone, you're all set.
+
+#### Advanced options
+
+Open the closed **Advanced** section on the form to change these. You can leave them alone to start.
+
+- **Priority:** how urgent the alert feels. Choose **Default**, **Silent**, **Normal** or **Urgent**.
+- **Level:** the kind of alert. Choose **Default**, **Info**, **Success**, **Warning** or **Error**.
+- **Custom server URL:** leave this blank to use pinglet.dev. Only fill it in if Pinglet tells you to.
+
+> **Important:** If you change the Custom server URL, Charon asks you to enter the API key again before you can save. This keeps your key from being sent to an address you didn't type in on purpose.
+
+#### Message templates
+
+For Pinglet, Charon offers two built-in templates, **Minimal** and **Detailed**. Minimal sends the title and message. Detailed also adds the host name, host IP address and service count.
+
+> **Note:** Detailed puts its extra details in a `data` field. That field may need a Pinglet Pro account. Free accounts may ignore it or reject the message. If you write your own **custom** template, it must include `"message"`. It may also set `"priority"` or `"level"`, using lower-case values such as `"urgent"` or `"warning"`.
+
+#### Pinglet troubleshooting
+
+**Message:** `Provider rejected authentication. Verify your credentials`
+
+**Solution:** Your API key is wrong, or it was deleted in Pinglet. Create a new API key in your Pinglet account, then edit the provider in Charon and enter the new key.
+
+**Message:** `Pinglet settings are invalid. Edit the provider and check the namespace, topic, server URL and template`
+
+**Solution:** Check each field against the rules in Step 1. A topic must follow the lower-case rule, and a namespace may not contain spaces. If you use a custom template, make sure it includes `"message"`.
+
+#### Going back to an older version of Charon
+
+If you go back to a Charon version that doesn't know about Pinglet, your Pinglet providers stop sending and show as not supported. They are not deleted. Upgrading again usually restarts sending on its own. If a provider shows as disabled after you upgrade, turn it back on yourself.
+
+#### Pinglet notes for administrators
+
+Charon has no on-screen switch to turn off Pinglet sending for everyone. An administrator can turn it off with a settings request to the Charon API, using the setting `feature.notifications.service.pinglet.enabled`:
+
+```json
+{"key": "feature.notifications.service.pinglet.enabled", "value": "false"}
+```
+
+Send this to `POST /api/v1/settings` while signed in as an administrator. Charon checks this setting before every send, so no restart is needed. To turn Pinglet sending back on, send the same request with `"value": "true"`.
 
 ### Web Push
 

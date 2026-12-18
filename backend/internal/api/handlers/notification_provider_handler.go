@@ -23,22 +23,23 @@ type NotificationProviderHandler struct {
 }
 
 type notificationProviderUpsertRequest struct {
-	Name                            string `json:"name"`
-	Type                            string `json:"type"`
-	URL                             string `json:"url"`
-	Config                          string `json:"config"`
-	Template                        string `json:"template"`
-	Token                           string `json:"token,omitempty"`
-	Enabled                         bool   `json:"enabled"`
-	NotifyProxyHosts                bool   `json:"notify_proxy_hosts"`
-	NotifyRemoteServers             bool   `json:"notify_remote_servers"`
-	NotifyDomains                   bool   `json:"notify_domains"`
-	NotifyCerts                     bool   `json:"notify_certs"`
-	NotifyUptime                    bool   `json:"notify_uptime"`
-	NotifySecurityWAFBlocks         bool   `json:"notify_security_waf_blocks"`
-	NotifySecurityACLDenies         bool   `json:"notify_security_acl_denies"`
-	NotifySecurityRateLimitHits     bool   `json:"notify_security_rate_limit_hits"`
-	NotifySecurityCrowdSecDecisions bool   `json:"notify_security_crowdsec_decisions"`
+	Name                            string                  `json:"name"`
+	Type                            string                  `json:"type"`
+	URL                             string                  `json:"url"`
+	Config                          string                  `json:"config"`
+	Template                        string                  `json:"template"`
+	Token                           string                  `json:"token,omitempty"`
+	Pinglet                         *models.PingletSettings `json:"pinglet,omitempty"`
+	Enabled                         bool                    `json:"enabled"`
+	NotifyProxyHosts                bool                    `json:"notify_proxy_hosts"`
+	NotifyRemoteServers             bool                    `json:"notify_remote_servers"`
+	NotifyDomains                   bool                    `json:"notify_domains"`
+	NotifyCerts                     bool                    `json:"notify_certs"`
+	NotifyUptime                    bool                    `json:"notify_uptime"`
+	NotifySecurityWAFBlocks         bool                    `json:"notify_security_waf_blocks"`
+	NotifySecurityACLDenies         bool                    `json:"notify_security_acl_denies"`
+	NotifySecurityRateLimitHits     bool                    `json:"notify_security_rate_limit_hits"`
+	NotifySecurityCrowdSecDecisions bool                    `json:"notify_security_crowdsec_decisions"`
 }
 
 type notificationProviderTestRequest struct {
@@ -52,7 +53,7 @@ type notificationProviderTestRequest struct {
 }
 
 func (r notificationProviderUpsertRequest) toModel() models.NotificationProvider {
-	return models.NotificationProvider{
+	provider := models.NotificationProvider{
 		Name:                            r.Name,
 		Type:                            r.Type,
 		URL:                             r.URL,
@@ -70,6 +71,11 @@ func (r notificationProviderUpsertRequest) toModel() models.NotificationProvider
 		NotifySecurityRateLimitHits:     r.NotifySecurityRateLimitHits,
 		NotifySecurityCrowdSecDecisions: r.NotifySecurityCrowdSecDecisions,
 	}
+	// Only a Pinglet provider reads the settings object; every other type ignores it.
+	if strings.EqualFold(strings.TrimSpace(r.Type), "pinglet") {
+		provider.Pinglet = r.Pinglet
+	}
+	return provider
 }
 
 func providerRequestID(c *gin.Context) string {
@@ -81,7 +87,8 @@ func providerRequestID(c *gin.Context) string {
 	return ""
 }
 
-func respondSanitizedProviderError(c *gin.Context, status int, code, category, message string) {
+// providerErrorBody is the sanitized error envelope shared by every provider endpoint.
+func providerErrorBody(c *gin.Context, code, category, message string) gin.H {
 	response := gin.H{
 		"error":    message,
 		"code":     code,
@@ -90,10 +97,40 @@ func respondSanitizedProviderError(c *gin.Context, status int, code, category, m
 	if requestID := providerRequestID(c); requestID != "" {
 		response["request_id"] = requestID
 	}
-	c.JSON(status, response)
+	return response
+}
+
+func respondSanitizedProviderError(c *gin.Context, status int, code, category, message string) {
+	c.JSON(status, providerErrorBody(c, code, category, message))
+}
+
+// respondProviderValidationError answers a user-correctable configuration error. The field key is
+// present only when the error names one, so legacy errors keep their original response shape.
+func respondProviderValidationError(c *gin.Context, validationErr *services.ProviderValidationError) {
+	response := providerErrorBody(c, "PROVIDER_VALIDATION_FAILED", "validation", validationErr.Message)
+	if validationErr.Field != "" {
+		response["field"] = validationErr.Field
+	}
+	c.JSON(http.StatusBadRequest, response)
+}
+
+// presentProvider prepares a stored provider for an API response: it reports whether a credential
+// exists and never returns the credential itself.
+func presentProvider(p *models.NotificationProvider) {
+	p.HasToken = p.HasStoredToken()
+	p.Token = ""
+	if p.Type == "pinglet" {
+		p.Pinglet = services.PingletSettingsView(p.ServiceConfig)
+	}
 }
 
 var providerStatusCodePattern = regexp.MustCompile(`provider returned status\s+(\d{3})(?::\s*(.+))?`)
+
+// isPingletSettingsError matches the Hermes Pinglet errors that describe saved settings or the template.
+// Transport errors arrive wrapped as "failed to send pinglet notification: ...", so the prefix keeps them out.
+func isPingletSettingsError(errText string) bool {
+	return strings.HasPrefix(errText, "pinglet ") || strings.HasPrefix(errText, "invalid json payload")
+}
 
 func classifyProviderTestFailure(err error) (code, category, message string) {
 	if err == nil {
@@ -141,6 +178,11 @@ func classifyProviderTestFailure(err error) (code, category, message string) {
 		return "PROVIDER_TEST_UNREACHABLE", "dispatch", "Could not reach provider endpoint. Verify URL, DNS, and network connectivity"
 	}
 
+	if isPingletSettingsError(errText) {
+		return "PROVIDER_TEST_VALIDATION_FAILED", "validation",
+			"Pinglet settings are invalid. Edit the provider and check the namespace, topic, server URL and template"
+	}
+
 	if strings.Contains(errText, "invalid_payload") ||
 		strings.Contains(errText, "missing_text_or_fallback") {
 		return "PROVIDER_TEST_VALIDATION_FAILED", "validation",
@@ -169,7 +211,7 @@ func (h *NotificationProviderHandler) List(c *gin.Context) {
 		return
 	}
 	for i := range providers {
-		providers[i].HasToken = providers[i].HasStoredToken()
+		presentProvider(&providers[i])
 	}
 	jsonListForRole(c, http.StatusOK, providers, notificationProviderRedactedFields, notificationProviderFlags)
 }
@@ -202,9 +244,9 @@ func (h *NotificationProviderHandler) Create(c *gin.Context) {
 	provider.LegacyURL = ""
 
 	if err := h.service.CreateProvider(&provider); err != nil {
-		// If it's a validation error from template parsing, return 400
-		if isProviderValidationError(err) {
-			respondSanitizedProviderError(c, http.StatusBadRequest, "PROVIDER_VALIDATION_FAILED", "validation", "Notification provider validation failed")
+		var validationErr *services.ProviderValidationError
+		if errors.As(err, &validationErr) {
+			respondProviderValidationError(c, validationErr)
 			return
 		}
 		if respondPermissionError(c, h.securityService, "notification_provider_save_failed", err, h.dataRoot) {
@@ -213,8 +255,7 @@ func (h *NotificationProviderHandler) Create(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusInternalServerError, "PROVIDER_CREATE_FAILED", "internal", "Failed to create provider")
 		return
 	}
-	provider.HasToken = provider.HasStoredToken()
-	provider.Token = ""
+	presentProvider(&provider)
 	c.JSON(http.StatusCreated, provider)
 }
 
@@ -264,8 +305,9 @@ func (h *NotificationProviderHandler) Update(c *gin.Context) {
 	provider.LegacyURL = ""
 
 	if err := h.service.UpdateProvider(&provider); err != nil {
-		if isProviderValidationError(err) {
-			respondSanitizedProviderError(c, http.StatusBadRequest, "PROVIDER_VALIDATION_FAILED", "validation", "Notification provider validation failed")
+		var validationErr *services.ProviderValidationError
+		if errors.As(err, &validationErr) {
+			respondProviderValidationError(c, validationErr)
 			return
 		}
 		if respondPermissionError(c, h.securityService, "notification_provider_save_failed", err, h.dataRoot) {
@@ -274,23 +316,8 @@ func (h *NotificationProviderHandler) Update(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusInternalServerError, "PROVIDER_UPDATE_FAILED", "internal", "Failed to update provider")
 		return
 	}
-	provider.HasToken = provider.HasStoredToken()
-	provider.Token = ""
+	presentProvider(&provider)
 	c.JSON(http.StatusOK, provider)
-}
-
-func isProviderValidationError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	errMsg := err.Error()
-	return strings.Contains(errMsg, "invalid custom template") ||
-		strings.Contains(errMsg, "rendered template") ||
-		strings.Contains(errMsg, "failed to parse template") ||
-		strings.Contains(errMsg, "failed to render template") ||
-		strings.Contains(errMsg, "invalid Discord webhook URL") ||
-		strings.Contains(errMsg, "invalid Slack webhook URL")
 }
 
 func (h *NotificationProviderHandler) Delete(c *gin.Context) {
@@ -309,6 +336,19 @@ func (h *NotificationProviderHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Provider deleted"})
 }
 
+// providerWriteOnlyFieldMessage is the generic TOKEN_WRITE_ONLY text, the same for every provider type.
+const providerWriteOnlyFieldMessage = "Provider credentials are accepted only on provider create/update"
+
+// rejectCredentialInBody answers 400 TOKEN_WRITE_ONLY and reports true when the body carries a
+// non-blank token. Credentials are accepted only on create/update, whatever type the body claims.
+func rejectCredentialInBody(c *gin.Context, token string) bool {
+	if strings.TrimSpace(token) == "" {
+		return false
+	}
+	respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", providerWriteOnlyFieldMessage)
+	return true
+}
+
 func (h *NotificationProviderHandler) Test(c *gin.Context) {
 	var req notificationProviderTestRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -316,27 +356,11 @@ func (h *NotificationProviderHandler) Test(c *gin.Context) {
 		return
 	}
 
+	if rejectCredentialInBody(c, req.Token) {
+		return
+	}
+
 	providerType := strings.ToLower(strings.TrimSpace(req.Type))
-	if providerType == "gotify" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Gotify token is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "slack" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Slack webhook URL is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "telegram" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Telegram bot token is accepted only on provider create/update")
-		return
-	}
-
-	if providerType == "pushover" && strings.TrimSpace(req.Token) != "" {
-		respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Pushover API token is accepted only on provider create/update")
-		return
-	}
-
 	// Email providers use global SMTP + recipients from the URL field; they don't require a saved provider ID.
 	if providerType == "email" {
 		provider := models.NotificationProvider{
@@ -401,11 +425,9 @@ func (h *NotificationProviderHandler) Preview(c *gin.Context) {
 		respondSanitizedProviderError(c, http.StatusBadRequest, "INVALID_REQUEST", "validation", "Invalid preview payload")
 		return
 	}
-	if tokenValue, ok := raw["token"]; ok {
-		if tokenText, isString := tokenValue.(string); isString && strings.TrimSpace(tokenText) != "" {
-			respondSanitizedProviderError(c, http.StatusBadRequest, "TOKEN_WRITE_ONLY", "validation", "Gotify token is accepted only on provider create/update")
-			return
-		}
+	tokenText, _ := raw["token"].(string)
+	if rejectCredentialInBody(c, tokenText) {
+		return
 	}
 
 	var provider models.NotificationProvider
@@ -443,7 +465,7 @@ func (h *NotificationProviderHandler) Preview(c *gin.Context) {
 
 // notificationProviderRedactedFields are the provider fields that can carry a
 // webhook secret or a destination. Only administrators receive them.
-var notificationProviderRedactedFields = []string{"url", "config", "service_config", "legacy_url"}
+var notificationProviderRedactedFields = []string{"url", "config", "service_config", "legacy_url", "pinglet"}
 
 // notificationProviderFlags tells non-admin callers whether a URL is set without revealing it.
 func notificationProviderFlags(p models.NotificationProvider) map[string]any {

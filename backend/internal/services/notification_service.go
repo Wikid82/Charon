@@ -177,23 +177,16 @@ func validateDiscordProviderURL(providerType, rawURL string) error {
 	return validateDiscordWebhookURL(rawURL)
 }
 
-// supportsJSONTemplates returns true if the provider type can use JSON templates
+// supportsJSONTemplates returns true if the provider type can use JSON templates.
+// The legacy "generic" alias is accepted here only (see legacyJSONTemplateAliases).
 func supportsJSONTemplates(providerType string) bool {
-	switch strings.ToLower(providerType) {
-	case "webhook", "discord", "gotify", "slack", "generic", "telegram", "pushover", "ntfy", "webpush":
-		return true
-	default:
-		return false
-	}
+	spec, _ := lookupProviderType(providerType)
+	return spec.JSONTemplates || legacyJSONTemplateAliases[normalizeProviderType(providerType)]
 }
 
 func isSupportedNotificationProviderType(providerType string) bool {
-	switch strings.ToLower(strings.TrimSpace(providerType)) {
-	case "discord", "email", "gotify", "webhook", "telegram", "slack", "pushover", "ntfy", "webpush":
-		return true
-	default:
-		return false
-	}
+	_, ok := lookupProviderType(providerType)
+	return ok
 }
 
 // IsSupportedNotificationProviderType reports whether Charon can send to the
@@ -203,28 +196,14 @@ func IsSupportedNotificationProviderType(providerType string) bool {
 }
 
 func (s *NotificationService) isDispatchEnabled(providerType string) bool {
-	switch strings.ToLower(strings.TrimSpace(providerType)) {
-	case "discord":
-		return true
-	case "email":
-		return s.getFeatureFlagValue(FlagEmailServiceEnabled, false)
-	case "gotify":
-		return s.getFeatureFlagValue(FlagGotifyServiceEnabled, true)
-	case "webhook":
-		return s.getFeatureFlagValue(FlagWebhookServiceEnabled, true)
-	case "telegram":
-		return s.getFeatureFlagValue(FlagTelegramServiceEnabled, true)
-	case "slack":
-		return s.getFeatureFlagValue(FlagSlackServiceEnabled, true)
-	case "pushover":
-		return s.getFeatureFlagValue(FlagPushoverServiceEnabled, true)
-	case "ntfy":
-		return s.getFeatureFlagValue(FlagNtfyServiceEnabled, true)
-	case "webpush":
-		return s.getFeatureFlagValue(FlagWebPushServiceEnabled, true)
-	default:
+	spec, ok := lookupProviderType(providerType)
+	if !ok {
 		return false
 	}
+	if spec.FlagKey == "" {
+		return true
+	}
+	return s.getFeatureFlagValue(spec.FlagKey, spec.FlagDefault)
 }
 
 // providerBoxTicked reports whether the provider's notification box for eventType is ticked. Unknown event
@@ -412,6 +391,16 @@ func notifyMessageDataFromLegacyFlatMap(data map[string]any) map[string]any {
 	}
 }
 
+// notifyMessageDataFor returns the notify.Message Data for a provider type. Pinglet's data takes flat
+// scalars only, so it gets pingletMessageData. Every other type keeps the legacy four-key shape.
+func notifyMessageDataFor(providerType string, data map[string]any) map[string]any {
+	legacy := notifyMessageDataFromLegacyFlatMap(data)
+	if normalizeProviderType(providerType) == pingletProviderType {
+		return pingletMessageData(legacy)
+	}
+	return legacy
+}
+
 // dispatchViaNotify sends a notification through the extracted notify
 // module (buildNotifySender, notify_provider_adapter.go). It builds
 // a notify.Message from the caller-supplied source data
@@ -436,7 +425,7 @@ func (s *NotificationService) dispatchViaNotify(ctx context.Context, p models.No
 		Title:     title,
 		Body:      message,
 		EventType: eventType,
-		Data:      notifyMessageDataFromLegacyFlatMap(data),
+		Data:      notifyMessageDataFor(p.Type, data),
 	}
 
 	sendCtx, cancel := sendContext(ctx)
@@ -638,6 +627,10 @@ func (s *NotificationService) DeleteTemplate(id string) error {
 // RenderTemplate renders a provider template with provided data and returns
 // the rendered JSON string and the parsed object for previewing/validation.
 func (s *NotificationService) RenderTemplate(p models.NotificationProvider, data map[string]any) (resp string, parsed any, err error) {
+	if normalizeProviderType(p.Type) == pingletProviderType {
+		return renderPingletPreview(p, data)
+	}
+
 	// Built-in templates
 	const minimalTemplate = `{"message": {{toJSON .Message}}, "title": {{toJSON .Title}}, "time": {{toJSON .Time}}, "event": {{toJSON .EventType}}}`
 	const detailedTemplate = `{"title": {{toJSON .Title}}, "message": {{toJSON .Message}}, "time": {{toJSON .Time}}, "event": {{toJSON .EventType}}, "host": {{toJSON .HostName}}, "host_ip": {{toJSON .HostIP}}, "service_count": {{toJSON .ServiceCount}}, "services": {{toJSON .Services}}, "data": {{toJSON .}}}`
@@ -696,7 +689,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 	}
 
 	if err := validateDiscordProviderURLFunc(provider.Type, provider.URL); err != nil {
-		return err
+		return legacyProviderValidationError(err)
 	}
 
 	if provider.Type == "slack" {
@@ -705,7 +698,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 			return fmt.Errorf("slack webhook URL is required")
 		}
 		if err := s.validateSlackURL(token); err != nil {
-			return err
+			return legacyProviderValidationError(err)
 		}
 	}
 
@@ -713,17 +706,21 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 		provider.Token = ""
 	}
 
-	// Validate custom template before creating. Uses providers/webhook.RenderPreview
-	// (the extracted notify module's template-preview function) rather than the old
-	// RenderTemplate, so preview validation exercises the same TemplateData shape
-	// (Title/Message/Time/EventType/Data) that dispatchViaNotify's actual dispatch
-	// uses — a custom template referencing {{index .Data "..."}} now validates
-	// correctly instead of failing preview with a flat map that had no Data field.
-	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
-		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
-		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return fmt.Errorf("invalid custom template: %w", err)
+	if provider.Type == pingletProviderType {
+		cfg, err := normalizePingletSettings(provider.Pinglet, resolveNotifyAllowHTTP())
+		if err != nil {
+			return err
 		}
+		if err := validatePingletAPIKey(provider.Token); err != nil {
+			return err
+		}
+		if err := storePingletSettings(provider, cfg); err != nil {
+			return err
+		}
+	}
+
+	if err := validateCustomProviderTemplate(provider); err != nil {
+		return err
 	}
 	if err := s.sealProviderToken(provider); err != nil {
 		return err
@@ -749,7 +746,7 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 	}
 
 	if err := validateDiscordProviderURLFunc(provider.Type, provider.URL); err != nil {
-		return err
+		return legacyProviderValidationError(err)
 	}
 
 	// The stored credential is kept when the request sends none; a type without a credential
@@ -771,18 +768,19 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		}
 		if strings.TrimSpace(credential) != existingToken {
 			if err := s.validateSlackURL(strings.TrimSpace(credential)); err != nil {
-				return err
+				return legacyProviderValidationError(err)
 			}
 		}
 	}
 
-	// Validate custom template before saving — see the matching comment in
-	// CreateProvider for why this uses providers/webhook.RenderPreview.
-	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
-		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
-		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return fmt.Errorf("invalid custom template: %w", err)
+	if provider.Type == pingletProviderType {
+		if err := preparePingletUpdate(provider, existing, replaceCredential, credential); err != nil {
+			return err
 		}
+	}
+
+	if err := validateCustomProviderTemplate(provider); err != nil {
+		return err
 	}
 
 	// The answer reflects the stored credential, whether or not this request replaced it.
@@ -804,6 +802,10 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		"notify_security_rate_limit_hits":    provider.NotifySecurityRateLimitHits,
 		"notify_security_crowdsec_decisions": provider.NotifySecurityCrowdSecDecisions,
 	}
+	if provider.Type == pingletProviderType {
+		// Only Pinglet owns service_config; every other type's stored value is left as it is.
+		updates["service_config"] = provider.ServiceConfig
+	}
 	if replaceCredential {
 		provider.Token = credential
 		if err := s.sealProviderToken(provider); err != nil {
@@ -817,6 +819,31 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 	return s.DB.Model(&models.NotificationProvider{}).
 		Where("id = ?", provider.ID).
 		Updates(updates).Error
+}
+
+// validateCustomProviderTemplate renders a custom template with providers/webhook.RenderPreview, the
+// same TemplateData shape dispatch uses, so a broken template is rejected on save. A Pinglet template
+// must also render a payload Pinglet accepts, and must not be empty.
+func validateCustomProviderTemplate(provider *models.NotificationProvider) error {
+	if strings.ToLower(strings.TrimSpace(provider.Template)) != "custom" {
+		return nil
+	}
+	if strings.TrimSpace(provider.Config) == "" {
+		if provider.Type == pingletProviderType {
+			return &ProviderValidationError{Field: "config", Message: "Custom template is required when the template is custom"}
+		}
+		return nil
+	}
+
+	previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
+	rendered, _, err := webhook.RenderPreview(provider.Config, previewMsg)
+	if err != nil {
+		return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
+	}
+	if provider.Type == pingletProviderType {
+		return validatePingletPayload(rendered)
+	}
+	return nil
 }
 
 func (s *NotificationService) DeleteProvider(id string) error {
@@ -836,12 +863,38 @@ var ErrProviderCredentialUnreadable = errors.New("stored provider credential cou
 // ProviderTypeHasToken reports whether a provider type carries a credential (token, bot
 // token, API token, VAPID private key or webhook URL that is stored as a credential).
 func ProviderTypeHasToken(providerType string) bool {
-	switch providerType {
-	case "gotify", "telegram", "slack", "ntfy", "pushover", "webpush":
-		return true
-	default:
-		return false
+	spec, _ := lookupProviderType(providerType)
+	return spec.HasToken
+}
+
+// legacyProviderValidationMessage is the response text every provider validation failure returned
+// before ProviderValidationError existed. Clients rely on it, so it must not change.
+const legacyProviderValidationMessage = "Notification provider validation failed"
+
+// ProviderValidationError is a user-correctable provider configuration error. Message is a fixed,
+// value-free string returned to the client verbatim. Field names the API field, or is empty for legacy
+// errors. Err carries the underlying detail for logs and is never sent to the client.
+type ProviderValidationError struct {
+	Field   string
+	Message string
+	Err     error
+}
+
+func (e *ProviderValidationError) Error() string {
+	if e.Err == nil {
+		return e.Message
 	}
+	return e.Message + ": " + e.Err.Error()
+}
+
+func (e *ProviderValidationError) Unwrap() error {
+	return e.Err
+}
+
+// legacyProviderValidationError wraps a validation failure that the API has always reported as
+// PROVIDER_VALIDATION_FAILED with the fixed legacy message and no field.
+func legacyProviderValidationError(err error) error {
+	return &ProviderValidationError{Message: legacyProviderValidationMessage, Err: err}
 }
 
 // sealProviderToken moves p.Token into the stored columns: the ciphertext when a key is

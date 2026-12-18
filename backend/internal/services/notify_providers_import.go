@@ -25,6 +25,7 @@ import (
 	_ "github.com/styxworks/hermes/providers/email"
 	_ "github.com/styxworks/hermes/providers/gotify"
 	_ "github.com/styxworks/hermes/providers/ntfy"
+	_ "github.com/styxworks/hermes/providers/pinglet"
 	_ "github.com/styxworks/hermes/providers/pushover"
 	_ "github.com/styxworks/hermes/providers/slack"
 	_ "github.com/styxworks/hermes/providers/telegram"

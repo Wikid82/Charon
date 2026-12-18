@@ -5,7 +5,18 @@ import { useEffect, useState, type FC, type FormEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
-import { getProviders, createProvider, updateProvider, deleteProvider, testProvider, getTemplates, previewProvider, type NotificationProvider, getExternalTemplates, previewExternalTemplate, type ExternalTemplate, createExternalTemplate, updateExternalTemplate, deleteExternalTemplate, type NotificationTemplate, SUPPORTED_NOTIFICATION_PROVIDER_TYPES, type SupportedNotificationProviderType, provisionWebPush, getWebPushVapidPublicKey, subscribeWebPush, listWebPushSubscriptions, unsubscribeWebPush, type WebPushSubscription } from '../api/notifications';
+import {
+  isSupportedNotificationProviderType,
+  providerSupportsJSONTemplates,
+  providerTokenLabelKey,
+  providerTokenPlaceholderKey,
+  providerUrlPlaceholder,
+  providerUserEntersToken,
+  type SupportedNotificationProviderType,
+} from '../api/notificationProviderMeta';
+import { getProviders, createProvider, updateProvider, deleteProvider, testProvider, getTemplates, previewProvider, type NotificationProvider, getExternalTemplates, previewExternalTemplate, type ExternalTemplate, createExternalTemplate, updateExternalTemplate, deleteExternalTemplate, type NotificationTemplate, provisionWebPush, getWebPushVapidPublicKey, subscribeWebPush, listWebPushSubscriptions, unsubscribeWebPush, type WebPushSubscription } from '../api/notifications';
+import { PingletProviderFields } from '../components/notifications/PingletProviderFields';
+import { EMPTY_PINGLET_SETTINGS, PINGLET_TEMPLATE_PRESETS } from '../components/notifications/pingletSettings';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../hooks/useAuth';
@@ -14,25 +25,11 @@ import { urlBase64ToUint8Array } from '../utils/webpush';
 
 const DISCORD_PROVIDER_TYPE: SupportedNotificationProviderType = 'discord';
 
-const isSupportedProviderType = (providerType: string | undefined): providerType is SupportedNotificationProviderType => {
-  return !providerType
-    ? false
-    : SUPPORTED_NOTIFICATION_PROVIDER_TYPES.includes(providerType.toLowerCase() as SupportedNotificationProviderType);
-};
-
-// supportsJSONTemplates returns true if the provider type can use JSON templates
-const supportsJSONTemplates = (providerType: string | undefined): boolean => {
-  if (!providerType) return false;
-  const t = providerType.toLowerCase();
-  return t === 'discord' || t === 'gotify' || t === 'webhook' || t === 'telegram' || t === 'slack' || t === 'pushover' || t === 'ntfy' || t === 'webpush';
-};
-
-const isUnsupportedProviderType = (providerType: string | undefined): boolean => !isSupportedProviderType(providerType);
+const isUnsupportedProviderType = (providerType: string | undefined): boolean => !isSupportedNotificationProviderType(providerType?.toLowerCase());
 
 const normalizeProviderType = (providerType: string | undefined): SupportedNotificationProviderType => {
-  return !isSupportedProviderType(providerType)
-    ? DISCORD_PROVIDER_TYPE
-    : (providerType.toLowerCase() as SupportedNotificationProviderType);
+  const normalized = providerType?.toLowerCase();
+  return isSupportedNotificationProviderType(normalized) ? normalized : DISCORD_PROVIDER_TYPE;
 };
 
 const normalizeProviderPayloadForSubmit = (data: Partial<NotificationProvider>): Partial<NotificationProvider> => {
@@ -42,7 +39,7 @@ const normalizeProviderPayloadForSubmit = (data: Partial<NotificationProvider>):
     type,
   };
 
-  if (type === 'gotify' || type === 'telegram' || type === 'slack' || type === 'pushover' || type === 'ntfy') {
+  if (providerUserEntersToken(type)) {
     const normalizedToken = typeof payload.gotify_token === 'string' ? payload.gotify_token.trim() : '';
 
     if (normalizedToken.length > 0) {
@@ -58,11 +55,18 @@ const normalizeProviderPayloadForSubmit = (data: Partial<NotificationProvider>):
   return payload;
 };
 
+/** Built-in JSON payload templates for the generic providers. Pinglet has its own presets. */
+const GENERIC_TEMPLATE_PRESETS = {
+  minimal: '{"message": "{{.Message}}", "title": "{{.Title}}", "time": "{{.Time}}", "event": "{{.EventType}}"}',
+  detailed: `{"title": "{{.Title}}", "message": "{{.Message}}", "time": "{{.Time}}", "event": "{{.EventType}}", "host": "{{.HostName}}", "host_ip": "{{.HostIP}}", "service_count": {{.ServiceCount}}, "services": {{.Services}}}`,
+} as const;
+
 const defaultProviderValues: Partial<NotificationProvider> = {
   type: DISCORD_PROVIDER_TYPE,
   enabled: true,
   config: '',
   gotify_token: '',
+  pinglet: EMPTY_PINGLET_SETTINGS,
   template: 'minimal',
   notify_proxy_hosts: true,
   notify_remote_servers: true,
@@ -103,7 +107,13 @@ const ProviderForm: FC<{
   useEffect(() => {
     // Reset form state per open/edit to avoid event checkbox leakage between runs.
     const normalizedInitialData = initialData
-      ? { ...defaultProviderValues, ...initialData, type: normalizeProviderType(initialData.type), gotify_token: '' }
+      ? {
+        ...defaultProviderValues,
+        ...initialData,
+        type: normalizeProviderType(initialData.type),
+        gotify_token: '',
+        pinglet: { ...EMPTY_PINGLET_SETTINGS, ...initialData.pinglet },
+      }
       : defaultProviderValues;
 
     reset(normalizedInitialData);
@@ -155,16 +165,18 @@ const ProviderForm: FC<{
   const watchedId = useWatch({ control, name: 'id' });
   const template = useWatch({ control, name: 'template' });
   const type = normalizeProviderType(watchedType);
-  const isGotify = type === 'gotify';
   const isTelegram = type === 'telegram';
   const isEmail = type === 'email';
   const isSlack = type === 'slack';
   const isPushover = type === 'pushover';
   const isNtfy = type === 'ntfy';
   const isWebPush = type === 'webpush';
+  const isPinglet = type === 'pinglet';
+  const templatePresets = isPinglet ? PINGLET_TEMPLATE_PRESETS : GENERIC_TEMPLATE_PRESETS;
   const isNew = !watchedId;
+  const showsTokenField = providerUserEntersToken(type);
   useEffect(() => {
-    if (type !== 'gotify' && type !== 'telegram' && type !== 'slack' && type !== 'pushover' && type !== 'ntfy') {
+    if (!providerUserEntersToken(type)) {
       setValue('gotify_token', '', { shouldDirty: false, shouldTouch: false });
     }
   }, [type, setValue]);
@@ -220,6 +232,7 @@ const ProviderForm: FC<{
           <option value="slack">{t('notificationProviders.slack')}</option>
           <option value="pushover">Pushover</option>
           <option value="ntfy">{t('notificationProviders.ntfy')}</option>
+          <option value="pinglet">{t('notificationProviders.pinglet')}</option>
           {/* Web Push provisioning is a dedicated singleton flow (see the Web
               Push panel below); this option only ever appears when editing
               an already-provisioned row, never as a choice for a new one. */}
@@ -227,7 +240,7 @@ const ProviderForm: FC<{
         </select>
       </div>
 
-      {!isWebPush && (
+      {!isWebPush && !isPinglet && (
         <div>
           <label htmlFor="provider-url" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
             {isEmail
@@ -254,7 +267,7 @@ const ProviderForm: FC<{
               validate: (isEmail || isTelegram || isSlack || isPushover) ? undefined : validateUrl,
             })}
             data-testid="provider-url"
-            placeholder={isEmail ? 'user@example.com, admin@example.com' : isTelegram ? '987654321' : isSlack ? '#general' : isPushover ? t('notificationProviders.pushoverUserKeyPlaceholder') : type === 'ntfy' ? 'https://ntfy.sh/my-topic' : type === 'discord' ? 'https://discord.com/api/webhooks/...' : type === 'gotify' ? 'https://gotify.example.com/message' : 'https://example.com/webhook'}
+            placeholder={providerUrlPlaceholder(t, type)}
             className={`mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white sm:text-sm ${errors.url ? 'border-red-500' : ''}`}
             aria-invalid={errors.url ? 'true' : 'false'}
             aria-describedby={isEmail ? 'email-recipients-help' : errors.url ? 'provider-url-error' : undefined}
@@ -281,10 +294,19 @@ const ProviderForm: FC<{
         </div>
       )}
 
-      {(isGotify || isTelegram || isSlack || isPushover || isNtfy) && (
+      {isPinglet && (
+        <PingletProviderFields
+          register={register}
+          control={control}
+          errors={errors}
+          initialData={initialData}
+        />
+      )}
+
+      {showsTokenField && !isPinglet && (
         <div>
           <label htmlFor="provider-gotify-token" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            {isNtfy ? t('notificationProviders.ntfyAccessToken') : isPushover ? t('notificationProviders.pushoverApiToken') : isSlack ? t('notificationProviders.slackWebhookUrl') : isTelegram ? t('notificationProviders.telegramBotToken') : t('notificationProviders.gotifyToken')}
+            {t(providerTokenLabelKey(type))}
           </label>
           <input
             id="provider-gotify-token"
@@ -292,7 +314,7 @@ const ProviderForm: FC<{
             autoComplete="new-password"
             {...register('gotify_token')}
             data-testid="provider-gotify-token"
-            placeholder={initialData?.has_token ? t('notificationProviders.gotifyTokenKeepPlaceholder') : isNtfy ? t('notificationProviders.ntfyAccessTokenPlaceholder') : isPushover ? t('notificationProviders.pushoverApiTokenPlaceholder') : isSlack ? t('notificationProviders.slackWebhookUrlPlaceholder') : isTelegram ? t('notificationProviders.telegramBotTokenPlaceholder') : t('notificationProviders.gotifyTokenPlaceholder')}
+            placeholder={initialData?.has_token ? t('notificationProviders.gotifyTokenKeepPlaceholder') : t(providerTokenPlaceholderKey(type))}
             className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white sm:text-sm"
             aria-describedby={initialData?.has_token ? 'gotify-token-stored-hint' : undefined}
           />
@@ -305,14 +327,14 @@ const ProviderForm: FC<{
         </div>
       )}
 
-      {supportsJSONTemplates(type) && (
+      {providerSupportsJSONTemplates(type) && (
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">{t('notificationProviders.jsonPayloadTemplate')}</label>
           <div className="flex gap-2 mb-2 mt-1">
-            <Button type="button" size="sm" variant={template === 'minimal' ? 'primary' : 'secondary'} onClick={() => setTemplate('{"message": "{{.Message}}", "title": "{{.Title}}", "time": "{{.Time}}", "event": "{{.EventType}}"}', 'minimal')}>
+            <Button type="button" size="sm" variant={template === 'minimal' ? 'primary' : 'secondary'} onClick={() => setTemplate(templatePresets.minimal, 'minimal')}>
               {t('notificationProviders.minimalTemplate')}
             </Button>
-            <Button type="button" size="sm" variant={template === 'detailed' ? 'primary' : 'secondary'} onClick={() => setTemplate(`{"title": "{{.Title}}", "message": "{{.Message}}", "time": "{{.Time}}", "event": "{{.EventType}}", "host": "{{.HostName}}", "host_ip": "{{.HostIP}}", "service_count": {{.ServiceCount}}, "services": {{.Services}}}`, 'detailed')}>
+            <Button type="button" size="sm" variant={template === 'detailed' ? 'primary' : 'secondary'} onClick={() => setTemplate(templatePresets.detailed, 'detailed')}>
               {t('notificationProviders.detailedTemplate')}
             </Button>
             <Button type="button" size="sm" variant={template === 'custom' ? 'primary' : 'secondary'} onClick={() => setValue('template', 'custom')}>
@@ -342,6 +364,16 @@ const ProviderForm: FC<{
           <p className="text-xs text-gray-500 mt-1">
             {t('notificationProviders.availableVariables')}
           </p>
+          {isPinglet && (
+            <p className="text-xs text-gray-500 mt-1" data-testid="provider-pinglet-template-help">
+              {t('notificationProviders.pingletTemplateHelp')}
+            </p>
+          )}
+          {isPinglet && template === 'detailed' && (
+            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1" data-testid="provider-pinglet-detailed-warning">
+              {t('notificationProviders.pingletDetailedProWarning')}
+            </p>
+          )}
         </div>
       )}
 
@@ -749,6 +781,8 @@ const Notifications: FC = () => {
       queryClient.invalidateQueries({ queryKey: ['notificationProviders'] });
       setIsAdding(false);
     },
+    // The API client copies the server's error message onto the error, so field-level validation text reaches the user here.
+    onError: (err: Error) => toast.error(err.message),
   });
 
   const updateMutation = useMutation({
@@ -760,6 +794,7 @@ const Notifications: FC = () => {
       setUpdateIndicatorId(variables.id);
       toast.success(t('common.saved'));
     },
+    onError: (err: Error) => toast.error(err.message),
   });
 
   useEffect(() => {

@@ -707,4 +707,60 @@ test.describe('Notifications Payload Matrix', () => {
       expect(deleteResponse.ok()).toBeTruthy();
     });
   });
+
+  test('pinglet payload flows keep typed settings and never expose the API key', async ({ page, adminUser }) => {
+    const name = `pinglet-matrix-${Date.now()}`;
+    const apiKey = 'pinglet_matrixkey0123456789abcdef0123456789abcdef0123456789abcdef';
+    let providerID = '';
+
+    await test.step('Create pinglet provider with typed settings on write path', async () => {
+      const createResponse = await page.request.post(PROVIDERS_ENDPOINT, {
+        headers: { Authorization: `Bearer ${adminUser.token}` },
+        data: {
+          ...buildDiscordProviderPayload(name),
+          type: 'pinglet',
+          token: apiKey,
+          pinglet: {
+            namespace: 'acme',
+            topic: 'charon-alerts',
+            base_url: '',
+            priority: 'urgent',
+            level: 'warning',
+          },
+          url: 'https://ignored.example.com/client-url',
+        },
+      });
+
+      expect(createResponse.status()).toBe(201);
+      const created = (await createResponse.json()) as Record<string, unknown>;
+      providerID = String(created.id ?? '');
+      expect(providerID.length).toBeGreaterThan(0);
+      expect(created.url).toBe('https://pinglet.dev/acme/charon-alerts');
+      expect(created.has_token).toBe(true);
+      expect(JSON.stringify(created)).not.toContain(apiKey);
+    });
+
+    await test.step('List providers returns typed settings without the API key', async () => {
+      const listResponse = await page.request.get(PROVIDERS_ENDPOINT, {
+        headers: { Authorization: `Bearer ${adminUser.token}` },
+      });
+      expect(listResponse.ok()).toBeTruthy();
+
+      const providers = (await listResponse.json()) as Array<Record<string, unknown>>;
+      const pinglet = providers.find((provider) => provider.id === providerID);
+      expect(pinglet).toBeTruthy();
+      expect(pinglet?.token).toBeUndefined();
+      expect(pinglet?.gotify_token).toBeUndefined();
+      expect(pinglet?.pinglet).toMatchObject({ namespace: 'acme', topic: 'charon-alerts', priority: 'urgent' });
+      expect(JSON.stringify(pinglet)).not.toContain(apiKey);
+    });
+
+    await test.step('Cleanup created provider', async () => {
+      const deleteResponse = await page.request.delete(`${PROVIDERS_ENDPOINT}/${providerID}`, {
+        headers: { Authorization: `Bearer ${adminUser.token}` },
+      });
+
+      expect(deleteResponse.ok()).toBeTruthy();
+    });
+  });
 });

@@ -18,4 +18,5 @@ const (
 	FlagPushoverServiceEnabled = "feature.notifications.service.pushover.enabled"
 	FlagNtfyServiceEnabled     = "feature.notifications.service.ntfy.enabled"
 	FlagWebPushServiceEnabled  = "feature.notifications.service.webpush.enabled"
+	FlagPingletServiceEnabled  = "feature.notifications.service.pinglet.enabled"
 )
