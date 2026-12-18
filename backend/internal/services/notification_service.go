@@ -692,17 +692,21 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 		provider.Token = ""
 	}
 
-	// Validate custom template before creating. Uses providers/webhook.RenderPreview
-	// (the extracted notify module's template-preview function) rather than the old
-	// RenderTemplate, so preview validation exercises the same TemplateData shape
-	// (Title/Message/Time/EventType/Data) that dispatchViaNotify's actual dispatch
-	// uses — a custom template referencing {{index .Data "..."}} now validates
-	// correctly instead of failing preview with a flat map that had no Data field.
-	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
-		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
-		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
+	if provider.Type == pingletProviderType {
+		cfg, err := normalizePingletSettings(provider.Pinglet, resolveNotifyAllowHTTP())
+		if err != nil {
+			return err
 		}
+		if err := validatePingletAPIKey(provider.Token); err != nil {
+			return err
+		}
+		if err := storePingletSettings(provider, cfg); err != nil {
+			return err
+		}
+	}
+
+	if err := validateCustomProviderTemplate(provider); err != nil {
+		return err
 	}
 	if err := s.sealProviderToken(provider); err != nil {
 		return err
@@ -755,13 +759,14 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		}
 	}
 
-	// Validate custom template before saving — see the matching comment in
-	// CreateProvider for why this uses providers/webhook.RenderPreview.
-	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
-		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
-		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
+	if provider.Type == pingletProviderType {
+		if err := preparePingletUpdate(provider, existing, replaceCredential, credential); err != nil {
+			return err
 		}
+	}
+
+	if err := validateCustomProviderTemplate(provider); err != nil {
+		return err
 	}
 
 	// The answer reflects the stored credential, whether or not this request replaced it.
@@ -783,6 +788,10 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		"notify_security_rate_limit_hits":    provider.NotifySecurityRateLimitHits,
 		"notify_security_crowdsec_decisions": provider.NotifySecurityCrowdSecDecisions,
 	}
+	if provider.Type == pingletProviderType {
+		// Only Pinglet owns service_config; every other type's stored value is left as it is.
+		updates["service_config"] = provider.ServiceConfig
+	}
 	if replaceCredential {
 		provider.Token = credential
 		if err := s.sealProviderToken(provider); err != nil {
@@ -796,6 +805,31 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 	return s.DB.Model(&models.NotificationProvider{}).
 		Where("id = ?", provider.ID).
 		Updates(updates).Error
+}
+
+// validateCustomProviderTemplate renders a custom template with providers/webhook.RenderPreview, the
+// same TemplateData shape dispatch uses, so a broken template is rejected on save. A Pinglet template
+// must also render a payload Pinglet accepts, and must not be empty.
+func validateCustomProviderTemplate(provider *models.NotificationProvider) error {
+	if strings.ToLower(strings.TrimSpace(provider.Template)) != "custom" {
+		return nil
+	}
+	if strings.TrimSpace(provider.Config) == "" {
+		if provider.Type == pingletProviderType {
+			return &ProviderValidationError{Field: "config", Message: "Custom template is required when the template is custom"}
+		}
+		return nil
+	}
+
+	previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
+	rendered, _, err := webhook.RenderPreview(provider.Config, previewMsg)
+	if err != nil {
+		return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
+	}
+	if provider.Type == pingletProviderType {
+		return validatePingletPayload(rendered)
+	}
+	return nil
 }
 
 func (s *NotificationService) DeleteProvider(id string) error {

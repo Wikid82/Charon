@@ -27,6 +27,10 @@ type NotificationProvider struct {
 	LastMigratedAt *time.Time `json:"last_migrated_at,omitempty"`
 	Enabled        bool       `json:"enabled" gorm:"index"`
 
+	// Pinglet is the typed view of ServiceConfig for a "pinglet" provider. It is computed by the
+	// handler from the stored JSON and, on requests, carries the settings the client sent. Never stored.
+	Pinglet *PingletSettings `json:"pinglet,omitempty" gorm:"-"`
+
 	// Notification Preferences
 	NotifyProxyHosts    bool `json:"notify_proxy_hosts" gorm:"default:true"`
 	NotifyRemoteServers bool `json:"notify_remote_servers" gorm:"default:true"`
@@ -51,6 +55,16 @@ type NotificationProvider struct {
 	// last so an upgraded table has the same column order as a fresh one.
 	TokenEnc        string `gorm:"column:token_enc;type:text" json:"-"`
 	TokenKeyVersion int    `gorm:"column:token_key_version;not null;default:0" json:"-"`
+}
+
+// PingletSettings is the client-facing shape of a Pinglet provider's settings. It is not persisted
+// as columns: the server stores it as JSON in ServiceConfig. BaseURL empty means https://pinglet.dev.
+type PingletSettings struct {
+	Namespace string `json:"namespace"`
+	Topic     string `json:"topic"`
+	BaseURL   string `json:"base_url"`
+	Priority  string `json:"priority"`
+	Level     string `json:"level"`
 }
 
 func (n *NotificationProvider) BeforeCreate(tx *gorm.DB) (err error) {

@@ -25,6 +25,7 @@ var notificationProviderTypes = map[string]providerTypeSpec{
 	"pushover": {JSONTemplates: true, HasToken: true, FlagKey: FlagPushoverServiceEnabled, FlagDefault: true},
 	"ntfy":     {JSONTemplates: true, HasToken: true, FlagKey: FlagNtfyServiceEnabled, FlagDefault: true},
 	"webpush":  {JSONTemplates: true, HasToken: true, FlagKey: FlagWebPushServiceEnabled, FlagDefault: true},
+	"pinglet":  {JSONTemplates: true, HasToken: true, FlagKey: FlagPingletServiceEnabled, FlagDefault: true},
 }
 
 // legacyJSONTemplateAliases are type names accepted by supportsJSONTemplates but not by the allowlist.

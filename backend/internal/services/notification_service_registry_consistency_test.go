@@ -28,11 +28,9 @@ func TestSupportedProviderAllowlistIsSubsetOfRegisteredTypes(t *testing.T) {
 		registered[name] = struct{}{}
 	}
 
-	// Mirrors isSupportedNotificationProviderType's exact case list
-	// (notification_service.go) — kept as a literal list here rather than
-	// derived from the function itself, since that switch has no
-	// enumerable form to introspect.
-	supportedTypes := []string{"discord", "email", "gotify", "webhook", "telegram", "slack", "pushover", "ntfy", "webpush"}
+	// Derived from the metadata table that backs isSupportedNotificationProviderType,
+	// so a new type is checked against the registry without editing this test.
+	supportedTypes := SupportedNotificationProviderTypes()
 
 	for _, providerType := range supportedTypes {
 		if !isSupportedNotificationProviderType(providerType) {

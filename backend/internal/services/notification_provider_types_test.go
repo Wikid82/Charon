@@ -29,6 +29,7 @@ func TestNotificationProviderTypes_PinsCurrentPolicy(t *testing.T) {
 		{"pushover", true, true, FlagPushoverServiceEnabled, true},
 		{"ntfy", true, true, FlagNtfyServiceEnabled, true},
 		{"webpush", true, true, FlagWebPushServiceEnabled, true},
+		{"pinglet", true, true, FlagPingletServiceEnabled, true},
 	}
 
 	for _, tt := range tests {
@@ -43,8 +44,8 @@ func TestNotificationProviderTypes_PinsCurrentPolicy(t *testing.T) {
 	}
 }
 
-func TestSupportedNotificationProviderTypes_ListsNineSortedTypes(t *testing.T) {
-	want := []string{"discord", "email", "gotify", "ntfy", "pushover", "slack", "telegram", "webhook", "webpush"}
+func TestSupportedNotificationProviderTypes_ListsTenSortedTypes(t *testing.T) {
+	want := []string{"discord", "email", "gotify", "ntfy", "pinglet", "pushover", "slack", "telegram", "webhook", "webpush"}
 	assert.Equal(t, want, SupportedNotificationProviderTypes())
 	assert.True(t, sort.StringsAreSorted(SupportedNotificationProviderTypes()))
 }

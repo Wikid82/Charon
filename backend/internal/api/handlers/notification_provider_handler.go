@@ -23,22 +23,23 @@ type NotificationProviderHandler struct {
 }
 
 type notificationProviderUpsertRequest struct {
-	Name                            string `json:"name"`
-	Type                            string `json:"type"`
-	URL                             string `json:"url"`
-	Config                          string `json:"config"`
-	Template                        string `json:"template"`
-	Token                           string `json:"token,omitempty"`
-	Enabled                         bool   `json:"enabled"`
-	NotifyProxyHosts                bool   `json:"notify_proxy_hosts"`
-	NotifyRemoteServers             bool   `json:"notify_remote_servers"`
-	NotifyDomains                   bool   `json:"notify_domains"`
-	NotifyCerts                     bool   `json:"notify_certs"`
-	NotifyUptime                    bool   `json:"notify_uptime"`
-	NotifySecurityWAFBlocks         bool   `json:"notify_security_waf_blocks"`
-	NotifySecurityACLDenies         bool   `json:"notify_security_acl_denies"`
-	NotifySecurityRateLimitHits     bool   `json:"notify_security_rate_limit_hits"`
-	NotifySecurityCrowdSecDecisions bool   `json:"notify_security_crowdsec_decisions"`
+	Name                            string                  `json:"name"`
+	Type                            string                  `json:"type"`
+	URL                             string                  `json:"url"`
+	Config                          string                  `json:"config"`
+	Template                        string                  `json:"template"`
+	Token                           string                  `json:"token,omitempty"`
+	Pinglet                         *models.PingletSettings `json:"pinglet,omitempty"`
+	Enabled                         bool                    `json:"enabled"`
+	NotifyProxyHosts                bool                    `json:"notify_proxy_hosts"`
+	NotifyRemoteServers             bool                    `json:"notify_remote_servers"`
+	NotifyDomains                   bool                    `json:"notify_domains"`
+	NotifyCerts                     bool                    `json:"notify_certs"`
+	NotifyUptime                    bool                    `json:"notify_uptime"`
+	NotifySecurityWAFBlocks         bool                    `json:"notify_security_waf_blocks"`
+	NotifySecurityACLDenies         bool                    `json:"notify_security_acl_denies"`
+	NotifySecurityRateLimitHits     bool                    `json:"notify_security_rate_limit_hits"`
+	NotifySecurityCrowdSecDecisions bool                    `json:"notify_security_crowdsec_decisions"`
 }
 
 type notificationProviderTestRequest struct {
@@ -52,7 +53,7 @@ type notificationProviderTestRequest struct {
 }
 
 func (r notificationProviderUpsertRequest) toModel() models.NotificationProvider {
-	return models.NotificationProvider{
+	provider := models.NotificationProvider{
 		Name:                            r.Name,
 		Type:                            r.Type,
 		URL:                             r.URL,
@@ -70,6 +71,11 @@ func (r notificationProviderUpsertRequest) toModel() models.NotificationProvider
 		NotifySecurityRateLimitHits:     r.NotifySecurityRateLimitHits,
 		NotifySecurityCrowdSecDecisions: r.NotifySecurityCrowdSecDecisions,
 	}
+	// Only a Pinglet provider reads the settings object; every other type ignores it.
+	if strings.EqualFold(strings.TrimSpace(r.Type), "pinglet") {
+		provider.Pinglet = r.Pinglet
+	}
+	return provider
 }
 
 func providerRequestID(c *gin.Context) string {
@@ -113,6 +119,9 @@ func respondProviderValidationError(c *gin.Context, validationErr *services.Prov
 func presentProvider(p *models.NotificationProvider) {
 	p.HasToken = p.HasStoredToken()
 	p.Token = ""
+	if p.Type == "pinglet" {
+		p.Pinglet = services.PingletSettingsView(p.ServiceConfig)
+	}
 }
 
 var providerStatusCodePattern = regexp.MustCompile(`provider returned status\s+(\d{3})(?::\s*(.+))?`)
@@ -445,7 +454,7 @@ func (h *NotificationProviderHandler) Preview(c *gin.Context) {
 
 // notificationProviderRedactedFields are the provider fields that can carry a
 // webhook secret or a destination. Only administrators receive them.
-var notificationProviderRedactedFields = []string{"url", "config", "service_config", "legacy_url"}
+var notificationProviderRedactedFields = []string{"url", "config", "service_config", "legacy_url", "pinglet"}
 
 // notificationProviderFlags tells non-admin callers whether a URL is set without revealing it.
 func notificationProviderFlags(p models.NotificationProvider) map[string]any {
