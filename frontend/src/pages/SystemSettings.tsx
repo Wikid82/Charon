@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 
 import client from '../api/client'
 import { getFeatureFlags, updateFeatureFlags } from '../api/featureFlags'
+import { checkHealth } from '../api/health'
 import { getSettings, updateSetting, testPublicURL } from '../api/settings'
 import { LanguageSelector } from '../components/LanguageSelector'
 import { ConfigReloadOverlay } from '../components/LoadingStates'
@@ -27,14 +28,6 @@ import { useUptimeHealth } from '../hooks/useUptimeSummary'
 import { cn } from '../utils/cn'
 import { settingString } from '../utils/settingsMap'
 import { toast } from '../utils/toast'
-
-interface HealthResponse {
-  status: string
-  service: string
-  version: string
-  git_commit: string
-  build_time: string
-}
 
 /**
  * Client-side bounds for the three `uptime.*` global tuning keys. These MUST
@@ -166,10 +159,7 @@ export default function SystemSettings() {
   // Fetch Health/System Status
   const { data: health, isLoading: isLoadingHealth } = useQuery({
     queryKey: ['health'],
-    queryFn: async (): Promise<HealthResponse> => {
-      const response = await client.get<HealthResponse>('/health')
-      return response.data
-    },
+    queryFn: checkHealth,
   })
 
   // Test Public URL - Server-side connectivity test with SSRF protection
@@ -618,8 +608,8 @@ export default function SystemSettings() {
                 <div className="space-y-1">
                   <Label variant="muted">{t('common.status')}</Label>
                   <div className="flex items-center gap-2">
-                    <Badge variant={health.status === 'healthy' ? 'success' : 'error'}>
-                      {health.status === 'healthy' ? t('dashboard.healthy') : t('dashboard.unhealthy')}
+                    <Badge variant={health.status === 'ok' ? 'success' : 'error'}>
+                      {health.status === 'ok' ? t('dashboard.healthy') : t('dashboard.unhealthy')}
                     </Badge>
                   </div>
                 </div>

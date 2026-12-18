@@ -80,7 +80,7 @@ describe('SystemSettings', () => {
 
     vi.mocked(client.get).mockResolvedValue({
       data: {
-        status: 'healthy',
+        status: 'ok',
         service: 'charon',
         version: '0.1.0',
         git_commit: 'abc123',
@@ -289,7 +289,7 @@ describe('SystemSettings', () => {
     it('displays system health information', async () => {
       vi.mocked(client.get).mockResolvedValue({
         data: {
-          status: 'healthy',
+          status: 'ok',
           service: 'charon',
           version: '1.0.0',
           git_commit: 'abc123def',
@@ -304,6 +304,32 @@ describe('SystemSettings', () => {
         expect(screen.getByText('1.0.0')).toBeTruthy()
         expect(screen.getByText('abc123def')).toBeTruthy()
       })
+    })
+
+    it('shows Healthy badge when API reports status ok', async () => {
+      vi.mocked(client.get).mockResolvedValue({
+        data: { status: 'ok', service: 'charon', version: '1.0.0', git_commit: 'abc', build_time: '' },
+      })
+
+      renderWithProviders(<SystemSettings />)
+
+      await waitFor(() => {
+        expect(screen.getByText('Healthy')).toBeTruthy()
+      })
+      expect(screen.queryByText('Unhealthy')).toBeNull()
+    })
+
+    it('shows Unhealthy badge when API reports a status other than ok', async () => {
+      vi.mocked(client.get).mockResolvedValue({
+        data: { status: 'error', service: 'charon', version: '1.0.0', git_commit: 'abc', build_time: '' },
+      })
+
+      renderWithProviders(<SystemSettings />)
+
+      await waitFor(() => {
+        expect(screen.getByText('Unhealthy')).toBeTruthy()
+      })
+      expect(screen.queryByText('Healthy')).toBeNull()
     })
 
     it('displays System Status section', async () => {
@@ -527,7 +553,7 @@ describe('SystemSettings', () => {
 
     it('shows green border and checkmark when URL is valid', async () => {
       vi.mocked(client.get).mockResolvedValue({
-        data: { status: 'healthy', service: 'charon', version: '1.0.0' },
+        data: { status: 'ok', service: 'charon', version: '1.0.0' },
       })
 
       renderWithProviders(<SystemSettings />)
@@ -566,7 +592,7 @@ describe('SystemSettings', () => {
 
     it('shows red border and X icon when URL is invalid', async () => {
       vi.mocked(client.get).mockResolvedValue({
-        data: { status: 'healthy', service: 'charon', version: '1.0.0' },
+        data: { status: 'ok', service: 'charon', version: '1.0.0' },
       })
 
       renderWithProviders(<SystemSettings />)
@@ -604,7 +630,7 @@ describe('SystemSettings', () => {
 
     it('shows invalid URL error message when validation fails', async () => {
       vi.mocked(client.get).mockResolvedValue({
-        data: { status: 'healthy', service: 'charon', version: '1.0.0' },
+        data: { status: 'ok', service: 'charon', version: '1.0.0' },
       })
 
       renderWithProviders(<SystemSettings />)
@@ -638,7 +664,7 @@ describe('SystemSettings', () => {
         'app.public_url': 'https://example.com',
       })
       vi.mocked(client.get).mockResolvedValue({
-        data: { status: 'healthy', service: 'charon', version: '1.0.0' },
+        data: { status: 'ok', service: 'charon', version: '1.0.0' },
       })
 
       renderWithProviders(<SystemSettings />)
@@ -941,7 +967,7 @@ describe('SystemSettings', () => {
           return { data: updates }
         }
         return {
-          data: { status: 'healthy', service: 'charon', version: '0.1.0', git_commit: 'abc123', build_time: '' },
+          data: { status: 'ok', service: 'charon', version: '0.1.0', git_commit: 'abc123', build_time: '' },
         }
       })
     }
