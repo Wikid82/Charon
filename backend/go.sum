@@ -189,8 +189,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/studio-b12/gowebdav v0.13.0 h1:OcwSg6IQHOFNdYHn3bPOHwSE8looG8N56Y5xTT1asqQ=
 github.com/studio-b12/gowebdav v0.13.0/go.mod h1:bHA7t77X/QFExdeAnDzK6vKM34kEZAcE1OX4MfiwjkE=
-github.com/styxworks/hermes v0.4.0 h1:Q2ANSuS3ScvWY7ER7fmJMKVllcJu4LQxa+W3IuWZoOk=
-github.com/styxworks/hermes v0.4.0/go.mod h1:sjPNISe+pl3GuZxrSYqjoYnrlYi2giUDcodgTIcWDpw=
+github.com/styxworks/hermes v0.5.0 h1:+eQK+zsHbZZInqx3xh3qvO6M1WmLKGuGL6Dmwvxh49o=
+github.com/styxworks/hermes v0.5.0/go.mod h1:sjPNISe+pl3GuZxrSYqjoYnrlYi2giUDcodgTIcWDpw=
 github.com/tinylib/msgp v1.6.5 h1:iAH6XTP7BpzErjBZlujJQXxA+GmRi2YWs6M4KdLtNbE=
 github.com/tinylib/msgp v1.6.5/go.mod h1:RSp0LW9oSxFut3KzESt5Voq4GVWyS+PSulT77roAqEA=
 github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
