@@ -787,3 +787,16 @@ Each question shows the **Supervisor's recommendation, pending user confirmation
 6. **Q6, custom base URL in the UI.** Recommended: keep it in a **closed "Advanced" section** (checked twice for SSRF; key re-entry on host change).
 7. **Q7, live smoke test.** **Left to you:** who supplies the Pinglet test account and key (namespace, topic)? Minimum is a free account; testing on Pro as well would confirm `data` handling.
 8. **Q8, feature flag default.** Recommended: **default on**, mirroring Ntfy, with the smoke test as a merge blocker. Honest kill-switch note: there is no UI toggle and `/feature-flags` ignores the key (F7); turning it off needs the admin settings API or a DB edit.
+
+---
+
+## 13. Implementation Notes (Commits 1 to 4)
+
+Deviations and corrections found while implementing. Where these differ from the sections above, this section wins.
+
+- **Frontend metadata location (§4.1, §9 row 3).** `PROVIDER_TYPE_META` and its helpers live in `frontend/src/api/notificationProviderMeta.ts`, not in `api/notifications.ts`: several page tests mock `../api/notifications` with factories that lack new exports, and Vitest throws on a missing mock export. `api/notifications.ts` re-exports `SUPPORTED_NOTIFICATION_PROVIDER_TYPES` and its type, so public names are unchanged. Its tests are in `frontend/src/api/__tests__/notificationProviderMeta.test.ts`.
+- **Line references.** `Notifications.tsx:27` is the `supportsJSONTemplates` chain; `isSupportedProviderType` (`:17`) already used the array. The token label and placeholder were at `:287` and `:295`. The full URL placeholder set was email, telegram, slack, pushover, ntfy, discord, gotify and the webhook/webpush literal.
+- **Registry consistency test (§3.4.1).** `notification_service_registry_consistency_test.go` was left unmodified so Commit 3 stays a no-edit refactor; the derived check lives in `notification_provider_types_test.go`. Decide in Commit 5 whether the literal list in the old test is replaced.
+- **Commit 3 gate.** Besides the deleted `notification_provider_handler_validation_test.go`, `notification_coverage_test.go` shows as modified (one function removed). `webpush_handler.go` also uses `presentProvider` (two-line DRY).
+- **Commit 4.** The guard is `rejectCredentialInBody`; its message constant is named `providerWriteOnlyFieldMessage` (a name containing "Credentials" trips gosec G101). `notification_coverage_test.go` is package `handlers` and uses the literal message. Non-string `token` values on preview still pass the guard, as before; the body's `token` is never read (`json:"-"`).
+- **E2E (Commit 1).** The Firefox run was blocked locally by another container holding host port 8080, so Commit 1 was verified with `--list` only; run the specs for real in Commit 8. Label and selector assumptions to verify then are listed in the Commit 1 hand-off (namespace, topic, API key, Advanced summary, priority, level, custom server URL, inline error texts, toast test id, delete confirmation).
