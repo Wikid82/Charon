@@ -1442,7 +1442,7 @@ services:
       # - ./my-existing-Caddyfile:/import/Caddyfile:ro
 
     healthcheck:
-      test: ["CMD", "curl", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/v1/health"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/api/v1/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
