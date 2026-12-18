@@ -54,7 +54,7 @@ func TestCreateProvider_LegacyValidationSourcesAreWrapped(t *testing.T) {
 		},
 		{
 			name: "slack url",
-			provider: models.NotificationProvider{
+			provider: models.NotificationProvider{ // #nosec G101 -- test fixture with a non-functional webhook URL
 				Name: "bad", Type: "slack", Token: "https://example.com/not-slack",
 			},
 		},

@@ -765,7 +765,7 @@ func TestNotificationProviderHandler_SupportedTypesShareOneList(t *testing.T) {
 }
 
 // tokenWriteOnlyMessage is the generic TOKEN_WRITE_ONLY text returned for every provider type.
-const tokenWriteOnlyMessage = "Provider credentials are accepted only on provider create/update"
+const tokenWriteOnlyMessage = "Provider credentials are accepted only on provider create/update" // #nosec G101 -- response text constant, not a credential
 
 // credentialEndpoints are the admin routes that must never accept a credential in the body.
 var credentialEndpoints = []string{

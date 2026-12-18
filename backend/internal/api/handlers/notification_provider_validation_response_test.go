@@ -83,7 +83,7 @@ func TestNotificationProviderHandler_CreateLegacyValidationResponses(t *testing.
 		},
 		{
 			name: "slack url",
-			payload: map[string]any{
+			payload: map[string]any{ // #nosec G101 -- test fixture with a non-functional webhook URL
 				"name": "bad", "type": "slack", "token": "https://example.com/not-slack",
 			},
 		},
@@ -120,7 +120,7 @@ func TestNotificationProviderHandler_UpdateLegacyValidationResponses(t *testing.
 		{
 			name:    "slack url",
 			create:  map[string]any{"name": "ok", "type": "slack", "token": validSlackWebhook},
-			replace: map[string]any{"name": "ok", "type": "slack", "token": "https://example.com/not-slack"},
+			replace: map[string]any{"name": "ok", "type": "slack", "token": "https://example.com/not-slack"}, // #nosec G101 -- test fixture with a non-functional webhook URL
 		},
 	}
 
