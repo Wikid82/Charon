@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -17,6 +18,13 @@ const (
 	channelBufferSize = 1000
 	batchSize         = 100
 	flushInterval     = 500 * time.Millisecond
+	// statsBroadcastInterval throttles WebSocket snapshot pushes independently of
+	// flushes, bounding the aggregate query load on a busy proxy.
+	statsBroadcastInterval = 5 * time.Second
+	// statsBroadcastTopHosts is the number of hosts included in each pushed snapshot.
+	statsBroadcastTopHosts = 10
+	// statsBroadcastPeriod is the window used for the top-hosts and status snapshot.
+	statsBroadcastPeriod = "24h"
 )
 
 // StatsIngester receives parsed log entries from LogWatcher via a fan-out channel,
@@ -25,15 +33,21 @@ const (
 type StatsIngester struct {
 	db           *gorm.DB
 	ingestCh     chan models.SecurityLogEntry
-	droppedCount atomic.Int64 //nolint:govet // atomic.Int64 is properly aligned
-	hub          BroadcastHub // optional; nil when WebSocket push not required
+	droppedCount atomic.Int64  //nolint:govet // atomic.Int64 is properly aligned
+	hub          BroadcastHub  // optional; nil when WebSocket push not required
+	statsSvc     *StatsService // optional; nil disables snapshot broadcasts
+	// broadcastInterval is the snapshot push cadence; tests override it in-package.
+	broadcastInterval time.Duration
+	// dirty is owned by the Run goroutine: set on flush, cleared after a successful broadcast.
+	dirty bool
 }
 
 // NewStatsIngester creates a StatsIngester backed by the provided GORM DB.
 func NewStatsIngester(db *gorm.DB) *StatsIngester {
 	return &StatsIngester{
-		db:       db,
-		ingestCh: make(chan models.SecurityLogEntry, channelBufferSize),
+		db:                db,
+		ingestCh:          make(chan models.SecurityLogEntry, channelBufferSize),
+		broadcastInterval: statsBroadcastInterval,
 	}
 }
 
@@ -59,11 +73,21 @@ func (s *StatsIngester) RegisterHub(h BroadcastHub) {
 	s.hub = h
 }
 
+// RegisterStatsService wires the StatsService used to build snapshot broadcasts.
+// Call this before Run so snapshots are built from the same aggregate queries as the REST API.
+func (s *StatsIngester) RegisterStatsService(svc *StatsService) {
+	s.statsSvc = svc
+}
+
 // Run processes incoming entries, batching writes to SQLite.
-// It exits when ctx is cancelled.
+// After each flush that writes rows, a stats_update snapshot is pushed to the hub
+// on a throttled ticker (broadcastInterval). It exits when ctx is cancelled.
 func (s *StatsIngester) Run(ctx context.Context) {
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
+
+	broadcastTicker := time.NewTicker(s.broadcastInterval)
+	defer broadcastTicker.Stop()
 
 	batch := make([]models.RequestLog, 0, batchSize)
 
@@ -71,6 +95,7 @@ func (s *StatsIngester) Run(ctx context.Context) {
 		if len(batch) == 0 {
 			return
 		}
+		s.dirty = true
 		if err := s.db.CreateInBatches(batch, batchSize).Error; err != nil {
 			logger.Log().WithError(err).Error("StatsIngester: failed to flush batch to DB")
 		}
@@ -102,8 +127,47 @@ func (s *StatsIngester) Run(ctx context.Context) {
 
 		case <-ticker.C:
 			flush()
+
+		case <-broadcastTicker.C:
+			if s.dirty && s.hub != nil && s.statsSvc != nil {
+				if err := s.broadcastSnapshot(ctx); err != nil {
+					// Keep dirty set so the next tick retries a transient query failure.
+					logger.Log().WithError(err).Warn("StatsIngester: skipping stats broadcast")
+				} else {
+					s.dirty = false
+				}
+			}
 		}
 	}
+}
+
+// broadcastSnapshot builds a stats_update message from StatsService aggregates and
+// pushes it to the hub. It returns an error if any aggregate query fails.
+func (s *StatsIngester) broadcastSnapshot(ctx context.Context) error {
+	summary, err := s.statsSvc.GetSummary(ctx)
+	if err != nil {
+		return fmt.Errorf("broadcast summary: %w", err)
+	}
+	topHosts, err := s.statsSvc.GetTopHosts(ctx, statsBroadcastPeriod, statsBroadcastTopHosts)
+	if err != nil {
+		return fmt.Errorf("broadcast top hosts: %w", err)
+	}
+	statusDist, err := s.statsSvc.GetStatusDistribution(ctx, statsBroadcastPeriod)
+	if err != nil {
+		return fmt.Errorf("broadcast status distribution: %w", err)
+	}
+
+	s.hub.Broadcast(StatsPushMessage{
+		Type: "stats_update",
+		Data: StatsPushData{
+			RequestsLast24h: summary.RequestsLast24h,
+			RequestsLast7d:  summary.RequestsLast7d,
+			RequestsLast30d: summary.RequestsLast30d,
+			TopHosts:        topHosts,
+			StatusDist:      statusDist,
+		},
+	})
+	return nil
 }
 
 // Stop drains any remaining entries from the channel and flushes them to the DB.

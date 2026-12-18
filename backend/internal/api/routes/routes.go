@@ -1284,8 +1284,10 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		logWatcher.RegisterIngester(statsIngester)
 		// Blocked proxied-host requests reach the same notifier as management refusals.
 		logWatcher.RegisterSecurityNotifier(securityEventNotifier)
+		statsService := services.NewStatsService(db)
 		statsWSHub := handlers.NewStatsWSHub()
 		statsIngester.RegisterHub(statsWSHub)
+		statsIngester.RegisterStatsService(statsService)
 
 		goTracked(background, func() { statsWSHub.Run(ctx) })
 		goTracked(background, func() { statsIngester.Run(ctx) })
@@ -1299,7 +1301,6 @@ func RegisterWithDeps(ctx context.Context, router *gin.Engine, db *gorm.DB, cfg 
 		management.GET("/cerberus/logs/ws", cerberusLogsHandler.LiveLogs)
 
 		// Stats API routes (Issue #25)
-		statsService := services.NewStatsService(db)
 		statsHandler := handlers.NewStatsHandlerFull(statsService, statsIngester, statsWSHub).WithOriginPolicy(browserOrigin, apiTrustedProxies).WithStreamQuota(streamQuota)
 		management.GET("/stats/summary", statsHandler.GetStatsSummary)
 		management.GET("/stats/top-hosts", statsHandler.GetTopHosts)
