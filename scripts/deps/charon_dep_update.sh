@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# Usage: charon_dep_update.sh [go|npm|all]
-#   go   - bash scripts/charon_dep_update.sh go
-#   npm  - bash scripts/charon_dep_update.sh npm
-#   all  - update both (default)
+# Usage: charon_dep_update.sh [go|npm|docs|all]
+#   go   - bash scripts/deps/charon_dep_update.sh go
+#   npm  - bash scripts/deps/charon_dep_update.sh npm
+#   docs - bash scripts/deps/charon_dep_update.sh docs (docs-site Zensical requirements)
+#   all  - update everything (default)
 # Run from the repo root; the script resolves its own location.
 
 set -euo pipefail
@@ -12,9 +13,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PHASE="${1:-all}"
 
 case "$PHASE" in
-    go|npm|all) ;;
+    go|npm|docs|all) ;;
     *)
-        echo "Usage: $0 [go|npm|all]" >&2
+        echo "Usage: $0 [go|npm|docs|all]" >&2
         exit 1
         ;;
 esac
@@ -180,11 +181,56 @@ echo "Now using npm $(npm -v) ($(command -v npm))"
 }
 
 # ---------------------------------------------------------------------------
+# Docs site (Zensical) requirements
+# ---------------------------------------------------------------------------
+
+update_docs() {
+    DOCS_SITE="$REPO_ROOT/docs-site"
+    REQUIREMENTS="$DOCS_SITE/requirements.txt"
+    VENV="$DOCS_SITE/.venv"
+
+    echo "============================================================================"
+    echo "Updating: $REQUIREMENTS"
+    echo "============================================================================"
+
+    [ -d "$VENV" ] || python3 -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --quiet --upgrade pip
+
+    # Rewrite each exact pin (pkg==x.y.z) to the latest release on PyPI;
+    # comments and blank lines are preserved.
+    while IFS= read -r LINE; do
+        if [[ "$LINE" =~ ^([A-Za-z0-9._-]+)==([^[:space:]#]+) ]]; then
+            PKG="${BASH_REMATCH[1]}"
+            LATEST="$("$VENV/bin/python" -I -c "
+import json, sys, urllib.request
+with urllib.request.urlopen('https://pypi.org/pypi/' + sys.argv[1] + '/json', timeout=30) as r:
+    print(json.load(r)['info']['version'])
+" "$PKG")"
+            echo "$PKG: ${BASH_REMATCH[2]} -> $LATEST" >&2
+            echo "$PKG==$LATEST"
+        else
+            echo "$LINE"
+        fi
+    done < "$REQUIREMENTS" > "$REQUIREMENTS.new"
+    mv "$REQUIREMENTS.new" "$REQUIREMENTS"
+
+    "$VENV/bin/python" -m pip install --quiet --upgrade -r "$REQUIREMENTS"
+
+    # Verify the site still builds with the new version (same as the docs deploy workflow).
+    bash "$DOCS_SITE/scripts/sync-docs.sh"
+    (cd "$DOCS_SITE" && "$VENV/bin/zensical" build --strict)
+
+    echo ""
+    echo "Docs site requirements updated successfully."
+}
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
 case "$PHASE" in
     go) update_go ;;
     npm) update_npm ;;
-    all) update_go && update_npm ;;
+    docs) update_docs ;;
+    all) update_go && update_npm && update_docs ;;
 esac
