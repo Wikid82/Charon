@@ -1,11 +1,13 @@
 import client from './client';
+import {
+  isSupportedNotificationProviderType,
+  providerUserEntersToken,
+  type SupportedNotificationProviderType,
+} from './notificationProviderMeta';
 
-export const SUPPORTED_NOTIFICATION_PROVIDER_TYPES = ['discord', 'gotify', 'webhook', 'email', 'telegram', 'slack', 'pushover', 'ntfy', 'webpush'] as const;
-export type SupportedNotificationProviderType = (typeof SUPPORTED_NOTIFICATION_PROVIDER_TYPES)[number];
+export { SUPPORTED_NOTIFICATION_PROVIDER_TYPES, type SupportedNotificationProviderType } from './notificationProviderMeta';
+
 const DEFAULT_PROVIDER_TYPE: SupportedNotificationProviderType = 'discord';
-
-const isSupportedNotificationProviderType = (type: string | undefined): type is SupportedNotificationProviderType =>
-  typeof type === 'string' && SUPPORTED_NOTIFICATION_PROVIDER_TYPES.includes(type.toLowerCase() as SupportedNotificationProviderType);
 
 const resolveProviderTypeOrThrow = (type: string | undefined): SupportedNotificationProviderType => {
   if (typeof type === 'undefined') {
@@ -64,7 +66,7 @@ const sanitizeProviderForWriteAction = (data: Partial<NotificationProvider>): Pa
 
   delete payload.gotify_token;
 
-  if (type !== 'gotify' && type !== 'telegram' && type !== 'slack' && type !== 'pushover' && type !== 'ntfy') {
+  if (!providerUserEntersToken(type)) {
     delete payload.token;
     return payload;
   }

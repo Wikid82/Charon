@@ -177,23 +177,16 @@ func validateDiscordProviderURL(providerType, rawURL string) error {
 	return validateDiscordWebhookURL(rawURL)
 }
 
-// supportsJSONTemplates returns true if the provider type can use JSON templates
+// supportsJSONTemplates returns true if the provider type can use JSON templates.
+// The legacy "generic" alias is accepted here only (see legacyJSONTemplateAliases).
 func supportsJSONTemplates(providerType string) bool {
-	switch strings.ToLower(providerType) {
-	case "webhook", "discord", "gotify", "slack", "generic", "telegram", "pushover", "ntfy", "webpush":
-		return true
-	default:
-		return false
-	}
+	spec, _ := lookupProviderType(providerType)
+	return spec.JSONTemplates || legacyJSONTemplateAliases[normalizeProviderType(providerType)]
 }
 
 func isSupportedNotificationProviderType(providerType string) bool {
-	switch strings.ToLower(strings.TrimSpace(providerType)) {
-	case "discord", "email", "gotify", "webhook", "telegram", "slack", "pushover", "ntfy", "webpush":
-		return true
-	default:
-		return false
-	}
+	_, ok := lookupProviderType(providerType)
+	return ok
 }
 
 // IsSupportedNotificationProviderType reports whether Charon can send to the
@@ -203,28 +196,14 @@ func IsSupportedNotificationProviderType(providerType string) bool {
 }
 
 func (s *NotificationService) isDispatchEnabled(providerType string) bool {
-	switch strings.ToLower(strings.TrimSpace(providerType)) {
-	case "discord":
-		return true
-	case "email":
-		return s.getFeatureFlagValue(FlagEmailServiceEnabled, false)
-	case "gotify":
-		return s.getFeatureFlagValue(FlagGotifyServiceEnabled, true)
-	case "webhook":
-		return s.getFeatureFlagValue(FlagWebhookServiceEnabled, true)
-	case "telegram":
-		return s.getFeatureFlagValue(FlagTelegramServiceEnabled, true)
-	case "slack":
-		return s.getFeatureFlagValue(FlagSlackServiceEnabled, true)
-	case "pushover":
-		return s.getFeatureFlagValue(FlagPushoverServiceEnabled, true)
-	case "ntfy":
-		return s.getFeatureFlagValue(FlagNtfyServiceEnabled, true)
-	case "webpush":
-		return s.getFeatureFlagValue(FlagWebPushServiceEnabled, true)
-	default:
+	spec, ok := lookupProviderType(providerType)
+	if !ok {
 		return false
 	}
+	if spec.FlagKey == "" {
+		return true
+	}
+	return s.getFeatureFlagValue(spec.FlagKey, spec.FlagDefault)
 }
 
 // providerBoxTicked reports whether the provider's notification box for eventType is ticked. Unknown event
@@ -696,7 +675,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 	}
 
 	if err := validateDiscordProviderURLFunc(provider.Type, provider.URL); err != nil {
-		return err
+		return legacyProviderValidationError(err)
 	}
 
 	if provider.Type == "slack" {
@@ -705,7 +684,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 			return fmt.Errorf("slack webhook URL is required")
 		}
 		if err := s.validateSlackURL(token); err != nil {
-			return err
+			return legacyProviderValidationError(err)
 		}
 	}
 
@@ -722,7 +701,7 @@ func (s *NotificationService) CreateProvider(provider *models.NotificationProvid
 	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
 		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
 		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return fmt.Errorf("invalid custom template: %w", err)
+			return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
 		}
 	}
 	if err := s.sealProviderToken(provider); err != nil {
@@ -749,7 +728,7 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 	}
 
 	if err := validateDiscordProviderURLFunc(provider.Type, provider.URL); err != nil {
-		return err
+		return legacyProviderValidationError(err)
 	}
 
 	// The stored credential is kept when the request sends none; a type without a credential
@@ -771,7 +750,7 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 		}
 		if strings.TrimSpace(credential) != existingToken {
 			if err := s.validateSlackURL(strings.TrimSpace(credential)); err != nil {
-				return err
+				return legacyProviderValidationError(err)
 			}
 		}
 	}
@@ -781,7 +760,7 @@ func (s *NotificationService) UpdateProvider(provider *models.NotificationProvid
 	if strings.ToLower(strings.TrimSpace(provider.Template)) == "custom" && strings.TrimSpace(provider.Config) != "" {
 		previewMsg := notify.Message{Title: "Preview", Body: "Preview", EventType: "preview"}
 		if _, _, err := webhook.RenderPreview(provider.Config, previewMsg); err != nil {
-			return fmt.Errorf("invalid custom template: %w", err)
+			return legacyProviderValidationError(fmt.Errorf("invalid custom template: %w", err))
 		}
 	}
 
@@ -836,12 +815,38 @@ var ErrProviderCredentialUnreadable = errors.New("stored provider credential cou
 // ProviderTypeHasToken reports whether a provider type carries a credential (token, bot
 // token, API token, VAPID private key or webhook URL that is stored as a credential).
 func ProviderTypeHasToken(providerType string) bool {
-	switch providerType {
-	case "gotify", "telegram", "slack", "ntfy", "pushover", "webpush":
-		return true
-	default:
-		return false
+	spec, _ := lookupProviderType(providerType)
+	return spec.HasToken
+}
+
+// legacyProviderValidationMessage is the response text every provider validation failure returned
+// before ProviderValidationError existed. Clients rely on it, so it must not change.
+const legacyProviderValidationMessage = "Notification provider validation failed"
+
+// ProviderValidationError is a user-correctable provider configuration error. Message is a fixed,
+// value-free string returned to the client verbatim. Field names the API field, or is empty for legacy
+// errors. Err carries the underlying detail for logs and is never sent to the client.
+type ProviderValidationError struct {
+	Field   string
+	Message string
+	Err     error
+}
+
+func (e *ProviderValidationError) Error() string {
+	if e.Err == nil {
+		return e.Message
 	}
+	return e.Message + ": " + e.Err.Error()
+}
+
+func (e *ProviderValidationError) Unwrap() error {
+	return e.Err
+}
+
+// legacyProviderValidationError wraps a validation failure that the API has always reported as
+// PROVIDER_VALIDATION_FAILED with the fixed legacy message and no field.
+func legacyProviderValidationError(err error) error {
+	return &ProviderValidationError{Message: legacyProviderValidationMessage, Err: err}
 }
 
 // sealProviderToken moves p.Token into the stored columns: the ciphertext when a key is

@@ -938,27 +938,6 @@ func TestNotificationProviderHandler_Test_EmptyProviderURL(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "PROVIDER_CONFIG_MISSING")
 }
 
-func TestIsProviderValidationError_Comprehensive(t *testing.T) {
-	cases := []struct {
-		name   string
-		err    error
-		expect bool
-	}{
-		{"nil", nil, false},
-		{"invalid_custom_template", errors.New("invalid custom template: missing field"), true},
-		{"rendered_template", errors.New("rendered template exceeds maximum"), true},
-		{"failed_to_parse", errors.New("failed to parse template: unexpected end"), true},
-		{"failed_to_render", errors.New("failed to render template: missing key"), true},
-		{"invalid_discord_webhook", errors.New("invalid Discord webhook URL"), true},
-		{"unrelated_error", errors.New("database connection failed"), false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expect, isProviderValidationError(tc.err))
-		})
-	}
-}
-
 func TestNotificationProviderHandler_Update_UnsupportedType(t *testing.T) {
 	db := setupNotificationCoverageDB(t)
 	svc := services.NewNotificationService(db, nil)
