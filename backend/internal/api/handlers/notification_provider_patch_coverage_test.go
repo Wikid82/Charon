@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,14 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestUpdate_BlockTypeMutationForNonDiscord covers lines 137-139
 func TestUpdate_BlockTypeMutationForNonDiscord(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 
@@ -61,7 +59,7 @@ func TestUpdate_BlockTypeMutationForNonDiscord(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 
 	var response map[string]interface{}
-	err = json.Unmarshal(w.Body.Bytes(), &response)
+	err := json.Unmarshal(w.Body.Bytes(), &response)
 	require.NoError(t, err)
 
 	assert.Equal(t, "PROVIDER_TYPE_IMMUTABLE", response["code"])
@@ -69,8 +67,7 @@ func TestUpdate_BlockTypeMutationForNonDiscord(t *testing.T) {
 
 // TestUpdate_AllowTypeMutationForDiscord verifies Discord can be updated
 func TestUpdate_AllowTypeMutationForDiscord(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}, &models.Notification{}))
 

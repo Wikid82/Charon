@@ -618,7 +618,7 @@ jobs:
           PERF_MAX_US_REQUEST_FILTER_ASSET: 60us
           PERF_MAX_US_REQUEST_FILTER_QUERY: 400us
         run: |
-          go test -run TestPerf -v ./internal/api/handlers ./internal/caddy -count=1 2>&1 | tee perf-output.txt; PERF_STATUS="${PIPESTATUS[0]}"
+          go test -run 'TestPerf' -v ./internal/api/handlers ./internal/caddy ./internal/services -count=1 2>&1 | tee perf-output.txt; PERF_STATUS="${PIPESTATUS[0]}"
           {
             echo "## 🔍 Running performance assertions (TestPerf)"
             cat perf-output.txt

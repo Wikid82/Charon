@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -19,8 +19,7 @@ import (
 // accessListApplyRouter wires the access list routes to a handler that applies the proxy config through mgr.
 func accessListApplyRouter(t *testing.T, mgr CaddyConfigManager) (*gin.Engine, *gorm.DB) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{}))
 
 	h := NewAccessListHandlerWithDeps(db, mgr)

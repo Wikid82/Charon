@@ -2,14 +2,13 @@ package routes
 
 import (
 	"bytes"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
 	"github.com/styxworks/charon/backend/internal/cerberus"
@@ -30,8 +29,7 @@ func TestRegisterWithDeps_SetsStoredHTTPSSchemesToHTTPOnce(t *testing.T) {
 	logger.Init(false, logs)
 	t.Cleanup(func() { logger.Init(false, io.Discard) })
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}))
 	tlsHost := models.ProxyHost{
 		UUID: "scheme-tls", DomainNames: "tls.example.test", ForwardScheme: "https", ForwardHost: "app.lan", ForwardPort: 8443, Enabled: true,
@@ -42,7 +40,7 @@ func TestRegisterWithDeps_SetsStoredHTTPSSchemesToHTTPOnce(t *testing.T) {
 	require.NoError(t, db.Create(&plainHost).Error)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)

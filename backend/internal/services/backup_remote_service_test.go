@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path"
 	"sync"
 	"testing"
@@ -12,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services/remotestorage"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -68,8 +68,7 @@ func (f *fakeUploader) Test(_ context.Context) error {
 
 func newRemoteServiceTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.RemoteStorageTarget{}, &models.BackupRecord{}, &models.BackupRemoteCopy{}, &models.Setting{}))
 	return db
 }

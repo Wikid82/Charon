@@ -3,7 +3,7 @@ package caddy
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -42,9 +41,7 @@ func applyAndCaptureLoad(t *testing.T, db *gorm.DB, secCfg config.SecurityConfig
 // newCrowdSecLookupDB opens an isolated in-memory database with the tables ApplyConfig reads.
 func newCrowdSecLookupDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.AccessList{}, &models.SecurityConfig{}))
 	return db
 }

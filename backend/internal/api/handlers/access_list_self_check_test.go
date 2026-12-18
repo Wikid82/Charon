@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -33,8 +32,7 @@ type selfCheckFixture struct {
 // newSelfCheckFixture builds the router. role is the caller's role.
 func newSelfCheckFixture(t *testing.T, role string) *selfCheckFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{}, &models.SecurityConfig{}))
 
 	handler := NewAccessListHandler(db)

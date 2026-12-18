@@ -2,13 +2,12 @@ package models_test
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestBackupRecord_TableName(t *testing.T) {
@@ -16,8 +15,7 @@ func TestBackupRecord_TableName(t *testing.T) {
 }
 
 func TestBackupRecord_BeforeCreate_GeneratesUUID(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.BackupRecord{}, &models.BackupRemoteCopy{}, &models.RemoteStorageTarget{}))
 
 	record := models.BackupRecord{
@@ -72,8 +70,7 @@ func TestBackupRecord_JSONTags(t *testing.T) {
 }
 
 func TestBackupRecord_RemoteCopiesForeignKey(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.BackupRecord{}, &models.BackupRemoteCopy{}, &models.RemoteStorageTarget{}))
 
 	record := models.BackupRecord{Filename: "backup_with_copies.zip", Type: "scheduled", Status: "completed"}

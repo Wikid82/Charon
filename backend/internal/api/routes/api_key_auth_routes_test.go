@@ -71,7 +71,7 @@ func (f *keyFixture) get(path, header string) *httptest.ResponseRecorder {
 }
 
 func TestAPIKey_HeaderCredentialAuthenticatesReadRoutes(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 
 	w := f.get("/api/v1/proxy-hosts", key)
@@ -89,7 +89,7 @@ func TestAPIKey_HeaderCredentialAuthenticatesReadRoutes(t *testing.T) {
 }
 
 func TestAPIKey_SessionOnlyRoutesAnswer403SessionRequired(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 
 	for _, route := range []struct{ method, path string }{
@@ -113,7 +113,7 @@ func TestAPIKey_SessionOnlyRoutesAnswer403SessionRequired(t *testing.T) {
 }
 
 func TestAPIKey_RegenerateAndRevokeInvalidateKeys(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	old := f.createKey()
 	fresh := f.createKey()
 
@@ -127,7 +127,7 @@ func TestAPIKey_RegenerateAndRevokeInvalidateKeys(t *testing.T) {
 }
 
 func TestAPIKey_DisabledAndDeletedUsersLoseTheirKey(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 	require.NoError(t, f.app.db.Model(&models.User{}).Where("id = ?", f.user.ID).Update("enabled", false).Error)
 	assert.Equal(t, http.StatusUnauthorized, f.get("/api/v1/proxy-hosts", key).Code)
@@ -140,7 +140,7 @@ func TestAPIKey_DisabledAndDeletedUsersLoseTheirKey(t *testing.T) {
 }
 
 func TestAPIKey_NeverAcceptedFromCookieQueryOrGatewayRoutes(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 
 	cookieW := f.request(http.MethodGet, "/api/v1/proxy-hosts", "", key)
@@ -159,7 +159,7 @@ func TestAPIKey_NeverAcceptedFromCookieQueryOrGatewayRoutes(t *testing.T) {
 }
 
 func TestAPIKey_BadKeyWithValidSessionCookieIs401(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	bogus := "charon_" + strings.Repeat("Q", 43)
 
 	w := f.request(http.MethodGet, "/api/v1/proxy-hosts", bogus, f.token)
@@ -168,7 +168,7 @@ func TestAPIKey_BadKeyWithValidSessionCookieIs401(t *testing.T) {
 }
 
 func TestAPIKey_SessionHeaderIgnoresKeyInCookie(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 
 	// A valid session in the header wins over a key placed in the cookie.
@@ -178,9 +178,9 @@ func TestAPIKey_SessionHeaderIgnoresKeyInCookie(t *testing.T) {
 }
 
 func TestAPIKey_BadKeysSpendLoginBudgetThenReturn429(t *testing.T) {
-	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
+	cfg := testConfig(t, config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 2, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
-	}}}
+	}}})
 	f := newKeyFixture(t, cfg)
 	bogus := "charon_" + strings.Repeat("R", 43)
 
@@ -192,10 +192,10 @@ func TestAPIKey_BadKeysSpendLoginBudgetThenReturn429(t *testing.T) {
 }
 
 func TestAPIKey_ValidKeyUsesItsOwnBudget(t *testing.T) {
-	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
+	cfg := testConfig(t, config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 10, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
 		ScriptRequests: 2, ScriptWindowSec: 60,
-	}}}
+	}}})
 	f := newKeyFixture(t, cfg)
 	key := f.createKey()
 
@@ -207,9 +207,9 @@ func TestAPIKey_ValidKeyUsesItsOwnBudget(t *testing.T) {
 func TestAPIKey_LogsNeverHoldTheKeyOrItsHash(t *testing.T) {
 	hook := logtest.NewLocal(logger.Log().Logger)
 	t.Cleanup(func() { hook.Reset() })
-	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
+	cfg := testConfig(t, config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 1, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
-	}}}
+	}}})
 	f := newKeyFixture(t, cfg)
 	key := f.createKey()
 	sum := sha256.Sum256([]byte(key))
@@ -245,7 +245,7 @@ func hasWarn(hook *logtest.Hook) bool {
 // session-only. The table alone is not enough: each mounted route must actually refuse the key before its handler
 // runs. Emergency token routes sit outside the resolver and refuse the key by having no caller at all.
 func TestAPIKey_EverySessionOnlyRouteRefusesKey(t *testing.T) {
-	f := newKeyFixture(t, config.Config{EncryptionKey: inventoryEncryptionKey})
+	f := newKeyFixture(t, testConfig(t, config.Config{EncryptionKey: inventoryEncryptionKey}))
 	key := f.createKey()
 
 	checked := 0
@@ -285,10 +285,10 @@ func countKeyLookups(t *testing.T, f *keyFixture) *int {
 // TestAPIKey_SpentLoginBudgetSkipsKeyLookup checks R2.4 in the real wiring: with the client's login budget spent, a
 // request with a valid key performs no key lookup, and the strict route answers 429 from the budget alone.
 func TestAPIKey_SpentLoginBudgetSkipsKeyLookup(t *testing.T) {
-	cfg := config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
+	cfg := testConfig(t, config.Config{Security: config.SecurityConfig{AuthRateLimit: config.AuthRateLimitConfig{
 		LoginRequests: 1, LoginWindowSec: 600, SessionRequests: 60, SessionWindowSec: 60,
 		ScriptRequests: 100, ScriptWindowSec: 60,
-	}}}
+	}}})
 	f := newKeyFixture(t, cfg)
 	key := f.createKey()
 	bogus := "charon_" + strings.Repeat("S", 43)
@@ -303,7 +303,7 @@ func TestAPIKey_SpentLoginBudgetSkipsKeyLookup(t *testing.T) {
 // TestAPIKey_ValidKeyIsLookedUpOncePerRequest checks that Optional and the strict check on the same request share one
 // lookup.
 func TestAPIKey_ValidKeyIsLookedUpOncePerRequest(t *testing.T) {
-	f := newKeyFixture(t, config.Config{})
+	f := newKeyFixture(t, testConfig(t, config.Config{}))
 	key := f.createKey()
 
 	lookups := countKeyLookups(t, f)

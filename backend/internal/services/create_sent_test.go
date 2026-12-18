@@ -1,13 +1,13 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -29,8 +29,7 @@ type sentProbe struct {
 // newSentProbeDB opens an in-memory database with the probe table.
 func newSentProbeDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:create_sent_"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&sentProbe{}))
 	return db
 }
@@ -122,8 +121,7 @@ func TestCreateKeepingSent_ErrorsAreReturned(t *testing.T) {
 		require.Error(t, CreateKeepingSent(db, 42, []string{"enabled"}))
 	})
 	t.Run("insert", func(t *testing.T) {
-		db, err := gorm.Open(sqlite.Open("file:create_sent_no_table?mode=memory&cache=shared"), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		probe := sentProbe{Name: "no-table"}
 		require.Error(t, CreateKeepingSent(db, &probe, []string{"enabled"}))
 	})
@@ -217,8 +215,7 @@ func TestSentDefaultColumns_NeverReturnsPrimaryKey(t *testing.T) {
 // TestCreateKeepingSent_LocationKeepsSentEmptyScheme describes the restore path with the real Location list: an empty
 // forward scheme that the client sent is stored as sent, and the row gets a non-zero ID.
 func TestCreateKeepingSent_LocationKeepsSentEmptyScheme(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:create_sent_location_"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Location{}))
 	loc := models.Location{UUID: "loc-keep-sent", ProxyHostID: 1, Path: "/a", ForwardScheme: ""}
 	cols, err := AllDefaultColumns(db, &models.Location{})

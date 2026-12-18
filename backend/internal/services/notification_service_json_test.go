@@ -3,14 +3,13 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestSupportsJSONTemplates(t *testing.T) {
@@ -62,8 +61,7 @@ func TestValidateDiscordProviderURL_NonDiscordUnchanged(t *testing.T) {
 // WithNotifyTransportWrapper, matching the pattern
 // notify_provider_adapter_test.go uses to test buildNotifySender directly.
 func TestSendExternal_UsesJSONForSupportedServices(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.NotificationProvider{}))
 
 	wrapper, rt := newCapturingWrapper()
@@ -99,8 +97,7 @@ func TestSendExternal_UsesJSONForSupportedServices(t *testing.T) {
 func TestTestProvider_UsesJSONForSupportedServices(t *testing.T) {
 	wrapper, rt := newCapturingWrapper()
 
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	svc := NewNotificationService(db, nil, WithNotifyTransportWrapper(wrapper))
 
@@ -111,7 +108,7 @@ func TestTestProvider_UsesJSONForSupportedServices(t *testing.T) {
 		Config:   `{"content": {{toJSON .Message}}}`,
 	}
 
-	err = svc.TestProvider(provider)
+	err := svc.TestProvider(provider)
 	assert.NoError(t, err)
 
 	_, body := rt.last()

@@ -11,18 +11,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil"
 )
 
-func setupUptimeTestDB(t *testing.T) *gorm.DB {
-	dsn := filepath.Join(t.TempDir(), "test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("Failed to connect to database: %v", err)
-	}
-	err = db.AutoMigrate(
+func setupUptimeTestDB(t *testing.T, opts ...testutil.DBOption) *gorm.DB {
+	dsn := filepath.Join(t.TempDir(), "test.db")
+	db := testutil.OpenFileDBAt(t, dsn, opts...)
+	err := db.AutoMigrate(
 		&models.Notification{},
 		&models.NotificationProvider{},
 		&models.Setting{},
@@ -809,8 +807,9 @@ func TestUptimeService_CheckAll_Errors(t *testing.T) {
 		assert.Equal(t, 0, len(heartbeats))
 	})
 
-	t.Run("orphan monitors don't prevent check execution", func(t *testing.T) {
-		db := setupUptimeTestDB(t)
+	t.Run("monitors without a host still get checked", func(t *testing.T) {
+		// A monitor whose proxy host row does not exist is the state under test, so enforcement stays off here.
+		db := setupUptimeTestDB(t, testutil.WithoutForeignKeys())
 		ns := NewNotificationService(db, nil)
 		us := newTestUptimeService(t, db, ns)
 
@@ -838,39 +837,6 @@ func TestUptimeService_CheckAll_Errors(t *testing.T) {
 		assert.GreaterOrEqual(t, len(heartbeats), 0)
 	})
 
-	t.Run("handles timeout for slow hosts", func(t *testing.T) {
-		t.Skip("Blocks on real network call to 192.0.2.1:9999 - needs mock")
-
-		db := setupUptimeTestDB(t)
-		ns := NewNotificationService(db, nil)
-		us := newTestUptimeService(t, db, ns)
-
-		// Use even faster timeouts for this specific test
-		us.config.TCPTimeout = 50 * time.Millisecond
-		us.config.MaxRetries = 0 // No retries
-		us.config.CheckTimeout = 500 * time.Millisecond
-
-		// Create a monitor pointing to slow/unresponsive host
-		host := models.ProxyHost{
-			UUID:        "slow-host",
-			DomainNames: "192.0.2.1:9999", // TEST-NET-1, should timeout
-			ForwardHost: "192.0.2.1",
-			ForwardPort: 9999,
-			Enabled:     true,
-		}
-		require.NoError(t, db.Create(&host).Error)
-
-		err := us.SyncMonitors()
-		assert.NoError(t, err)
-
-		us.CheckAll()
-		time.Sleep(300 * time.Millisecond) // Short wait since timeouts are aggressive
-
-		var monitor models.UptimeMonitor
-		db.Where("proxy_host_id = ?", host.ID).First(&monitor)
-		// With no retries and fast timeout, should be down
-		assert.Contains(t, []string{"down", "pending"}, monitor.Status, "Status should be down or pending for unreachable host")
-	})
 }
 
 func TestUptimeService_CheckAll_HostDown_PartitionsByMonitorType(t *testing.T) {
@@ -2403,7 +2369,9 @@ func TestCheckHost_NonOrthrusMonitorNoPort_SkipsTCPDial(t *testing.T) {
 func TestCheckHost_NoSleepRetryLoop_OnRefusedDial(t *testing.T) {
 	db := setupUptimeTestDB(t)
 	ns := NewNotificationService(db, nil)
-	us := NewUptimeService(db, ns) // default config: MaxRetries=2, FailureThreshold=2, TCPTimeout=10s
+	us := NewUptimeService(db, ns) // default config: FailureThreshold=2, TCPTimeout=10s
+	// A 2s sleep per retry would cost at least 10s here, so the 5s bound below catches it.
+	us.config.MaxRetries = 5
 	t.Cleanup(func() { us.FlushPendingNotifications() })
 
 	host := models.UptimeHost{Host: "127.0.0.1", Name: "Refused Host", Status: "up"}
@@ -2417,7 +2385,7 @@ func TestCheckHost_NoSleepRetryLoop_OnRefusedDial(t *testing.T) {
 	us.checkHost(context.Background(), &host)
 	elapsed := time.Since(start)
 
-	assert.Less(t, elapsed, time.Second,
+	assert.Less(t, elapsed, 5*time.Second,
 		"a refused dial must return promptly — no 2s x MaxRetries sleep-retry loop")
 
 	var refreshed models.UptimeHost

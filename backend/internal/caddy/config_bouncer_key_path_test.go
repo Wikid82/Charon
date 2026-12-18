@@ -2,6 +2,7 @@ package caddy
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,8 +10,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
@@ -72,8 +71,7 @@ func TestManagerPassesKeyPathFromCrowdSecConfigDir(t *testing.T) {
 	}))
 	t.Cleanup(caddyServer.Close)
 
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{},
 		&models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{},

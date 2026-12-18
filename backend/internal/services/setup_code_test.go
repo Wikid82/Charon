@@ -2,12 +2,12 @@ package services
 
 import (
 	"encoding/base32"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -16,9 +16,8 @@ import (
 
 func newSetupCodeTestDB(t *testing.T, migrate bool) *gorm.DB {
 	t.Helper()
-	dsn := "file:" + filepath.Join(t.TempDir(), "setup-code.db") + "?_pragma=busy_timeout(10000)"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "setup-code.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	if migrate {
 		require.NoError(t, db.AutoMigrate(&models.User{}))
 	}

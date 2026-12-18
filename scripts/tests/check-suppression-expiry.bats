@@ -283,6 +283,6 @@ EOF
   run env TODAY=2027-01-02 bash "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 1 ]
   [[ "$output" == *"12 dated entries checked, 12 failing."* ]]
-  [[ "$output" == *".trivyignore:18: CVE-2026-116587"* ]]
+  [[ "$output" == *".trivyignore:9: CVE-2026-116587"* ]]
   [[ "$output" == *"SECURITY.md: [HIGH] CVE-2026-38755"* ]]
 }

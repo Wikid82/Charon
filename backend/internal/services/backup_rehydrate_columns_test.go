@@ -1,11 +1,11 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -18,8 +18,7 @@ import (
 // be closed (flushed) before a restore reads it.
 func openColumnsTestDB(t *testing.T, path string, stmts ...string) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
@@ -32,8 +31,7 @@ func openColumnsTestDB(t *testing.T, path string, stmts ...string) *gorm.DB {
 // writeColumnsTestDB writes a SQLite file at path holding stmts and closes it.
 func writeColumnsTestDB(t *testing.T, path string, stmts ...string) string {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	for _, stmt := range stmts {

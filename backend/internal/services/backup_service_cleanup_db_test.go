@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,8 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestCleanupOldBackups_ExcludesPreRestoreRecordsFromRetention proves M4:
@@ -30,8 +29,7 @@ func TestCleanupOldBackups_ExcludesPreRestoreRecordsFromRetention(t *testing.T) 
 	require.NoError(t, os.MkdirAll(backupDir, 0o700))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

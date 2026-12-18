@@ -14,7 +14,6 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -124,8 +123,7 @@ func TestProxyHostListStorageFailureAnswersFixedText(t *testing.T) {
 // setupCredentialStorageFixture serves the DNS credential routes over a database with one provider.
 func setupCredentialStorageFixture(t *testing.T) (*gin.Engine, *gorm.DB, models.DNSProvider) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{}, &models.SecurityAudit{}))
 
 	encryptor, err := crypto.NewEncryptionService("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")

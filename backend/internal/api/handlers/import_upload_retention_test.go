@@ -15,7 +15,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -204,8 +203,7 @@ func TestUploadFailuresLeaveNoFile(t *testing.T) {
 	})
 	t.Run("session not stored", func(t *testing.T) {
 		t.Parallel()
-		db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.ProxyHost{}))
 		handler, _, mockImport := setupTestHandler(t, db)
 		handler.importerservice = &mockImporterAdapter{mockImport}

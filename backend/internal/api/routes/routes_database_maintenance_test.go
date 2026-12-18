@@ -1,17 +1,15 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -25,13 +23,7 @@ func TestRegister_DatabaseMaintenanceRoutesAreAdminOnly(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	dbPath := filepath.Join(t.TempDir(), "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db, dbPath := testutil.OpenFileDB(t, testutil.WithProductionPool())
 
 	cfg := config.Config{JWTSecret: "test-secret", DatabasePath: dbPath, DBCompactOnStart: config.DBCompactAuto}
 	RegisterForTest(t, router, db, cfg)

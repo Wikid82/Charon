@@ -3,7 +3,7 @@ package caddy
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,8 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -125,9 +123,7 @@ func TestManagerApplyConfig_GuardErrorStopsApplyBeforeCaddy(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 	require.NoError(t, db.Create(&models.ProxyHost{
 		UUID:        "guarded",
@@ -140,7 +136,7 @@ func TestManagerApplyConfig_GuardErrorStopsApplyBeforeCaddy(t *testing.T) {
 	manager := NewManager(newTestClient(t, caddyServer.URL), db, t.TempDir(), "", false, config.SecurityConfig{})
 	manager.SetForwardTargetGuard(&recordingGuard{err: errors.New("lookup failed")})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	require.ErrorContains(t, err, "lookup failed")
 	assert.Zero(t, caddyCalls.Load(), "a failed target check must not push any config")
 }

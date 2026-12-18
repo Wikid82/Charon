@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net"
 	"net/netip"
 	"strings"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -27,9 +27,7 @@ func (f fakeListenerSource) LiveListenerPorts() []int { return f.ports }
 func setupListenerPolicyDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	setHostSideAddrs(t)
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.OrthrusAgent{}, &models.ProxyHost{}, &models.Location{}))
 	// A shared-cache memory database lives while a connection is open. Closing it
 	// here keeps rows from leaking into a later run of the same test (-count > 1).

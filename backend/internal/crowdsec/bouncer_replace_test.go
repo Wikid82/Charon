@@ -223,15 +223,21 @@ func TestReplaceBouncer_HungAddIsCutAtItsStepTimeoutAndRetried(t *testing.T) {
 func TestReplaceBouncer_TotalBudgetCapsTheWholeSequence(t *testing.T) {
 	r := &replayRunner{hangAdd: true}
 
-	start := time.Now()
-	_, err := ReplaceBouncerWith(context.Background(), r.run, "caddy-bouncer", shortTimings(150*time.Millisecond, 2*time.Second, 2*time.Second, 2*time.Second, 2*time.Second))
+	// Every step cap is 10s, so a step that waited for its own cap would hold the sequence for 10s. The 150ms budget
+	// cuts the first add, and the retry steps then start on the expired budget and end at once.
+	_, err := ReplaceBouncerWith(context.Background(), r.run, "caddy-bouncer", shortTimings(150*time.Millisecond, 10*time.Second, 10*time.Second, 10*time.Second, 10*time.Second))
 
-	require.Error(t, err)
-	assert.Less(t, time.Since(start), 1500*time.Millisecond, "the budget ends the sequence, not the per-step caps")
+	require.ErrorIs(t, err, context.DeadlineExceeded, "the budget ends the sequence")
+	calls := r.snapshot()
+	require.Len(t, calls, 4)
+	assert.NoError(t, calls[1].ctxErr, "the first add starts inside the budget")
+	for i, c := range calls[2:] {
+		assert.ErrorIs(t, c.ctxErr, context.DeadlineExceeded, "retry call %d starts on the expired budget", i+2)
+	}
 }
 
 // TestReplaceBouncer_BothAddsHangStaysWithinTheTotal runs both passes with every add hung. Each add waits for its
-// own context, so the elapsed time is set by the budgets alone, and every call's deadline falls inside the total.
+// own context, so the budgets alone decide when the sequence ends, and every call's deadline falls inside the total.
 func TestReplaceBouncer_BothAddsHangStaysWithinTheTotal(t *testing.T) {
 	const total = 100 * time.Millisecond
 	const slack = 500 * time.Millisecond
@@ -240,8 +246,7 @@ func TestReplaceBouncer_BothAddsHangStaysWithinTheTotal(t *testing.T) {
 	start := time.Now()
 	_, err := ReplaceBouncerWith(context.Background(), r.run, "caddy-bouncer", shortTimings(total, 20*time.Millisecond, 60*time.Millisecond, 20*time.Millisecond, 60*time.Millisecond))
 
-	require.Error(t, err)
-	assert.Less(t, time.Since(start), total+slack, "the sequence ends within its total budget")
+	require.ErrorIs(t, err, context.DeadlineExceeded, "the sequence ends on its total budget")
 	calls := r.snapshot()
 	require.Len(t, calls, 4)
 	for i, c := range calls {

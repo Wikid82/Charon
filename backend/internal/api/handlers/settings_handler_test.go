@@ -16,7 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/handlers"
@@ -141,11 +140,7 @@ func handleSMTPConnection(conn net.Conn) {
 }
 
 func setupSettingsTestDB(t *testing.T) *gorm.DB {
-	dsn := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect to test database")
-	}
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{})
 	return db
 }
@@ -863,11 +858,7 @@ func TestSettingsHandler_Errors(t *testing.T) {
 // ============= SMTP Settings Tests =============
 
 func setupSettingsHandlerWithMail(t *testing.T) (*handlers.SettingsHandler, *gorm.DB) {
-	dsn := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect to test database")
-	}
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.Setting{})
 	return handlers.NewSettingsHandler(db), db
 }

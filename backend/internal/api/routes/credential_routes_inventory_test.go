@@ -1,14 +1,13 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
 	"github.com/styxworks/charon/backend/internal/config"
@@ -22,9 +21,8 @@ func registeredAPIRoutes(t *testing.T) map[string]bool {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey}
+	db := testutil.OpenMemoryDB(t)
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", EncryptionKey: inventoryEncryptionKey})
 	RegisterForTest(t, router, db, cfg)
 	// The import routes are mounted outside Register (cmd/api), so the inventory mounts them too.
 	t.Cleanup(RegisterImportHandler(router, db, cfg, "echo", t.TempDir(), "/import/Caddyfile", middleware.NewBrowserOriginGuard(nil), nil).Close)

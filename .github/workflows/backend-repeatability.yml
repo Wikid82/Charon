@@ -1,10 +1,10 @@
 name: Backend Repeatability
 
-# Weekly proof that the backend tests of the repeatable packages still pass
-# when run twice in one process in a random order under the race detector.
-# Catches shared in-memory database names and other order/repeat coupling that
-# a single `go test` run cannot see. Not a required check: a failure just
-# fails the run. Companion guard: backend/internal/testutil/dsn_guard_test.go.
+# Weekly proof that every backend package still passes when its tests run three times in one process, in a random
+# order, with the -race flag. Catches shared in-memory database names and other order/repeat coupling that a
+# single `go test` run cannot see. The matrix covers the whole backend module: the two large packages are split by
+# test-name prefix so each job stays well inside its timeout. Not a required check: a failure just fails the run.
+# Companion guard: backend/internal/testutil/hygiene_guard_test.go (enforces the shared test database opener).
 
 on:
   schedule:
@@ -23,9 +23,37 @@ env:
 
 jobs:
   repeatability:
-    name: Race + repeat + shuffle
+    name: ${{ matrix.family }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: services-a-f
+            packages: ./internal/services/
+            run: '^Test[A-F_]'
+          - family: services-g-o
+            packages: ./internal/services/
+            run: '^Test[G-O]'
+          - family: services-p-z
+            packages: ./internal/services/
+            run: '^Test[P-Z]'
+          - family: handlers-a-l
+            packages: ./internal/api/handlers/
+            run: '^Test[A-L_]'
+          - family: handlers-m-z
+            packages: ./internal/api/handlers/
+            run: '^Test[M-Z]'
+          - family: crowdsec
+            packages: ./internal/crowdsec/...
+            run: ''
+          - family: caddy-routes
+            packages: ./internal/caddy/... ./internal/api/routes/...
+            run: ''
+          - family: remaining-packages
+            packages: rest
+            run: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -41,12 +69,28 @@ jobs:
         working-directory: backend
         env:
           CGO_ENABLED: 1
+          FAMILY_PACKAGES: ${{ matrix.packages }}
+          FAMILY_RUN: ${{ matrix.run }}
         run: |
           # Derive the shuffle seed from the run id so a failure is replayable:
           # re-run locally with the same -shuffle value.
           SEED=$(( GITHUB_RUN_ID % 2147483646 + 1 ))
           echo "Shuffle seed: ${SEED}"
+          echo "## ${{ matrix.family }}" >> "$GITHUB_STEP_SUMMARY"
           echo "Shuffle seed: \`${SEED}\`" >> "$GITHUB_STEP_SUMMARY"
           export TMPDIR="${RUNNER_TEMP}"
-          go test -race -count=2 -shuffle="${SEED}" -timeout=60m \
-            ./internal/crowdsec/... ./internal/api/handlers/...
+
+          if [ "${FAMILY_PACKAGES}" = "rest" ]; then
+            # Every package outside the families above, so the matrix covers the whole module.
+            PKGS=$(go list ./... | grep -Ev '/internal/(services|api/handlers)$|/internal/(crowdsec|caddy|api/routes)(/|$)')
+          else
+            PKGS="${FAMILY_PACKAGES}"
+          fi
+
+          RUN_ARGS=()
+          if [ -n "${FAMILY_RUN}" ]; then
+            RUN_ARGS=(-run "${FAMILY_RUN}")
+          fi
+
+          # shellcheck disable=SC2086 # PKGS is a list of package patterns and must split
+          go test -race -count=3 -shuffle="${SEED}" -timeout=80m "${RUN_ARGS[@]}" ${PKGS}

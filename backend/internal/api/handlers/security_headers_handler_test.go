@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -35,10 +35,9 @@ func registerSecurityHeadersRoutesForTest(rg *gin.RouterGroup, h *SecurityHeader
 }
 
 func setupSecurityHeadersTestRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	router := gin.New()
@@ -635,10 +634,9 @@ func TestUpdateProfile_DBError(t *testing.T) {
 }
 
 func TestUpdateProfile_LookupDBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	router := gin.New()
@@ -681,10 +679,9 @@ func TestDeleteProfile_NotFound(t *testing.T) {
 }
 
 func TestDeleteProfile_LookupDBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	router := gin.New()
@@ -704,11 +701,10 @@ func TestDeleteProfile_LookupDBError(t *testing.T) {
 }
 
 func TestDeleteProfile_CountDBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Only migrate SecurityHeaderProfile, NOT ProxyHost - this will cause count to fail
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{})
 	assert.NoError(t, err)
 
 	profile := models.SecurityHeaderProfile{
@@ -730,10 +726,9 @@ func TestDeleteProfile_CountDBError(t *testing.T) {
 }
 
 func TestDeleteProfile_DeleteDBError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	profile := models.SecurityHeaderProfile{
@@ -845,10 +840,9 @@ func TestGetProfile_UUID_DBError_NonNotFound(t *testing.T) {
 	// This tests the DB error path (lines 89-91) when looking up by UUID
 	// and the error is NOT a "record not found" error.
 	// We achieve this by closing the DB connection before the request.
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	router := gin.New()
@@ -886,10 +880,9 @@ func TestUpdateProfile_SaveError(t *testing.T) {
 	// For this test, we use a technique where the profile exists but the
 	// save operation itself fails due to constraint violation.
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.SecurityHeaderProfile{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	// Create a profile first

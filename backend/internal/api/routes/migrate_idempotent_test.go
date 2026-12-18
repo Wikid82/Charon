@@ -3,14 +3,13 @@ package routes
 import (
 	"context"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -51,12 +50,8 @@ func (r *statementRecorder) take() []string {
 // openPreviousReleaseDatabase opens a file database that holds the previous release's schema.
 func openPreviousReleaseDatabase(t *testing.T, rec *statementRecorder) *gorm.DB {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "charon.db")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: rec})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	db, _ := testutil.OpenFileDB(t, testutil.WithGormConfig(&gorm.Config{Logger: rec}))
+	var err error
 
 	fixture, err := os.ReadFile(previousReleaseSchemaFixture)
 	require.NoError(t, err)
@@ -171,8 +166,7 @@ func TestMigrateSchema_SecondPassOnPreviousReleaseSchemaChangesNothing(t *testin
 // TestMigrateSchema_SecondPassOnEmptyDatabaseChangesNothing is the empty-database counterpart.
 func TestMigrateSchema_SecondPassOnEmptyDatabaseChangesNothing(t *testing.T) {
 	rec := &statementRecorder{}
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{Logger: rec})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

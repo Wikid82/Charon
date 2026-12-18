@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -12,18 +13,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 func setupStatsTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := filepath.Join(t.TempDir(), "stats_test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	dbPath := filepath.Join(t.TempDir(), "stats_test.db")
+	db := testutil.OpenFileDBAt(t, dbPath, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err, "open test db")
+	}))
 	require.NoError(t, db.AutoMigrate(&models.RequestLog{}), "migrate RequestLog")
 	t.Cleanup(func() {
 		sqlDB, err := db.DB()

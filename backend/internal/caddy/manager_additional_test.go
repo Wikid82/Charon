@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestManager_ListSnapshots_ReadDirError(t *testing.T) {
@@ -121,9 +120,7 @@ func TestManager_ApplyConfig_WithSettings(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create settings for acme email and ssl provider
@@ -143,7 +140,7 @@ func TestManager_ApplyConfig_WithSettings(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Verify config was saved to DB
@@ -206,9 +203,7 @@ func TestManager_ApplyConfig_RotateSnapshotsWarning(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host so GenerateConfig produces a config
@@ -240,7 +235,7 @@ func TestManager_ApplyConfig_RotateSnapshotsWarning(t *testing.T) {
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{CerberusEnabled: true, WAFMode: "block"})
 
 	// ApplyConfig should succeed even if rotateSnapshots later returns an error
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 }
 
@@ -261,9 +256,7 @@ func TestManager_ApplyConfig_LoadFailsAndRollbackFails(t *testing.T) {
 	defer server.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host so GenerateConfig produces a config
@@ -274,7 +267,7 @@ func TestManager_ApplyConfig_LoadFailsAndRollbackFails(t *testing.T) {
 	client := NewClientWithExpectedPort(server.URL, expectedPortFromURL(t, server.URL))
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "apply failed")
 }
@@ -296,9 +289,7 @@ func TestManager_ApplyConfig_SaveSnapshotFails(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"savefail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host so GenerateConfig produces a config
@@ -313,7 +304,7 @@ func TestManager_ApplyConfig_SaveSnapshotFails(t *testing.T) {
 	client := newTestClient(t, caddyServer.URL)
 	manager := NewManager(client, db, filePath, "", false, config.SecurityConfig{})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "save snapshot")
 }
@@ -340,9 +331,7 @@ func TestManager_ApplyConfig_LoadFailsThenRollbackSucceeds(t *testing.T) {
 	}))
 	defer server.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rollbackok")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host
@@ -353,7 +342,7 @@ func TestManager_ApplyConfig_LoadFailsThenRollbackSucceeds(t *testing.T) {
 	client := newTestClient(t, server.URL)
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "apply failed")
 }
@@ -399,9 +388,7 @@ func TestManager_RotateSnapshots_DeleteError(t *testing.T) {
 func TestManager_ApplyConfig_GenerateConfigFails(t *testing.T) {
 	tmp := t.TempDir()
 	// Setup DB - minimal
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"genfail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host so ApplyConfig tries to generate config
@@ -416,16 +403,14 @@ func TestManager_ApplyConfig_GenerateConfigFails(t *testing.T) {
 	defer func() { generateConfigFunc = orig }()
 
 	manager := NewManager(nil, db, tmp, "", false, config.SecurityConfig{})
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "generate config")
 }
 
 func TestManager_ApplyConfig_WarnsWhenCerberusEnabledWithoutAdminWhitelist(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"cerberus")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}))
 
 	// create a host so ApplyConfig would try to generate config
@@ -454,7 +439,7 @@ func TestManager_ApplyConfig_WarnsWhenCerberusEnabledWithoutAdminWhitelist(t *te
 	// Create manager and call ApplyConfig - should now warn but proceed (no error)
 	client := newTestClient(t, caddyServer.URL)
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	// The call should succeed (or fail for other reasons, not the admin whitelist check)
 	// The warning is logged but doesn't block startup
 	assert.NoError(t, err)
@@ -463,9 +448,7 @@ func TestManager_ApplyConfig_WarnsWhenCerberusEnabledWithoutAdminWhitelist(t *te
 func TestManager_ApplyConfig_ValidateFails(t *testing.T) {
 	tmp := t.TempDir()
 	// Setup DB - minimal
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"valfail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Create a host so ApplyConfig tries to generate config
@@ -496,7 +479,7 @@ func TestManager_ApplyConfig_ValidateFails(t *testing.T) {
 	client := newTestClient(t, caddyServer.URL)
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "validation failed")
 }
@@ -519,9 +502,7 @@ func TestManager_Rollback_ReadFileError(t *testing.T) {
 
 func TestManager_ApplyConfig_RotateSnapshotsWarning_Stderr(t *testing.T) {
 	// Setup minimal DB and client that accepts load
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rotwarn")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 	host := models.ProxyHost{DomainNames: "rotwarn.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true}
 	db.Create(&host)
@@ -548,7 +529,7 @@ func TestManager_ApplyConfig_RotateSnapshotsWarning_Stderr(t *testing.T) {
 
 	client := newTestClient(t, caddyServer.URL)
 	manager := NewManager(client, db, t.TempDir(), "", false, config.SecurityConfig{})
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	// Should succeed despite rotation warning (non-fatal)
 	assert.NoError(t, err)
 }
@@ -556,9 +537,7 @@ func TestManager_ApplyConfig_RotateSnapshotsWarning_Stderr(t *testing.T) {
 func TestManager_ApplyConfig_PassesAdminWhitelistToGenerateConfig(t *testing.T) {
 	tmp := t.TempDir()
 	// Setup DB - minimal
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"adminwl")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}))
 
 	// Create a host so ApplyConfig would try to generate config
@@ -596,16 +575,14 @@ func TestManager_ApplyConfig_PassesAdminWhitelistToGenerateConfig(t *testing.T) 
 	defer func() { generateConfigFunc = orig }()
 
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 	assert.Equal(t, "10.0.0.1/32", capturedAdmin)
 }
 
 func TestManager_ApplyConfig_PassesRuleSetsToGenerateConfig(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesets")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create a host so ApplyConfig would try to generate config
@@ -646,7 +623,7 @@ func TestManager_ApplyConfig_PassesRuleSetsToGenerateConfig(t *testing.T) {
 	defer func() { generateConfigFunc = orig }()
 
 	manager := NewManager(client, db, tmp, "", false, config.SecurityConfig{})
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 	assert.GreaterOrEqual(t, len(capturedRules), 1)
 	assert.Equal(t, "owasp-crs", capturedRules[0].Name)
@@ -654,9 +631,7 @@ func TestManager_ApplyConfig_PassesRuleSetsToGenerateConfig(t *testing.T) {
 
 func TestManager_ApplyConfig_IncludesWAFHandlerWithRuleset(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesets-coraza")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create a host
@@ -757,9 +732,7 @@ func TestManager_ApplyConfig_IncludesWAFHandlerWithRuleset(t *testing.T) {
 
 func TestManager_ApplyConfig_RulesetWriteFileFailure(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesets-failwrite")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset
@@ -817,9 +790,7 @@ func TestManager_ApplyConfig_RulesetDirMkdirFailure(t *testing.T) {
 	corazaFile := filepath.Join(tmp, "coraza")
 	_ = os.WriteFile(corazaFile, []byte("not a dir"), 0o600) // #nosec G306 -- test fixture
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesets-mkdirfail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset
@@ -867,9 +838,7 @@ func TestManager_ApplyConfig_ReappliesOnFlagChange(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.AccessList{}))
 
 	// Create an AccessList attached to host
@@ -1010,9 +979,7 @@ func TestManager_ApplyConfig_ReappliesOnFlagChange(t *testing.T) {
 
 func TestManager_ApplyConfig_PrependsSecRuleEngineDirectives(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"secruleengine")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset without SecRuleEngine directive
@@ -1067,9 +1034,7 @@ func TestManager_ApplyConfig_PrependsSecRuleEngineDirectives(t *testing.T) {
 
 func TestManager_ApplyConfig_DoesNotPrependIfSecRuleEngineExists(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"secruleengine-exists")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset that already has SecRuleEngine
@@ -1124,9 +1089,7 @@ SecRule REQUEST_BODY "<script>" "id:12345,phase:2,deny,status:403,msg:'XSS block
 
 func TestManager_ApplyConfig_DebugMarshalFailure(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"debugmarshal")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create a simple host
@@ -1165,9 +1128,7 @@ func TestManager_ApplyConfig_DebugMarshalFailure(t *testing.T) {
 
 func TestManager_ApplyConfig_WAFModeMonitorUsesDetectionOnly(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"wafmonitor")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset
@@ -1220,9 +1181,7 @@ func TestManager_ApplyConfig_WAFModeMonitorUsesDetectionOnly(t *testing.T) {
 
 func TestManager_ApplyConfig_PerRulesetModeOverride(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesetmode")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host and ruleset with per-ruleset mode set to "detection"
@@ -1274,9 +1233,7 @@ func TestManager_ApplyConfig_PerRulesetModeOverride(t *testing.T) {
 
 func TestManager_ApplyConfig_RulesetFileCleanup(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesetcleanup")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create initial ruleset
@@ -1318,7 +1275,7 @@ func TestManager_ApplyConfig_RulesetFileCleanup(t *testing.T) {
 	assert.NoError(t, manager.ApplyConfig(context.Background()))
 
 	// Verify stale file was removed
-	_, err = os.Stat(staleFile)
+	_, err := os.Stat(staleFile)
 	assert.True(t, os.IsNotExist(err), "Stale ruleset file should be deleted")
 
 	// Verify subdirectory was NOT deleted (directories should be skipped)
@@ -1341,9 +1298,7 @@ func TestManager_ApplyConfig_RulesetFileCleanup(t *testing.T) {
 
 func TestManager_ApplyConfig_RulesetCleanupReadDirError(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"cleanupreaddirfail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	h := models.ProxyHost{DomainNames: "readdirerr.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true}
@@ -1386,9 +1341,7 @@ func TestManager_ApplyConfig_RulesetCleanupReadDirError(t *testing.T) {
 
 func TestManager_ApplyConfig_RulesetCleanupRemoveError(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"cleanupremovefail")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	h := models.ProxyHost{DomainNames: "removeerr.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true}
@@ -1438,9 +1391,7 @@ func TestManager_ApplyConfig_RulesetCleanupRemoveError(t *testing.T) {
 
 func TestManager_ApplyConfig_WAFModeBlockExplicit(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"wafblock")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	h := models.ProxyHost{DomainNames: "block.example.com", ForwardHost: "127.0.0.1", ForwardPort: 8080, Enabled: true}
@@ -1490,9 +1441,7 @@ func TestManager_ApplyConfig_WAFModeBlockExplicit(t *testing.T) {
 // in ruleset names are sanitized and do not escape the rulesets directory
 func TestManager_ApplyConfig_RulesetNamePathTraversal(t *testing.T) {
 	tmp := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name()+"rulesets-pathtraversal")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	assert.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}))
 
 	// Create host

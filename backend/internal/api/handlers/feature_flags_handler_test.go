@@ -3,12 +3,12 @@ package handlers
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -101,12 +101,9 @@ func TestFeatureFlags_EnvFallback(t *testing.T) {
 // setupBenchmarkFlagsDB creates an in-memory SQLite database for feature flags benchmarks
 func setupBenchmarkFlagsDB(b *testing.B) *gorm.DB {
 	b.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
+	}))
 	if err := db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}); err != nil {
 		b.Fatal(err)
 	}

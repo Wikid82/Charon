@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -80,12 +80,11 @@ func (m *smartMockCrowdsecExecutor) Status(ctx context.Context, configDir string
 }
 
 func setupCrowdsecTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.SecurityConfig{})
+	err := db.AutoMigrate(&models.SecurityConfig{})
 	require.NoError(t, err)
 
 	return db

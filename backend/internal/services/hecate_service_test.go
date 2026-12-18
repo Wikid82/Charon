@@ -3,6 +3,7 @@ package services_test
 import (
 	"context"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/hecate"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -23,8 +23,7 @@ func setupHecateTestDB(t *testing.T) (*gorm.DB, *crypto.EncryptionService, *heca
 	t.Helper()
 
 	dsn := filepath.Join(t.TempDir(), "hecate_svc_test.db")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

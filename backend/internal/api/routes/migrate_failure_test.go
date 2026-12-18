@@ -2,19 +2,17 @@ package routes
 
 import (
 	"errors"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func openMigrateFailureDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	return db
 }
 

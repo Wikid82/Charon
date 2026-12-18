@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,14 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupSecurityTestDB(t *testing.T) *gorm.DB {
-	dsn := filepath.Join(t.TempDir(), "security_service_test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "security_service_test.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	sqlDB, err := db.DB()
 	assert.NoError(t, err)
@@ -940,13 +939,17 @@ func TestSecurityService_Flush_EdgeCases(t *testing.T) {
 	db := setupSecurityTestDB(t)
 	svc := newTestSecurityService(t, db)
 
-	t.Run("flush with empty channel completes quickly", func(t *testing.T) {
-		start := time.Now()
-		svc.Flush()
-		duration := time.Since(start)
-
-		// Should complete in less than 100ms when channel is empty
-		assert.Less(t, duration, 100*time.Millisecond)
+	t.Run("flush with empty channel returns", func(t *testing.T) {
+		done := make(chan struct{})
+		go func() {
+			svc.Flush()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			require.Fail(t, "Flush did not return with no pending audits")
+		}
 	})
 
 	t.Run("flush waits for pending audits", func(t *testing.T) {

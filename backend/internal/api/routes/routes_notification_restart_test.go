@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -9,9 +10,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // TestRegister_ProvidersCreatedAtRuntimeStayEnabledAfterRestart starts the router twice against one database,
@@ -19,12 +17,9 @@ import (
 func TestRegister_ProvidersCreatedAtRuntimeStayEnabledAfterRestart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, gin.New(), db, cfg)
 
 	provider := &models.NotificationProvider{

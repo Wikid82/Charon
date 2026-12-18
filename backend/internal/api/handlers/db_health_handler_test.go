@@ -16,16 +16,12 @@ import (
 	"github.com/styxworks/charon/backend/internal/database"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // createTestSQLiteDB creates a minimal valid SQLite database for testing
-func createTestSQLiteDB(dbPath string) error {
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		return err
-	}
+func createTestSQLiteDB(t *testing.T, dbPath string) error {
+	t.Helper()
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		return err
@@ -75,7 +71,7 @@ func TestDBHealthHandler_Check_WithBackupService(t *testing.T) {
 
 	// Create a valid SQLite database file for backup operations
 	dbPath := filepath.Join(dataDir, "charon.db")
-	err = createTestSQLiteDB(dbPath)
+	err = createTestSQLiteDB(t, dbPath)
 	require.NoError(t, err)
 
 	cfg := &config.Config{DatabasePath: dbPath}

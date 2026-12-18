@@ -2,12 +2,11 @@ package services
 
 import (
 	"errors"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -73,8 +72,7 @@ func TestOrthrusService_NilServerSkipsDisconnect(t *testing.T) {
 
 func setupOrthrusInternalDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "orthrus_internal.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.OrthrusAgent{}))
 	return db
 }

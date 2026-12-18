@@ -769,11 +769,12 @@ func TestApplyHubUpdateHasItsOwnBudget(t *testing.T) {
 				return nil
 			}
 
-			start := time.Now()
 			res, err := e.apply()
 			require.NoError(t, err)
 			require.Equal(t, "applied", res.Status)
-			require.Less(t, time.Since(start), 1500*time.Millisecond)
+			// The failed update was attempted exactly once, and the install still ran: the sub-budget ended the
+			// update before the 2s apply deadline could expire.
+			require.Equal(t, 1, countCalls(e.commands(), applyUpdate))
 			require.Contains(t, e.commands(), applyInstall)
 		})
 	}
@@ -1100,4 +1101,15 @@ func TestRollBackMismatchReportsDeadlineAsTimeout(t *testing.T) {
 	require.ErrorIs(t, err, ErrPresetApplyTimeout)
 	_, loadErr := e.cache.Load(context.Background(), "collections", applyTestSlug)
 	require.NoError(t, loadErr, "a deadline does not evict the entry")
+}
+
+// countCalls returns how many recorded commands equal cmd.
+func countCalls(calls []string, cmd string) int {
+	n := 0
+	for _, c := range calls {
+		if c == cmd {
+			n++
+		}
+	}
+	return n
 }

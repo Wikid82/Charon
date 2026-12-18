@@ -19,7 +19,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -168,8 +167,7 @@ func TestPluginHandler_DisablePlugin_DatabaseFirstError(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_RoleNotExists(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	handler := NewSettingsHandler(db)
 
@@ -188,8 +186,7 @@ func TestSettingsHandler_TestPublicURL_RoleNotExists(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_InvalidURLFormat(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	handler := NewSettingsHandler(db)
 
@@ -211,8 +208,7 @@ func TestSettingsHandler_TestPublicURL_InvalidURLFormat(t *testing.T) {
 
 func TestSettingsHandler_TestPublicURL_PrivateIPBlocked_Coverage(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	handler := NewSettingsHandler(db)
 
@@ -239,8 +235,7 @@ func TestSettingsHandler_TestPublicURL_PrivateIPBlocked_Coverage(t *testing.T) {
 
 func TestSettingsHandler_ValidatePublicURL_WithTrailingSlash(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	handler := NewSettingsHandler(db)
 
@@ -266,8 +261,7 @@ func TestSettingsHandler_ValidatePublicURL_WithTrailingSlash(t *testing.T) {
 
 func TestSettingsHandler_ValidatePublicURL_MissingScheme(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	handler := NewSettingsHandler(db)
 
@@ -300,7 +294,7 @@ func TestAuditLogHandler_List_PaginationEdgeCases(t *testing.T) {
 	dbPath := fmt.Sprintf("/tmp/test_audit_pagination_%d.db", time.Now().UnixNano())
 	t.Cleanup(func() { _ = os.Remove(dbPath) })
 
-	db, _ := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	db := testutil.OpenFileDBAt(t, dbPath)
 	_ = db.AutoMigrate(&models.SecurityAudit{}, &models.DNSProvider{})
 
 	// Create test audits
@@ -333,7 +327,7 @@ func TestAuditLogHandler_List_CategoryFilter(t *testing.T) {
 	dbPath := fmt.Sprintf("/tmp/test_audit_category_%d.db", time.Now().UnixNano())
 	t.Cleanup(func() { _ = os.Remove(dbPath) })
 
-	db, _ := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	db := testutil.OpenFileDBAt(t, dbPath)
 	_ = db.AutoMigrate(&models.SecurityAudit{}, &models.DNSProvider{})
 
 	// Create test audits with different categories
@@ -370,7 +364,7 @@ func TestAuditLogHandler_ListByProvider_DatabaseError(t *testing.T) {
 	dbPath := fmt.Sprintf("/tmp/test_audit_db_error_%d.db", time.Now().UnixNano())
 	t.Cleanup(func() { _ = os.Remove(dbPath) })
 
-	db, _ := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	db := testutil.OpenFileDBAt(t, dbPath)
 	_ = db.AutoMigrate(&models.SecurityAudit{}, &models.DNSProvider{})
 
 	secService := services.NewSecurityService(db)
@@ -396,7 +390,7 @@ func TestAuditLogHandler_ListByProvider_InvalidProviderID(t *testing.T) {
 	dbPath := fmt.Sprintf("/tmp/test_audit_invalid_id_%d.db", time.Now().UnixNano())
 	t.Cleanup(func() { _ = os.Remove(dbPath) })
 
-	db, _ := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	db := testutil.OpenFileDBAt(t, dbPath)
 	_ = db.AutoMigrate(&models.SecurityAudit{}, &models.DNSProvider{})
 
 	secService := services.NewSecurityService(db)
@@ -449,9 +443,7 @@ func setupCredentialHandlerTestWithCtx(t *testing.T) (*gin.Engine, *gorm.DB, *mo
 
 	router := gin.New()
 
-	dbName := testutil.MemoryDSN(t, "_journal_mode=WAL")
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Shared-cache SQLite reports table-level lock conflicts as SQLITE_LOCKED, which
 	// ignores busy_timeout. The audit worker writes on a second pooled connection
@@ -558,8 +550,7 @@ func TestCredentialHandler_List_DatabaseClosed(t *testing.T) {
 
 	router := gin.New()
 
-	dbName := testutil.MemoryDSN(t)
-	db, _ := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 
 	testKey := "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="

@@ -1,22 +1,18 @@
 package cerberus_test
 
 import (
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/cerberus"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupDBForTest(t *testing.T) *gorm.DB {
-	dsn := fmt.Sprintf("file:cerberus_isenabled_test_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 	return db
 }

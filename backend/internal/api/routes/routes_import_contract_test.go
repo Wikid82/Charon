@@ -18,7 +18,7 @@ func TestRegisterImportHandler_StrictRouteMatrix(t *testing.T) {
 	importCaddyfilePath := filepath.Join(tempDir, "import", "Caddyfile")
 
 	router := gin.New()
-	t.Cleanup(routes.RegisterImportHandler(router, db, config.Config{JWTSecret: "test-secret"}, "echo", tempDir, importCaddyfilePath, middleware.NewBrowserOriginGuard(nil), nil).Close)
+	t.Cleanup(routes.RegisterImportHandler(router, db, routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"}), "echo", tempDir, importCaddyfilePath, middleware.NewBrowserOriginGuard(nil), nil).Close)
 
 	assertStrictMethodPathMatrix(t, router.Routes(), backendImportRouteMatrix(), "import")
 }

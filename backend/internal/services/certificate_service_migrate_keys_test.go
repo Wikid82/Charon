@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -41,8 +41,7 @@ type legacyKeyFixture struct {
 func newLegacyKeyFixture(t *testing.T, withLegacyColumn bool) *legacyKeyFixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "certs.db")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"github.com/glebarez/sqlite"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,7 +14,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -39,8 +40,7 @@ func newMaintRig(t *testing.T, envMode string) *maintRig {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	path := filepath.Join(t.TempDir(), "charon.db")
-	gdb, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	gdb := testutil.OpenFileDBAt(t, path)
 	require.NoError(t, gdb.AutoMigrate(&models.Setting{}))
 	db, err := gdb.DB()
 	require.NoError(t, err)

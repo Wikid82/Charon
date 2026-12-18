@@ -133,7 +133,9 @@ func TestProxyHostBulkACL_ListDeletedMidLoop_ReportsFixedFailureText(t *testing.
 // A standard user can save a host whose DNS provider was removed by the repair. The repair clears the provider and turns
 // the DNS challenge off, so the admin-only fields still match what is stored.
 func TestPermissionProxyHost_StandardUserSavesHostRepairedByDNSRule(t *testing.T) {
-	p := setupHostPermsRouter(t)
+	// Foreign keys stay off so the DNS provider can be deleted while a host still references it,
+	// which is the broken state RepairReferences exists to fix.
+	p := setupHostPermsRouter(t, testutil.WithoutForeignKeys())
 	stored := p.seedProxyHost(t, "repaired")
 	require.NoError(t, p.db.Delete(&models.DNSProvider{}, p.dns.ID).Error)
 
@@ -162,7 +164,7 @@ func TestPermissionProxyHost_StandardUserSavesHostRepairedByDNSRule(t *testing.T
 // With reference checks on, deleting a host removes its locations in the database. When the apply is refused, the host
 // and its locations come back.
 func TestProxyHostDeleteRefusedWithReferenceChecksOnRestoresLocations(t *testing.T) {
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.Location{},

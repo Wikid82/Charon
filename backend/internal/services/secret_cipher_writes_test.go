@@ -1,13 +1,12 @@
 package services
 
 import (
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -16,8 +15,7 @@ import (
 
 func newSecretWriteDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "writes.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.DNSProvider{}, &models.DNSProviderCredential{},
 		&models.RemoteStorageTarget{}, &models.SSLCertificate{}, &models.TunnelConfig{},
@@ -53,6 +51,7 @@ func TestEncryptedStoreWrites_StaleRowSaveKeepsRotatedSecretColumns(t *testing.T
 		{
 			store: "dns_provider_credentials",
 			create: func(t *testing.T, db *gorm.DB) uint {
+				require.NoError(t, db.Create(&models.DNSProvider{ID: 1, UUID: uuid.NewString(), Name: "parent", ProviderType: "cloudflare"}).Error)
 				row := models.DNSProviderCredential{UUID: uuid.NewString(), DNSProviderID: 1, Label: "a"}
 				require.NoError(t, db.Create(&row).Error)
 				return row.ID

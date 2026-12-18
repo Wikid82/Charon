@@ -20,7 +20,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
@@ -58,10 +57,7 @@ func setupCertTestRouter(t *testing.T, db *gorm.DB) *gin.Engine {
 func openCertHandlerTestDB(t *testing.T, filename string) *gorm.DB {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), filename)
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=1", dbPath)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("failed to access sql db: %v", err)
@@ -73,19 +69,16 @@ func openCertHandlerTestDB(t *testing.T, filename string) *gorm.DB {
 }
 
 func TestDeleteCertificate_InUse(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
 	// Migrate minimal models
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
 	// Create certificate
 	cert := models.SSLCertificate{UUID: "test-cert", Name: "example-cert", Provider: "custom", Domains: "example.com"}
-	if err = db.Create(&cert).Error; err != nil {
+	if err := db.Create(&cert).Error; err != nil {
 		t.Fatalf("failed to create cert: %v", err)
 	}
 
@@ -163,18 +156,15 @@ func TestDeleteCertificate_CreatesBackup(t *testing.T) {
 
 // Test that backup failure prevents deletion
 func TestDeleteCertificate_BackupFailure(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
 	// Create certificate
 	cert := models.SSLCertificate{UUID: "test-cert-backup-fails", Name: "deletable-cert", Provider: "custom", Domains: "delete-fail.example.com"}
-	if err = db.Create(&cert).Error; err != nil {
+	if err := db.Create(&cert).Error; err != nil {
 		t.Fatalf("failed to create cert: %v", err)
 	}
 
@@ -202,7 +192,7 @@ func TestDeleteCertificate_BackupFailure(t *testing.T) {
 
 	// Verify certificate was NOT deleted
 	var found models.SSLCertificate
-	err = db.First(&found, cert.ID).Error
+	err := db.First(&found, cert.ID).Error
 	if err != nil {
 		t.Fatal("expected certificate to still exist after backup failure")
 	}
@@ -210,18 +200,15 @@ func TestDeleteCertificate_BackupFailure(t *testing.T) {
 
 // Test that in-use check does not create a backup
 func TestDeleteCertificate_InUse_NoBackup(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
 	// Create certificate
 	cert := models.SSLCertificate{UUID: "test-cert-in-use-no-backup", Name: "in-use-cert", Provider: "custom", Domains: "inuse.example.com"}
-	if err = db.Create(&cert).Error; err != nil {
+	if err := db.Create(&cert).Error; err != nil {
 		t.Fatalf("failed to create cert: %v", err)
 	}
 
@@ -290,12 +277,9 @@ func (m *mockBackupService) GetAvailableSpace() (int64, error) {
 
 // Test List handler
 func TestCertificateHandler_List(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -317,12 +301,9 @@ func TestCertificateHandler_List(t *testing.T) {
 
 // Test Upload handler with missing name
 func TestCertificateHandler_Upload_MissingName(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -345,11 +326,8 @@ func TestCertificateHandler_Upload_MissingName(t *testing.T) {
 
 // Test Upload handler missing certificate_file
 func TestCertificateHandler_Upload_MissingCertFile(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -375,11 +353,8 @@ func TestCertificateHandler_Upload_MissingCertFile(t *testing.T) {
 
 // Test Upload handler missing key_file
 func TestCertificateHandler_Upload_MissingKeyFile(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -401,11 +376,8 @@ func TestCertificateHandler_Upload_MissingKeyFile(t *testing.T) {
 }
 
 func TestCertificateHandler_Upload_MissingKeyFile_MultipartWithCert(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -445,11 +417,8 @@ func TestCertificateHandler_Upload_MissingKeyFile_MultipartWithCert(t *testing.T
 
 // Test Upload handler success path using a mock CertificateService
 func TestCertificateHandler_Upload_Success(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -523,8 +492,7 @@ func generateSelfSignedCertPEM() (certPEM, keyPEM string, err error) {
 // TestCertificateHandler_Upload_WithNotificationService verifies that the notification
 // path is exercised when a non-nil NotificationService is provided.
 func TestCertificateHandler_Upload_WithNotificationService(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.Setting{}, &models.NotificationProvider{}))
 
 	r := gin.New()
@@ -557,11 +525,8 @@ func TestCertificateHandler_Upload_WithNotificationService(t *testing.T) {
 
 // Test Delete with invalid ID format
 func TestDeleteCertificate_InvalidID(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -582,11 +547,8 @@ func TestDeleteCertificate_InvalidID(t *testing.T) {
 
 // Test Delete with ID = 0
 func TestDeleteCertificate_ZeroID(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -607,11 +569,8 @@ func TestDeleteCertificate_ZeroID(t *testing.T) {
 
 // Test Delete with low disk space
 func TestDeleteCertificate_LowDiskSpace(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	if err = db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
+	db := testutil.OpenMemoryDB(t)
+	if err := db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -784,13 +743,10 @@ func TestDeleteCertificate_ValidLetsEncrypt_NotInUse(t *testing.T) {
 
 // Test Delete when IsCertificateInUse fails
 func TestDeleteCertificate_UsageCheckError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 
 	// Only migrate SSLCertificate, not ProxyHost - this will cause usage check to fail
-	if err = db.AutoMigrate(&models.SSLCertificate{}); err != nil {
+	if err := db.AutoMigrate(&models.SSLCertificate{}); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}
 
@@ -819,10 +775,7 @@ func TestDeleteCertificate_UsageCheckError(t *testing.T) {
 func TestDeleteCertificate_NotificationRateLimit(t *testing.T) {
 	// Use unique file-based temp db to avoid shared memory locking issues
 	tmpFile := t.TempDir() + "/rate_limit_test.db"
-	db, err := gorm.Open(sqlite.Open(tmpFile), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
+	db := testutil.OpenFileDBAt(t, tmpFile)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("failed to access sql db: %v", err)

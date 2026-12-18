@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,15 +17,13 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	_ "github.com/styxworks/charon/backend/pkg/dnsprovider/builtin" // Register built-in providers
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupCredentialTestDB(t *testing.T) (*gorm.DB, *crypto.EncryptionService) {
 	// Use a unique file-backed database to avoid in-memory connection isolation and lock contention.
-	dsn := filepath.Join(t.TempDir(), fmt.Sprintf("%s.db", t.Name())) + "?_journal_mode=WAL&_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), fmt.Sprintf("%s.db", t.Name()))
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

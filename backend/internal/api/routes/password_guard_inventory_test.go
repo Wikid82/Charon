@@ -20,6 +20,7 @@ import (
 // and ChangePassword are throttled by the /api/v1/auth route group instead.
 var passwordCheckAllowlist = map[string]bool{
 	"checkPasswordUniformCost":                      false, // used by AuthService.Login
+	"AuthService.Login":                             false, // placeholder comparison for unknown accounts; throttled by the auth route group
 	"AuthService.ChangePassword":                    false,
 	"UserHandler.UpdateProfile":                     true,
 	"UserHandler.UpdateUser":                        true,
@@ -97,6 +98,10 @@ func TestPasswordVerificationCallSitesAreGuarded(t *testing.T) {
 					case *ast.CallExpr:
 						if ident, ok := x.Fun.(*ast.Ident); ok && ident.Name == "allowPasswordAttempt" {
 							site.guardPos = append(site.guardPos, x.Pos())
+						}
+						if ident, ok := x.Fun.(*ast.Ident); ok && ident.Name == "comparePasswordHash" {
+							site.checkPos = append(site.checkPos, x.Pos())
+							site.checkLines = append(site.checkLines, fset.Position(x.Pos()).Line)
 						}
 					}
 					return true

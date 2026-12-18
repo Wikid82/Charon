@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -16,8 +15,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/logger"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // bootstrapForSetupCodeLog registers the routes against an empty database with the
@@ -31,15 +28,10 @@ func bootstrapForSetupCodeLog(t *testing.T, setupToken string) (router *gin.Engi
 	logger.Init(false, &sink)
 	t.Cleanup(func() { logger.Init(false, os.Stdout) })
 
-	dsn := "file:" + filepath.Join(t.TempDir(), "setup_code_log.db") + "?_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
+	db, _ := testutil.OpenFileDB(t, testutil.WithProductionPool())
 
 	router = gin.New()
-	cfg := config.Config{JWTSecret: "test-secret", SetupToken: setupToken}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", SetupToken: setupToken})
 	RegisterForTest(t, router, db, cfg)
 	return router, sink.String()
 }
@@ -84,13 +76,11 @@ func TestRegister_GeneratedSetupCodeIsLoggedOnce(t *testing.T) {
 // below the minimum length stops startup, and that the error never repeats it.
 func TestRegister_ShortSetupTokenFailsRegistration(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	dsn := "file:" + filepath.Join(t.TempDir(), "setup_code_short.db") + "?_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	short := "short-preset"
-	cfg := config.Config{JWTSecret: "test-secret", SetupToken: short}
-	_, err = Register(t.Context(), gin.New(), db, cfg)
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", SetupToken: short})
+	_, err := Register(t.Context(), gin.New(), db, cfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "first-run setup code")
 	assert.NotContains(t, err.Error(), short, "the error must not repeat the preset")

@@ -2,8 +2,8 @@ package services
 
 import (
 	"archive/zip"
-	"database/sql"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,8 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestCreateSQLiteSnapshot_InvalidDBPath(t *testing.T) {
@@ -45,8 +43,7 @@ func TestBackupService_RehydrateLiveDatabase(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
@@ -89,8 +86,7 @@ func TestBackupService_RehydrateLiveDatabase_FromBackupWithWAL(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
@@ -182,8 +178,7 @@ func TestBackupService_RehydrateLiveDatabase_InvalidRestoreDB(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	activeDBPath := filepath.Join(dataDir, "charon.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, activeDBPath)
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
@@ -208,16 +203,14 @@ func TestBackupService_RehydrateLiveDatabase_InvalidTableIdentifier(t *testing.T
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	activeDBPath := filepath.Join(dataDir, "charon.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, activeDBPath)
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
 	require.NoError(t, activeDB.Exec("CREATE TABLE \"bad-name\" (id INTEGER PRIMARY KEY, value TEXT)").Error)
 
 	restoreDBPath := filepath.Join(tmpDir, "restore.sqlite")
-	restoreDB, err := gorm.Open(sqlite.Open(restoreDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
 	restoreSQLDB, err := restoreDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = restoreSQLDB.Close() })
@@ -274,8 +267,7 @@ func TestBackupService_RehydrateLiveDatabase_MidLoopFailure_RollsBackAtomically(
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
 	activeDBPath := filepath.Join(dataDir, "charon.db")
-	activeDB, err := gorm.Open(sqlite.Open(activeDBPath), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, activeDBPath)
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })
@@ -289,19 +281,13 @@ func TestBackupService_RehydrateLiveDatabase_MidLoopFailure_RollsBackAtomically(
 	// the LIVE table's UNIQUE(value) constraint when INSERT ... SELECT runs
 	// against it, failing the statement partway through second_table's copy.
 	restoreDBPath := filepath.Join(tmpDir, "restore.sqlite")
-	restoreDB, err := sql.Open("sqlite3", restoreDBPath)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`CREATE TABLE first_table (id INTEGER PRIMARY KEY, value TEXT)`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO first_table (value) VALUES ('new-first')`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`CREATE TABLE second_table (id INTEGER PRIMARY KEY, value TEXT)`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`)
-	require.NoError(t, err)
-	_, err = restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`)
-	require.NoError(t, err)
-	require.NoError(t, restoreDB.Close())
+	restoreDB := testutil.OpenFileDBAt(t, restoreDBPath)
+	require.NoError(t, restoreDB.Exec(`CREATE TABLE first_table (id INTEGER PRIMARY KEY, value TEXT)`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO first_table (value) VALUES ('new-first')`).Error)
+	require.NoError(t, restoreDB.Exec(`CREATE TABLE second_table (id INTEGER PRIMARY KEY, value TEXT)`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`).Error)
+	require.NoError(t, restoreDB.Exec(`INSERT INTO second_table (value) VALUES ('dup')`).Error)
+	testutil.CloseDB(t, restoreDB)
 
 	svc := &BackupService{
 		DataDir:      dataDir,

@@ -2,15 +2,13 @@ package models
 
 import (
 	"encoding/json"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestValidBasicAuthUsername(t *testing.T) {
@@ -160,8 +158,7 @@ func TestProxyHostJSONNeverExposesHash(t *testing.T) {
 }
 
 func TestProxyHostAfterFindDerivesPasswordSetFromStoredHash(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ba.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&ProxyHost{}))
 
 	hash, err := HashPasswordCost("correct horse", bcrypt.MinCost)

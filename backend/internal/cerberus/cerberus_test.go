@@ -1,14 +1,12 @@
 package cerberus_test
 
 import (
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/stretchr/testify/require"
@@ -23,18 +21,14 @@ func init() {
 
 func setupTestDB(t *testing.T) *gorm.DB {
 	// Use a unique in-memory database per test run to avoid shared state.
-	dsn := fmt.Sprintf("file:cerberus_test_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// migrate only the Setting model used by Cerberus
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db
 }
 
 func setupFullTestDB(t *testing.T) *gorm.DB {
-	dsn := fmt.Sprintf("file:cerberus_full_test_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.Setting{},
 		&models.AccessList{},

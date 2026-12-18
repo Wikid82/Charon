@@ -1,12 +1,10 @@
 package crypto
 
 import (
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -63,9 +61,8 @@ func storeByNameForStoreTest(t *testing.T, name string) EncryptedStore {
 // dryRunDB returns a handle that builds SQL without executing it.
 func dryRunDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "dry.db")), &gorm.Config{DryRun: true})
-	require.NoError(t, err)
-	return db
+	db, _ := testutil.OpenFileDB(t)
+	return db.Session(&gorm.Session{DryRun: true})
 }
 
 func TestEncryptedStores_CredentialStoresAreRegistered(t *testing.T) {

@@ -2,20 +2,18 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // boolPtr returns a pointer to b — used throughout this file to build
@@ -23,16 +21,6 @@ import (
 // "nil = default, non-nil = explicit override" convention).
 func boolPtr(b bool) *bool {
 	return &b
-}
-
-// newIsolatedMemoryDSN returns a shared-cache in-memory SQLite DSN that is
-// unique per call. A shared-cache memory database lives for as long as the
-// process holds a connection to it, so a DSN derived only from t.Name() would
-// be reused by every -count iteration (and by any test sharing a name) and
-// leak rows between them. The uuid suffix keeps each database private.
-func newIsolatedMemoryDSN(t *testing.T) string {
-	t.Helper()
-	return "file:" + t.Name() + "-" + uuid.NewString() + "?mode=memory&cache=shared"
 }
 
 // newOptionsTestService builds a *BackupService backed by a real on-disk
@@ -52,8 +40,7 @@ func newOptionsTestService(t *testing.T, enc *crypto.EncryptionService) *BackupS
 	dbPath := filepath.Join(dataDir, "charon.db")
 	createSQLiteTestDB(t, dbPath)
 
-	db, err := gorm.Open(sqlite.Open(newIsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.Setting{},
 		&models.BackupJob{},

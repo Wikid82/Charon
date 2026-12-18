@@ -52,7 +52,7 @@ func TestSyncIntegrityCheckForTesting(t *testing.T) {
 func TestConnect(t *testing.T) {
 	t.Parallel()
 	// Test with memory DB
-	db, err := Connect("file::memory:?cache=shared")
+	db, err := Connect(filepath.Join(t.TempDir(), "memory.db"))
 	assert.NoError(t, err)
 	assert.NotNil(t, db)
 
@@ -453,7 +453,7 @@ func TestBuildDSN(t *testing.T) {
 		{name: "plain path", path: "/data/charon.db", want: "file:/data/charon.db?_pragma=busy_timeout%285000%29&_pragma=synchronous%28NORMAL%29"},
 		{name: "plain path with percent and hash", path: "/d/a%b#c.db", want: "file:/d/a%25b%23c.db?_pragma=busy_timeout%285000%29&_pragma=synchronous%28NORMAL%29"},
 		{name: "file URI without query", path: "file:/data/charon.db", want: "file:/data/charon.db?_pragma=busy_timeout%285000%29&_pragma=synchronous%28NORMAL%29"},
-		{name: "file URI with query", path: "file::memory:?cache=shared", want: "file::memory:?cache=shared&_pragma=busy_timeout%285000%29&_pragma=synchronous%28NORMAL%29"},
+		{name: "file URI with query", path: "file::memory:?cache=shared", want: "file::memory:?cache=shared&_pragma=busy_timeout%285000%29&_pragma=synchronous%28NORMAL%29"}, // testdb: DSN builder input, never opened
 		{name: "plain path containing a question mark", path: "/data/a?b.db", wantErr: true},
 	}
 	for _, tt := range tests {

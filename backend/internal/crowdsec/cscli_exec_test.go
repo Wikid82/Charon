@@ -1,9 +1,14 @@
 package crowdsec
 
 import (
+	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -112,14 +117,26 @@ func TestCombinedOutputLimited(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("kills a command and its orphaned child past the limit", func(t *testing.T) {
+	t.Run("kills a command and its child past the limit", func(t *testing.T) {
 		t.Parallel()
-		start := time.Now()
-		// The background sleep inherits the pipes and outlives the shell.
-		out, err := CombinedOutputLimited(exec.CommandContext(t.Context(), "sh", "-c", "sleep 30 & head -c 40000000 /dev/zero; wait"))
+		// The context deadline is far above the sleep, so only the output limit can end the command in time.
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		pidFile := filepath.Join(t.TempDir(), "child.pid")
+		// The background sleep inherits the pipes and outlives the shell. The shell records its pid before the
+		// output flood starts, so the test can check the child was killed with the process group.
+		script := "sleep 30 & echo $! > " + pidFile + "; head -c 40000000 /dev/zero; wait"
+		out, err := CombinedOutputLimited(exec.CommandContext(ctx, "sh", "-c", script)) // #nosec G204 -- test-built script; the only variable part is a t.TempDir() path
 		require.ErrorIs(t, err, ErrOutputLimit)
-		assert.Less(t, time.Since(start), 4*time.Second)
+		require.NoError(t, ctx.Err(), "the output limit, not the context deadline, must end the command")
 		assert.Len(t, out, maxCapturedOutput)
+
+		raw, readErr := os.ReadFile(pidFile) // #nosec G304 -- pid file this test wrote under t.TempDir()
+		require.NoError(t, readErr)
+		pid, convErr := strconv.Atoi(strings.TrimSpace(string(raw)))
+		require.NoError(t, convErr)
+		require.Eventually(t, func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH },
+			5*time.Second, 20*time.Millisecond, "child %d is still running after the output limit", pid)
 	})
 }
 

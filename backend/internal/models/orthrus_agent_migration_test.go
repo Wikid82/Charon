@@ -1,14 +1,12 @@
 package models
 
 import (
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
-	glogger "gorm.io/gorm/logger"
 )
 
 // orthrusTableInfo returns PRAGMA table_info for orthrus_agents.
@@ -20,10 +18,7 @@ func orthrusTableInfo(t *testing.T, db *gorm.DB) []map[string]interface{} {
 }
 
 func TestOrthrusAgent_AutoMigrateAddsExternalProxyBind(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "orthrus.db")), &gorm.Config{
-		Logger: glogger.Default.LogMode(glogger.Silent),
-	})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

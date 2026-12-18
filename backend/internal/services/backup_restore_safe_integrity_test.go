@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	glebarezsqlite "github.com/glebarez/sqlite"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +49,7 @@ func corruptSQLiteFileForIntegrityCheck(t *testing.T, path string) {
 		probePath := path + ".probe"
 		require.NoError(t, os.WriteFile(probePath, candidate, 0o600)) //nolint:gosec // G703: path is a t.TempDir() fixture
 
-		db, openErr := sql.Open("sqlite3", probePath)
+		db, openErr := sql.Open(glebarezsqlite.DriverName, probePath)
 		if openErr != nil {
 			_ = os.Remove(probePath)
 			continue
@@ -76,17 +78,14 @@ func buildIndexedCharonLikeTestDB(t *testing.T, dbPath string) {
 
 	createCharonLikeTestDB(t, dbPath, 0)
 
-	db, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-
-	_, err = db.Exec(`CREATE UNIQUE INDEX idx_users_email ON users(email)`)
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
+	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX idx_users_email ON users(email)`).Error)
 
 	for i := 0; i < 50; i++ {
-		_, err = db.Exec(`INSERT INTO users (email) VALUES (?)`, fmt.Sprintf("user%d@example.com", i))
-		require.NoError(t, err)
+		require.NoError(t, db.Exec(`INSERT INTO users (email) VALUES (?)`, fmt.Sprintf("user%d@example.com", i)).Error)
 	}
+	require.NoError(t, db.Exec("PRAGMA journal_mode = DELETE").Error)
+	testutil.CloseDB(t, db)
 }
 
 // TestSanityCheckSQLiteFile_IntegrityCheckFailure_Rejected is a direct unit

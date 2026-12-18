@@ -440,6 +440,19 @@ go test ./... -v
 go test -cover ./...
 ```
 
+**Test databases:** open every test database through the helpers in `backend/internal/testutil`, not with `sqlite.Open` directly. `testutil.OpenMemoryDB(t, ...)` returns a new in-memory database that no other test can reach. `testutil.OpenFileDB(t, ...)` creates a database file in the test's temporary folder and returns both the database and the file path, for tests that reopen the file or hand the path to code under test. `testutil.OpenFileDBAt(t, path, ...)` opens a second connection to an existing file. All of them use the same SQLite driver and connection settings as the production app. They accept these options:
+
+- `WithModels(...)` creates the tables for the listed models before the test starts.
+- `WithoutForeignKeys()` turns off reference checks. Use it only when a test must insert rows whose parent rows do not exist, and say why in a comment.
+- `WithProductionPool()` limits the connection pool to one connection, as the app does.
+- `WithGormConfig(cfg)` replaces the default GORM settings.
+
+The guard in `backend/internal/testutil/hygiene_guard_test.go` reads every test file in the backend. If a test opens a database another way, such as calling `sqlite.Open` directly or using a shared-cache connection string, `go test` fails and names the file and line.
+
+**Timing:** a test must pass on a slow machine. Assert on what happened (a channel closed, a call count, a retry count, a context error), not on how long something took. To stop a test from hanging, give it a context deadline and assert that the deadline was not reached. A check that something took at least a given time is allowed. A check that something did not wait for a long timeout is allowed only when that limit is at least 5 seconds and at least 5 times the expected duration. Speed budgets, such as 95th-percentile latency or time per operation, go in a test named `TestPerf_...` that starts with the line `//go:build !race`. The `race` there is the Go `-race` flag. Those tests are left out of the `-race` coverage runs, and the CI performance steps run them.
+
+**Skips:** a test may skip itself only when an environment condition is not met, such as `testing.Short()`, the operating system, running as root, a missing program or network interface, helper-process mode, or the golden-update environment variable. An unconditional skip, or a `//go:build ignore` line in a test file, makes the guard fail.
+
 **Temp files:** the `internal/services` and `internal/api/handlers` test packages run inside `internal/testutil/tmpguard` (wired in their `TestMain`). It redirects `TMPDIR` to a private directory that is always removed afterwards, and fails the package and names the files if a test left anything behind. Fix the leaking test (use `t.TempDir()`) rather than loosening the guard. Directories from killed runs (`charon-gotest-*`, older than 24 hours) are swept on the next run. Test builds and databases need a lot of scratch space, so on a machine with a small RAM-backed `/tmp` point the temp directories at disk:
 
 ```bash

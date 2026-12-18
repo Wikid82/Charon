@@ -2,7 +2,7 @@ package services
 
 import (
 	"context"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"regexp"
 	"strings"
 	"sync"
@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -50,8 +49,7 @@ func (r *statementRecorder) snapshot() []string {
 func setupLauncherTestDB(t *testing.T) (*gorm.DB, *statementRecorder) {
 	t.Helper()
 	rec := &statementRecorder{Interface: logger.Discard}
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "launcher.db")), &gorm.Config{Logger: rec})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t, testutil.WithGormConfig(&gorm.Config{Logger: rec}))
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

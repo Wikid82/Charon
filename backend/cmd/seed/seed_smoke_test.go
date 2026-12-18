@@ -8,7 +8,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"gorm.io/gorm"
 )
 
@@ -60,10 +60,7 @@ func TestSeedMain_ForceAdminUpdatesExistingUserPassword(t *testing.T) {
 	}
 
 	dbPath := filepath.Join("data", "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("access sql db: %v", err)
@@ -127,10 +124,7 @@ func TestSeedMain_ForceAdminWithoutPasswordUpdatesMetadata(t *testing.T) {
 	}
 
 	dbPath := filepath.Join("data", "charon.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	db := testutil.OpenFileDBAt(t, dbPath)
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("access sql db: %v", err)

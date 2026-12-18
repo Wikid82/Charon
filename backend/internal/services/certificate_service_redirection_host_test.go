@@ -1,13 +1,11 @@
 package services
 
 import (
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 )
@@ -21,9 +19,7 @@ import (
 
 func TestIsCertificateInUse_RedirectionHost(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -55,9 +51,7 @@ func TestIsCertificateInUse_RedirectionHost(t *testing.T) {
 
 func TestIsCertificateInUse_ProxyHostStillWorksAlongsideRedirectionHostTable(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -86,9 +80,7 @@ func TestIsCertificateInUse_ProxyHostStillWorksAlongsideRedirectionHostTable(t *
 // this fix.
 func TestIsCertificateInUse_NoRedirectionHostTable(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	// Deliberately do NOT migrate RedirectionHost.
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
@@ -112,9 +104,7 @@ func TestIsCertificateInUse_NoRedirectionHostTable(t *testing.T) {
 // certificate is only referenced by a RedirectionHost.
 func TestDeleteCertificate_BlockedByRedirectionHost(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -131,7 +121,7 @@ func TestDeleteCertificate_BlockedByRedirectionHost(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&rh).Error)
 
-	err = cs.DeleteCertificate(cert.UUID)
+	err := cs.DeleteCertificate(cert.UUID)
 	require.Error(t, err)
 	assert.Equal(t, ErrCertInUse, err)
 }
@@ -144,9 +134,7 @@ func TestDeleteCertificate_BlockedByRedirectionHost(t *testing.T) {
 // the query filters on.
 func TestIsCertificateInUse_RedirectionHostQueryError(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.RedirectionHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -165,7 +153,7 @@ func TestIsCertificateInUse_RedirectionHostQueryError(t *testing.T) {
 	require.NoError(t, db.Exec("CREATE TABLE redirection_hosts (id INTEGER PRIMARY KEY)").Error)
 	require.True(t, db.Migrator().HasTable(&models.RedirectionHost{}))
 
-	_, err = cs.IsCertificateInUse(cert.ID)
+	_, err := cs.IsCertificateInUse(cert.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "check redirection host certificate linkage")
 }

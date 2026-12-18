@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -167,11 +167,9 @@ const legacyInviteIndex = "idx_users_invite_token"
 
 // openFileInviteDB opens a file-backed WAL database at a fixed path so the test can read the bytes SQLite writes.
 func openFileInviteDB(t *testing.T) (db *gorm.DB, dbPath string) {
-	var err error
 	t.Helper()
 	dbPath = filepath.Join(t.TempDir(), "invite-scrub.db")
-	db, err = gorm.Open(sqlite.Open("file:"+dbPath+"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)"), &gorm.Config{})
-	require.NoError(t, err)
+	db = testutil.OpenFileDBAt(t, dbPath)
 	t.Cleanup(func() {
 		if sqlDB, dbErr := db.DB(); dbErr == nil {
 			_ = sqlDB.Close()

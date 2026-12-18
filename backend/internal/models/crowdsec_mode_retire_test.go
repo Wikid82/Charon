@@ -2,13 +2,12 @@ package models_test
 
 import (
 	"fmt"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -184,8 +183,7 @@ func TestRetireCrowdSecModeSetting_NilDBIsNoop(t *testing.T) {
 }
 
 func TestRetireCrowdSecModeSetting_MissingSettingsTableIsNoop(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	retired, err := models.RetireCrowdSecModeSetting(db)
 	require.NoError(t, err)
@@ -220,8 +218,7 @@ func TestRetireCrowdSecModeSetting_ModeReadFaultIsReturned(t *testing.T) {
 	assert.True(t, gormfault.IsInjected(err))
 
 	// A second handle on the same file reads the rows without the injected fault.
-	reader, openErr := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, openErr)
+	reader := testutil.OpenFileDBAt(t, path)
 	assertRetireState(t, reader, retireAbsent, false)
 }
 
@@ -229,9 +226,7 @@ func TestRetireCrowdSecModeSetting_ModeReadFaultIsReturned(t *testing.T) {
 // rows through a second handle after a fault has been injected on the first one.
 func openRetireFileDB(t *testing.T) (db *gorm.DB, path string) {
 	t.Helper()
-	path = filepath.Join(t.TempDir(), "charon.db")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
+	db, path = testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db, path
 }
@@ -248,8 +243,7 @@ func TestRetireCrowdSecModeSetting_EnabledReadFaultIsReturned(t *testing.T) {
 	assert.False(t, retired)
 	assert.True(t, gormfault.IsInjected(err))
 
-	reader, openErr := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, openErr)
+	reader := testutil.OpenFileDBAt(t, path)
 	assertRetireState(t, reader, retireAbsent, false)
 }
 
@@ -266,7 +260,6 @@ func TestRetireCrowdSecModeSetting_EnabledWriteFaultRollsBack(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, retired)
 
-	reader, openErr := gorm.Open(sqlite.Open(path), &gorm.Config{})
-	require.NoError(t, openErr)
+	reader := testutil.OpenFileDBAt(t, path)
 	assertRetireState(t, reader, retireAbsent, false)
 }

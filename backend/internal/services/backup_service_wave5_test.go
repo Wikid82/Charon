@@ -1,12 +1,12 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -15,8 +15,7 @@ func TestBackupServiceWave5_Rehydrate_MissingSourceIsRefused(t *testing.T) {
 	dataDir := filepath.Join(tmpDir, "data")
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 
-	activeDB, err := gorm.Open(sqlite.Open(filepath.Join(tmpDir, "active.db")), &gorm.Config{})
-	require.NoError(t, err)
+	activeDB := testutil.OpenFileDBAt(t, filepath.Join(tmpDir, "active.db"))
 	activeSQLDB, err := activeDB.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = activeSQLDB.Close() })

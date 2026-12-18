@@ -9,10 +9,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/styxworks/charon/backend/internal/testutil"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/database"
@@ -21,10 +22,9 @@ import (
 )
 
 // dupTestDB opens a private in-memory database with every table a proxy host copy reads or writes.
-func dupTestDB(t *testing.T) *gorm.DB {
+func dupTestDB(t *testing.T, opts ...testutil.DBOption) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString())), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t, opts...)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{}, &models.Location{}, &models.ProxyHostIcon{}, &models.RedirectionHost{},
 		&models.ProxyGroup{}, &models.User{}, &models.Setting{}, &models.UptimeMonitor{}, &models.UptimeHeartbeat{},
@@ -595,7 +595,10 @@ func TestDuplicateAsSnapshot_PermissionsMatchTheSourceInBothModes(t *testing.T) 
 }
 
 func TestDuplicateAsSnapshot_SourceStaysEditableAndSurvivesItsOwnDelete(t *testing.T) {
-	db := dupTestDB(t)
+	// Foreign keys stay off: DeleteSnapshot does not clear the permitted-user rows of the source (#2320, related #2236),
+	// and enforcement rejects that delete on the foreign key. Those rows are part of the state this test asserts on,
+	// so they are kept as seeded.
+	db := dupTestDB(t, testutil.WithoutForeignKeys())
 	src := seedDupSource(t, db, func(h *models.ProxyHost) {
 		h.Locations = []models.Location{{UUID: uuid.NewString(), Path: "/api", ForwardScheme: "http", ForwardHost: "127.0.0.1", ForwardPort: 9001}}
 	})

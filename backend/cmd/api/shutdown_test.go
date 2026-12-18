@@ -35,24 +35,36 @@ func TestShutdownDrain_ContinuesWhenTheRunnerNeverReturns(t *testing.T) {
 	assert.Equal(t, []string{"runner", "uptime"}, order, "the remaining steps still run")
 }
 
-func TestShutdownDrain_TheRunnerWaitIsBounded(t *testing.T) {
-	gate := dbmaint.NewGate()
-	gate.MarkPlanned() // a runner is expected and never exits
-
-	start := time.Now()
-	ran := false
-	shutdownDrain(gate, 50*time.Millisecond, func() { ran = true })
-
-	elapsed := time.Since(start)
-	assert.True(t, ran)
-	assert.GreaterOrEqual(t, elapsed, 50*time.Millisecond)
-	assert.Less(t, elapsed, 2*time.Second, "bounded at the runner wait, not at the runner")
+// waitRecorder records the wait it is given and reports the runner as still running.
+type waitRecorder struct {
+	waited *time.Duration
 }
 
-func TestShutdownDrain_NoRunnerReturnsImmediately(t *testing.T) {
-	start := time.Now()
-	shutdownDrain(dbmaint.NewGate(), dbmaint.ShutdownRunnerWait)
-	assert.Less(t, time.Since(start), time.Second)
+func (w waitRecorder) WaitRunner(wait time.Duration) bool {
+	*w.waited = wait
+	return false
+}
+
+func TestShutdownDrain_TheRunnerWaitIsBounded(t *testing.T) {
+	var waited time.Duration
+	ran := false
+	shutdownDrain(waitRecorder{waited: &waited}, 50*time.Millisecond, func() { ran = true })
+
+	assert.Equal(t, 50*time.Millisecond, waited, "the drain waits for the runner only up to its bound")
+	assert.True(t, ran)
+}
+
+func TestShutdownDrain_PlannedRunnerThatNeverExitsStillRunsSteps(t *testing.T) {
+	gate := dbmaint.NewGate()
+	gate.MarkPlanned() // a runner is expected and never exits; the bounded wait gives up on it
+
+	ran := false
+	shutdownDrain(gate, 50*time.Millisecond, func() { ran = true })
+	assert.True(t, ran)
+}
+
+func TestShutdownDrain_NoRunnerIsReportedFinished(t *testing.T) {
+	assert.True(t, dbmaint.NewGate().WaitRunner(dbmaint.ShutdownRunnerWait), "with no runner planned the wait returns at once")
 }
 
 func TestShutdownRunnerWaitFitsTheDockerStopGrace(t *testing.T) {

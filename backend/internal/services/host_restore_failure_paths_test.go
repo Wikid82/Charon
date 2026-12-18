@@ -1,11 +1,11 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -23,8 +23,7 @@ func refuseOn(t *testing.T, db *gorm.DB, kind, table string) {
 // setupAllHostTablesTestDB migrates proxy hosts, their locations and redirection hosts in one private database.
 func setupAllHostTablesTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.RedirectionHost{}))
 	return db
 }
@@ -137,7 +136,8 @@ func TestProxyHostReinsertDeletedReportsStorageErrors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			db := setupProxyHostTestDB(t)
+			// Foreign keys stay off so the deleted host's location rows survive the delete, which is the state the clear step runs against.
+			db := setupProxyHostTestDB(t, testutil.WithoutForeignKeys())
 			service := NewProxyHostService(db)
 			host, _ := seedRestoreHost(t, service, "reinsert-"+tc.name, "reinsert-"+tc.name+".example.com")
 			before, err := service.Snapshot(host.ID)
@@ -171,6 +171,7 @@ func TestProxyHostReinsertDeletedReportsAFailedLookup(t *testing.T) {
 func TestProxyHostRestoreColumnRestoresEveryUnchangedRow(t *testing.T) {
 	t.Parallel()
 	db := setupProxyHostTestDB(t)
+	seedRestoreParents(t, db)
 	service := NewProxyHostService(db)
 	host, _ := seedRestoreHost(t, service, "column-all", "column-all.example.com")
 	current, err := service.GetByID(host.ID)

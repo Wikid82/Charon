@@ -7,15 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -3058,9 +3059,8 @@ func TestUserHandler_InviteUser_RequiresSessionUser(t *testing.T) {
 // a double-create) against a file-backed multi-connection SQLite database, and
 // asserts exactly one admin is created.
 func TestUserHandler_Setup_ConcurrentDistinctEmailsSingleAdmin(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s/setup.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)", t.TempDir())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "setup.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	t.Cleanup(func() {
 		if sqlDB, dbErr := db.DB(); dbErr == nil {
 			_ = sqlDB.Close()

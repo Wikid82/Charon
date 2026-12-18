@@ -2,10 +2,9 @@ package database
 
 import (
 	"errors"
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -20,14 +19,7 @@ type writeLockRow struct {
 
 func openWriteLockDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dbPath := filepath.Join(t.TempDir(), "write_lock.db")
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if sqlDB, dbErr := db.DB(); dbErr == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&writeLockRow{}))
 	return db
 }

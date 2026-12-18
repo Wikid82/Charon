@@ -1,7 +1,8 @@
 package services
 
 import (
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -21,9 +21,8 @@ import (
 // writers wait for each other the way they do in production.
 func openInviteTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s/invite.db?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)", t.TempDir())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "invite.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	t.Cleanup(func() {
 		if sqlDB, dbErr := db.DB(); dbErr == nil {
 			_ = sqlDB.Close()

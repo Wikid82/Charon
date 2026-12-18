@@ -23,13 +23,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/styxworks/charon/backend/internal/testutil"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/styxworks/charon/backend/internal/models"
-	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	"github.com/styxworks/charon/backend/internal/models"
+	"github.com/styxworks/charon/backend/internal/testutil/tmpguard"
 )
 
 // TestMain sets up the SSL_CERT_FILE environment variable globally BEFORE any tests run.
@@ -89,12 +91,11 @@ func initializeTestCAForSuite() {
 }
 
 func setupMailTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Setting{})
+	err := db.AutoMigrate(&models.Setting{})
 	require.NoError(t, err)
 
 	return db
@@ -442,9 +443,9 @@ func TestMailService_SendInvite_Template(t *testing.T) {
 }
 
 func BenchmarkMailService_IsConfigured(b *testing.B) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
+	}))
 	_ = db.AutoMigrate(&models.Setting{})
 	svc := NewMailService(db)
 
@@ -462,9 +463,9 @@ func BenchmarkMailService_IsConfigured(b *testing.B) {
 }
 
 func BenchmarkMailService_BuildEmail(b *testing.B) {
-	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(b, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
+	}))
 	svc := NewMailService(db)
 
 	fromAddr, _ := mail.ParseAddress("sender@example.com")
@@ -494,14 +495,6 @@ func TestMailService_SendInvite_InvalidBaseURL_Path(t *testing.T) {
 	assert.Contains(t, err.Error(), "baseURL")
 }
 
-func TestMailService_Integration(t *testing.T) {
-	if testing.Short() {
-		t.Skip("Skipping integration test in short mode")
-	}
-
-	t.Skip("Integration test requires SMTP server")
-}
-
 func TestMailService_SendInvite_TokenFormat(t *testing.T) {
 	db := setupMailTestDB(t)
 	svc := NewMailService(db)
@@ -521,7 +514,30 @@ func TestMailService_SendInvite_TokenFormat(t *testing.T) {
 }
 
 func TestMailService_SaveSMTPConfig_Concurrent(t *testing.T) {
-	t.Skip("In-memory SQLite doesn't support concurrent writes - test real DB in integration")
+	db := testutil.OpenMemoryDB(t, testutil.WithProductionPool(), testutil.WithModels(&models.Setting{}))
+	svc := NewMailService(db)
+
+	const writers = 8
+	hosts := make([]string, writers)
+	errs := make(chan error, writers)
+	var wg sync.WaitGroup
+	for i := range writers {
+		hosts[i] = fmt.Sprintf("smtp%d.example.com", i)
+		wg.Add(1)
+		go func(host string) {
+			defer wg.Done()
+			errs <- svc.SaveSMTPConfig(&SMTPConfig{Host: host, Port: 587, FromAddress: "noreply@example.com"})
+		}(hosts[i])
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		require.NoError(t, err, "every concurrent save commits under the production pool")
+	}
+	got, err := svc.GetSMTPConfig()
+	require.NoError(t, err)
+	assert.Contains(t, hosts, got.Host, "the final row holds one of the saved configs")
 }
 
 func TestMailService_SendEmail_InvalidRecipient(t *testing.T) {

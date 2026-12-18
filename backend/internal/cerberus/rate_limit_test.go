@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -18,7 +19,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/time/rate"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -55,9 +55,7 @@ func (tc *testClock) Advance(d time.Duration) {
 
 func setupRateLimitTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:rate_limit_test_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db
 }
@@ -317,9 +315,7 @@ func TestCerberusRateLimitMiddleware_DecodedRawPathForAdmin(t *testing.T) {
 // authServiceWithUsers returns an AuthService plus valid tokens for an admin and a regular user.
 func authServiceWithUsers(t *testing.T) (authSvc *services.AuthService, adminTok, userTok string) {
 	t.Helper()
-	dsn := fmt.Sprintf("file:rate_limit_auth_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	svc := services.NewAuthService(db, config.Config{JWTSecret: "test-secret"})
 

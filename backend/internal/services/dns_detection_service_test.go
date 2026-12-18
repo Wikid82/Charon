@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"strings"
 	"testing"
 	"time"
@@ -9,17 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 // setupTestDB creates a test database for DNS detection tests
 func setupTestDetectionDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	// Migrate models
-	err = db.AutoMigrate(&models.DNSProvider{})
+	err := db.AutoMigrate(&models.DNSProvider{})
 	require.NoError(t, err)
 
 	return db
@@ -477,8 +476,7 @@ func TestConcurrentCacheAccess(t *testing.T) {
 // TestDatabaseError verifies error handling when database is unavailable
 func TestDatabaseError(t *testing.T) {
 	// Create a database and immediately close it
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

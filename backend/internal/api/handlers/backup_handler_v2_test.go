@@ -2,8 +2,8 @@ package handlers
 
 import (
 	"bytes"
-	"database/sql"
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -13,8 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -31,12 +29,7 @@ func setupBackupSettingsTest(t *testing.T) *gin.Engine {
 	dbPath := filepath.Join(tmpDir, "data", "charon.db")
 	require.NoError(t, os.MkdirAll(filepath.Dir(dbPath), 0o750))
 
-	rawDB, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	require.NoError(t, rawDB.Close())
-
-	gdb, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	gdb := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, gdb.AutoMigrate(&models.Setting{}))
 
 	cfg := &config.Config{DatabasePath: dbPath}
@@ -269,16 +262,10 @@ func TestBackupHandler_Upload_MissingFile(t *testing.T) {
 
 func createValidSQLiteDBWithCharonTables(t *testing.T, path string) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", path)
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
-
-	_, err = db.Exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)")
-	require.NoError(t, err)
-	_, err = db.Exec("INSERT INTO users (email) VALUES ('admin@example.com')")
-	require.NoError(t, err)
-	_, err = db.Exec("CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)")
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, path)
+	require.NoError(t, db.Exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)").Error)
+	require.NoError(t, db.Exec("INSERT INTO users (email) VALUES ('admin@example.com')").Error)
+	require.NoError(t, db.Exec("CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)").Error)
 }
 
 func TestDetectBackupUploadKind(t *testing.T) {

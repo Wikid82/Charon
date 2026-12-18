@@ -2,6 +2,7 @@ package routes
 
 import (
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
@@ -9,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -22,8 +22,7 @@ const registerLegacyInviteToken = "register-legacy-invite-fixture"
 // openDBWithLegacyInvite returns a database holding one pending invitee whose token is in the legacy column.
 func openDBWithLegacyInvite(t *testing.T) (db *gorm.DB, userID uint) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db = testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	expires := time.Now().Add(time.Hour)
 	user := models.User{
@@ -49,7 +48,7 @@ func TestRegister_HashesLegacyInviteTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, id := openDBWithLegacyInvite(t)
 
-	RegisterForTest(t, gin.New(), db, config.Config{JWTSecret: "test-secret"})
+	RegisterForTest(t, gin.New(), db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
 	stored := reloadRegisterUser(t, db, id)
 	assert.Equal(t, util.HashInviteToken(registerLegacyInviteToken), stored.InviteTokenHash)
@@ -67,7 +66,7 @@ func TestRegister_InviteHashFailureDoesNotStopStartup(t *testing.T) {
 		}
 	}))
 
-	RegisterForTest(t, gin.New(), db, config.Config{JWTSecret: "test-secret"})
+	RegisterForTest(t, gin.New(), db, testConfig(t, config.Config{JWTSecret: "test-secret"}))
 
 	require.NoError(t, db.Callback().Update().Remove("test:refuse_invite_hash"))
 	stored := reloadRegisterUser(t, db, id)

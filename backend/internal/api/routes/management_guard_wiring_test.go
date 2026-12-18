@@ -12,8 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/geoip"
@@ -34,9 +32,8 @@ func TestRegister_ManagementAccessGuardDecidesCountryListWithGeoIP(t *testing.T)
 	t.Setenv(geoip.EnvDBPath, dbPath)
 
 	router := gin.New()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret"}
+	db := testutil.OpenMemoryDB(t)
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	cfg.Security.ACLMode = "enabled"
 	RegisterForTest(t, router, db, cfg)
 

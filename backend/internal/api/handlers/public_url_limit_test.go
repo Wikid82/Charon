@@ -9,8 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -19,8 +17,7 @@ import (
 
 // The URL check routes refuse a body over 64 KiB with 413 and read one at the limit.
 func TestPublicURLChecksLimitTheRequestBody(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	handler := NewSettingsHandler(db)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

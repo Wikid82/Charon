@@ -2,6 +2,7 @@ package routes
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,8 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -27,9 +26,8 @@ func TestRegister_GeoIPDatabaseRoutesRefuseCrossOriginCookieRequests(t *testing.
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
-	cfg := config.Config{JWTSecret: "test-secret"}
+	db := testutil.OpenMemoryDB(t)
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret"})
 	RegisterForTest(t, router, db, cfg)
 
 	authSvc := services.NewAuthService(db, cfg)

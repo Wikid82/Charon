@@ -2,14 +2,12 @@ package caddy
 
 import (
 	"context"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
@@ -179,9 +177,7 @@ func TestGetCredentialForDomain_NoEncryptionKey(t *testing.T) {
 	}()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	manager := NewManager(nil, db, "", "", false, config.SecurityConfig{})
 
@@ -189,7 +185,7 @@ func TestGetCredentialForDomain_NoEncryptionKey(t *testing.T) {
 		UseMultiCredentials: false,
 	}
 
-	_, err = manager.getCredentialForDomain(1, "example.com", provider)
+	_, err := manager.getCredentialForDomain(1, "example.com", provider)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no encryption key available")
 }
@@ -208,9 +204,7 @@ func TestGetCredentialForDomain_MultiCredential_NoMatch(t *testing.T) {
 	}()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	manager := NewManager(nil, db, "", "", false, config.SecurityConfig{})
 
@@ -232,7 +226,7 @@ func TestGetCredentialForDomain_MultiCredential_NoMatch(t *testing.T) {
 		},
 	}
 
-	_, err = manager.getCredentialForDomain(1, "unmatched.com", provider)
+	_, err := manager.getCredentialForDomain(1, "unmatched.com", provider)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no matching credential found")
 }
@@ -251,9 +245,7 @@ func TestGetCredentialForDomain_MultiCredential_DisabledSkipped(t *testing.T) {
 	}()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	manager := NewManager(nil, db, "", "", false, config.SecurityConfig{})
 
@@ -270,7 +262,7 @@ func TestGetCredentialForDomain_MultiCredential_DisabledSkipped(t *testing.T) {
 	}
 
 	// Should fail because the only matching credential is disabled
-	_, err = manager.getCredentialForDomain(1, "example.com", provider)
+	_, err := manager.getCredentialForDomain(1, "example.com", provider)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no matching credential found")
 }
@@ -289,9 +281,7 @@ func TestGetCredentialForDomain_MultiCredential_CatchAllMatch(t *testing.T) {
 	}()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	manager := NewManager(nil, db, "", "", false, config.SecurityConfig{})
 	manager.SetSecretCipher(testSecretCipher(t, testCaddyEncryptionKey))
@@ -310,7 +300,7 @@ func TestGetCredentialForDomain_MultiCredential_CatchAllMatch(t *testing.T) {
 	}
 
 	// Should match catch-all but fail on decryption or encryption key processing
-	_, err = manager.getCredentialForDomain(1, "any-domain.com", provider)
+	_, err := manager.getCredentialForDomain(1, "any-domain.com", provider)
 	require.Error(t, err)
 	// The error could be from encryptor creation or decryption
 	require.True(t, strings.Contains(err.Error(), "failed to decrypt") || strings.Contains(err.Error(), "failed to create encryptor"),
@@ -319,9 +309,7 @@ func TestGetCredentialForDomain_MultiCredential_CatchAllMatch(t *testing.T) {
 
 // TestComputeEffectiveFlags_DB_SecurityConfigWAFDisabled verifies WAF disabled in SecurityConfig
 func TestComputeEffectiveFlags_DB_SecurityConfigWAFDisabled(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, WAFMode: "enabled"}
@@ -337,9 +325,7 @@ func TestComputeEffectiveFlags_DB_SecurityConfigWAFDisabled(t *testing.T) {
 
 // TestComputeEffectiveFlags_DB_RateLimitFromBooleanField verifies backward compat with boolean field
 func TestComputeEffectiveFlags_DB_RateLimitFromBooleanField(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, RateLimitMode: ""}
@@ -355,9 +341,7 @@ func TestComputeEffectiveFlags_DB_RateLimitFromBooleanField(t *testing.T) {
 
 // TestComputeEffectiveFlags_DB_CrowdSecModeFromSecurityConfig verifies CrowdSec mode from DB
 func TestComputeEffectiveFlags_DB_CrowdSecModeFromSecurityConfig(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, CrowdSecMode: ""}
@@ -373,9 +357,7 @@ func TestComputeEffectiveFlags_DB_CrowdSecModeFromSecurityConfig(t *testing.T) {
 
 // TestComputeEffectiveFlags_DB_LegacyCerberusKey verifies legacy security.cerberus.enabled key
 func TestComputeEffectiveFlags_DB_LegacyCerberusKey(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: false} // Start with false

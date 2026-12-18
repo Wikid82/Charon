@@ -142,10 +142,12 @@ func (m *gatedMailService) delivered() int {
 // test ends. Do not combine with t.Parallel.
 func setSendTimeoutsForTest(t *testing.T, send, fanOut time.Duration) {
 	t.Helper()
-	prevSend, prevFanOut := notificationSendTimeout, webPushFanOutTimeout
-	notificationSendTimeout, webPushFanOutTimeout = send, fanOut
+	prevSend, prevFanOut := notificationSendTimeout.Load(), webPushFanOutTimeout.Load()
+	notificationSendTimeout.Store(send)
+	webPushFanOutTimeout.Store(fanOut)
 	t.Cleanup(func() {
-		notificationSendTimeout, webPushFanOutTimeout = prevSend, prevFanOut
+		notificationSendTimeout.Store(prevSend)
+		webPushFanOutTimeout.Store(prevFanOut)
 	})
 }
 
@@ -262,7 +264,7 @@ func TestSendExternal_SendKeepsCallerValues(t *testing.T) {
 // --- SendExternal: per-send time limit and service lifetime ---
 
 func TestSendExternal_SendStopsAtTimeLimit(t *testing.T) {
-	setSendTimeoutsForTest(t, 50*time.Millisecond, webPushFanOutTimeout)
+	setSendTimeoutsForTest(t, 50*time.Millisecond, webPushFanOutTimeout.Load())
 	db := setupNotificationTestDB(t)
 	provider := gatedDiscordProvider()
 	require.NoError(t, db.Create(&provider).Error)
@@ -333,7 +335,7 @@ func TestDetachedSendBase_KeepsValuesAndEndsWithRelease(t *testing.T) {
 // --- dispatchWebPushViaNotify: total fan-out limit ---
 
 func TestDispatchWebPushViaNotify_FanOutStopsAtTotalLimit(t *testing.T) {
-	setSendTimeoutsForTest(t, notificationSendTimeout, 100*time.Millisecond)
+	setSendTimeoutsForTest(t, notificationSendTimeout.Load(), 100*time.Millisecond)
 	db := setupWebPushAdapterTestDB(t)
 	provider := validWebPushProvider(t)
 	require.NoError(t, db.Create(&provider).Error)

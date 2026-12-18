@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/styxworks/charon/backend/internal/services"
 )
@@ -82,13 +83,7 @@ func TestUpdateHandler_Check(t *testing.T) {
 	// The invalid URL won't pass our security checks
 	svcClientError := services.NewUpdateService()
 	err = svcClientError.SetAPIURL("http://localhost:1/invalid")
-	// Note: We can't test with truly invalid domains anymore due to validation
-	// This is actually a security improvement
-	if err != nil {
-		// Validation rejected the URL, which is expected for non-localhost/non-github URLs
-		t.Skip("Skipping invalid URL test - validation now prevents invalid URLs")
-		return
-	}
+	require.NoError(t, err, "the loopback test URL is accepted by SetAPIURL")
 	hClientError := NewUpdateHandler(svcClientError)
 
 	rClientError := gin.New()

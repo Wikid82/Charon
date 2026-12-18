@@ -1,12 +1,10 @@
 package main
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"strings"
 	"testing"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestMain_MigrateFailureExitsNonZero_Subprocess boots the server against a database where a view holds the settings
@@ -33,11 +31,8 @@ func TestMain_MigrateFailureExitsNonZero_Subprocess(t *testing.T) {
 // name, finds none, and then cannot create it.
 func seedMigrateFailureDatabase(t *testing.T, dbPath string) {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open seed db: %v", err)
-	}
-	if err = db.Exec(`CREATE VIEW settings AS SELECT 1 AS key`).Error; err != nil {
+	db := testutil.OpenFileDBAt(t, dbPath)
+	if err := db.Exec(`CREATE VIEW settings AS SELECT 1 AS key`).Error; err != nil {
 		t.Fatalf("create blocking view: %v", err)
 	}
 }

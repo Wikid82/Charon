@@ -1943,16 +1943,6 @@
       "sourceUrl": "https://github.com/mattn/go-isatty"
     },
     {
-      "description": "Fix Renovate lookup for github.com/mattn/go-sqlite3",
-      "matchDatasources": [
-        "go"
-      ],
-      "matchPackageNames": [
-        "github.com/mattn/go-sqlite3"
-      ],
-      "sourceUrl": "https://github.com/mattn/go-sqlite3"
-    },
-    {
       "description": "Fix Renovate lookup for github.com/minio/crc64nvme",
       "matchDatasources": [
         "go"

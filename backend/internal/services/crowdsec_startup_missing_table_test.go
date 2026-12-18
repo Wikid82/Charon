@@ -3,14 +3,12 @@ package services
 import (
 	"bytes"
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
-	"path/filepath"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/logger"
 )
@@ -32,8 +30,7 @@ func TestReconcileCrowdSecOnStartup_MissingSecurityConfigTableWarnsWithoutMigrat
 	logger.Init(false, logs)
 	t.Cleanup(func() { logger.Init(false, io.Discard) })
 
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "empty.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

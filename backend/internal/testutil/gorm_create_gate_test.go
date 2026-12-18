@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -24,10 +23,7 @@ type gateOtherRow struct {
 // openGateDB returns a file-backed database with the probe tables migrated.
 func openGateDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "gate.db")), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&gateProbeRow{}, &gateOtherRow{}))
-	return db
+	return OpenFileDBAt(t, filepath.Join(t.TempDir(), "gate.db"), WithModels(&gateProbeRow{}, &gateOtherRow{}))
 }
 
 func countProbeRows(t *testing.T, db *gorm.DB) int64 {

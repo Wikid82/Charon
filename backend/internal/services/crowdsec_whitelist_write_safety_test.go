@@ -3,6 +3,7 @@ package services_test
 import (
 	"context"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,19 +13,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
 
-// openWhitelistSerialDB opens an in-memory whitelist database limited to one connection. Each connection to
-// ":memory:" is a separate database, so the concurrent tests need the single connection to share one schema.
+// openWhitelistSerialDB opens an in-memory whitelist database limited to one connection. Each connection to a plain
+// in-memory database is a separate database, so the concurrent tests need the single connection to share one schema.
 func openWhitelistSerialDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

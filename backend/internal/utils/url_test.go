@@ -1,11 +1,11 @@
 package utils
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -13,11 +13,9 @@ import (
 
 // setupTestDB creates an in-memory SQLite database for testing
 func setupTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err, "failed to connect to test database")
-
+	db := testutil.OpenMemoryDB(t)
 	// Auto-migrate the Setting model
-	err = db.AutoMigrate(&models.Setting{})
+	err := db.AutoMigrate(&models.Setting{})
 	require.NoError(t, err, "failed to migrate database")
 
 	return db

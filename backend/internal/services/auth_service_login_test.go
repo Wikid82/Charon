@@ -2,18 +2,20 @@ package services
 
 import (
 	"path/filepath"
-	"sort"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/glebarez/sqlite"
+	"github.com/styxworks/charon/backend/internal/testutil"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/styxworks/charon/backend/internal/config"
-	"github.com/styxworks/charon/backend/internal/models"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+
+	"github.com/styxworks/charon/backend/internal/config"
+	"github.com/styxworks/charon/backend/internal/models"
 )
 
 const loginTestPassword = "password123"
@@ -22,9 +24,8 @@ const loginTestPassword = "password123"
 // application uses.
 func setupLoginTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := "file:" + filepath.Join(t.TempDir(), "login.db") + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := filepath.Join(t.TempDir(), "login.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 	require.NoError(t, db.AutoMigrate(&models.User{}))
 	t.Cleanup(func() {
 		if sqlDB, e := db.DB(); e == nil {
@@ -85,37 +86,6 @@ func TestLogin_UniformFailureResponse(t *testing.T) {
 			assert.Equal(t, "invalid credentials", err.Error())
 		})
 	}
-}
-
-func TestLogin_UnknownAccountRunsPasswordCheck(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duration comparison skipped in short mode")
-	}
-	svc, _, _ := newLoginTestService(t)
-	placeholderHash() // generate outside the measured section
-
-	median := func(email string) time.Duration {
-		const n = 5
-		d := make([]time.Duration, 0, n)
-		for i := 0; i < n; i++ {
-			start := time.Now()
-			_, _ = svc.Login(email, "wrong-password")
-			d = append(d, time.Since(start))
-		}
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
-		return d[n/2]
-	}
-	// Use a separate account for the wrong-password path so the first account's
-	// lock state does not influence the comparison.
-	_, err := registerTestUser(svc, "second@example.com", "Second")
-	require.NoError(t, err)
-
-	known := median("second@example.com")
-	unknown := median("nobody@example.com")
-	// The unknown path skips one small database write; it must still be dominated
-	// by a bcrypt comparison.
-	assert.GreaterOrEqual(t, float64(unknown), 0.5*float64(known),
-		"unknown=%v known=%v", unknown, known)
 }
 
 func TestPlaceholderHash_MatchesStoredHashCost(t *testing.T) {
@@ -440,27 +410,46 @@ func TestLogin_AccountWithoutStoredPasswordNeverSignsIn(t *testing.T) {
 	assert.False(t, checkPasswordUniformCost(&pending, ""))
 }
 
-func TestLogin_AccountWithoutStoredPasswordRunsFullCostCheck(t *testing.T) {
-	if testing.Short() {
-		t.Skip("duration comparison skipped in short mode")
+// countPasswordComparisons swaps comparePasswordHash for a counting wrapper around the real bcrypt comparison
+// and restores it when the test ends. The counter is atomic so a late goroutine can read it safely.
+func countPasswordComparisons(t *testing.T) *atomic.Int32 {
+	t.Helper()
+	var calls atomic.Int32
+	prev := comparePasswordHash
+	comparePasswordHash = func(hash, password []byte) error {
+		calls.Add(1)
+		// An empty or foreign-cost hash would make the comparison meaningless, so both are asserted here.
+		cost, err := bcrypt.Cost(hash)
+		require.NoError(t, err, "compared hash must be a bcrypt hash")
+		require.Equal(t, bcrypt.DefaultCost, cost, "compared hash must use the production cost")
+		return prev(hash, password)
 	}
+	t.Cleanup(func() { comparePasswordHash = prev })
+	return &calls
+}
+
+// TestLogin_EveryPathPerformsOneFullCostComparison pins the uniform-cost contract: a stored hash, an account
+// without a stored password, and an unknown user each cost exactly one bcrypt comparison per sign-in attempt.
+func TestLogin_EveryPathPerformsOneFullCostComparison(t *testing.T) {
 	svc, db, user := newLoginTestService(t)
 	pending := models.User{UUID: "pending-2", Email: "pending2@example.com", Enabled: true}
 	require.NoError(t, db.Create(&pending).Error)
 	placeholderHash()
 
-	median := func(email string) time.Duration {
-		const n = 5
-		d := make([]time.Duration, 0, n)
-		for i := 0; i < n; i++ {
-			start := time.Now()
-			_, _ = svc.Login(email, "x")
-			d = append(d, time.Since(start))
-		}
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
-		return d[n/2]
+	calls := countPasswordComparisons(t)
+	cases := []struct {
+		name  string
+		email string
+	}{
+		{"stored hash", user.Email},
+		{"account without stored password", pending.Email},
+		{"unknown user", "nobody@example.com"},
 	}
-	stored := median(user.Email)
-	empty := median(pending.Email)
-	assert.GreaterOrEqual(t, float64(empty), 0.5*float64(stored), "empty=%v stored=%v", empty, stored)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := calls.Load()
+			_, _ = svc.Login(tc.email, "x")
+			assert.Equal(t, int32(1), calls.Load()-before, "password comparisons for one sign-in attempt")
+		})
+	}
 }

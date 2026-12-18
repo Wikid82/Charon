@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,8 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestManager_ApplyConfig(t *testing.T) {
@@ -39,9 +38,7 @@ func TestManager_ApplyConfig(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager
@@ -58,7 +55,7 @@ func TestManager_ApplyConfig(t *testing.T) {
 	db.Create(&host)
 
 	// Apply Config
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Verify config was saved to DB
@@ -76,9 +73,7 @@ func TestManager_ApplyConfig_Failure(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager
@@ -95,7 +90,7 @@ func TestManager_ApplyConfig_Failure(t *testing.T) {
 	require.NoError(t, db.Create(&host).Error)
 
 	// Apply Config - should fail
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "apply failed")
 
@@ -135,9 +130,7 @@ func TestManager_RotateSnapshots(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	client := newTestClient(t, caddyServer.URL)
@@ -153,7 +146,7 @@ func TestManager_RotateSnapshots(t *testing.T) {
 	}
 
 	// Call ApplyConfig once
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Check number of files
@@ -189,9 +182,7 @@ func TestManager_Rollback_Success(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager
@@ -207,7 +198,7 @@ func TestManager_Rollback_Success(t *testing.T) {
 		ForwardPort: 8080,
 	}
 	db.Create(&host1)
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Verify snapshot exists
@@ -238,9 +229,7 @@ func TestManager_Rollback_Success(t *testing.T) {
 
 func TestManager_ApplyConfig_DBError(t *testing.T) {
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager
@@ -252,16 +241,14 @@ func TestManager_ApplyConfig_DBError(t *testing.T) {
 	sqlDB, _ := db.DB()
 	_ = sqlDB.Close()
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "fetch proxy hosts")
 }
 
 func TestManager_ApplyConfig_ValidationError(t *testing.T) {
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager with a file as configDir to force saveSnapshot error
@@ -279,7 +266,7 @@ func TestManager_ApplyConfig_ValidationError(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "save snapshot")
 }
@@ -292,9 +279,7 @@ func TestManager_Rollback_Failure(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Setup Manager
@@ -306,7 +291,7 @@ func TestManager_Rollback_Failure(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(tmpDir, "config-123.json"), []byte("{}"), 0o600) // #nosec G306 -- test fixture
 
 	// Apply Config - will fail, try rollback, rollback will fail
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "rollback also failed")
 }
@@ -318,16 +303,14 @@ func TestManager_Rollback_FailureWrapsErrRollbackFailed(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	tmpDir := t.TempDir()
 	manager := NewManager(newTestClient(t, caddyServer.URL), db, tmpDir, "", false, config.SecurityConfig{})
 	_ = os.WriteFile(filepath.Join(tmpDir, "config-123.json"), []byte("{}"), 0o600) // #nosec G306 -- test fixture
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrRollbackFailed)
 }
@@ -368,9 +351,7 @@ func TestComputeEffectiveFlags_DefaultsNoDB(t *testing.T) {
 // Removed combined DB overrides test - replaced by smaller, focused DB tests
 
 func TestComputeEffectiveFlags_DB_CerberusDisabled(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, ACLMode: "enabled", WAFMode: "enabled", RateLimitMode: "enabled", CrowdSecMode: "local"}
@@ -392,9 +373,7 @@ func TestComputeEffectiveFlags_DB_CerberusDisabled(t *testing.T) {
 // TestComputeEffectiveFlags_DB_ACLDisables: Replaced by focused tests TestComputeEffectiveFlags_DB_ACLTrueAndFalse
 
 func TestComputeEffectiveFlags_DB_CrowdSecEnabledFalse(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, ACLMode: "enabled", WAFMode: "enabled", RateLimitMode: "enabled", CrowdSecMode: "local"}
@@ -408,9 +387,7 @@ func TestComputeEffectiveFlags_DB_CrowdSecEnabledFalse(t *testing.T) {
 }
 
 func TestComputeEffectiveFlags_DB_CrowdSecEnabledUnknown(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, ACLMode: "enabled", WAFMode: "enabled", RateLimitMode: "enabled", CrowdSecMode: "local"}
@@ -423,9 +400,7 @@ func TestComputeEffectiveFlags_DB_CrowdSecEnabledUnknown(t *testing.T) {
 }
 
 func TestComputeEffectiveFlags_DB_CrowdSecEnabledTrue(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, ACLMode: "enabled", WAFMode: "enabled", RateLimitMode: "enabled", CrowdSecMode: "local"}
@@ -438,9 +413,7 @@ func TestComputeEffectiveFlags_DB_CrowdSecEnabledTrue(t *testing.T) {
 }
 
 func TestComputeEffectiveFlags_DB_ACLTrueAndFalse(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, ACLMode: "enabled"}
@@ -461,9 +434,7 @@ func TestComputeEffectiveFlags_DB_ACLTrueAndFalse(t *testing.T) {
 }
 
 func TestComputeEffectiveFlags_DB_WAFMonitor(t *testing.T) {
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 
 	secCfg := config.SecurityConfig{CerberusEnabled: true, WAFMode: "enabled"}
@@ -489,9 +460,7 @@ func TestManager_ApplyConfig_WAFMonitor(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}, &models.SecurityConfig{}, &models.SecurityRuleSet{}, &models.SecurityDecision{}))
 
 	// Set WAF mode to monitor
@@ -525,7 +494,7 @@ func TestManager_ApplyConfig_WAFMonitor(t *testing.T) {
 	db.Create(&host)
 
 	// Apply Config
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Verify that DetectionOnly was injected into the ruleset file

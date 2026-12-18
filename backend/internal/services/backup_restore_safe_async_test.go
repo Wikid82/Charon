@@ -1,7 +1,7 @@
 package services
 
 import (
-	"database/sql"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -27,15 +26,11 @@ func newAsyncRestoreTestService(t *testing.T) (*BackupService, *gorm.DB) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o750))
 
 	dbPath := filepath.Join(dataDir, "charon.db")
-	rawDB, err := sql.Open("sqlite3", dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = rawDB.Close() })
-	_, err = rawDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`)
-	require.NoError(t, err)
-	_, err = rawDB.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`)
-	require.NoError(t, err)
-	_, err = rawDB.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`)
-	require.NoError(t, err)
+	rawDB := testutil.OpenFileDBAt(t, dbPath)
+	require.NoError(t, rawDB.Exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)`).Error)
+	require.NoError(t, rawDB.Exec(`INSERT INTO users (email) VALUES ('admin@example.com')`).Error)
+	require.NoError(t, rawDB.Exec(`CREATE TABLE proxy_hosts (id INTEGER PRIMARY KEY, domain_names TEXT)`).Error)
+	testutil.CloseDB(t, rawDB)
 
 	db := newAsyncJobsTestDB(t)
 
@@ -135,8 +130,7 @@ func TestStartRestoreJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(backupDir, "existing.zip"), []byte("PK\x03\x04fake"), 0o600))
 
 	// Deliberately un-migrated DB: db.Create(&job) will fail.
-	db, err := gorm.Open(sqlite.Open(newIsolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	svc := &BackupService{
 		DataDir:      dataDir,
@@ -145,7 +139,7 @@ func TestStartRestoreJob_LockNotLeakedOnPersistenceFailure(t *testing.T) {
 		db:           db,
 	}
 
-	_, err = svc.StartRestoreJob("existing.zip", "", RequestAuditInfo{})
+	_, err := svc.StartRestoreJob("existing.zip", "", RequestAuditInfo{})
 	require.Error(t, err)
 
 	locked := svc.mu.TryLock()

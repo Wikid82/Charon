@@ -3,7 +3,7 @@ package caddy
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // mockGenerateConfigFunc creates a mock config generator that captures parameters
@@ -53,9 +51,7 @@ func TestManager_ApplyConfig_SSLProvider_Auto(t *testing.T) {
 	defer caddyServer.Close()
 
 	// Setup DB
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// Set SSL Provider to "auto"
@@ -75,7 +71,7 @@ func TestManager_ApplyConfig_SSLProvider_Auto(t *testing.T) {
 	db.Create(&host)
 
 	// Apply Config
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	// Verify that the correct parameters were passed
@@ -101,9 +97,7 @@ func TestManager_ApplyConfig_SSLProvider_LetsEncryptStaging(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	db.Create(&models.Setting{Key: "caddy.ssl_provider", Value: "letsencrypt-staging"})
@@ -119,7 +113,7 @@ func TestManager_ApplyConfig_SSLProvider_LetsEncryptStaging(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "letsencrypt", capturedProvider)
@@ -144,9 +138,7 @@ func TestManager_ApplyConfig_SSLProvider_LetsEncryptProd(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	db.Create(&models.Setting{Key: "caddy.ssl_provider", Value: "letsencrypt-prod"})
@@ -162,7 +154,7 @@ func TestManager_ApplyConfig_SSLProvider_LetsEncryptProd(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "letsencrypt", capturedProvider)
@@ -187,9 +179,7 @@ func TestManager_ApplyConfig_SSLProvider_ZeroSSL(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	db.Create(&models.Setting{Key: "caddy.ssl_provider", Value: "zerossl"})
@@ -205,7 +195,7 @@ func TestManager_ApplyConfig_SSLProvider_ZeroSSL(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "zerossl", capturedProvider)
@@ -230,9 +220,7 @@ func TestManager_ApplyConfig_SSLProvider_Empty(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	// No SSL provider setting created - should use env var for staging
@@ -249,7 +237,7 @@ func TestManager_ApplyConfig_SSLProvider_Empty(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "", capturedProvider, "empty should default to auto (both)")
@@ -274,9 +262,7 @@ func TestManager_ApplyConfig_SSLProvider_EmptyWithNoStaging(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	tmpDir := t.TempDir()
@@ -290,7 +276,7 @@ func TestManager_ApplyConfig_SSLProvider_EmptyWithNoStaging(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "", capturedProvider)
@@ -315,9 +301,7 @@ func TestManager_ApplyConfig_SSLProvider_Unknown(t *testing.T) {
 	}))
 	defer caddyServer.Close()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{}, &models.SSLCertificate{}))
 
 	db.Create(&models.Setting{Key: "caddy.ssl_provider", Value: "unknown-provider"})
@@ -333,7 +317,7 @@ func TestManager_ApplyConfig_SSLProvider_Unknown(t *testing.T) {
 	}
 	db.Create(&host)
 
-	err = manager.ApplyConfig(context.Background())
+	err := manager.ApplyConfig(context.Background())
 	assert.NoError(t, err)
 
 	assert.Equal(t, "", capturedProvider, "unknown value should default to auto (both)")

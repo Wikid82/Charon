@@ -8,7 +8,6 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/logger"
@@ -20,8 +19,7 @@ import (
 // one success.
 func openApplyHistoryTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.CaddyConfig{}, &models.Setting{}))
 	when := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, db.Create(&[]models.CaddyConfig{
@@ -69,8 +67,7 @@ func TestClearStoredApplyErrorTextClearsTheTextOnce(t *testing.T) {
 
 // TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker covers a database that never had a refusal.
 func TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.CaddyConfig{}, &models.Setting{}))
 
 	cleared, err := ClearStoredApplyErrorText(context.Background(), db)
@@ -84,10 +81,9 @@ func TestClearStoredApplyErrorTextWithoutRowsWritesTheMarker(t *testing.T) {
 
 // TestClearStoredApplyErrorTextReportsAMissingTable returns the error when the tables are absent.
 func TestClearStoredApplyErrorTextReportsAMissingTable(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	_, err = ClearStoredApplyErrorText(context.Background(), db)
+	_, err := ClearStoredApplyErrorText(context.Background(), db)
 
 	require.Error(t, err)
 }

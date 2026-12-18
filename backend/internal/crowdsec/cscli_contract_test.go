@@ -153,13 +153,12 @@ func TestSecureCommandExecutor_ExecuteWithEnv_OutputLimit(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
-			start := time.Now()
-			// The command idles after printing, so only the executor's own limit can stop it quickly.
-			out, err := (&SecureCommandExecutor{}).ExecuteWithEnv(ctx, "sh", []string{"-c", "head -c 40000000 /dev/zero" + redirect + "; exec sleep 5"}, nil)
+			// The command idles after printing, so only the executor's own limit can end it before the deadline.
+			out, err := (&SecureCommandExecutor{}).ExecuteWithEnv(ctx, "sh", []string{"-c", "head -c 40000000 /dev/zero" + redirect + "; exec sleep 30"}, nil)
 			require.Error(t, err)
 			assert.Contains(t, strings.ToLower(err.Error()), "output")
 			assert.Contains(t, strings.ToLower(err.Error()), "limit")
-			assert.Less(t, time.Since(start), 4*time.Second, "the command is killed, not waited for")
+			require.NoError(t, ctx.Err(), "the command was waited for until the context deadline")
 			assert.Less(t, len(out), 40_000_000, "the output kept is bounded")
 		})
 	}

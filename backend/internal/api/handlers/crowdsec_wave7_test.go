@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,8 +16,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/crowdsec"
 	"github.com/styxworks/charon/backend/internal/crowdsec/bouncerkey"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestCrowdsecWave7_ReadAcquisitionConfig_ReadErrorOnDirectory(t *testing.T) {
@@ -34,16 +33,14 @@ func TestCrowdsecWave7_Start_CreateSecurityConfigFailsOnReadOnlyDB(t *testing.T)
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "crowdsec-readonly.db")
 
-	rwDB, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	rwDB := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, rwDB.AutoMigrate(&models.SecurityConfig{}, &models.Setting{}))
 
 	sqlDB, err := rwDB.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	roDB, err := gorm.Open(sqlite.Open("file:"+dbPath+"?mode=ro"), &gorm.Config{})
-	require.NoError(t, err)
+	roDB := testutil.OpenFileDBReadOnly(t, dbPath)
 	t.Cleanup(func() {
 		if roSQLDB, sqlErr := roDB.DB(); sqlErr == nil {
 			_ = roSQLDB.Close()

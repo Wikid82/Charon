@@ -3306,33 +3306,17 @@ func TestCrowdsecHandler_BanIP_WithReason(t *testing.T) {
 
 // Test UpdateAcquisitionConfig creates backup
 func TestCrowdsecHandler_UpdateAcquisitionConfig_CreatesBackup(t *testing.T) {
-	// Skip if /etc/crowdsec doesn't exist (not a CrowdSec environment)
-	if _, err := os.Stat("/etc/crowdsec"); os.IsNotExist(err) {
-		t.Skip("Skipping test: /etc/crowdsec directory does not exist")
-	}
+	acquis := filepath.Join(t.TempDir(), "acquis.yaml")
+	require.NoError(t, os.WriteFile(acquis, []byte("source: file\n"), 0o600))
+	t.Setenv("CHARON_CROWDSEC_ACQUIS_PATH", acquis)
+	r := newAcquisitionRouter(t)
 
-	// Skip if running as non-root (can't write to /etc)
-	if os.Getuid() != 0 {
-		t.Skip("Skipping test: requires root to write to /etc/crowdsec")
-	}
+	w := putAcquisition(r, "# Updated acquisition config\nsource: file\nfilenames:\n  - /var/log/test.log\n")
+	require.Equal(t, http.StatusOK, w.Code)
 
-	t.Parallel()
-
-	h := newTestCrowdsecHandler(t, OpenTestDB(t), &fakeExec{}, "/bin/false", t.TempDir())
-
-	r := gin.New()
-	g := r.Group("/api/v1")
-	h.RegisterRoutes(g)
-
-	body := `{"content": "# Updated acquisition config\nsource: file\nfilenames:\n  - /var/log/test.log"}`
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/crowdsec/acquisition", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	r.ServeHTTP(w, req)
-
-	// May succeed or fail depending on permissions
-	require.True(t, w.Code == http.StatusOK || w.Code == http.StatusInternalServerError,
-		"Expected 200 or 500, got %d", w.Code)
+	backups, err := filepath.Glob(acquis + ".backup.*")
+	require.NoError(t, err)
+	require.NotEmpty(t, backups, "the previous config is backed up before the write")
 }
 
 // ============================================
@@ -3507,29 +3491,14 @@ func TestCrowdsecHandler_GetLAPIDecisions_APIError(t *testing.T) {
 
 // Test UpdateAcquisitionConfig with read errors
 func TestCrowdsecHandler_UpdateAcquisitionConfig_ReadError(t *testing.T) {
-	// Skip if /etc/crowdsec doesn't exist
-	if _, err := os.Stat("/etc/crowdsec"); os.IsNotExist(err) {
-		t.Skip("Skipping test: /etc/crowdsec directory does not exist")
-	}
+	// A directory at the config path cannot be read as the current config, so the update fails.
+	acquis := filepath.Join(t.TempDir(), "acquis.yaml")
+	require.NoError(t, os.Mkdir(acquis, 0o700))
+	t.Setenv("CHARON_CROWDSEC_ACQUIS_PATH", acquis)
+	r := newAcquisitionRouter(t)
 
-	t.Parallel()
-
-	h := newTestCrowdsecHandler(t, OpenTestDB(t), &fakeExec{}, "/bin/false", t.TempDir())
-
-	r := gin.New()
-	g := r.Group("/api/v1")
-	h.RegisterRoutes(g)
-
-	// Send invalid JSON
-	body := `{"content": "not valid yaml: [[[[[}`
-
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/crowdsec/acquisition", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	r.ServeHTTP(w, req)
-
-	// Should fail validation
-	require.True(t, w.Code == http.StatusBadRequest || w.Code == http.StatusInternalServerError)
+	w := putAcquisition(r, "source: file\n")
+	require.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
 // Test CheckLAPIHealth with various failure modes

@@ -2,13 +2,11 @@ package models_test
 
 import (
 	"errors"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -41,9 +39,7 @@ func TestSeedDefaultSecurityConfig_KeepsExistingModeColumns(t *testing.T) {
 // newModuleTestDB opens an isolated in-memory database with the settings and security config tables.
 func newModuleTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:module_resolution_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityConfig{}))
 	return db
 }

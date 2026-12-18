@@ -3,13 +3,12 @@ package services
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
@@ -64,9 +63,7 @@ func seedCertWithKey(t *testing.T, db *gorm.DB, encSvc *crypto.EncryptionService
 
 func TestCertificateService_GetCertificate(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -146,9 +143,7 @@ func TestCertificateService_GetCertificate(t *testing.T) {
 
 func TestCertificateService_ValidateCertificate(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -188,9 +183,7 @@ func TestCertificateService_ValidateCertificate(t *testing.T) {
 
 func TestCertificateService_UpdateCertificate(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -243,9 +236,7 @@ func TestCertificateService_UpdateCertificate(t *testing.T) {
 
 func TestCertificateService_IsCertificateInUseByUUID(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -279,9 +270,7 @@ func TestCertificateService_IsCertificateInUseByUUID(t *testing.T) {
 
 func TestCertificateService_DeleteCertificateByID(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -289,7 +278,7 @@ func TestCertificateService_DeleteCertificateByID(t *testing.T) {
 	cert := models.SSLCertificate{UUID: "del-by-id-1", Name: "Delete By ID", Provider: "custom", Domains: "delbyid.example.com"}
 	require.NoError(t, db.Create(&cert).Error)
 
-	err = cs.DeleteCertificateByID(cert.ID)
+	err := cs.DeleteCertificateByID(cert.ID)
 	require.NoError(t, err)
 
 	var found models.SSLCertificate
@@ -299,9 +288,7 @@ func TestCertificateService_DeleteCertificateByID(t *testing.T) {
 
 func TestCertificateService_ExportCertificate(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	encSvc := newTestEncryptionService(t)
@@ -393,9 +380,7 @@ func TestCertificateService_GetDecryptedPrivateKey(t *testing.T) {
 
 func TestCertificateService_CheckExpiringCertificates(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -440,9 +425,7 @@ func TestCertificateService_CheckExpiringCertificates(t *testing.T) {
 
 func TestCertificateService_CheckExpiry(t *testing.T) {
 	tmpDir := t.TempDir()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}, &models.Setting{}, &models.NotificationProvider{}, &models.Notification{}))
 
 	cs := newTestCertificateService(tmpDir, db)
@@ -468,9 +451,7 @@ func TestCertificateService_CheckExpiry(t *testing.T) {
 
 func TestCertificateService_MigratePrivateKeys(t *testing.T) {
 	t.Run("no encryption service", func(t *testing.T) {
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 		require.NoError(t, db.Exec("ALTER TABLE ssl_certificates ADD COLUMN private_key TEXT DEFAULT ''").Error)
 		require.NoError(t, db.Exec(
@@ -479,14 +460,12 @@ func TestCertificateService_MigratePrivateKeys(t *testing.T) {
 		).Error)
 
 		cs := &CertificateService{db: db, secrets: nil}
-		err = cs.MigratePrivateKeys()
+		err := cs.MigratePrivateKeys()
 		require.NoError(t, err)
 	})
 
 	t.Run("no keys to migrate", func(t *testing.T) {
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 		// MigratePrivateKeys uses raw SQL referencing private_key column (gorm:"-" tag)
 		require.NoError(t, db.Exec("ALTER TABLE ssl_certificates ADD COLUMN private_key TEXT DEFAULT ''").Error)
@@ -494,14 +473,12 @@ func TestCertificateService_MigratePrivateKeys(t *testing.T) {
 		encSvc := newTestEncryptionService(t)
 		cs := &CertificateService{db: db, secrets: cryptotest.SingleKey(encSvc)}
 
-		err = cs.MigratePrivateKeys()
+		err := cs.MigratePrivateKeys()
 		require.NoError(t, err)
 	})
 
 	t.Run("migrates plaintext key", func(t *testing.T) {
-		dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-		require.NoError(t, err)
+		db := testutil.OpenMemoryDB(t)
 		require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 		// MigratePrivateKeys uses raw SQL referencing private_key column (gorm:"-" tag)
 		require.NoError(t, db.Exec("ALTER TABLE ssl_certificates ADD COLUMN private_key TEXT DEFAULT ''").Error)
@@ -515,7 +492,7 @@ func TestCertificateService_MigratePrivateKeys(t *testing.T) {
 		encSvc := newTestEncryptionService(t)
 		cs := &CertificateService{db: db, secrets: cryptotest.SingleKey(encSvc)}
 
-		err = cs.MigratePrivateKeys()
+		err := cs.MigratePrivateKeys()
 		require.NoError(t, err)
 
 		// Verify the key was encrypted and plaintext cleared

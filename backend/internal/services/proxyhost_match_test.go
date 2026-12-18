@@ -1,12 +1,11 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 )
@@ -140,8 +139,7 @@ func TestMatchProxyHosts(t *testing.T) {
 
 func TestFindProxyHostsByDomain(t *testing.T) {
 	t.Parallel()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}))
 	require.NoError(t, db.Create(&models.ProxyHost{UUID: "u1", Name: "a", DomainNames: "app.example.com", ForwardAuthEnabled: true}).Error)
 

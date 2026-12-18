@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,9 +187,12 @@ func TestDriver_OpenRowsBlockThePool(t *testing.T) {
 	}
 	require.NoError(t, rows.Close())
 
-	start := time.Now()
-	require.NoError(t, db.QueryRowContext(context.Background(), "PRAGMA freelist_count").Scan(&n))
-	assert.Less(t, time.Since(start), 250*time.Millisecond, "after rows.Close() the pool is free again")
+	// The pool is free again once the rows are closed: a connection is handed out before the 5 s deadline.
+	freeCtx, freeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer freeCancel()
+	conn, err := db.Conn(freeCtx)
+	require.NoError(t, err, "after rows.Close() the pool is free again")
+	require.NoError(t, conn.Close())
 }
 
 // TestDriver_CheckpointBusyIsAColumnNotAnError: a blocking reader makes
@@ -218,9 +222,7 @@ func TestDriver_CheckpointBusyIsAColumnNotAnError(t *testing.T) {
 }
 
 func TestDriver_PreparedStatementsSurviveVacuum(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gorm.db")
-	gdb, err := gorm.Open(sqlite.Open(path), &gorm.Config{PrepareStmt: true})
-	require.NoError(t, err)
+	gdb, _ := testutil.OpenFileDB(t, testutil.WithGormConfig(&gorm.Config{PrepareStmt: true}))
 	sqlDB, err := gdb.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

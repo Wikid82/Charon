@@ -2,14 +2,13 @@ package routes
 
 import (
 	"bytes"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"io"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
 	"github.com/styxworks/charon/backend/internal/cerberus"
@@ -30,14 +29,13 @@ func TestRegisterWithDeps_RetireFailureDoesNotStopStartup(t *testing.T) {
 	logger.Init(false, logs)
 	t.Cleanup(func() { logger.Init(false, io.Discard) })
 
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	require.NoError(t, db.Create(&models.Setting{Key: models.CrowdSecRetiredModeSettingKey, Value: "local", Category: "security", Type: "string"}).Error)
 	gormfault.Inject(t, db, gormfault.Delete, "settings", gormfault.VarIs(models.CrowdSecRetiredModeSettingKey))
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)

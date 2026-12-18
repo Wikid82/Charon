@@ -151,11 +151,11 @@ func TestServer_LookupTimeoutGivesServFail(t *testing.T) {
 			return nil, ctx.Err()
 		},
 	})
-	start := time.Now()
-	reply := udpExchange(t, s, "general", buildQuery(t, 41, "slow.test.", dnsmessage.TypeA, dnsmessage.ClassINET), 3*time.Second)
+	// The client waits up to 10s, far longer than the 100ms lookup timeout: a SERVFAIL reply proves the server
+	// ended the lookup itself rather than the client giving up.
+	reply := udpExchange(t, s, "general", buildQuery(t, 41, "slow.test.", dnsmessage.TypeA, dnsmessage.ClassINET), 10*time.Second)
 	require.NotNil(t, reply)
 	assert.Equal(t, dnsmessage.RCodeServerFailure, parseReply(t, reply).header.RCode)
-	assert.Less(t, time.Since(start), 2*time.Second)
 }
 
 func TestServer_DropsMalformedAndResponsePackets(t *testing.T) {

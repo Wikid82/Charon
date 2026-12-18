@@ -6,11 +6,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/network"
 )
@@ -227,12 +230,15 @@ func TestUptimeChecker_ProbeHost_SingleDial_NoSleepOnRefused(t *testing.T) {
 	}).Error)
 
 	c := testChecker()
-	start := time.Now()
+	var dials atomic.Int32
+	c.hostDialer.Control = func(_, _ string, _ syscall.RawConn) error {
+		dials.Add(1) // runs once per dial attempt, before the connect
+		return nil
+	}
 	got := c.probeHost(context.Background(), host, db)
-	elapsed := time.Since(start)
 
 	assert.False(t, got.Success)
-	assert.Less(t, elapsed, time.Second, "a refused dial must return promptly with no 2s sleep-retry loop")
+	assert.Equal(t, int32(1), dials.Load(), "a refused dial is attempted once, with no sleep-retry loop")
 }
 
 func TestUptimeChecker_ProbeHost_Success(t *testing.T) {
@@ -283,10 +289,15 @@ func TestUptimeChecker_ProbeHost_OrthrusOnly_SkipsDial(t *testing.T) {
 		UptimeHostID: &host.ID, Name: "m", Type: "orthrus", URL: "uuid", Enabled: true,
 	}).Error)
 
-	start := time.Now()
-	got := testChecker().probeHost(context.Background(), host, db)
+	c := testChecker()
+	var dials atomic.Int32
+	c.hostDialer.Control = func(_, _ string, _ syscall.RawConn) error {
+		dials.Add(1)
+		return nil
+	}
+	got := c.probeHost(context.Background(), host, db)
 	assert.True(t, got.Success)
-	assert.Less(t, time.Since(start), time.Second, "orthrus-only host must not attempt a TCP dial")
+	assert.Zero(t, dials.Load(), "orthrus-only host must not attempt a TCP dial")
 }
 
 // --- pure debounce functions ---
@@ -382,4 +393,34 @@ func TestForceMonitorDown(t *testing.T) {
 		_, changed, _ := forceMonitorDown(monDebounce{status: "pending"}, 3, now)
 		assert.False(t, changed)
 	})
+}
+
+// TestUptimeChecker_ProbeHost_DialTimeoutErrorIsReported checks that a dial which times out is reported as a
+// failed probe with the timeout error, after exactly one attempt. The dialer's Control hook fails the attempt with
+// the kernel's connect-timeout error before any packet leaves, so the result is deterministic without a network.
+func TestUptimeChecker_ProbeHost_DialTimeoutErrorIsReported(t *testing.T) {
+	t.Parallel()
+	db := setupUptimeTestDB(t)
+
+	host := models.UptimeHost{Host: "192.0.2.1", Name: "h", Status: "pending"}
+	require.NoError(t, db.Create(&host).Error)
+	require.NoError(t, db.Create(&models.UptimeMonitor{
+		UptimeHostID: &host.ID, Name: "m", Type: "tcp", URL: "192.0.2.1:9999", Enabled: true,
+	}).Error)
+
+	c := testChecker()
+	var dials atomic.Int32
+	c.hostDialer = &net.Dialer{
+		Timeout: 50 * time.Millisecond,
+		Control: func(_, _ string, _ syscall.RawConn) error {
+			dials.Add(1)
+			return syscall.ETIMEDOUT
+		},
+	}
+
+	got := c.probeHost(context.Background(), host, db)
+
+	assert.False(t, got.Success)
+	assert.Contains(t, got.Message, syscall.ETIMEDOUT.Error(), "the timeout error is reported")
+	assert.Equal(t, int32(1), dials.Load(), "the unresponsive host is dialed once")
 }

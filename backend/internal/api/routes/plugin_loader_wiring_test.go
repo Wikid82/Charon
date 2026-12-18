@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -36,8 +36,7 @@ type pluginWiringFixture struct {
 
 func newPluginWiringFixture(t *testing.T, cfg config.Config) *pluginWiringFixture {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	pluginDir := t.TempDir()
 	// t.TempDir can be group-writable under the umask; the loader refuses such a plugin folder.
@@ -84,7 +83,7 @@ func (f *pluginWiringFixture) reload(t *testing.T, router *gin.Engine) (int, mod
 // list from the configuration: an empty list refuses a plugin file that is not on it.
 func TestRegister_PluginReloadRefusesUnlistedPluginWhenAllowlistIsEmpty(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	fixture := newPluginWiringFixture(t, config.Config{PluginSignatures: map[string]string{}})
+	fixture := newPluginWiringFixture(t, testConfig(t, config.Config{PluginSignatures: map[string]string{}}))
 	router := gin.New()
 	RegisterForTest(t, router, fixture.db, fixture.cfg)
 	fixture.seedAdmin(t)
@@ -100,7 +99,7 @@ func TestRegister_PluginReloadRefusesUnlistedPluginWhenAllowlistIsEmpty(t *testi
 // endpoint uses. The configuration is permissive, so only the passed loader's empty list can refuse the file.
 func TestRegisterWithDeps_PluginReloadUsesPassedLoader(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	fixture := newPluginWiringFixture(t, config.Config{})
+	fixture := newPluginWiringFixture(t, testConfig(t, config.Config{}))
 	fixture.cfg.FrontendDir = t.TempDir()
 	router := gin.New()
 	caddyManager := caddy.NewManager(caddy.NewClient(fixture.cfg.CaddyAdminAPI), fixture.db, fixture.cfg.CaddyConfigDir, fixture.cfg.FrontendDir, fixture.cfg.ACMEStaging, fixture.cfg.Security)

@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"os"
 	"slices"
 	"testing"
@@ -54,6 +55,7 @@ func TestHostPermsProxyCreateNonAdminAdminOnlyFields(t *testing.T) {
 
 func TestHostPermsProxyCreateAdminAllowed(t *testing.T) {
 	db := setupProxyHostTestDB(t)
+	seedHostPermsDNSProviders(t, db, 1)
 	svc := NewProxyHostService(db)
 	host := models.ProxyHost{
 		DomainNames:     "admin-dns.example.com",
@@ -76,6 +78,7 @@ func TestHostPermsProxyCreateNonAdminPlainHostAllowed(t *testing.T) {
 
 func TestHostPermsProxyUpdateNonAdmin(t *testing.T) {
 	db := setupProxyHostTestDB(t)
+	seedHostPermsDNSProviders(t, db, 7, 9)
 	svc := NewProxyHostService(db)
 
 	stored := models.ProxyHost{
@@ -154,6 +157,7 @@ func TestHostPermsProxyStoredAdminFieldsLoadError(t *testing.T) {
 
 func TestHostPermsRedirectionNonAdmin(t *testing.T) {
 	db := setupRedirectionHostTestDB(t)
+	seedHostPermsDNSProviders(t, db, 3, 4, 5)
 	svc := NewRedirectionHostService(db)
 
 	createNonAdmin := models.RedirectionHost{
@@ -349,4 +353,13 @@ func TestHostPermsForwardTargetHostFallbacks(t *testing.T) {
 	assert.Equal(t, "[::1", forwardTargetHost("http://[::1"), "an unparsable URL falls back to stripping the scheme")
 	assert.Equal(t, "app.internal", forwardTargetHost("app.internal/status"), "a path is removed")
 	assert.Equal(t, "app.internal", forwardTargetHost(" https://app.internal:8443/x "), "scheme, port and path are removed")
+}
+
+// seedHostPermsDNSProviders stores DNS providers with the given ids, which the DNS-bound host fixtures reference.
+func seedHostPermsDNSProviders(t *testing.T, db *gorm.DB, ids ...uint) {
+	t.Helper()
+	require.NoError(t, db.AutoMigrate(&models.DNSProvider{}))
+	for _, id := range ids {
+		require.NoError(t, db.Create(&models.DNSProvider{ID: id, UUID: uuid.NewString(), Name: fmt.Sprintf("hostperms-dns-%d", id), ProviderType: "cloudflare", Enabled: true}).Error)
+	}
 }

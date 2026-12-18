@@ -2,6 +2,7 @@ package services
 
 import (
 	"crypto/sha256"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"testing"
 	"time"
@@ -10,15 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupEmergencyTokenTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.EmergencyToken{})
+	err := db.AutoMigrate(&models.EmergencyToken{})
 	require.NoError(t, err)
 
 	return db

@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/netip"
 	"testing"
 	"time"
@@ -9,15 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	assert.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{})
+	err := db.AutoMigrate(&models.Setting{}, &models.AccessList{}, &models.ProxyHost{})
 	assert.NoError(t, err)
 
 	return db

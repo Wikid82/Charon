@@ -1,25 +1,16 @@
 package models
 
 import (
-	"fmt"
-	"sync/atomic"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
-var requestLogDBSeq uint64
-
 func setupRequestLogTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	n := atomic.AddUint64(&requestLogDBSeq, 1)
-	dsn := fmt.Sprintf("file:rl_test_%d?mode=memory&cache=private", n)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to open in-memory db: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 	if err := db.AutoMigrate(&RequestLog{}); err != nil {
 		t.Fatalf("auto migrate failed: %v", err)
 	}

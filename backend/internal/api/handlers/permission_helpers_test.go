@@ -13,8 +13,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func newTestContextWithRequest() (*gin.Context, *httptest.ResponseRecorder) {
@@ -105,9 +103,7 @@ func TestRespondPermissionError_NonAdminMappedError(t *testing.T) {
 func TestRespondPermissionError_AdminWithAudit(t *testing.T) {
 	t.Parallel()
 
-	dbName := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))
 
 	securityService := services.NewSecurityService(db)
@@ -148,9 +144,7 @@ func TestLogPermissionAudit_NoService(t *testing.T) {
 func TestLogPermissionAudit_ActorFallback(t *testing.T) {
 	t.Parallel()
 
-	dbName := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))
 
 	securityService := services.NewSecurityService(db)

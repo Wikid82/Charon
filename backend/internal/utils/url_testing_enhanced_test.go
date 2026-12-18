@@ -5,7 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // TestTestURLConnectivity_EnhancedSSRF tests additional SSRF attack vectors.
@@ -109,18 +113,21 @@ func TestTestURLConnectivity_EnhancedSSRF(t *testing.T) {
 // TestTestURLConnectivity_RedirectValidation tests that redirects are properly validated.
 // ENHANCEMENT: Critical test per Supervisor review - all redirects must be validated
 func TestTestURLConnectivity_RedirectValidation(t *testing.T) {
-	// Create test servers
-	privateServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("Private server"))
-	}))
-	defer privateServer.Close()
-
 	t.Run("Redirect to private IP should be blocked", func(t *testing.T) {
-		// Note: This test requires actual redirect validation to work
-		// The validateRedirectTarget function will validate the Location header
-		// For now, we skip this test as it requires complex mock setup
-		t.Skip("Redirect validation test requires complex HTTP client mocking")
+		// The entry server answers 302 to a private address. The redirect target is answered by the recording
+		// transport, so a request to it would be visible; the redirect check must refuse it before any request.
+		entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://10.0.0.1/", http.StatusFound)
+		}))
+		defer entry.Close()
+
+		rec := &recordingTransport{base: &http.Transport{DisableKeepAlives: true}}
+		reachable, _, err := testURLConnectivity(entry.URL, withAllowLocalhostForTesting(), withTransportForTesting(rec))
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "redirect")
+		assert.False(t, reachable)
+		assert.Equal(t, []string{entry.Listener.Addr().String()}, rec.hostsSeen(), "only the entry request may leave")
 	})
 
 	t.Run("Too many redirects should be blocked", func(t *testing.T) {
@@ -486,4 +493,29 @@ func TestTestURLConnectivity_RequestIDConsistency(t *testing.T) {
 	if !strings.HasPrefix(capturedRequestID, "test-") {
 		t.Errorf("X-Request-ID should start with 'test-', got: %s", capturedRequestID)
 	}
+}
+
+// recordingTransport records the host of every request it is asked to send. Requests to 10.0.0.1, a private
+// RFC1918 address, are answered locally with 200, so a request that escapes the redirect check is visible without
+// network access. Every other request goes to base.
+type recordingTransport struct {
+	base  http.RoundTripper
+	mu    sync.Mutex
+	hosts []string
+}
+
+func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	r.hosts = append(r.hosts, req.URL.Host)
+	r.mu.Unlock()
+	if req.URL.Hostname() == "10.0.0.1" {
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req, Header: make(http.Header)}, nil
+	}
+	return r.base.RoundTrip(req)
+}
+
+func (r *recordingTransport) hostsSeen() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.hosts...)
 }

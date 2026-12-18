@@ -19,14 +19,11 @@ import (
 	"github.com/styxworks/charon/backend/internal/security"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupAuthHandler(t *testing.T) (*AuthHandler, *gorm.DB) {
-	dbName := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{})
 
 	cfg := config.Config{JWTSecret: "test-secret"}
@@ -914,9 +911,7 @@ func TestAuthHandler_ChangePassword_Errors(t *testing.T) {
 
 // setupAuthHandlerWithDB creates an AuthHandler with DB access for forward auth tests
 func setupAuthHandlerWithDB(t testing.TB) (*AuthHandler, *gorm.DB) {
-	dbName := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{}, &models.ProxyHost{}, &models.ProxyHostIcon{})
 
 	cfg := config.Config{JWTSecret: "test-secret"}

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	crand "crypto/rand"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -180,12 +181,10 @@ func TestConfigArchiveValidator_SizeLimit(t *testing.T) {
 		RequiredFiles:       []string{"config.yaml"},
 	}
 
-	// Create multiple large files to exceed compressed size limit
-	// Use less compressible content (random-like data)
+	// Incompressible content keeps the archive above MaxSize however well it compresses.
 	largeContent := make([]byte, 2048)
-	for i := range largeContent {
-		largeContent[i] = byte(i % 256) // Less compressible than repeated chars
-	}
+	_, err := crand.Read(largeContent)
+	require.NoError(t, err)
 
 	files := map[string]string{
 		"config.yaml": string(largeContent),
@@ -195,14 +194,9 @@ func TestConfigArchiveValidator_SizeLimit(t *testing.T) {
 
 	archivePath := createTestArchive(t, "tar.gz", files, true)
 
-	// Verify the archive is actually larger than limit
 	info, err := os.Stat(archivePath)
 	require.NoError(t, err)
-
-	// If archive is still under limit, skip this test
-	if info.Size() <= validator.MaxSize {
-		t.Skipf("Archive size %d is under limit %d, skipping", info.Size(), validator.MaxSize)
-	}
+	require.Greater(t, info.Size(), validator.MaxSize, "the archive must exceed the limit it is validated against")
 
 	err = validator.Validate(archivePath)
 	require.Error(t, err)

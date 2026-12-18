@@ -3,6 +3,7 @@ package services
 import (
 	"archive/zip"
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -42,8 +42,7 @@ func newLiveDBRestoreErrorTestService(t *testing.T) (*BackupService, *gorm.DB) {
 	require.NoError(t, os.MkdirAll(dataDir, 0o700))
 	dbPath := filepath.Join(dataDir, "charon.db")
 
-	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, db.Exec("PRAGMA journal_mode=WAL").Error)
 	require.NoError(t, db.AutoMigrate(&models.User{}, &models.ProxyHost{}, &models.BackupRecord{}))
 	require.NoError(t, db.Create(&models.User{

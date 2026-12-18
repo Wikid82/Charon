@@ -2,9 +2,9 @@ package models_test
 
 import (
 	"errors"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
-	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -16,8 +16,7 @@ const testLegacySecurityConfigName = "Default Security Config"
 
 func newRepairTestDB(t *testing.T, withSettings bool) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityConfig{}))
 	if withSettings {
 		require.NoError(t, db.AutoMigrate(&models.Setting{}))

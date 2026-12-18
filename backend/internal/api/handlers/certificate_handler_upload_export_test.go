@@ -12,8 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
@@ -25,8 +23,7 @@ import (
 // --- Upload: with chain file (covers chain_file multipart branch) ---
 
 func TestCertificateHandler_Upload_WithChainFile(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	tmpDir := t.TempDir()
@@ -62,8 +59,7 @@ func TestCertificateHandler_Upload_WithChainFile(t *testing.T) {
 // --- Upload: invalid cert data ---
 
 func TestCertificateHandler_Upload_InvalidCertData(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	tmpDir := t.TempDir()
@@ -107,8 +103,7 @@ func newTestEncSvc(t *testing.T) *crypto.EncryptionService {
 // --- Validate handler with key and chain ---
 
 func TestCertificateHandler_Validate_WithKeyAndChain(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	tmpDir := t.TempDir()
@@ -141,8 +136,7 @@ func TestCertificateHandler_Validate_WithKeyAndChain(t *testing.T) {
 }
 
 func TestCertificateHandler_Validate_InvalidCert(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	tmpDir := t.TempDir()
@@ -173,8 +167,7 @@ func TestCertificateHandler_Validate_InvalidCert(t *testing.T) {
 }
 
 func TestCertificateHandler_Validate_MissingCertFile(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SSLCertificate{}, &models.ProxyHost{}))
 
 	tmpDir := t.TempDir()

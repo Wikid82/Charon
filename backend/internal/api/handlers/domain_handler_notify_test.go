@@ -11,8 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/hermes/transport"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
@@ -22,8 +20,7 @@ import (
 // TestDomainCreate_NotificationSendOutlivesRequest checks that a notification started by a request is
 // still delivered after the request has ended and its context was cancelled.
 func TestDomainCreate_NotificationSendOutlivesRequest(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Domain{}, &models.Notification{}, &models.NotificationProvider{}))
 	require.NoError(t, db.Create(&models.NotificationProvider{
 		ID:            "domain-notify",

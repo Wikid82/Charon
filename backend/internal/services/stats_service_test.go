@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"testing"
 	"time"
@@ -9,18 +10,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
 func setupStatsServiceDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := filepath.Join(t.TempDir(), "stats_service_test.db") + "?_busy_timeout=5000&_journal_mode=WAL"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	dsn := filepath.Join(t.TempDir(), "stats_service_test.db")
+	db := testutil.OpenFileDBAt(t, dsn, testutil.WithGormConfig(&gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 	require.NoError(t, db.AutoMigrate(
 		&models.RequestLog{},
 		&models.SSLCertificate{},

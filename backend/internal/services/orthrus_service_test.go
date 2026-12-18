@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +13,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/version"
 	"gopkg.in/yaml.v3"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -20,8 +20,7 @@ func setupOrthrusTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	dsn := filepath.Join(t.TempDir(), "orthrus_svc_test.db")
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)

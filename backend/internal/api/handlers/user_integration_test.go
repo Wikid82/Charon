@@ -16,15 +16,12 @@ import (
 	"github.com/styxworks/charon/backend/internal/models"
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func TestUserLoginAfterEmailChange(t *testing.T) {
 	// Setup DB
-	dbName := testutil.MemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dbName), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	_ = db.AutoMigrate(&models.User{}, &models.Setting{})
 
 	// Setup Services and Handlers

@@ -1,12 +1,11 @@
 package models_test
 
 import (
-	"path/filepath"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -14,8 +13,7 @@ import (
 
 func openCrowdSecSettingTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.AutoMigrate(&models.Setting{}))
 	return db
 }
@@ -98,8 +96,7 @@ func TestCrowdSecSettingOverride_NoRowsIsNotFound(t *testing.T) {
 }
 
 func TestCrowdSecSettingOverride_MissingSettingsTableIsNotFound(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	enabled, found, err := models.CrowdSecSettingOverride(db)
 	require.NoError(t, err)
@@ -108,8 +105,7 @@ func TestCrowdSecSettingOverride_MissingSettingsTableIsNotFound(t *testing.T) {
 }
 
 func TestCrowdSecSettingOverride_QueryErrorIsReturned(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	// A settings table without the key column makes the lookup fail while the table itself exists.
 	require.NoError(t, db.Exec("CREATE TABLE settings (id INTEGER PRIMARY KEY)").Error)
 
@@ -146,8 +142,7 @@ func TestCrowdSecEnabled_SettingOverridesRow(t *testing.T) {
 }
 
 func TestCrowdSecEnabled_NoSettingsTableUsesRow(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 
 	on, err := models.CrowdSecEnabled(db, models.SecurityConfig{CrowdSecMode: "local"})
 	require.NoError(t, err)
@@ -159,8 +154,7 @@ func TestCrowdSecEnabled_NoSettingsTableUsesRow(t *testing.T) {
 }
 
 func TestCrowdSecEnabled_QueryErrorFallsBackToRowAndReturnsError(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "charon.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db, _ := testutil.OpenFileDB(t)
 	require.NoError(t, db.Exec("CREATE TABLE settings (id INTEGER PRIMARY KEY)").Error)
 
 	on, err := models.CrowdSecEnabled(db, models.SecurityConfig{CrowdSecMode: "local"})

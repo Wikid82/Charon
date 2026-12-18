@@ -2,11 +2,12 @@ package services
 
 import (
 	"context"
+	"github.com/google/uuid"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/crypto/cryptotest"
@@ -17,8 +18,7 @@ import (
 // connection, and migrates the tables the remote target code uses.
 func newSharedRemoteTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.RemoteStorageTarget{}, &models.BackupRecord{}, &models.BackupRemoteCopy{}, &models.Setting{}))
 	return db
 }
@@ -37,6 +37,7 @@ func TestBackupRemoteDelete_StorageFailuresAreReported(t *testing.T) {
 
 	t.Run("upload history delete failure", func(t *testing.T) {
 		db := newSharedRemoteTestDB(t)
+		require.NoError(t, db.Create(&models.BackupRecord{ID: 1, UUID: uuid.NewString(), Filename: "history-seed.zip"}).Error)
 		svc := NewBackupRemoteService(db, cryptotest.SingleKey(newRemoteServiceCoverageEncryption(t)), t.TempDir())
 		target := seedWebDAVTarget(t, db, "history", `{"webdav":{"url":"https://203.0.113.10/dav/"}}`, "")
 		require.NoError(t, db.Create(&models.BackupRemoteCopy{BackupRecordID: 1, RemoteTargetID: target.ID, Status: "uploaded"}).Error)

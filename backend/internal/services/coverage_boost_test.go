@@ -2,25 +2,24 @@ package services
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
 
 // TestCoverageBoost_ErrorPaths tests various error handling paths to increase coverage
 func TestCoverageBoost_ErrorPaths(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
 	// Migrate all tables
-	err = db.AutoMigrate(
+	err := db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.RemoteServer{},
 		&models.SecurityConfig{},
@@ -140,12 +139,11 @@ func TestCoverageBoost_ErrorPaths(t *testing.T) {
 
 // TestCoverageBoost_SecurityService_AdditionalPaths tests more security service paths
 func TestCoverageBoost_SecurityService_AdditionalPaths(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.SecurityConfig{}, &models.SecurityRuleSet{})
+	err := db.AutoMigrate(&models.SecurityConfig{}, &models.SecurityRuleSet{})
 	require.NoError(t, err)
 
 	svc := NewSecurityService(db)
@@ -197,12 +195,11 @@ func TestCoverageBoost_MinInt(t *testing.T) {
 
 // TestCoverageBoost_MailService_ErrorPaths tests mail service error handling
 func TestCoverageBoost_MailService_ErrorPaths(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Setting{})
+	err := db.AutoMigrate(&models.Setting{})
 	require.NoError(t, err)
 
 	svc := NewMailService(db)
@@ -235,12 +232,11 @@ func TestCoverageBoost_MailService_ErrorPaths(t *testing.T) {
 
 // TestCoverageBoost_AccessListService_Paths tests access list error paths
 func TestCoverageBoost_AccessListService_Paths(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Setting{}, &models.AccessList{})
+	err := db.AutoMigrate(&models.Setting{}, &models.AccessList{})
 	require.NoError(t, err)
 
 	svc := NewAccessListService(db)
@@ -284,10 +280,9 @@ func TestCoverageBoost_HelperFunctions(t *testing.T) {
 
 // TestCoverageBoost_ProxyHostService_DB tests DB accessor
 func TestCoverageBoost_ProxyHostService_DB(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
 	svc := NewProxyHostService(db)
 
@@ -300,12 +295,11 @@ func TestCoverageBoost_ProxyHostService_DB(t *testing.T) {
 
 // TestCoverageBoost_DNSProviderService_SupportedTypes tests provider type queries
 func TestCoverageBoost_DNSProviderService_SupportedTypes(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.DNSProvider{})
+	err := db.AutoMigrate(&models.DNSProvider{})
 	require.NoError(t, err)
 
 	svc := NewDNSProviderService(db, nil)
@@ -337,10 +331,9 @@ func TestCoverageBoost_DNSProviderService_SupportedTypes(t *testing.T) {
 
 // TestCoverageBoost_SecurityService_Close tests service cleanup
 func TestCoverageBoost_SecurityService_Close(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
 	svc := NewSecurityService(db)
 	defer svc.Close() // Ensure cleanup even if test panics
@@ -356,26 +349,13 @@ func TestCoverageBoost_SecurityService_Close(t *testing.T) {
 	})
 }
 
-// TestCoverageBoost_BackupService_GetAvailableSpace tests disk space checking
-func TestCoverageBoost_BackupService_GetAvailableSpace(t *testing.T) {
-	// Skip these tests as they require full config setup
-	t.Skip("BackupService requires full config.Config, tested elsewhere")
-}
-
-// TestCoverageBoost_CertificateService_ListCertificates tests certificate listing with errors
-func TestCoverageBoost_CertificateService_ListCertificates(t *testing.T) {
-	// Skip these tests as they require proper model imports
-	t.Skip("Certificate models tested in certificate_service_test.go")
-}
-
 // TestCoverageBoost_MailService_SendSSL tests SSL mail sending error paths
 func TestCoverageBoost_MailService_SendSSL(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Setting{})
+	err := db.AutoMigrate(&models.Setting{})
 	require.NoError(t, err)
 
 	svc := NewMailService(db)
@@ -417,20 +397,6 @@ func TestCoverageBoost_MailService_SendSSL(t *testing.T) {
 	})
 }
 
-// TestCoverageBoost_CredentialService_ErrorPaths tests credential service error handling
-func TestCoverageBoost_CredentialService_ErrorPaths(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
-		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
-
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
-	require.NoError(t, err)
-
-	// Note: CredentialService requires crypto.EncryptionService, tested in credential_service_test.go
-	t.Skip("CredentialService requires crypto.EncryptionService, tested elsewhere")
-}
-
 // TestCoverageBoost_GeoIPService_ErrorPaths tests GeoIP service error handling
 func TestCoverageBoost_GeoIPService_ErrorPaths(t *testing.T) {
 	t.Run("NewGeoIPService_InvalidPath", func(t *testing.T) {
@@ -440,19 +406,13 @@ func TestCoverageBoost_GeoIPService_ErrorPaths(t *testing.T) {
 	})
 }
 
-// TestCoverageBoost_DockerService_ErrorPaths tests Docker service error handling
-func TestCoverageBoost_DockerService_ErrorPaths(t *testing.T) {
-	t.Skip("Docker service tests require specific setup, tested in docker_service_test.go")
-}
-
 // TestCoverageBoost_UptimeService_FlushNotifications tests notification flushing
 func TestCoverageBoost_UptimeService_FlushNotifications(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.UptimeMonitor{}, &models.UptimeHost{})
+	err := db.AutoMigrate(&models.UptimeMonitor{}, &models.UptimeHost{})
 	require.NoError(t, err)
 
 	svc := NewUptimeService(db, nil)
@@ -461,11 +421,6 @@ func TestCoverageBoost_UptimeService_FlushNotifications(t *testing.T) {
 		// Should not error even with empty pending notifications
 		svc.FlushPendingNotifications()
 	})
-}
-
-// TestCoverageBoost_LogService_NewLogService tests log service creation
-func TestCoverageBoost_LogService_NewLogService(t *testing.T) {
-	t.Skip("LogService requires full config, tested in log_service_test.go")
 }
 
 // TestCoverageBoost_UpdateService_ClearCache tests cache clearing
@@ -483,12 +438,11 @@ func TestCoverageBoost_UpdateService_ClearCache(t *testing.T) {
 
 // TestCoverageBoost_NotificationService_Providers tests provider management
 func TestCoverageBoost_NotificationService_Providers(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.NotificationProvider{})
+	err := db.AutoMigrate(&models.NotificationProvider{})
 	require.NoError(t, err)
 
 	svc := NewNotificationService(db, nil)
@@ -551,12 +505,11 @@ func TestCoverageBoost_NotificationService_Providers(t *testing.T) {
 
 // TestCoverageBoost_NotificationService_CRUD tests notification CRUD operations
 func TestCoverageBoost_NotificationService_CRUD(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{
 		Logger: gormlogger.Default.LogMode(gormlogger.Silent),
-	})
-	require.NoError(t, err)
+	}))
 
-	err = db.AutoMigrate(&models.Notification{})
+	err := db.AutoMigrate(&models.Notification{})
 	require.NoError(t, err)
 
 	svc := NewNotificationService(db, nil)

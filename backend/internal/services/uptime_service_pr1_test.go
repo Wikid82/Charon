@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/models"
@@ -27,9 +27,8 @@ func setupPR1TestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "pr1test.db")
-	dsn := dbPath + "?_journal_mode=WAL&_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := dbPath
+	db := testutil.OpenFileDBAt(t, dsn)
 	require.NoError(t, db.AutoMigrate(
 		&models.UptimeMonitor{},
 		&models.UptimeHeartbeat{},
@@ -437,9 +436,8 @@ func setupPR1ConcurrentDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "test.db")
-	dsn := dbPath + "?_journal_mode=WAL&_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	dsn := dbPath
+	db := testutil.OpenFileDBAt(t, dsn)
 	require.NoError(t, db.AutoMigrate(
 		&models.UptimeMonitor{},
 		&models.UptimeHeartbeat{},

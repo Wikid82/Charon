@@ -1,3 +1,5 @@
+//go:build !race
+
 package handlers
 
 import (
@@ -11,7 +13,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -26,18 +27,16 @@ func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000.0 }
 // setupPerfDB - uses a file-backed sqlite to avoid concurrency panics in parallel tests
 func setupPerfDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	path := testutil.MemoryDSN(t, "_journal_mode=WAL")
-	db, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t, testutil.WithGormConfig(&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)}))
 	require.NoError(t, db.AutoMigrate(&models.Setting{}, &models.SecurityDecision{}, &models.SecurityRuleSet{}, &models.SecurityConfig{}))
 	return db
 }
 
 // perfThresholdMs returns the P95 limit in ms: the env override (a Go duration,
-// used verbatim) if set and valid, else defaultMs scaled by raceOverheadFactor so
-// the race detector's instrumentation overhead does not cause false failures.
+// used verbatim) if set and valid, else defaultMs. This file is excluded under -race, so the
+// limits are never scaled for its instrumentation overhead.
 func perfThresholdMs(envName string, defaultMs float64) float64 {
-	def := time.Duration(defaultMs * raceOverheadFactor * float64(time.Millisecond))
+	def := time.Duration(defaultMs * float64(time.Millisecond))
 	return ms(testutil.PerfThreshold(envName, def))
 }
 

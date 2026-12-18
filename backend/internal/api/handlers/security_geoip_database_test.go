@@ -20,7 +20,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/middleware"
@@ -60,8 +59,7 @@ func newGeoIPDBFixture(t *testing.T, opts geoipDBOptions) *geoipDBFixture {
 		opts.role = string(models.RoleAdmin)
 	}
 	root := t.TempDir()
-	db, err := gorm.Open(sqlite.Open(filepath.Join(root, "test.db")), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenFileDBAt(t, filepath.Join(root, "test.db"))
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })

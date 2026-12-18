@@ -21,8 +21,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/services"
 	"github.com/styxworks/charon/backend/internal/testutil"
 	"github.com/styxworks/charon/backend/internal/util"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 type stubPermissionChecker struct{}
@@ -406,8 +404,7 @@ func TestSystemPermissionsHandler_IsWithinAllowlist_AllRelErrorsReturnFalse(t *t
 
 func TestSystemPermissionsHandler_LogAudit_PersistsAuditWithUserID(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))
 
 	securitySvc := services.NewSecurityService(db)
@@ -430,8 +427,7 @@ func TestSystemPermissionsHandler_LogAudit_PersistsAuditWithUserID(t *testing.T)
 
 func TestSystemPermissionsHandler_LogAudit_PersistsAuditWithUnknownActor(t *testing.T) {
 
-	db, err := gorm.Open(sqlite.Open(testutil.MemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.SecurityAudit{}))
 
 	securitySvc := services.NewSecurityService(db)

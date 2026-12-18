@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/handlers"
@@ -19,11 +19,8 @@ import (
 
 func setupNotificationTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := filepath.Join(t.TempDir(), "notification_handler_test.db") + "?_journal_mode=WAL&_busy_timeout=5000"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		panic("failed to connect to test database")
-	}
+	dsn := filepath.Join(t.TempDir(), "notification_handler_test.db")
+	db := testutil.OpenFileDBAt(t, dsn)
 
 	// Registered immediately after a successful Open so the connection (and
 	// its WAL/-shm sidecar files) is always released before t.TempDir()'s own

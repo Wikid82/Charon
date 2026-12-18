@@ -2,13 +2,12 @@ package routes
 
 import (
 	"context"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/handlers"
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -22,11 +21,10 @@ import (
 // that the API and the Tier 2 server share. A nil or typed-nil lifecycle would mean the switches are not wired.
 func TestRegisterWithDeps_ReturnsWiredCrowdsecLifecycle(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)
@@ -41,11 +39,10 @@ func TestRegisterWithDeps_ReturnsWiredCrowdsecLifecycle(t *testing.T) {
 // shutdown past its grace period, and the shutdown drain returns at the bound.
 func TestRegisterWithDeps_ShutdownStopsWaitingForResetStopAtGrace(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db, err := gorm.Open(sqlite.Open(isolatedMemoryDSN(t)), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
 	frontend := t.TempDir()
-	cfg := config.Config{JWTSecret: "test-secret", FrontendDir: frontend}
+	cfg := testConfig(t, config.Config{JWTSecret: "test-secret", FrontendDir: frontend})
 	router := server.NewRouter(frontend, "", nil)
 	caddyManager := caddy.NewManager(caddy.NewClient(cfg.CaddyAdminAPI), db, cfg.CaddyConfigDir, cfg.FrontendDir, cfg.ACMEStaging, cfg.Security)
 	cerb := cerberus.New(cfg.Security, db)
@@ -59,7 +56,7 @@ func TestRegisterWithDeps_ShutdownStopsWaitingForResetStopAtGrace(t *testing.T) 
 	defer cancelWait()
 
 	start := time.Now()
-	err = registered.UptimeShutdown(waitCtx)
+	err := registered.UptimeShutdown(waitCtx)
 	require.ErrorIs(t, err, context.DeadlineExceeded, "the drain reports the grace bound it ran into")
 	require.Less(t, time.Since(start), 5*time.Second, "the drain must stop waiting at the grace bound")
 }

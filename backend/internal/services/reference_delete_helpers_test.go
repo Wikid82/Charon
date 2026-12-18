@@ -14,7 +14,7 @@ import (
 // delete and restore paths touch. The parent tables are migrated first so the declared references exist.
 func openReferenceEnforcedDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db := testutil.OpenMemoryDBWithForeignKeys(t)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.SecurityAudit{},
 		&models.ProxyGroup{},

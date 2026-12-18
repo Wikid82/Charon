@@ -3,11 +3,10 @@ package caddy
 import (
 	"context"
 	"errors"
-	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/config"
@@ -31,9 +30,7 @@ func (c *switchableCaddyClient) Ping(context.Context) error { return nil }
 // default security row in block mode and one ruleset.
 func openEnforcementApplyDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{}, &models.Location{}, &models.Setting{}, &models.CaddyConfig{},
 		&models.SSLCertificate{}, &models.AccessList{}, &models.SecurityHeaderProfile{},

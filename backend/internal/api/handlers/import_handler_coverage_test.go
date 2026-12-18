@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/styxworks/charon/backend/internal/services"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/caddy"
@@ -40,8 +40,7 @@ func setupReadOnlyImportDBWithRows(t *testing.T, rows ...models.ImportSession) *
 	tmp := t.TempDir()
 	dbPath := filepath.Join(tmp, "import_ro.db")
 
-	rwDB, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	rwDB := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, rwDB.AutoMigrate(&models.ImportSession{}))
 	for i := range rows {
 		require.NoError(t, rwDB.Create(&rows[i]).Error)
@@ -52,8 +51,7 @@ func setupReadOnlyImportDBWithRows(t *testing.T, rows ...models.ImportSession) *
 
 	require.NoError(t, os.Chmod(dbPath, 0o400))
 
-	roDB, err := gorm.Open(sqlite.Open("file:"+dbPath+"?mode=ro"), &gorm.Config{})
-	require.NoError(t, err)
+	roDB := testutil.OpenFileDBReadOnly(t, dbPath)
 
 	t.Cleanup(func() {
 		if roSQLDB, dbErr := roDB.DB(); dbErr == nil {
@@ -65,10 +63,7 @@ func setupReadOnlyImportDBWithRows(t *testing.T, rows ...models.ImportSession) *
 }
 
 func setupImportCoverageTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("failed to connect database: %v", err)
-	}
+	db := testutil.OpenMemoryDB(t)
 	return db
 }
 
@@ -488,8 +483,7 @@ func TestCancel_ReadOnlyDBSaveRespondsWithPermissionError(t *testing.T) {
 	tmp := t.TempDir()
 	dbPath := filepath.Join(tmp, "cancel_ro.db")
 
-	rwDB, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
-	require.NoError(t, err)
+	rwDB := testutil.OpenFileDBAt(t, dbPath)
 	require.NoError(t, rwDB.AutoMigrate(&models.ImportSession{}))
 	require.NoError(t, rwDB.Create(&models.ImportSession{UUID: "readonly-cancel", Status: "pending"}).Error)
 	rwSQLDB, err := rwDB.DB()
@@ -497,8 +491,7 @@ func TestCancel_ReadOnlyDBSaveRespondsWithPermissionError(t *testing.T) {
 	require.NoError(t, rwSQLDB.Close())
 	require.NoError(t, os.Chmod(dbPath, 0o400))
 
-	roDB, err := gorm.Open(sqlite.Open("file:"+dbPath+"?mode=ro"), &gorm.Config{})
-	require.NoError(t, err)
+	roDB := testutil.OpenFileDBReadOnly(t, dbPath)
 	if roSQLDB, dbErr := roDB.DB(); dbErr == nil {
 		t.Cleanup(func() { _ = roSQLDB.Close() })
 	}

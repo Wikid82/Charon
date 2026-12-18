@@ -1,12 +1,12 @@
 package services
 
 import (
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -14,8 +14,7 @@ import (
 // checkCrossTableDomainConflict has both tables available to query against.
 func setupDomainUniquenessTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}, &models.RedirectionHost{}))
 	return db
 }
@@ -79,11 +78,10 @@ func TestCrossTableDomainConflict_OtherTableMissing_NoError(t *testing.T) {
 	// This mirrors legacy test DB setups elsewhere in this package that
 	// predate the RedirectionHost model; checkCrossTableDomainConflict must not turn
 	// that into a hard error.
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(&models.ProxyHost{}))
 
-	err = checkCrossTableDomainConflict(db, "example.com", &models.RedirectionHost{})
+	err := checkCrossTableDomainConflict(db, "example.com", &models.RedirectionHost{})
 	assert.NoError(t, err)
 }
 

@@ -2,6 +2,7 @@ package routes_test
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/styxworks/charon/backend/internal/api/routes"
@@ -28,11 +28,9 @@ func setupBackupRoutingTestRouter(t *testing.T) (*gin.Engine, *gorm.DB, string) 
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	dsn := routes.IsolatedMemoryDSN(t)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	cfg := config.Config{JWTSecret: "test-secret"}
+	cfg := routes.ExportedTestConfig(t, config.Config{JWTSecret: "test-secret"})
 	router := gin.New()
 	routes.RegisterForTest(t, router, db, cfg)
 

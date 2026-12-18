@@ -3,8 +3,8 @@ package services
 import (
 	"context"
 	"fmt"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"net"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,13 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
 func setupUptimeRaceTestDB(t *testing.T) *gorm.DB {
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.UptimeHost{},
 		&models.UptimeMonitor{},
@@ -423,15 +421,7 @@ func TestCheckHost_HostMutexPreventsRaceCondition(t *testing.T) {
 // short window immediately before SyncAndCheckForHost runs on the other,
 // so this test exercises this package's own retry loop, not SQLite's.
 func TestSyncAndCheckForHost_RetriesOnTransientLockError(t *testing.T) {
-	dsn := "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared"
-
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if sqlDB, dbErr := db.DB(); dbErr == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	db := testutil.OpenMemoryDB(t)
 	require.NoError(t, db.AutoMigrate(
 		&models.ProxyHost{},
 		&models.UptimeHost{},
@@ -453,30 +443,28 @@ func TestSyncAndCheckForHost_RetriesOnTransientLockError(t *testing.T) {
 	}
 	require.NoError(t, db.Create(&host).Error)
 
-	lockDB, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		if sqlDB, dbErr := lockDB.DB(); dbErr == nil {
-			_ = sqlDB.Close()
-		}
-	})
+	// A dedicated pooled connection holds the write transaction while the service uses another one.
+	lockConn, err := sqlDB.Conn(context.Background())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lockConn.Close() })
 
 	lockAcquired := make(chan struct{})
 	lockReleased := make(chan struct{})
 	go func() {
 		defer close(lockReleased)
-		_ = lockDB.Transaction(func(tx *gorm.DB) error {
-			// Any write statement takes SQLite's shared-cache write lock
-			// (locking is at the database level, not just this table),
-			// which is what blocks the primary connection's later INSERT
-			// into uptime_monitors below.
-			if txErr := tx.Exec("INSERT INTO settings (key, value) VALUES (?, ?)", "lock-holder", "1").Error; txErr != nil {
-				return txErr
-			}
+		// A write inside the open transaction holds the database write lock, which the service's
+		// later INSERT into uptime_monitors has to wait behind until this transaction commits.
+		lockTx, err := lockConn.BeginTx(context.Background(), nil)
+		if err != nil {
 			close(lockAcquired)
-			time.Sleep(75 * time.Millisecond)
-			return nil
-		})
+			return
+		}
+		_, _ = lockTx.ExecContext(context.Background(), "INSERT INTO settings (key, value) VALUES (?, ?)", "lock-holder", "1")
+		close(lockAcquired)
+		time.Sleep(75 * time.Millisecond)
+		_ = lockTx.Commit()
 	}()
 
 	<-lockAcquired
@@ -496,8 +484,7 @@ func TestSyncAndCheckForHost_RetriesOnTransientLockError(t *testing.T) {
 // check-then-act interleaving inside ensureUptimeHost.
 func newPinnedUptimeDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

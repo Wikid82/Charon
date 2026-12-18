@@ -2,6 +2,7 @@ package caddy
 
 import (
 	"encoding/json"
+	"github.com/styxworks/charon/backend/internal/testutil"
 	"os"
 	"testing"
 
@@ -10,8 +11,6 @@ import (
 	"github.com/styxworks/charon/backend/internal/config"
 	"github.com/styxworks/charon/backend/internal/crypto"
 	"github.com/styxworks/charon/backend/internal/models"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // TestExtractBaseDomain tests the domain extraction logic
@@ -138,10 +137,9 @@ func TestMatchesZoneFilter(t *testing.T) {
 
 // TestManager_GetCredentialForDomain_NoMatch tests error case
 func TestManager_GetCredentialForDomain_NoMatch(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Create a multi-credential provider with no catch-all
@@ -190,10 +188,9 @@ func TestManager_GetCredentialForDomain_NoEncryptionKey(t *testing.T) {
 	_ = os.Unsetenv("ENCRYPTION_KEY")
 	_ = os.Unsetenv("CERBERUS_ENCRYPTION_KEY")
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Create a single-credential provider
@@ -219,10 +216,9 @@ func TestManager_GetCredentialForDomain_DecryptionFailure(t *testing.T) {
 	_ = os.Setenv("CHARON_ENCRYPTION_KEY", encryptionKey)
 	defer func() { _ = os.Unsetenv("CHARON_ENCRYPTION_KEY") }()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Create a provider with invalid encrypted data
@@ -249,10 +245,9 @@ func TestManager_GetCredentialForDomain_InvalidJSON(t *testing.T) {
 	require.NoError(t, os.Setenv("CHARON_ENCRYPTION_KEY", encryptionKey))
 	defer func() { require.NoError(t, os.Unsetenv("CHARON_ENCRYPTION_KEY")) }()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Encrypt invalid JSON (not a map[string]string)
@@ -285,10 +280,9 @@ func TestManager_GetCredentialForDomain_SkipsDisabledCredentials(t *testing.T) {
 	require.NoError(t, os.Setenv("CHARON_ENCRYPTION_KEY", encryptionKey))
 	defer func() { require.NoError(t, os.Unsetenv("CHARON_ENCRYPTION_KEY")) }()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Create encrypted credentials
@@ -351,10 +345,9 @@ func TestManager_GetCredentialForDomain_MultiCredential_DecryptionFailure(t *tes
 	require.NoError(t, os.Setenv("CHARON_ENCRYPTION_KEY", encryptionKey))
 	defer func() { require.NoError(t, os.Unsetenv("CHARON_ENCRYPTION_KEY")) }()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Create a multi-credential provider with corrupt encrypted data
@@ -389,10 +382,9 @@ func TestManager_GetCredentialForDomain_MultiCredential_InvalidJSON(t *testing.T
 	require.NoError(t, os.Setenv("CHARON_ENCRYPTION_KEY", encryptionKey))
 	defer func() { require.NoError(t, os.Unsetenv("CHARON_ENCRYPTION_KEY")) }()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
+	db := testutil.OpenMemoryDB(t)
 
-	err = db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
+	err := db.AutoMigrate(&models.DNSProvider{}, &models.DNSProviderCredential{})
 	require.NoError(t, err)
 
 	// Encrypt invalid JSON
