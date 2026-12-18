@@ -1,7 +1,7 @@
 - dialog "What's New":
   - heading "What's New" [level=2]
   - note:
-    - text: Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). The old image will stop receiving updates on March 31, 2027.
+    - text: Charon has moved. If your image name contains wikid82, change it to styxworks (for example, styxworks/charon). This also applies to the Orthrus image. The old image will stop receiving updates on March 31, 2027.
   - region "1.2.0":
     - heading /1\.\d+\.\d+-\d+-\d+/ [level=3]
     - heading "New Features" [level=4]
