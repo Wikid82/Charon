@@ -1300,6 +1300,7 @@
     "pingletLevelError": "Error",
     "pingletBaseUrl": "Custom server URL",
     "pingletBaseUrlHelp": "Leave blank to use pinglet.dev.",
+    "pingletBaseUrlInvalid": "Enter an HTTPS address, such as https://pinglet.example.com, or leave blank to use pinglet.dev.",
     "pingletTemplateHelp": "Custom templates must include \"message\". They may set \"priority\" or \"level\" to a lower-case value.",
     "pingletDetailedProWarning": "The Detailed template's data field needs a Pinglet Pro account. Free accounts may ignore it or reject the message."
   },

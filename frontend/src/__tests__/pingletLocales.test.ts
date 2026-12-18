@@ -29,6 +29,7 @@ const PINGLET_KEYS = [
   'notificationProviders.pingletLevelError',
   'notificationProviders.pingletBaseUrl',
   'notificationProviders.pingletBaseUrlHelp',
+  'notificationProviders.pingletBaseUrlInvalid',
   'notificationProviders.pingletTemplateHelp',
   'notificationProviders.pingletDetailedProWarning',
 ] as const

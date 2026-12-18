@@ -29,7 +29,6 @@ const Harness = ({ initialData }: { initialData?: Partial<NotificationProvider> 
         control={control}
         errors={errors}
         initialData={initialData}
-        validateBaseUrl={() => true}
       />
       <button type="submit">submit</button>
     </form>
@@ -181,6 +180,38 @@ describe('PingletProviderFields', () => {
 
     expect(screen.getByTestId('provider-gotify-token-error')).toHaveTextContent('notificationProviders.pingletApiKeyReenterError')
     expect(onSubmitSpy).not.toHaveBeenCalled()
+  })
+
+  it('blocks an http:// custom server URL inline and marks the field invalid', async () => {
+    onSubmitSpy.mockClear()
+    const user = mountFields()
+
+    await user.type(screen.getByTestId('provider-pinglet-base-url'), 'http://self.example.com')
+    await user.click(screen.getByRole('button', { name: 'submit' }))
+
+    const input = screen.getByTestId('provider-pinglet-base-url')
+    await waitFor(() => expect(screen.getByTestId('provider-pinglet-base-url-error')).toHaveTextContent('notificationProviders.pingletBaseUrlInvalid'))
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(onSubmitSpy).not.toHaveBeenCalled()
+  })
+
+  it('accepts an https:// custom server URL', async () => {
+    onSubmitSpy.mockClear()
+    const user = mountFields()
+
+    await user.type(screen.getByTestId('provider-pinglet-base-url'), 'https://self.example.com')
+    expect(screen.getByTestId('provider-pinglet-base-url')).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.queryByTestId('provider-pinglet-base-url-error')).not.toBeInTheDocument()
+  })
+
+  it('accepts a blank custom server URL to use the default server', async () => {
+    onSubmitSpy.mockClear()
+    const user = mountFields(storedProvider)
+
+    await user.click(screen.getByRole('button', { name: 'submit' }))
+
+    await waitFor(() => expect(onSubmitSpy).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('provider-pinglet-base-url')).toHaveAttribute('aria-invalid', 'false')
   })
 
   it('does not require the key again when the base URL points at the same host', async () => {

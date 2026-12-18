@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { providerTokenLabelKey, providerTokenPlaceholderKey } from '../../api/notificationProviderMeta';
 import {
   isValidPingletApiKey,
+  isValidPingletBaseUrl,
   isValidPingletNamespace,
   isValidPingletTopic,
   pingletEffectiveHost,
@@ -19,16 +20,12 @@ const inputClassName =
 const errorTextClassName = 'text-red-500 text-xs';
 const helpTextClassName = 'text-xs text-gray-500 mt-1';
 
-/** Validator for the custom server URL. Returns true when valid, or the message to show. */
-export type ValidateBaseUrl = (value: string | undefined) => true | string;
-
 interface PingletProviderFieldsProps {
   register: UseFormRegister<ProviderFormValues>;
   control: Control<ProviderFormValues>;
   errors: FieldErrors<ProviderFormValues>;
   /** The provider being edited. Undefined when creating. */
   initialData?: Partial<NotificationProvider>;
-  validateBaseUrl: ValidateBaseUrl;
 }
 
 /**
@@ -41,7 +38,6 @@ export const PingletProviderFields: FC<PingletProviderFieldsProps> = ({
   control,
   errors,
   initialData,
-  validateBaseUrl,
 }) => {
   const { t } = useTranslation();
   const baseUrl = useWatch({ control, name: 'pinglet.base_url' });
@@ -208,7 +204,9 @@ export const PingletProviderFields: FC<PingletProviderFieldsProps> = ({
               type="text"
               inputMode="url"
               autoComplete="off"
-              {...register('pinglet.base_url', { validate: validateBaseUrl })}
+              {...register('pinglet.base_url', {
+                validate: (value) => isValidPingletBaseUrl(value) || (t('notificationProviders.pingletBaseUrlInvalid') as string),
+              })}
               data-testid="provider-pinglet-base-url"
               className={inputClassName}
               aria-invalid={baseUrlError ? 'true' : 'false'}

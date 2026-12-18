@@ -300,7 +300,6 @@ const ProviderForm: FC<{
           control={control}
           errors={errors}
           initialData={initialData}
-          validateBaseUrl={validateUrl}
         />
       )}
 
