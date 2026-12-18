@@ -3,7 +3,7 @@ module github.com/styxworks/charon/agent
 go 1.27.5
 
 require (
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/distribution/reference v0.6.0
 	github.com/hashicorp/yamux v0.1.2
 	github.com/sirupsen/logrus v1.10.2
