@@ -146,3 +146,44 @@ describe('App routing for admin and user roles', () => {
     expect(window.location.pathname).toBe('/')
   })
 })
+
+describe('App toast layering', () => {
+  beforeEach(() => {
+    localStorage.setItem('charon_auth_token', 'test-token')
+    authState.user = null
+  })
+
+  const readZIndexClassValue = (element: Element): number | null => {
+    const token = Array.from(element.classList).find(cls => cls.startsWith('z-'))
+    if (!token) return null
+    const parsed = Number(token.slice(2).replace(/[[\]]/g, ''))
+    return Number.isNaN(parsed) ? null : parsed
+  }
+
+  it('keeps the react-hot-toast container below modal z-index tiers', async () => {
+    authState.user = { user_id: 3, role: 'user' }
+
+    renderAt('/')
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
+    // react-hot-toast's container has no accessible role or text — use DOM query
+    // eslint-disable-next-line testing-library/no-node-access
+    const toasterContainer = document.querySelector<HTMLElement>('[data-rht-toaster]')
+    expect(toasterContainer).not.toBeNull()
+    const zIndex = Number(toasterContainer?.style.zIndex)
+    expect(Number.isNaN(zIndex)).toBe(false)
+    expect(zIndex).toBeLessThan(40)
+  })
+
+  it('keeps the custom toast container below modal z-index tiers', async () => {
+    authState.user = { user_id: 3, role: 'user' }
+
+    renderAt('/')
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
+    const customContainer = screen.getByTestId('toast-container')
+    const zIndex = readZIndexClassValue(customContainer)
+    expect(zIndex).not.toBeNull()
+    expect(zIndex as number).toBeLessThan(40)
+  })
+})

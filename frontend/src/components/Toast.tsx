@@ -23,7 +23,8 @@ export function ToastContainer() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none" data-testid="toast-container">
+    // z-[35] matches react-hot-toast's containerStyle in App.tsx; see the z-layering note there.
+    <div className="fixed bottom-4 right-4 z-[35] flex flex-col gap-2 pointer-events-none" data-testid="toast-container">
       {toasts.map(toast => (
         <div
           key={toast.id}
