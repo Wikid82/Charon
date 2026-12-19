@@ -401,6 +401,7 @@ Powers the post-login "What's New" modal. `internal/changelog.Service` reads a `
 - **Cap:** every status response returns at most the newest 3 entries, whatever the user's stored version is. The full history is available only through the browse route, which the UI pages 10 at a time.
 - **Anchor:** "dismiss permanently" stores only the bare `X.Y.Z` of the running build (build labels removed). The stored version never moves backwards, so a downgrade cannot re-show old notes.
 - **Validation:** a Security entry whose commit ID is not 7 to 40 hexadecimal characters is dropped before it reaches the browser.
+- **Privacy:** `backend/internal/changelog` holds commit subjects only, never contributor identities. GitHub logins are credited only in GitHub's own release notes (see "Release Workflow" step 5), never in the app.
 
 #### Stats Subsystem (`internal/services/stats_*`, `internal/api/handlers/stats_*`)
 
@@ -2231,6 +2232,14 @@ user-facing walkthrough; summarized here:
    lands on `main`, publishing the `X.Y.Z` and `X.Y` Orthrus agent images.
    The `v*` tag is not the trigger: release-please creates tags with
    `GITHUB_TOKEN`, and events from that token never start workflows.
+5. **`credit-contributors.yml` runs once the release is public:** on
+   `workflow_run` completion of `release-please` or `Release Assets` (the
+   automated path), or on `release: published` when a person publishes a draft.
+   It appends a marker-delimited "## 🙏 Thanks" section to the GitHub release
+   notes, crediting issue reporters and PR authors whose GraphQL
+   `authorAssociation` is not OWNER, MEMBER, or COLLABORATOR, minus any logins
+   in the optional `CREDIT_EXCLUDE_LOGINS` variable. The section never reaches the
+   in-app changelog.
 
 Outside of release commits, the Orthrus image is only rebuilt when `agent/**`
 (code, `go.mod`/`go.sum`, `Dockerfile`) changes: `orthrus-build.yml` path-filters
