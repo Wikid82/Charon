@@ -333,7 +333,7 @@ credits_json() {
 }
 
 @test "build-credits credits the reporter of a maintainer-authored fix (live #2338/#2329 case)" {
-  FIXTURE="$(details_json "$(pr_json 2338 Wikid82 User MEMBER 2329:PixelPusherDE:User:NONE)")"
+  FIXTURE="$(details_json "$(pr_json 2338 Maintainer1 User MEMBER 2329:PixelPusherDE:User:NONE)")"
   build_credits
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].login' <<< "$(credits_json)")" = PixelPusherDE ]
@@ -439,16 +439,16 @@ credits_json() {
 # ---- exclude list ----------------------------------------------------------
 
 @test "build-credits drops a CREDIT_EXCLUDE_LOGINS login even when its association is NONE" {
-  FIXTURE="$(details_json "$(pr_json 80 Wikid82 User NONE)" "$(pr_json 81 other User NONE)")"
-  export CREDIT_EXCLUDE_LOGINS=" wikid82 ,x"
+  FIXTURE="$(details_json "$(pr_json 80 Maintainer1 User NONE)" "$(pr_json 81 other User NONE)")"
+  export CREDIT_EXCLUDE_LOGINS=" maintainer1 ,x"
   build_credits
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.[].login] | join(",")' <<< "$(credits_json)")" = other ]
 }
 
 @test "build-credits --exclude matches case-insensitively and ignores spaces" {
-  FIXTURE="$(details_json "$(pr_json 82 Wikid82 User CONTRIBUTOR)")"
-  build_credits --exclude "  WIKID82 , x "
+  FIXTURE="$(details_json "$(pr_json 82 Maintainer1 User CONTRIBUTOR)")"
+  build_credits --exclude "  MAINTAINER1 , x "
   [ "$status" -eq 0 ]
   [ "$(credits_json)" = "[]" ]
 }
@@ -683,13 +683,13 @@ apply() {
 @test "run dry-run prints the section and writes the gating table to the step summary, never editing" {
   make_history_repo
   write_pulls "$SHA_REL" '[{"number":2338,"merged_at":"2026-01-01T00:00:00Z"}]'
-  write_graphql "$(pr_json 2338 Wikid82 User MEMBER 2329:PixelPusherDE:User:NONE)"
+  write_graphql "$(pr_json 2338 Maintainer1 User MEMBER 2329:PixelPusherDE:User:NONE)"
   export GITHUB_STEP_SUMMARY="$BATS_TEST_TMPDIR/summary.md"
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"- @PixelPusherDE reported #2329, fixed in this release (#2338)"* ]]
-  [[ "$output" != *"Wikid82"* ]]
-  grep -qF '| `Wikid82` | MEMBER | User | gated |' "$GITHUB_STEP_SUMMARY"
+  [[ "$output" != *"Maintainer1"* ]]
+  grep -qF '| `Maintainer1` | MEMBER | User | gated |' "$GITHUB_STEP_SUMMARY"
   grep -qF '| `PixelPusherDE` | NONE | User | credited |' "$GITHUB_STEP_SUMMARY"
   run grep -q "release edit" "$STUB_DIR/calls"
   [ "$status" -ne 0 ]
@@ -699,7 +699,7 @@ apply() {
   make_history_repo
   write_release false "Release notes"
   write_pulls "$SHA_REL" '[{"number":2338,"merged_at":"2026-01-01T00:00:00Z"}]'
-  write_graphql "$(pr_json 2338 Wikid82 User MEMBER 2329:PixelPusherDE:User:NONE)"
+  write_graphql "$(pr_json 2338 Maintainer1 User MEMBER 2329:PixelPusherDE:User:NONE)"
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode add
   [ "$status" -eq 0 ]
   [ "$(grep -c 'release edit' "$STUB_DIR/calls")" -eq 1 ]
@@ -722,7 +722,7 @@ apply() {
   write_release false "Release notes" release-1
   write_release false "$(printf 'Kept\n\n<!-- credit-contributors:start -->\n- @old reported #1\n<!-- credit-contributors:end -->')" release-2
   write_pulls "$SHA_REL" '[{"number":2338,"merged_at":"2026-01-01T00:00:00Z"}]'
-  write_graphql "$(pr_json 2338 Wikid82 User MEMBER 2329:PixelPusherDE:User:NONE)"
+  write_graphql "$(pr_json 2338 Maintainer1 User MEMBER 2329:PixelPusherDE:User:NONE)"
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode replace
   [ "$status" -eq 0 ]
   [ "$(grep -c 'release edit' "$STUB_DIR/calls")" -eq 1 ]
