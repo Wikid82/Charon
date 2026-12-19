@@ -170,8 +170,18 @@ export default function App() {
       */}
       <div className="contents" aria-live="polite" aria-atomic="false">
         <ToastContainer />
+        {/*
+          Z-layering (separate concern from the ARIA wrapper above): the
+          toast stack must stay visually BELOW every modal tier in the app
+          (40 and up: Dialog.tsx, ProxyHostForm overlay/content/nested
+          confirm, dropdown/select menus at z-[70]). Otherwise a toast that
+          lands over a dialog's footer blocks clicks on its own Cancel/Save
+          buttons. 35 sits under the modal tiers but above ordinary page
+          content. ToastContainer in components/Toast.tsx uses the same tier.
+        */}
         <Toaster
           position="bottom-right"
+          containerStyle={{ zIndex: 35 }}
           toastOptions={{
             duration: 5000,
             success: {
