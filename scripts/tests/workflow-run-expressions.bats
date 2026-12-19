@@ -79,3 +79,8 @@ YAML
   run run_expressions "$REPO_ROOT/.github/workflows/nightly-build.yml"
   [ -z "$output" ]
 }
+
+@test "credit-contributors.yml has no expression inside any run block" {
+  run run_expressions "$REPO_ROOT/.github/workflows/credit-contributors.yml"
+  [ -z "$output" ]
+}

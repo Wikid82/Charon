@@ -70,6 +70,32 @@ history — let release-please create every release tag going forward.
 hand-curated `CHANGELOG.md` is never touched by release-please's PRs
 or Release generation.
 
+### Contributor Thanks in Release Notes
+
+Once a release is public, the Credit Contributors workflow
+(`.github/workflows/credit-contributors.yml`) appends a "## 🙏 Thanks" section
+to the GitHub release notes. It credits people who reported issues or
+authored PRs and are not owners, members, or collaborators of the repo. It runs
+automatically; no action is needed. The in-app "What's New" data never
+contains these names.
+
+To backfill or rewrite the section for one release, dispatch the Credit
+Contributors workflow with `version` (`X.Y.Z`, no `v`) and `mode`:
+
+- `add` fills the section in only if it is missing.
+- `replace` rewrites an existing section.
+- `dry-run` (the default) previews the result without writing.
+
+The automatic trigger only credits `releases/latest`. If a `Release Assets`
+recovery dispatch published an older version, dispatch the workflow manually for
+that version.
+
+The optional `CREDIT_EXCLUDE_LOGINS` repository variable takes a comma-separated
+list of GitHub logins (case-insensitive) to leave out. Use it for a maintainer
+whose org membership is private: `GITHUB_TOKEN` cannot see private membership, so
+that person may be credited by mistake. Update it whenever someone joins the org
+as an owner, member, or collaborator.
+
 ### Deterministic Rollout Verification Gates (Mandatory)
 
 Release sign-off is blocked until all items below pass in the same validation
