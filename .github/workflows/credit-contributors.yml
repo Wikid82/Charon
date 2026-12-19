@@ -1,0 +1,97 @@
+# Credits outside contributors in GitHub release notes (never in the in-app
+# What's New changelog; see scripts/ci/credit-contributors.sh header).
+# Logic lives in scripts/ci/credit-contributors.sh.
+name: Credit Contributors
+
+on:
+  release:
+    types: [published]            # a person published a draft (GITHUB_TOKEN publishes never fire this)
+  workflow_run:
+    workflows: [release-please, Release Assets]
+    types: [completed]            # automated publish path (see F2/F3)
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version X.Y.Z to credit"
+        type: string
+        required: true
+      mode:
+        description: "dry-run previews only; add writes the section if missing; replace rewrites it"
+        type: choice
+        options: [dry-run, add, replace]
+        default: dry-run
+
+permissions: {}
+
+# Keyed by target so a backfill dispatch for one version can never be replaced by
+# an automatic run for another (GitHub keeps one running and one pending run per
+# group and cancels the older pending one). Automatic workflow_run triggers all
+# share the "latest" group, where replacing a pending run loses nothing because
+# each one resolves releases/latest again. A race between two groups on the same
+# tag is closed by the re-check right before the write (section 3.3, run step 5).
+concurrency:
+  group: credit-contributors-${{ github.event.release.tag_name || (inputs.version && format('v{0}', inputs.version)) || 'latest' }}
+  cancel-in-progress: false
+
+jobs:
+  credit:
+    name: Credit outside contributors
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_branch == 'main' &&
+       (github.event.workflow_run.event == 'push' ||
+        github.event.workflow_run.event == 'workflow_dispatch'))
+    permissions:
+      contents: write        # edit the release body; read commits and tags
+      pull-requests: read    # commits/{sha}/pulls, GraphQL pullRequest, PR search
+      issues: read           # closingIssuesReferences issue authors
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      EVENT_NAME: ${{ github.event_name }}
+      EVENT_TAG: ${{ github.event.release.tag_name }}
+      INPUT_VERSION: ${{ inputs.version }}
+      INPUT_MODE: ${{ inputs.mode }}
+      REF: ${{ github.ref }}
+      CREDIT_EXCLUDE_LOGINS: ${{ vars.CREDIT_EXCLUDE_LOGINS }}   # optional, comma-separated
+    steps:
+      # Shallow checkout: enough to run the script. Most runs end at the precheck.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Resolve the release to credit
+        id: target
+        run: |
+          set -euo pipefail
+          scripts/ci/credit-contributors.sh resolve-target \
+            --event "$EVENT_NAME" --event-tag "$EVENT_TAG" \
+            --version "$INPUT_VERSION" --mode "$INPUT_MODE" \
+            --ref "$REF" --repo "$REPO" >> "$GITHUB_OUTPUT"
+      - name: Check whether work is needed
+        id: precheck
+        if: steps.target.outputs.tag != ''
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          MODE: ${{ steps.target.outputs.mode }}
+          ON_MISSING: ${{ steps.target.outputs.on_missing }}
+        run: |
+          set -euo pipefail
+          scripts/ci/credit-contributors.sh precheck --repo "$REPO" --tag "$TAG" \
+            --mode "$MODE" --on-missing "$ON_MISSING" >> "$GITHUB_OUTPUT"
+      # Full history and every v* tag, only when the range must be walked.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.precheck.outputs.needed == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Credit contributors
+        if: steps.precheck.outputs.needed == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          MODE: ${{ steps.target.outputs.mode }}
+        run: |
+          set -euo pipefail
+          scripts/ci/credit-contributors.sh run --repo "$REPO" --tag "$TAG" --mode "$MODE"
