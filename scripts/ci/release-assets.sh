@@ -21,6 +21,12 @@
 # RELEASE_ASSETS_RETRY_DELAY (10).
 set -euo pipefail
 
+# CLI_NAME prefixes the messages that lib/cli-common.sh prints.
+# shellcheck disable=SC2034
+readonly CLI_NAME="release-assets"
+# shellcheck source=lib/cli-common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/cli-common.sh"
+
 readonly UPSTREAM_REPO="StyxWorks/charon"
 readonly IMAGE="ghcr.io/styxworks/charon"
 readonly SIGNER_WORKFLOW="StyxWorks/charon/.github/workflows/docker-build.yml"
@@ -35,16 +41,6 @@ RELEASE_ASSETS_ATTEMPTS="${RELEASE_ASSETS_ATTEMPTS:-90}"
 RELEASE_ASSETS_LOOKUP_ATTEMPTS="${RELEASE_ASSETS_LOOKUP_ATTEMPTS:-5}"
 RELEASE_ASSETS_RETRY_DELAY="${RELEASE_ASSETS_RETRY_DELAY:-10}"
 
-die_usage() {
-  echo "release-assets: $*" >&2
-  exit 2
-}
-
-fail() {
-  echo "release-assets: $*" >&2
-  exit 1
-}
-
 # Names of the two release assets for a version. The bundle name follows the
 # Cosign v3 convention of appending .sigstore.json to the blob name.
 sbom_name() { printf 'charon-%s-sbom.cyclonedx.json\n' "$1"; }
@@ -52,35 +48,6 @@ bundle_name() { printf 'charon-%s-sbom.cyclonedx.json.sigstore.json\n' "$1"; }
 
 require_version() {
   [[ "$1" =~ $VERSION_RE ]] || die_usage "version must be X.Y.Z: ${1:-<empty>}"
-}
-
-# parse_flags <allowed flag>... -- "$@": fills FLAGS. Unknown, repeated or
-# value-less flags are usage errors.
-declare -A FLAGS=()
-parse_flags() {
-  FLAGS=()
-  local -a allowed=()
-  while (( $# > 0 )) && [[ "$1" != -- ]]; do
-    allowed+=("$1")
-    shift
-  done
-  if (( $# > 0 )); then
-    shift
-  fi
-  while (( $# > 0 )); do
-    local flag="$1" known=0 allowed_flag
-    [[ "$flag" == --* ]] || die_usage "unexpected argument: ${flag}"
-    (( $# >= 2 )) || die_usage "missing value for ${flag}"
-    for allowed_flag in "${allowed[@]}"; do
-      if [[ "$allowed_flag" == "$flag" ]]; then
-        known=1
-      fi
-    done
-    (( known )) || die_usage "unknown flag: ${flag}"
-    [[ -z "${FLAGS[$flag]+set}" ]] || die_usage "flag given twice: ${flag}"
-    FLAGS["$flag"]="$2"
-    shift 2
-  done
 }
 
 cmd_check_version() {
@@ -227,37 +194,16 @@ cmd_stale_drafts() {
   echo "no stale release drafts"
 }
 
-# retry --attempts N --delay S -- <command...>: runs the command until it succeeds, at most N
-# times, waiting S seconds between tries. Used for the release attestation, which can
-# appear shortly after publish.
+# retry --attempts N --delay S -- <command...>: the release attestation can appear
+# shortly after publish, so the workflow retries against it. This subcommand keeps
+# its original flags: --backoff belongs to retry_cmd and is refused here.
 cmd_retry() {
-  local attempts="" delay=""
-  while (( $# > 0 )) && [[ "$1" != -- ]]; do
-    (( $# >= 2 )) || die_usage "missing value for $1"
-    case "$1" in
-      --attempts) attempts="$2" ;;
-      --delay) delay="$2" ;;
-      *) die_usage "unknown flag: $1" ;;
-    esac
-    shift 2
+  local arg
+  for arg in "$@"; do
+    [[ "$arg" != -- ]] || break
+    [[ "$arg" != --backoff ]] || die_usage "unknown flag: --backoff"
   done
-  (( $# > 0 )) || die_usage "retry needs -- followed by a command"
-  shift
-  [[ "$attempts" =~ ^[1-9][0-9]*$ ]] || die_usage "--attempts must be a positive integer"
-  [[ "$delay" =~ ^[0-9]+$ ]] || die_usage "--delay must be a non-negative integer"
-  (( $# > 0 )) || die_usage "missing command after --"
-
-  local attempt
-  for (( attempt = 1; attempt <= attempts; attempt++ )); do
-    if "$@"; then
-      return 0
-    fi
-    if (( attempt < attempts )); then
-      echo "attempt ${attempt}/${attempts} failed; retrying in ${delay}s" >&2
-      sleep "$delay"
-    fi
-  done
-  fail "command failed after ${attempts} attempts: $*"
+  retry_cmd "$@"
 }
 
 main() {
