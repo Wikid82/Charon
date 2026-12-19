@@ -286,7 +286,8 @@ make_history_repo() {
   run_cc list-prs --repo StyxWorks/charon --range v0.9.0..v0.10.0
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf '10\n12')" ]
-  ! grep -q "$SHA_MERGE" "$STUB_DIR/calls"
+  run grep -q "$SHA_MERGE" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 @test "list-prs retries a failing gh call and then exits 1" {
@@ -500,7 +501,8 @@ credits_json() {
   run bash -c "bash '$SCRIPT' mark-first-timers --repo StyxWorks/charon --tag v0.10.0 < '$BATS_TEST_TMPDIR/records.json'"
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].first_time' <<< "$output")" = false ]
-  ! grep -q "author:dave" "$STUB_DIR/calls"
+  run grep -q "author:dave" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 @test "mark-first-timers ignores the FIRST_TIME_CONTRIBUTOR association and decides from history" {
@@ -661,11 +663,13 @@ apply() {
   write_release true ""
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode add
   [ "$status" -eq 0 ]
-  ! grep -q "release edit" "$STUB_DIR/calls"
+  run grep -q "release edit" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
   export STUB_FAIL="release view" STUB_FAIL_CODE=404
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode add
   [ "$status" -eq 0 ]
-  ! grep -q "release edit" "$STUB_DIR/calls"
+  run grep -q "release edit" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 @test "run in add mode with markers present makes exactly one gh call" {
@@ -687,7 +691,8 @@ apply() {
   [[ "$output" != *"Wikid82"* ]]
   grep -qF '| `Wikid82` | MEMBER | User | gated |' "$GITHUB_STEP_SUMMARY"
   grep -qF '| `PixelPusherDE` | NONE | User | credited |' "$GITHUB_STEP_SUMMARY"
-  ! grep -q "release edit" "$STUB_DIR/calls"
+  run grep -q "release edit" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 @test "run add on a published release without markers calls gh release edit once with the expected body" {
@@ -708,7 +713,8 @@ apply() {
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode add
   [ "$status" -eq 0 ]
   [[ "$output" == *"already credited by a concurrent run"* ]]
-  ! grep -q "release edit" "$STUB_DIR/calls"
+  run grep -q "release edit" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 @test "run replace rewrites from the fresh body read at the re-check" {
@@ -721,7 +727,8 @@ apply() {
   [ "$status" -eq 0 ]
   [ "$(grep -c 'release edit' "$STUB_DIR/calls")" -eq 1 ]
   grep -qF -- "- @PixelPusherDE reported #2329, fixed in this release (#2338)" "$STUB_DIR/edited.md"
-  ! grep -qF "@old" "$STUB_DIR/edited.md"
+  run grep -qF "@old" "$STUB_DIR/edited.md"
+  [ "$status" -ne 0 ]
   grep -qF "Kept" "$STUB_DIR/edited.md"
 }
 
@@ -731,7 +738,8 @@ apply() {
   export STUB_FAIL="/commits/" STUB_FAIL_CODE=500
   run_cc run --repo StyxWorks/charon --tag v0.10.0 --mode add
   [ "$status" -eq 1 ]
-  ! grep -q "release edit" "$STUB_DIR/calls"
+  run grep -q "release edit" "$STUB_DIR/calls"
+  [ "$status" -ne 0 ]
 }
 
 # ---- AG1 guards (privacy: GitHub identities stay in GitHub release notes) ---
@@ -752,7 +760,8 @@ release_body_leaks() {
 }
 
 @test "AG1: the credit script never references the in-app changelog data" {
-  ! grep -qF 'changelog.json' "$SCRIPT"
+  run grep -qF 'changelog.json' "$SCRIPT"
+  [ "$status" -ne 0 ]
 }
 
 @test "AG1: no backend Go file reads a GitHub release body" {
