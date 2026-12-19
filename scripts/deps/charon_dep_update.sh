@@ -76,7 +76,38 @@ update_go() {
 # npm modules
 # ---------------------------------------------------------------------------
 
+# Refuses to run if any git worktree's node_modules (root or frontend) is a
+# symlink pointing outside that worktree's own tree. A dev agent working in a
+# worktree has been observed to symlink its frontend/node_modules to this
+# checkout's real one, to reuse already-installed packages instead of running
+# its own `npm install`. The `rm -rf node_modules` below then deletes *through*
+# that symlink, wiping the target directory's real contents (this checkout's
+# packages) while npm reifies a fresh, independent node_modules back in the
+# worktree — silently corrupting whichever checkout the packages were still
+# needed in. Catch that up front instead of letting `rm -rf` follow a stale
+# symlink into another worktree's install.
+check_no_foreign_node_modules_symlinks() {
+    local worktree_path sub nm_path target
+    while IFS= read -r worktree_path; do
+        [ -z "$worktree_path" ] && continue
+        for sub in "" "frontend"; do
+            nm_path="$worktree_path${sub:+/$sub}/node_modules"
+            [ -L "$nm_path" ] || continue
+            target="$(cd "$(dirname "$nm_path")" && readlink -f "$(basename "$nm_path")" 2>/dev/null || true)"
+            case "$target" in
+                "$worktree_path"/*) continue ;;  # symlink stays inside its own worktree; fine
+            esac
+            echo "ERROR: $nm_path is a symlink to $target, outside its own worktree ($worktree_path)." >&2
+            echo "Running this script would 'rm -rf' through it and corrupt that target." >&2
+            echo "Fix it first: remove the symlink and run a real 'npm install' in $worktree_path instead." >&2
+            exit 1
+        done
+    done < <(git -C "$REPO_ROOT" worktree list --porcelain | awk '/^worktree /{print $2}')
+}
+
 update_npm() {
+    check_no_foreign_node_modules_symlinks
+
     echo "============================================================================"
     echo "Updating Global npm Environment"
     echo "============================================================================"
